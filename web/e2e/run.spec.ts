@@ -1,0 +1,78 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+const SHOP = "http://127.0.0.1:8100/";
+
+async function axe(page: Page) {
+  const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(result.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
+}
+
+test("start a run from the UI, watch it live, and inspect real evidence", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("ai-status")).toContainText("SITEVERIQ_AI_PROVIDER");
+  await axe(page);
+
+  await page.getByLabel("Website URL").fill(SHOP);
+  await page.getByLabel("Max steps").fill("30");
+  await page.getByLabel("I own this website or am authorized to test it.").check();
+  await page.getByRole("button", { name: "Start run" }).click();
+
+  await expect(page).toHaveURL(/\/runs\/[0-9a-f]{32}$/);
+  await expect(page.getByTestId("run-status")).toHaveAttribute("data-status", "completed", { timeout: 180_000 });
+
+  const findings = page.getByTestId("findings");
+  await expect(findings.locator('[data-kind="business_logic_subtotal"]')).toContainText("25.00");
+  await expect(findings.locator('[data-kind="form_submit_error"]')).toContainText("HTTP 500");
+  await expect(findings.locator('[data-kind="form_required_not_enforced"]')).toContainText("Email");
+  await expect(findings.locator('[data-kind="broken_link"]')).toContainText("/shipping");
+
+  // Screenshot evidence is a real image served through the API.
+  const img = page.getByTestId("steps").locator("img").first();
+  await expect(img).toBeVisible();
+  const size = await img.evaluate((el: HTMLImageElement) => el.naturalWidth);
+  expect(size).toBeGreaterThan(100);
+  await page.screenshot({ path: "test-results/run-completed-en.png", fullPage: false });
+  await axe(page);
+
+  // Arabic + RTL, persisted across reload.
+  await page.getByTestId("lang-select").selectOption("ar");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+  await expect(page.getByText("الاستخدام المُقاس")).toBeVisible();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await page.screenshot({ path: "test-results/run-completed-ar.png", fullPage: false });
+  await axe(page);
+
+  // Dark theme passes contrast checks too.
+  await page.getByTestId("theme-select").selectOption("dark");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await axe(page);
+  await page.getByTestId("lang-select").selectOption("en");
+  await page.getByTestId("theme-select").selectOption("system");
+});
+
+test("blocked targets show the server's reason", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Website URL").fill("http://169.254.169.254/latest/meta-data/");
+  await page.getByLabel("I own this website or am authorized to test it.").check();
+  await page.getByRole("button", { name: "Start run" }).click();
+  await expect(page.getByTestId("submit-error")).toContainText("non-public address");
+});
+
+test("cancel a running run from the UI", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Website URL").fill(SHOP + "slow?s=60");
+  await page.getByLabel("I own this website or am authorized to test it.").check();
+  await page.getByRole("button", { name: "Start run" }).click();
+  await expect(page.getByTestId("run-status")).toHaveAttribute("data-status", "running");
+  await page.getByRole("button", { name: "Cancel run" }).click();
+  await expect(page.getByTestId("run-status")).toHaveAttribute("data-status", "cancelled", { timeout: 15_000 });
+});
+
+test("keyboard: skip link and form are reachable", async ({ page }) => {
+  await page.goto("/");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("link", { name: "Skip to main content" })).toBeFocused();
+});

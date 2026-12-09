@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -e ".[dev]"
+          .venv/bin/python -m playwright install --with-deps chromium
+      - name: Unit tests
+        run: .venv/bin/python -m pytest -q -m "not browser"
+      - name: Browser end-to-end tests (real Chromium, synthetic fixture)
+        run: .venv/bin/python -m pytest -q -m browser
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install backend
+        working-directory: backend
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -e ".[dev]"
+          .venv/bin/python -m playwright install --with-deps chromium
+      - name: Install web
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install chromium
+      - name: Typecheck and build
+        working-directory: web
+        run: |
+          npm run typecheck
+          npm run build
+      - name: UI end-to-end tests (API + worker + fixture + axe)
+        working-directory: web
+        env:
+          CI: "1"
+        run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-e2e-results
+          path: web/test-results/
+          retention-days: 7

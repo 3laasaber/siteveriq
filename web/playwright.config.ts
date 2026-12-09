@@ -1,0 +1,39 @@
+import { defineConfig } from "@playwright/test";
+import path from "node:path";
+
+const backend = path.resolve(__dirname, "../backend");
+const python = process.env.SITEVERIQ_PYTHON ?? path.join(backend, ".venv/bin/python");
+const dataDir = process.env.SITEVERIQ_E2E_DATA_DIR ?? path.join(__dirname, "test-results/siteveriq-data");
+
+export default defineConfig({
+  testDir: "./e2e",
+  timeout: 240_000,
+  expect: { timeout: 15_000 },
+  workers: 1,
+  reporter: [["list"]],
+  use: { baseURL: "http://127.0.0.1:3000", trace: "off", screenshot: "only-on-failure" },
+  webServer: [
+    {
+      command: `${python} -m uvicorn demo_shop.app:app --host 127.0.0.1 --port 8100 --log-level warning`,
+      cwd: backend,
+      url: "http://127.0.0.1:8100/__fixture/defects",
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: `${python} -m uvicorn siteveriq.api:app_factory --factory --host 127.0.0.1 --port 8000 --log-level warning`,
+      cwd: backend,
+      url: "http://127.0.0.1:8000/api/health",
+      reuseExistingServer: !process.env.CI,
+      env: {
+        SITEVERIQ_DATA_DIR: dataDir,
+        SITEVERIQ_ALLOWED_PRIVATE_TARGETS: "127.0.0.1:8100",
+        SITEVERIQ_AI_PROVIDER: "none",
+      },
+    },
+    {
+      command: "npx next start -p 3000 -H 127.0.0.1",
+      url: "http://127.0.0.1:3000/",
+      reuseExistingServer: !process.env.CI,
+    },
+  ],
+});
