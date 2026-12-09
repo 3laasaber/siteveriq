@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # One explicit browser location, used by both `playwright install` and the
+  # isolated worker (which runs with a throwaway HOME).
+  PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.ms-playwright
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true

@@ -19,3 +19,4 @@ web/playwright-report/
 .env.*
 !.env.example
 *.tsbuildinfo
+.ms-playwright/
