@@ -60,6 +60,24 @@ class Monitoring:
         self.probes = probes or mon.Probes()
         self._locks: dict[str, threading.Lock] = {}
         self._locks_guard = threading.Lock()
+        self._slots = threading.BoundedSemaphore(settings.monitor_max_concurrent)
+        self._org_running: dict[str, int] = {}
+
+    def try_slot(self, org_id: str) -> bool:
+        """Take a check slot if the process-wide and per-organization caps allow; never blocks."""
+        if not self._slots.acquire(blocking=False):
+            return False
+        with self._locks_guard:
+            if self._org_running.get(org_id, 0) >= self.settings.monitor_max_concurrent_per_org:
+                self._slots.release()
+                return False
+            self._org_running[org_id] = self._org_running.get(org_id, 0) + 1
+        return True
+
+    def release_slot(self, org_id: str) -> None:
+        with self._locks_guard:
+            self._org_running[org_id] -= 1
+        self._slots.release()
 
     def _lock_for(self, mid: str) -> threading.Lock:
         with self._locks_guard:
@@ -79,6 +97,8 @@ class Monitoring:
             now = now or time.time()
             org_id, mid = m["org_id"], m["id"]
             nxt = now + m["interval_min"] * 60
+            # Authorization is re-read here, immediately before any request: an expired, failed or removed
+            # proof means no request at all, whatever was true when the check was scheduled or claimed.
             if not covers(self.db.verified_hostnames(org_id), m["domain"]):
                 self.db.update_monitor(org_id, mid, status="unverified", next_check_at=nxt)
                 return {"status": "unverified"}
@@ -150,15 +170,30 @@ class Monitoring:
 
     # ---------- scheduler ----------
     def tick(self, now: float | None = None, limit: int = 20) -> int:
+        """One scheduler pass: at most `limit` checks, at most `monitor_per_org_per_tick` per organization
+        (so one large organization cannot starve the others), each claimed before it runs."""
         now = now or time.time()
-        done = 0
-        for m in self.db.due_monitors(now, limit):
+        done, per_org = 0, {}
+        for m in self.db.due_monitors(now, limit * 5):
+            if done >= limit:
+                break
+            org_id = m["org_id"]
+            if per_org.get(org_id, 0) >= self.settings.monitor_per_org_per_tick:
+                continue  # stays due; the next pass picks it up
+            if not self.try_slot(org_id):
+                continue
             try:
-                self.check(m, "schedule", now)
-            except Exception:
-                log.exception("monitor check failed")
-                self.db.update_monitor(m["org_id"], m["id"], next_check_at=now + m["interval_min"] * 60)
-            done += 1
+                if not self.db.claim_monitor(m["id"], m["next_check_at"], now, self.settings.monitor_claim_lease_s):
+                    continue  # another scheduler took it
+                per_org[org_id] = per_org.get(org_id, 0) + 1
+                done += 1
+                try:
+                    self.check(m, "schedule", now)
+                except Exception:
+                    log.exception("monitor check failed")
+                    self.db.update_monitor(org_id, m["id"], next_check_at=now + m["interval_min"] * 60)
+            finally:
+                self.release_slot(org_id)
         return done
 
 
@@ -306,7 +341,12 @@ def register_monitoring_routes(app: FastAPI, d: MonitoringDeps, service: Monitor
             raise HTTPException(429, f"Checked less than {cooldown:g} s ago. Try again shortly.")
         if not m["enabled"]:
             raise HTTPException(409, "Resume the monitor first.")
-        service.check(m, "manual")
+        if not service.try_slot(p.org_id):
+            raise HTTPException(429, "Too many checks are running right now. Try again shortly.")
+        try:
+            service.check(m, "manual")
+        finally:
+            service.release_slot(p.org_id)
         return detail(own(mid, p))
 
     @app.post("/api/monitors/{mid}/baseline")

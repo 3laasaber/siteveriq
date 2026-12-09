@@ -7,6 +7,7 @@ import sqlite3
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -104,6 +105,7 @@ CREATE TABLE IF NOT EXISTS domains (
   verified_at REAL,
   last_checked_at REAL,
   last_result TEXT,
+  proof_expires_at REAL,
   UNIQUE (org_id, hostname)
 );
 CREATE TABLE IF NOT EXISTS email_tokens (
@@ -315,8 +317,29 @@ class Database:
         ucols = {r[1] for r in self._conn.execute("PRAGMA table_info(users)")}
         if "email_verified_at" not in ucols:
             self._conn.execute("ALTER TABLE users ADD COLUMN email_verified_at REAL")
+        pcols = {r[1] for r in self._conn.execute("PRAGMA table_info(payments)")}
+        if "refunded_cents" not in pcols:
+            self._conn.execute("ALTER TABLE payments ADD COLUMN refunded_cents INTEGER")
+        dcols = {r[1] for r in self._conn.execute("PRAGMA table_info(domains)")}
+        if "proof_expires_at" not in dcols:
+            # Proofs recorded before expiry existed get the default 30 days from their verification.
+            self._conn.execute("ALTER TABLE domains ADD COLUMN proof_expires_at REAL")
+            self._conn.execute("UPDATE domains SET proof_expires_at=verified_at+2592000 WHERE status='verified'")
         self._conn.execute("CREATE INDEX IF NOT EXISTS runs_org_created ON runs(org_id, created_at)")
         self._conn.execute("CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)")
+
+    @contextmanager
+    def transaction(self):
+        """One atomic unit across statements: BEGIN IMMEDIATE takes SQLite's write lock up front, so a
+        check-then-write (quota, budget, webhook) cannot interleave with another thread or process."""
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield
+            except BaseException:
+                self._conn.execute("ROLLBACK")
+                raise
+            self._conn.execute("COMMIT")
 
     def _exec(self, sql: str, params: tuple = ()) -> "_Result":
         """Run a statement and read all of its rows while holding the lock.
@@ -733,6 +756,17 @@ class Database:
         row = self._exec("SELECT * FROM payments WHERE id=?", (pid,)).fetchone()
         return dict(row) if row else None
 
+    def set_refunded_cents(self, pid: str, cents: int) -> None:
+        self._exec("UPDATE payments SET refunded_cents=? WHERE id=?", (cents, pid))
+
+    def set_webhook_result(self, event_id: str, result: str) -> None:
+        self._exec("UPDATE webhook_events SET result=? WHERE id=?", (result[:200], event_id))
+
+    def interrupted_unrefunded_charges(self) -> list[str]:
+        rows = self._exec("SELECT c.run_id FROM run_charges c JOIN runs r ON r.id=c.run_id WHERE c.refunded_at IS NULL"
+                          " AND r.status='failed' AND r.error='interrupted by API restart'").fetchall()
+        return [r[0] for r in rows]
+
     def set_payment_status(self, pid: str, frm: str, to: str) -> bool:
         col = {"paid": "completed_at", "failed": "completed_at", "refunded": "refunded_at"}[to]
         return self._exec(f"UPDATE payments SET status=?, {col}=? WHERE id=? AND status=?",
@@ -783,21 +817,25 @@ class Database:
         rows = self._exec("SELECT * FROM domains WHERE org_id=? ORDER BY hostname", (org_id,)).fetchall()
         return [dict(r) for r in rows]
 
-    def verified_hostnames(self, org_id: str) -> list[str]:
-        rows = self._exec("SELECT hostname FROM domains WHERE org_id=? AND status='verified'", (org_id,))
+    def verified_hostnames(self, org_id: str, now: float | None = None) -> list[str]:
+        """Hostnames this organization has proven it controls and whose proof has not expired."""
+        rows = self._exec("SELECT hostname FROM domains WHERE org_id=? AND status='verified' AND proof_expires_at>?",
+                          (org_id, time.time() if now is None else now))
         return [r[0] for r in rows.fetchall()]
 
-    def record_domain_check(self, org_id: str, domain_id: str, ok: bool, method: str, detail: str) -> None:
+    def record_domain_check(self, org_id: str, domain_id: str, ok: bool, method: str, detail: str,
+                            ttl_s: float = 30 * 86400.0) -> None:
+        """A passing check (re)starts the proof's validity; a failing one revokes any earlier proof."""
         now = time.time()
         if ok:
             self._exec(
-                "UPDATE domains SET status='verified', method=?, verified_at=?, last_checked_at=?, last_result=?"
-                " WHERE id=? AND org_id=?",
-                (method, now, now, detail, domain_id, org_id),
+                "UPDATE domains SET status='verified', method=?, verified_at=?, last_checked_at=?, last_result=?,"
+                " proof_expires_at=? WHERE id=? AND org_id=?",
+                (method, now, now, detail, now + ttl_s, domain_id, org_id),
             )
         else:
-            self._exec("UPDATE domains SET last_checked_at=?, last_result=? WHERE id=? AND org_id=?",
-                       (now, detail, domain_id, org_id))
+            self._exec("UPDATE domains SET status='pending', proof_expires_at=NULL, last_checked_at=?, last_result=?"
+                       " WHERE id=? AND org_id=?", (now, detail, domain_id, org_id))
 
     def delete_domain(self, org_id: str, domain_id: str) -> bool:
         return self._exec("DELETE FROM domains WHERE id=? AND org_id=?", (domain_id, org_id)).rowcount > 0
@@ -832,6 +870,12 @@ class Database:
         rows = self._exec("SELECT * FROM monitors WHERE enabled=1 AND next_check_at<=? ORDER BY next_check_at LIMIT ?",
                           (now, limit)).fetchall()
         return [self._monitor(r) for r in rows]
+
+    def claim_monitor(self, mid: str, due_at: float, now: float, lease_s: float) -> bool:
+        """Compare-and-set claim of one due check: of several schedulers (threads, processes, or an old and a
+        new process around a restart), exactly one wins. The lease makes an abandoned claim due again."""
+        return self._exec("UPDATE monitors SET next_check_at=? WHERE id=? AND enabled=1 AND next_check_at=?"
+                          " AND next_check_at<=?", (now + lease_s, mid, due_at, now)).rowcount == 1
 
     def update_monitor(self, org_id: str, mid: str, **f: Any) -> None:
         allowed = {"interval_min", "enabled", "status", "last_check_at", "next_check_at", "baseline"}

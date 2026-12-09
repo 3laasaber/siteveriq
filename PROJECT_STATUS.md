@@ -195,8 +195,9 @@ Status: **implemented and tested locally, not accepted**. The owner approved sep
 for the full remaining scope. Details and the test for each control are in `docs/architecture.md`.
 
 - **Domain ownership:** verify with a DNS TXT record or a file at `/.well-known/siteveriq-verify.txt`. Runs only
-  reach verified domains and their subdomains. An unverified hostname is refused before it is resolved, and IP
-  literals can never be verified. The HTTP check follows the same SSRF rules as runs, with no redirects.
+  reach the exact verified hostname (see the review follow-up below). An unverified hostname is refused before it
+  is resolved, and IP literals can never be verified. The HTTP check follows the same SSRF rules as runs, with no
+  redirects.
 - **Team:** invite by email (admin or member), revoke and re-invite, change roles, remove members, leave an
   organization, belong to several organizations and switch between them, create a new organization.
   - Owners manage everyone. Admins cannot touch owners.
@@ -224,6 +225,47 @@ Verification (local):
 
 Not verified: DNS verification against public DNS (unit-tested with a fake resolver), real SMTP delivery, and
 real-device Safari or mobile performance.
+
+### Supervisor review follow-up (comments on PR #7)
+Previous head `ac70665`: CI run 48326030959, 2 of 2 jobs passed (backend, web).
+
+- **Exact hostname only.** A proof now covers exactly its canonical hostname (lowercase, IDNA, no trailing dot).
+  Subdomains, parents and look-alikes such as `example.com.evil.net` each need their own proof. The earlier text
+  in this file, which said subdomains were covered, matched the old code and was the discrepancy the review
+  flagged.
+- **Proof expiry and re-checks.** A proof is valid for `SITEVERIQ_DOMAIN_PROOF_TTL_DAYS` (default 30) and is
+  shown as "Verification expired" afterwards.
+  - Verified domains can be checked again. A pass renews the proof; a failure revokes it at once (fail closed,
+    even if the failure is transient).
+  - Proofs recorded before this change get 30 days from their verification time.
+- **Fail closed at dispatch and during the run.** Each run carries an authorization check, bound to the
+  organization and the exact host. It is evaluated:
+  - when the worker picks up a queued run, which never starts if the proof is gone
+  - before every step
+  - immediately when a domain is removed or a re-check fails, which kills the browser worker mid-command
+
+  The stop reason is `authorization_revoked`.
+- **Cross-organization replay.** Proofs are per organization: another organization's published DNS value or HTTP
+  body never verifies this one, and is never accepted for its runs.
+- **Outbox exposure.** The dev outbox is off unless `SITEVERIQ_DEV_OUTBOX=true` and mail stays in the local
+  outbox. A preview can also restrict it to its synthetic demo domains (`SITEVERIQ_DEV_OUTBOX_DOMAINS`). Mail for
+  any other address, including reset and invitation tokens, then returns 404.
+- **Tests:**
+  - `test_domains.py` (40 tests; full `pytest` 164 passed, `playwright` 24 passed):
+    - exact-host coverage, and canonical equivalence of URL, case and trailing-dot spellings
+    - expiry and renewal
+    - revocation by a failed re-check
+    - a queued run refused at dispatch after delete, expiry or a failed re-check, with the real runner and no
+      worker started
+    - cross-organization DNS and HTTP replay
+  - `test_e2e.py`: a running browser run, blocked in a slow navigation, is stopped within seconds when its domain
+    is removed, and the worker process is gone.
+  - `test_accounts.py`: the preview outbox hides a password-reset email for a non-demo address.
+  - `domains.spec.ts`: shows the expiry date, and a re-check after the fixture removed its proof turns the domain
+    back to pending.
+  - Mutation checks:
+    - removing the dispatch check fails the 3 queued-run tests
+    - removing the revocation on delete fails the running-run test
 
 ## Milestone 3 — pricing engine, trials, marketplace, sandbox payments (2026-12-09, local; branch `claude/m3-billing-marketplace`)
 Status: **implemented and tested locally, not accepted**. No real payment provider is connected and no money
@@ -269,6 +311,59 @@ Verification (local):
 
 Not verified: Stripe test mode against Stripe's servers (no account), taxes and invoices (not implemented), and
 whether the cost rates match a real hosting bill.
+
+### Supervisor review follow-up (comment on PR #8)
+Previous head `d69c321`: CI run 48328626071, 2 of 2 jobs passed.
+
+- **Atomic reservations, org-wide AI budget.** The quota and AI-budget check and the charge commit in one
+  `BEGIN IMMEDIATE` transaction, replacing a lock that only worked within one process.
+  - Active runs count against the organization's AI budget at their reserved maximum, and finished runs at
+    their actual spend.
+  - With the check-to-charge window widened on purpose:
+    - 8 concurrent requests on a 2-run trial give exactly 2 runs
+    - 3 concurrent $4 AI reservations on a $10 budget give exactly 2
+    - without the transaction, both tests fail (mutation-checked)
+- **Payment binding.** Events must carry and match our record's organization, item, currency and amount.
+  Mismatched or unbound events change nothing.
+- **Out-of-order and duplicate events.**
+  - A refund that arrives before the success ends the payment, and nothing is granted.
+  - 8 concurrent deliveries (4 with the same event id, 4 with distinct ids) apply exactly once.
+- **Crash safety.** An event and its idempotency record commit together. A crash mid-way rolls back, and the
+  redelivery is applied. Without the transaction the test fails (mutation-checked).
+- **Refunds after use.**
+  - Only the unused part is refunded. The pro-rated amount is recorded: after using 10 of 25 credits, $5.40 of
+    $9.00.
+  - Used runs are never clawed back: balances never go negative, and the next pack is not reduced.
+  - A fully used payment cannot be refunded.
+- **Restart recovery.** Runs cut off by a restart are failed, and their run and AI reservation are returned at
+  start-up. Idempotent; the test fails without recovery (mutation-checked).
+- **Sandbox vs Stripe.** The notice and every payment row now say "Internal sandbox (not Stripe)". The Stripe test
+  adapter is still unexercised against Stripe (no account).
+- **Full cost model** (rates are assumptions in `SITEVERIQ_COST_*`, not bills). Quotes now include:
+  - browser time including start-up
+  - storage
+  - the AI budget, assumed fully spent
+  - email
+  - monitoring checks every 15 minutes
+  - card fees (2.9% + $0.30 assumed)
+
+  Each quote reports a margin check on the shown basis and on the worst case. At the default rates, every
+  catalogue item passes the 3× target in the worst case:
+
+  | Item | Price | Worst case |
+  |---|---|---|
+  | Starter | $19 | $1.39 |
+  | Pro | $79 | $18.27 |
+  | 25 runs | $9 | $0.88 |
+  | Monitoring for 1 domain | $5 | $0.59 for 30 days |
+
+  The one-time $5 monitoring pack covers only about **314 days** at the target margin, because its service is
+  ongoing. This is a pricing decision for the owner. The UI shows the breakdown and the worst case per offer.
+- **Tests:**
+  - `test_billing_integrity.py`: 13 new tests
+  - `test_billing.py`: 2 new cost tests
+  - `billing.spec.ts` checks the breakdown, the worst case, the sandbox label and the refunded amount
+  - full `pytest` gives 195 passed, including the browser suite; `playwright` gives 25 passed
 
 ## Milestone 4 — passive defensive monitoring (2026-12-09, local; branch `claude/m4-defensive-monitoring`)
 Status: **implemented and tested locally, not accepted**. Monitoring observes only. It never changes a
@@ -323,6 +418,28 @@ Verification (local):
 
 Not verified: DNS observations against public DNS (no DNS in CI), real SMTP delivery of alerts, behaviour with
 many monitors (the checks run in sequence in one thread), and real-device Safari.
+
+### Supervisor review follow-up (comment on PR #9)
+Previous head `066696d`: GitHub CI run 48334047617, 2/2 jobs (backend, web) succeeded.
+
+| Requested | What was done | Evidence |
+|---|---|---|
+| Exact-host authorization and expiry/revocation at dispatch; no requests after revocation | Ownership is re-read immediately before every request. It is an exact hostname match (from the M2 follow-up), with a proof that expires and is revoked by a failed re-check. A lapsed proof gives status `unverified` and no request, for scheduled and manual checks | `test_a_lapsed_proof_means_no_request_at_all` (the fixture request log is unchanged), `test_checks_stop_if_the_domain_is_no_longer_verified` |
+| Global and per-org scheduling and concurrency caps | 20 checks per pass and 5 per organization per pass; 4 concurrent checks per process and 2 per organization; a manual check over the cap answers 429. All four are settings | `test_one_organization_cannot_take_a_whole_scheduler_pass`, `test_concurrency_slots_cap_the_process_and_each_organization`, `test_a_busy_organization_gets_429_for_a_manual_check` |
+| Bounded DNS/TLS/HTTP deadlines | A 15 s watchdog over the whole HTTP exchange, TLS handshake included; a cut-off response is discarded. DNS shares a 10 s deadline, at most 5 s per lookup, and later lookups are skipped and labelled as skipped | `test_a_drip_feeding_server_cannot_hold_a_check_past_its_deadline` (a real socket server sending one byte every 100 ms; the probe returns after about 1 s with a 1 s deadline), `test_a_silent_tls_handshake_is_bounded_too`, `test_dns_lookups_share_one_deadline` |
+| Restart and duplicate-scheduler safety | A compare-and-set claim with a 120 s lease before each check. Exactly one of several schedulers wins; a claim abandoned by a crash becomes due again after the lease | `test_two_schedulers_ticking_at_once_check_a_due_monitor_once` (two `Monitoring` instances on one database, four threads: one check, one request), `test_an_abandoned_claim_becomes_due_again_after_its_lease` |
+| Label approval and rollback as a manual recommendation workflow | The UI says so in English and Arabic: "Hardening recommendations (manual workflow)", "Approved (you apply it)", "Rollback recorded", "How to undo it", plus a notice that SiteVeriq never changes the site, applies protections or performs rollbacks. The docs state that any future configuration-changing integration would be opt-in, separately authorized, reversible and off by default; none exists | `web/lib/i18n.ts`, `docs/architecture.md` |
+| Fixture-only staging package and health checks | Handled on the staging branch (`claude/m6-preview-staging`, PR #11) | see the preview section |
+
+Mutation checks:
+- A claim that always succeeds fails both duplicate-scheduler and lease tests.
+- Removing the per-organization pass cap fails the fairness test.
+- A deadline 100 times longer fails the drip test, which then takes 100 s.
+
+Verification (local): `pytest` gives **225 passed** (the 9 new tests are in `test_monitoring_scheduling.py`); `playwright` gives **27 passed**.
+
+Not verified: monitoring across several real processes and hosts (two schedulers were tested as two instances in one
+process sharing one SQLite file), and public DNS.
 
 ## AI API readiness (2026-12-09, local; branch `claude/m5-ai-readiness`)
 Status: **ready to connect, not connected**. No key is configured and nothing has been spent. Adding a key and
