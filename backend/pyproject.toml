@@ -1,0 +1,27 @@
+[project]
+name = "siteveriq"
+version = "0.1.0"
+description = "SiteVeriq evidence-based adaptive QA API and isolated browser worker"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.118,<0.119",
+  "uvicorn>=0.37,<0.38",
+  "playwright==1.63.0",
+  "anthropic>=2.18,<3",
+  "pydantic>=2.11,<3",
+  "python-multipart>=0.0.20",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.28"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["siteveriq*", "demo_shop*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["browser: launches a real Chromium via the isolated worker"]
