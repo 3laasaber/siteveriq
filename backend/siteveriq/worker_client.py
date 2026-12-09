@@ -1,0 +1,126 @@
+"""Parent-side handle for the isolated browser worker process."""
+
+from __future__ import annotations
+
+import json
+import os
+import queue
+import resource
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+from pathlib import Path
+
+
+class WorkerError(RuntimeError):
+    pass
+
+
+class WorkerTimeout(WorkerError):
+    pass
+
+
+def _limits(memory_mb: int):
+    def apply() -> None:
+        os.setsid()  # own process group: kill the browser tree in one call
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        resource.setrlimit(resource.RLIMIT_FSIZE, (50 * 1024 * 1024, 50 * 1024 * 1024))
+        if memory_mb > 0:
+            limit = memory_mb * 1024 * 1024
+            resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+
+    return apply
+
+
+class WorkerProcess:
+    def __init__(self, memory_mb: int = 0):
+        self._home = tempfile.TemporaryDirectory(prefix="siteveriq-worker-")
+        env = {
+            # Deliberately minimal: no API keys, tokens or proxy credentials.
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "HOME": self._home.name,
+            "TMPDIR": self._home.name,
+            "LANG": "C.UTF-8",
+            "PYTHONIOENCODING": "utf-8",
+            "PYTHONPATH": str(Path(__file__).resolve().parent.parent),
+        }
+        if os.environ.get("PLAYWRIGHT_BROWSERS_PATH"):
+            env["PLAYWRIGHT_BROWSERS_PATH"] = os.environ["PLAYWRIGHT_BROWSERS_PATH"]
+        self.proc = subprocess.Popen(
+            [sys.executable, "-m", "siteveriq.worker.main"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            cwd=self._home.name,
+            env=env,
+            preexec_fn=_limits(memory_mb),
+            text=True,
+            encoding="utf-8",
+            bufsize=1,
+        )
+        self._out: queue.Queue = queue.Queue()
+        self._stderr_tail: list[str] = []
+        threading.Thread(target=self._read_stdout, daemon=True).start()
+        threading.Thread(target=self._read_stderr, daemon=True).start()
+
+    def _read_stdout(self) -> None:
+        assert self.proc.stdout
+        for line in self.proc.stdout:
+            self._out.put(line)
+        self._out.put(None)
+
+    def _read_stderr(self) -> None:
+        assert self.proc.stderr
+        for line in self.proc.stderr:
+            self._stderr_tail.append(line.rstrip()[:300])
+            del self._stderr_tail[:-20]
+
+    @property
+    def pid(self) -> int:
+        return self.proc.pid
+
+    def call(self, msg: dict, timeout: float) -> dict:
+        if self.proc.poll() is not None:
+            raise WorkerError(f"worker exited with code {self.proc.returncode}: {self.stderr_tail()}")
+        assert self.proc.stdin
+        try:
+            self.proc.stdin.write(json.dumps(msg, ensure_ascii=False) + "\n")
+            self.proc.stdin.flush()
+        except (BrokenPipeError, OSError) as exc:
+            raise WorkerError(f"worker pipe closed: {self.stderr_tail()}") from exc
+        try:
+            line = self._out.get(timeout=max(0.1, timeout))
+        except queue.Empty as exc:
+            self.kill()
+            raise WorkerTimeout(f"worker command '{msg.get('cmd')}' exceeded {timeout:.1f}s") from exc
+        if line is None:
+            raise WorkerError(f"worker exited: {self.stderr_tail()}")
+        return json.loads(line)
+
+    def stderr_tail(self) -> str:
+        return " | ".join(self._stderr_tail[-5:])
+
+    def kill(self) -> None:
+        if self.proc.poll() is None:
+            try:
+                os.killpg(self.proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            try:
+                self.proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+        self._home.cleanup()
+
+    def close(self, timeout: float = 10.0) -> dict | None:
+        result = None
+        try:
+            if self.proc.poll() is None:
+                result = self.call({"cmd": "close"}, timeout)
+        except WorkerError:
+            result = None
+        finally:
+            self.kill()
+        return result

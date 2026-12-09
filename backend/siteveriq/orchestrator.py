@@ -1,0 +1,285 @@
+"""Run loop: observe -> derive candidates -> plan -> act -> check, under hard limits.
+
+Limits enforced here (never in a prompt): max steps, wall-clock deadline
+(every worker command gets at most the remaining time and the worker process
+is killed when it is exceeded), metered AI spend, cancellation between and
+during steps, scope and destructive-action filtering.
+"""
+
+from __future__ import annotations
+
+import shutil
+import time
+import traceback
+from pathlib import Path
+
+from . import checks
+from .budget import BudgetLimits, BudgetMeter
+from .config import Settings
+from .db import Database
+from .planner import AnthropicPlanner, HeuristicPlanner, PlanState, build_candidates
+from .scope import Target, looks_destructive, normalize_url, same_origin
+from .worker_client import WorkerError, WorkerProcess, WorkerTimeout
+
+INIT_TIMEOUT_S = 60.0
+
+
+class Cancelled(Exception):
+    pass
+
+
+class RunContext:
+    def __init__(self, run_id: str, target: Target, limits: BudgetLimits, planner_name: str,
+                 settings: Settings, db: Database, ai_client=None):
+        self.run_id = run_id
+        self.target = target
+        self.settings = settings
+        self.db = db
+        self.meter = BudgetMeter(limits)
+        self.state = PlanState()
+        self.planner_name = planner_name
+        self.ai_client = ai_client
+        self.artifact_dir = settings.data_dir / "artifacts" / run_id
+        self.usage = {
+            "steps": 0, "pages_observed": 0, "links_checked": 0, "browser_seconds": 0.0,
+            "ai_calls": 0, "ai_input_tokens": 0, "ai_output_tokens": 0, "ai_cost_usd": 0.0,
+            "ai_fallbacks": 0, "artifact_bytes": 0, "blocked_requests": 0, "worker_rss_kb": None,
+        }
+        self.links: dict[str, str] = {}  # safe in-scope link -> page where first found
+        self.checked_links: dict[str, int | None] = {}
+        self.recent: list[dict] = []
+        self.worker: WorkerProcess | None = None
+
+    # helpers
+    def event(self, level: str, message: str, **data) -> None:
+        self.db.add_event(self.run_id, level, message, data)
+
+    def kill_worker(self) -> None:
+        if self.worker is not None:
+            self.worker.kill()
+
+    def check_cancel(self) -> None:
+        if self.db.cancel_requested(self.run_id):
+            raise Cancelled()
+
+    def remaining(self, cap: float) -> float:
+        return max(0.5, min(cap, self.meter.remaining_seconds))
+
+    def call(self, msg: dict, cap: float | None = None) -> dict:
+        assert self.worker
+        return self.worker.call(msg, self.remaining(cap or self.settings.command_timeout_s))
+
+    def record_findings(self, items: list[dict]) -> int:
+        new = 0
+        for f in items:
+            if self.db.upsert_finding(self.run_id, f):
+                new += 1
+        return new
+
+    def absorb_links(self, obs: dict) -> None:
+        page = normalize_url(obs.get("url", ""))
+        for link in obs.get("links", []):
+            url = normalize_url(link["href"])
+            if not same_origin(url, self.target):
+                continue
+            if looks_destructive(url, link.get("text", "")):
+                if url not in self.links and not any(s.get("url") == url for s in self.state.skipped):
+                    self.state.skipped.append({"url": url, "reason": "destructive-looking link not followed"})
+                continue
+            self.links.setdefault(url, page)
+
+    def check_new_links(self) -> None:
+        budget = self.settings.max_links_checked - len(self.checked_links)
+        todo = [u for u in self.links if u not in self.checked_links][: max(0, budget)]
+        if not todo:
+            return
+        res = self.call({"cmd": "check_links", "urls": todo})
+        for r in res.get("results", []):
+            self.checked_links[r["url"]] = r.get("status")
+        self.usage["links_checked"] = len(self.checked_links)
+        self.record_findings(checks.analyze_links(res.get("results", []), self.links))
+
+    def candidate_links(self) -> list[str]:
+        return [u for u in self.links if (self.checked_links.get(u) or 0) < 400]
+
+    def save_usage(self) -> None:
+        self.usage["steps"] = self.meter.steps
+        self.usage["ai_cost_usd"] = round(self.meter.ai_spent_usd, 6)
+        self.usage["elapsed_seconds"] = round(self.meter.elapsed, 3)
+        self.db.update_run(self.run_id, usage=self.usage)
+
+    # the loop
+    def run(self) -> None:
+        db = self.db
+        db.update_run(self.run_id, status="running", started_at=time.time())
+        self.meter.start()
+        stop_reason, status, error = "no_more_actions", "completed", None
+        worker_started = None
+        try:
+            planner = HeuristicPlanner()
+            if self.planner_name == "ai":
+                planner = AnthropicPlanner(self.settings.ai, self.meter, client=self.ai_client)
+            self.check_cancel()
+            self.worker = WorkerProcess(self.settings.worker_memory_mb)
+            worker_started = time.monotonic()
+            self.event("info", "Isolated browser worker started", pid=self.worker.pid,
+                       host_resolver_rules=self.target.host_resolver_rules())
+            init = self.call({"cmd": "init", "config": {
+                "origin": self.target.origin,
+                "host_resolver_rules": self.target.host_resolver_rules(),
+                "artifact_dir": str(self.artifact_dir),
+                "nav_timeout_ms": 15000,
+            }}, INIT_TIMEOUT_S)
+            if not init.get("ok"):
+                raise WorkerError(f"worker init failed: {init.get('error')}")
+
+            action = {"type": "goto", "url": self.target.url}
+            decision_meta = {"planner": "seed", "rationale": "Open the target URL.", "candidate_id": f"visit:{self.target.url}",
+                             "kind": "visit"}
+            while True:
+                self.check_cancel()
+                reason = self.meter.exhausted_reason()
+                if reason:
+                    stop_reason = reason
+                    break
+                self.execute_step(action, decision_meta)
+                self.save_usage()
+                self.check_cancel()
+                if self.meter.exhausted_reason():
+                    stop_reason = self.meter.exhausted_reason()
+                    break
+                # Plan the next step from what was actually observed.
+                last_obs = self.last_obs or {}
+                cands = build_candidates(last_obs, self.target, self.state, self.candidate_links())
+                context = {
+                    "page": {"url": last_obs.get("url"), "title": last_obs.get("title"),
+                             "headings": [h["text"] for h in last_obs.get("headings", [])][:10]},
+                    "recent_steps": self.recent,
+                }
+                decision = planner.choose(cands, context)
+                for k, v in decision.usage.items():
+                    if k in self.usage and isinstance(v, (int, float)):
+                        self.usage[k] = (self.usage[k] or 0) + v
+                if decision.planner != "ai" and self.planner_name == "ai":
+                    self.usage["ai_fallbacks"] += 1
+                if decision.candidate is None:
+                    stop_reason = "planner_stop" if decision.planner == "ai" else "no_more_actions"
+                    self.event("info", decision.rationale)
+                    break
+                c = decision.candidate
+                self.state.done.add(c.id)
+                action = c.action
+                decision_meta = {"planner": decision.planner, "rationale": decision.rationale,
+                                 "candidate_id": c.id, "kind": c.kind}
+        except Cancelled:
+            status, stop_reason = "cancelled", "cancelled"
+            self.event("warning", "Run cancelled by user; worker terminated.")
+        except Exception as exc:  # noqa: BLE001 - surface the real error, never hide it
+            if self.db.cancel_requested(self.run_id):
+                # Cancel kills the worker mid-command; the broken pipe is expected.
+                status, stop_reason = "cancelled", "cancelled"
+                self.event("warning", "Run cancelled by user; worker terminated.")
+            elif isinstance(exc, WorkerTimeout) and self.meter.remaining_seconds <= 1:
+                stop_reason = "max_seconds"
+                self.event("warning", f"Time budget reached during a worker command; worker killed. ({exc})")
+            else:
+                status, stop_reason, error = "failed", "error", f"{type(exc).__name__}: {exc}"
+                self.event("error", "Run failed", error=error, trace=traceback.format_exc()[-2000:])
+        finally:
+            if self.worker is not None:
+                if status == "cancelled":
+                    self.worker.kill()
+                    closed = None
+                else:
+                    closed = self.worker.close()
+                if closed:
+                    self.usage["worker_rss_kb"] = closed.get("rss_kb")
+            if worker_started is not None:
+                self.usage["browser_seconds"] = round(time.monotonic() - worker_started, 3)
+            self.usage["artifact_bytes"] = _dir_bytes(self.artifact_dir)
+            self.usage["skipped"] = self.state.skipped[:50]
+            self.save_usage()
+            db.update_run(self.run_id, status=status, stop_reason=stop_reason, error=error, finished_at=time.time())
+            self.event("info", f"Run finished: {status} ({stop_reason})")
+
+    last_obs: dict | None = None
+    last_action_url: str | None = None
+
+    def execute_step(self, action: dict, meta: dict) -> None:
+        idx = self.meter.steps + 1
+        started = time.time()
+        t0 = time.monotonic()
+        self.last_action_url = action.get("url") or (self.last_obs or {}).get("url")
+        if action["type"] == "goto":
+            result = self.call({"cmd": "goto", "url": action["url"]})
+            url = normalize_url(action["url"])
+            self.state.visits[url] = self.state.visits.get(url, 0) + 1
+            self.state.visit_version[url] = self.state.state_version
+        elif action["type"] == "fill_submit":
+            result = self.call({"cmd": "fill_submit", "form": action["form"], "values": action["values"],
+                                "submit": action.get("submit")})
+            if result.get("submitted"):
+                self.state.state_version += 1
+        else:
+            raise ValueError(f"unsupported action {action['type']}")
+        self.meter.record_step()
+        obs = result.get("observation") or {}
+        if obs:
+            self.usage["pages_observed"] += 1
+            self.usage["blocked_requests"] += len((obs.get("signals") or {}).get("blocked_requests", []))
+            self.last_obs = obs
+            self.absorb_links(obs)
+            # Observed landing URL counts as a visit too (redirects after submit).
+            landed = normalize_url(obs.get("url", ""))
+            posted_back = action["type"] == "fill_submit" and landed == normalize_url(self.last_action_url or "")
+            if landed and same_origin(landed, self.target) and not posted_back:
+                self.state.visit_version[landed] = self.state.state_version
+        is_submit = action["type"] == "fill_submit"
+        found, passed = checks.analyze_page(obs, idx, is_form_submit=is_submit)
+        if is_submit:
+            f2, p2 = checks.analyze_form_submit(action, result, idx)
+            found += f2
+            passed += p2
+        new = self.record_findings(found)
+        outcome = {
+            "ok": result.get("ok"),
+            "error": result.get("error"),
+            "submitted": result.get("submitted"),
+            "native_validation": result.get("native_validation"),
+            "fill_errors": result.get("fill_errors"),
+            "title": obs.get("title"),
+            "lang": obs.get("lang"),
+            "dir": obs.get("dir"),
+            "alerts": obs.get("alerts"),
+            "signals": obs.get("signals"),
+            "passed_checks": passed,
+            "new_findings": new,
+            "candidate_id": meta["candidate_id"],
+            "kind": meta["kind"],
+        }
+        status_code = (obs.get("signals") or {}).get("main_status")
+        self.db.add_step(self.run_id, {
+            "idx": idx, "action": _public_action(action), "planner": meta["planner"], "rationale": meta["rationale"],
+            "outcome": outcome, "url": obs.get("url"), "status_code": status_code,
+            "screenshot": obs.get("screenshot"), "screenshot_sha256": obs.get("screenshot_sha256"),
+            "started_at": started, "duration_ms": int((time.monotonic() - t0) * 1000),
+        })
+        self.recent.append({"step": idx, "action": meta["candidate_id"], "status": status_code,
+                            "title": obs.get("title"), "new_findings": new})
+        self.check_cancel()
+        if not self.meter.exhausted_reason():
+            self.check_new_links()
+
+
+def _public_action(action: dict) -> dict:
+    return dict(action)
+
+
+def _dir_bytes(path: Path) -> int:
+    if not path.exists():
+        return 0
+    return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
+
+
+def delete_artifacts(settings: Settings, run_id: str) -> None:
+    shutil.rmtree(settings.data_dir / "artifacts" / run_id, ignore_errors=True)
