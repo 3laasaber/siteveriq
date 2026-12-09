@@ -5,7 +5,10 @@ An organization may run QA only against hosts it has proven it controls, by eith
 * DNS: a TXT record at ``_siteveriq.<domain>`` whose value is ``siteveriq-verify=<token>``; or
 * HTTP: ``/.well-known/siteveriq-verify.txt`` on the domain whose body is the token.
 
-A verified domain covers the domain itself and its subdomains. The HTTP check goes through the same
+A verified domain covers exactly that canonical hostname: never its subdomains or its parent, and only
+for the organization that proved it. A proof is valid for SITEVERIQ_DOMAIN_PROOF_TTL_DAYS (30 by
+default); after that, or as soon as a re-check fails, the hostname is unverified again. Runs and
+monitors re-check this when they are dispatched and before every step. The HTTP check goes through the same
 SSRF rules as runs (``scope.validate_target``), connects only to the validated address, follows no
 redirects and reads at most a few hundred bytes. Hosts listed in SITEVERIQ_ALLOWED_PRIVATE_TARGETS are
 operator-approved local fixtures; they are exempt from verification but can still be verified (for tests).
@@ -95,9 +98,19 @@ def normalize_domain(value: str, settings: Settings) -> str:
     return host
 
 
+def canonical_host(host: str) -> str:
+    """Lowercase ASCII hostname without a trailing dot (IDNA-encoded when needed); '' if invalid."""
+    host = (host or "").strip().rstrip(".").lower()
+    try:
+        return host.encode("idna").decode("ascii") if host and not host.isascii() else host
+    except UnicodeError:
+        return ""
+
+
 def covers(verified: Iterable[str], host: str) -> bool:
-    host = host.rstrip(".").lower()
-    return any(host == d or host.endswith("." + d) for d in verified)
+    """True only for an exact match with a verified hostname (subdomains need their own proof)."""
+    host = canonical_host(host)
+    return bool(host) and host in {canonical_host(d) for d in verified}
 
 
 def txt_name(domain: str) -> str:

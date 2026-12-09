@@ -1,6 +1,7 @@
 """Domain ownership verification: parsing, DNS and HTTP checks, and enforcement on run creation."""
 
 from dataclasses import replace
+import time
 
 import httpx
 import pytest
@@ -42,11 +43,24 @@ def test_approved_fixture_host_can_be_listed(fixture_settings, shop_url):
     assert dom.normalize_domain(shop_url, fixture_settings) == "127.0.0.1"
 
 
-def test_coverage_is_domain_and_subdomains_only():
+def test_coverage_is_the_exact_canonical_hostname_only():
     v = ["example.com"]
-    assert dom.covers(v, "example.com") and dom.covers(v, "www.example.com") and dom.covers(v, "a.b.example.com")
-    assert not dom.covers(v, "notexample.com") and not dom.covers(v, "example.com.evil.net")
+    assert dom.covers(v, "example.com") and dom.covers(v, "EXAMPLE.com.") and dom.covers(v, " example.com ")
+    # Neither subdomains nor parents nor look-alikes: each hostname needs its own proof.
+    for host in ("www.example.com", "a.b.example.com", "com", "notexample.com", "example.com.evil.net",
+                 "example.co", "xample.com", "", "."):
+        assert not dom.covers(v, host), host
+    assert not dom.covers(["www.example.com"], "example.com")
     assert not dom.covers([], "example.com")
+    # Internationalized names compare in their canonical (IDNA) form.
+    assert dom.covers(["xn--bcher-kva.de"], "BÜCHER.de.")
+    assert not dom.covers(["xn--bcher-kva.de"], "bucher.de")
+
+
+@pytest.mark.parametrize("raw", ["Example.COM", "https://example.com:443/a?b#c", "example.com.",
+                                 "HTTP://EXAMPLE.COM"])
+def test_equivalent_spellings_canonicalize_to_one_hostname(settings, raw):
+    assert dom.normalize_domain(raw, settings) == "example.com"
 
 
 # ---------- DNS ----------
@@ -154,12 +168,14 @@ def test_domain_lifecycle_and_run_gate(app, fake_checks, monkeypatch):
     r = a.post(f"/api/domains/{d['id']}/verify", json={"method": "dns"})
     assert r.json()["status"] == "verified" and r.json()["method"] == "dns"
 
-    # Now the domain and its subdomains pass the ownership gate (the budget error proves we got past it).
-    for url in ("https://acme-store.com/", "https://shop.acme-store.com/"):
+    # Now exactly that hostname passes the ownership gate (the budget error proves we got past it).
+    for url in ("https://acme-store.com/", "https://ACME-store.com./x"):
         r = a.post("/api/runs", json=OK_RUN | {"target_url": url, "max_steps": 10_000})
         assert r.status_code == 400 and "max_steps" in r.json()["detail"], r.text
-    r = a.post("/api/runs", json=OK_RUN | {"target_url": "https://acme-store.com.evil.net/"})
-    assert r.status_code == 403
+    # Subdomains and look-alikes are not covered by the parent's proof.
+    for url in ("https://shop.acme-store.com/", "https://acme-store.com.evil.net/"):
+        r = a.post("/api/runs", json=OK_RUN | {"target_url": url})
+        assert r.status_code == 403, url
 
     assert a.delete(f"/api/domains/{d['id']}").status_code == 200
     r = a.post("/api/runs", json=OK_RUN | {"target_url": "https://acme-store.com/"})
@@ -222,3 +238,107 @@ def test_fixture_http_verification_end_to_end(fixture_settings, shop_url):
         assert r.json()["status"] == "verified", r.text
     finally:
         httpx.post(f"{shop_url}/__fixture/verification", content=b"")
+
+
+# ---------- expiry, re-checks and revocation of queued and running work ----------
+PUBLIC_IP = "93.184.215.14"
+
+
+@pytest.fixture
+def public_dns(monkeypatch):
+    """Resolve every name to one public address, so run creation passes SSRF checks without a network."""
+    import socket
+
+    def fake(host, *args, **kwargs):
+        return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (PUBLIC_IP, 443))]
+
+    monkeypatch.setattr(socket, "getaddrinfo", fake)
+
+
+@pytest.fixture
+def captured(app, monkeypatch):
+    """Keep submitted runs queued (not executed) so the test controls dispatch."""
+    runs = []
+    monkeypatch.setattr(app.state.runner, "submit", runs.append)
+    return runs
+
+
+def verified_domain(app, client, fake_checks, host="acme-store.com"):
+    d = client.post("/api/domains", json={"domain": host}).json()
+    fake_checks[f"_siteveriq.{host}"] = d["instructions"]["dns"]["value"]
+    r = client.post(f"/api/domains/{d['id']}/verify", json={"method": "dns"}).json()
+    assert r["status"] == "verified" and r["proof_expires_at"] > time.time() + 29 * 86400
+    return d
+
+
+def test_proof_expires_and_can_be_renewed(app, fake_checks, public_dns, captured):
+    a = tenant_client(app, "owner@a.test", "A Org")
+    d = verified_domain(app, a, fake_checks)
+    assert a.post("/api/runs", json=OK_RUN | {"target_url": "https://acme-store.com/"}).status_code == 201
+
+    app.state.db._exec("UPDATE domains SET proof_expires_at=?", (time.time() - 1,))
+    assert a.get("/api/domains").json()["domains"][0]["status"] == "expired"
+    r = a.post("/api/runs", json=OK_RUN | {"target_url": "https://acme-store.com/"})
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "domain_not_verified"
+
+    # A fresh check renews the proof.
+    app.state.db._exec("UPDATE domains SET last_checked_at=0")
+    assert a.post(f"/api/domains/{d['id']}/verify", json={"method": "dns"}).json()["status"] == "verified"
+    assert a.post("/api/runs", json=OK_RUN | {"target_url": "https://acme-store.com/"}).status_code == 201
+
+
+def test_failed_recheck_revokes_a_verified_domain(app, fake_checks, public_dns, captured):
+    a = tenant_client(app, "owner@a.test", "A Org")
+    d = verified_domain(app, a, fake_checks)
+    del fake_checks["_siteveriq.acme-store.com"]  # the owner removed the TXT record
+    app.state.db._exec("UPDATE domains SET last_checked_at=0")
+    r = a.post(f"/api/domains/{d['id']}/verify", json={"method": "dns"}).json()
+    assert r["status"] == "pending" and r["proof_expires_at"] is None
+    assert a.post("/api/runs", json=OK_RUN | {"target_url": "https://acme-store.com/"}).status_code == 403
+
+
+@pytest.mark.parametrize("revoke", ["delete", "expire", "failed_recheck"])
+def test_queued_run_never_starts_after_revocation(app, fake_checks, public_dns, captured, revoke):
+    a = tenant_client(app, "owner@a.test", "A Org")
+    d = verified_domain(app, a, fake_checks)
+    run_id = a.post("/api/runs", json=OK_RUN | {"target_url": "https://acme-store.com/"}).json()["id"]
+    (ctx,) = captured
+    assert ctx.authorize is not None and ctx.authorize() is None
+
+    if revoke == "delete":
+        assert a.delete(f"/api/domains/{d['id']}").status_code == 200
+    elif revoke == "expire":
+        app.state.db._exec("UPDATE domains SET proof_expires_at=?", (time.time() - 1,))
+    else:
+        del fake_checks["_siteveriq.acme-store.com"]
+        app.state.db._exec("UPDATE domains SET last_checked_at=0")
+        a.post(f"/api/domains/{d['id']}/verify", json={"method": "dns"})
+    assert "no longer verified" in ctx.authorize()
+
+    # Dispatch through the real runner: it must refuse before starting a worker or touching the network.
+    started = []
+    ctx.run = lambda: started.append(True)
+    from siteveriq.api import Runner
+
+    Runner.submit(app.state.runner, ctx)
+    app.state.runner.pool.shutdown(wait=True)
+    run = a.get(f"/api/runs/{run_id}").json()
+    assert started == []
+    assert run["status"] == "cancelled" and run["stop_reason"] == "authorization_revoked"
+    assert any(e["message"].startswith("Run not started: ownership") for e in run["events"])
+
+
+def test_another_orgs_proof_never_authorizes_this_org(app, fake_checks, public_dns, captured):
+    a = tenant_client(app, "owner@a.test", "A Org")
+    b = tenant_client(app, "owner@b.test", "B Org")
+    verified_domain(app, a, fake_checks)
+    # B lists the same hostname; A's published record (A's token) must not verify B, even replayed via HTTP.
+    db_ = b.post("/api/domains", json={"domain": "acme-store.com"}).json()
+    a_token = app.state.db.list_domains(app.state.db._exec("SELECT org_id FROM domains WHERE status='verified'")
+                                        .fetchone()[0])[0]["token"]
+    app.state.check_http = lambda host, token, settings: dom.CheckResult(token == a_token, "replayed body")
+    for method in ("dns", "http"):
+        app.state.db._exec("UPDATE domains SET last_checked_at=0")
+        assert b.post(f"/api/domains/{db_['id']}/verify", json={"method": method}).json()["status"] == "pending"
+    assert b.post("/api/runs", json=OK_RUN | {"target_url": "https://acme-store.com/"}).status_code == 403
+    assert len(captured) == 0
