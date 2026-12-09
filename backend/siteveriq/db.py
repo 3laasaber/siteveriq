@@ -106,6 +106,24 @@ CREATE TABLE IF NOT EXISTS events (
 TERMINAL = ("completed", "cancelled", "failed")
 
 
+class _Result:
+    """Rows of a finished statement (see Database._exec)."""
+
+    __slots__ = ("_rows", "rowcount", "lastrowid")
+
+    def __init__(self, rows: list, rowcount: int, lastrowid: int | None):
+        self._rows, self.rowcount, self.lastrowid = rows, rowcount, lastrowid
+
+    def fetchone(self):
+        return self._rows[0] if self._rows else None
+
+    def fetchall(self) -> list:
+        return self._rows
+
+    def __iter__(self):
+        return iter(self._rows)
+
+
 class Database:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -138,9 +156,15 @@ class Database:
         self._conn.execute("CREATE INDEX IF NOT EXISTS runs_org_created ON runs(org_id, created_at)")
         self._conn.execute("CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)")
 
-    def _exec(self, sql: str, params: tuple = ()) -> sqlite3.Cursor:
+    def _exec(self, sql: str, params: tuple = ()) -> "_Result":
+        """Run a statement and read all of its rows while holding the lock.
+
+        The connection is shared by request and run threads; a cursor read after the lock is released can
+        observe another thread's statement, so results are always materialized inside the lock.
+        """
         with self._lock:
-            return self._conn.execute(sql, params)
+            cur = self._conn.execute(sql, params)
+            return _Result(cur.fetchall(), cur.rowcount, cur.lastrowid)
 
     # runs
     def create_run(self, *, org_id: str, created_by: str, target_url: str, origin: str, planner: str,
