@@ -3,7 +3,13 @@ import { expect, test, type Page } from "@playwright/test";
 
 const SHOP = "http://127.0.0.1:8100/";
 
+async function settled(page: Page) {
+  // Entrance animations fade content in; measure contrast on the final frame.
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+}
+
 async function axe(page: Page) {
+  await settled(page);
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
 }

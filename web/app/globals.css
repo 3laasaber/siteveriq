@@ -190,6 +190,7 @@ code, .mono { font-family: var(--mono); font-size: 0.86em; overflow-wrap: anywhe
 }
 .bento { display: grid; gap: 14px; grid-template-columns: repeat(12, 1fr); }
 .bento > * { grid-column: span 12; min-width: 0; }
+.bento > .span-3 { grid-column: span 6; } /* compact metrics sit two per row on phones */
 @media (min-width: 761px) {
   .span-3 { grid-column: span 6; } .span-4 { grid-column: span 6; } .span-5 { grid-column: span 12; }
   .span-7 { grid-column: span 12; } .span-8 { grid-column: span 12; }
@@ -296,6 +297,7 @@ pre { overflow-x: auto; }
 }
 .daynight[aria-checked="true"] .orb { transform: translateX(52px); }
 [dir="rtl"] .daynight[aria-checked="true"] .orb { transform: translateX(-52px); }
+[dir="rtl"] .daynight .scene { transform: scaleX(-1); } /* mirror the landscape so the orb starts away from the sun */
 .daynight:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 
 /* ---------- motion ---------- */

@@ -4,7 +4,7 @@ Last updated: 2026-12-09. Only measured, reproducible results are recorded here.
 | Milestone | State |
 |---|---|
 | 1 — Real adaptive QA vertical slice (#1) | Implemented in PR https://github.com/3laasaber/siteveriq/pull/6 (draft, awaiting owner review). CI green on GitHub at `c861961` (run 48267826413). |
-| 2 — Workspace, tenancy, themes (#2) | Not started |
+| 2 — Workspace, tenancy, themes (#2) | In progress: design system and real-data workspace UI verified locally; auth, tenant isolation, org branding and white-label reports not started |
 | 3 — Cost engine, marketplace, sandbox payments (#3) | Not started |
 | 4 — Defensive monitoring, release gates (#4) | Not started |
 
@@ -73,6 +73,35 @@ enterprise and custom themes; white-label reports. Supervisor review: current UI
 the approved premium mobile-first design (reference: draft PR #5). The deterministic planner must not be presented
 as autonomous AI; the AI planner stays unverified until a credentialed run on the synthetic fixture is measured.
 
+## Milestone 2 — design system, verified locally (2026-12-09)
+Scope done: persistent shell with a floating forest-green pill rail (bottom pill nav at 760px and below); bento
+overview built only from `/api/overview` (stored runs, steps, findings, browser time, AI spend); runs list; settings
+for palette (Forest/Mint, Standard, Enterprise), appearance (system, light, dark with a restrained forest glow, OLED),
+language, motion and custom accents. A custom accent is applied only if it reaches 4.5:1 against both the surface and
+its own text colour. A glass day/night switch (role=switch, keyboard operable, state saved) and EN/AR with RTL are
+included. Short staggered entrances are disabled by `prefers-reduced-motion` or the in-app motion setting. There is no
+heavy blur. The defence card states "Not connected" and nothing is simulated.
+
+Command: `cd web && npm run build && npx playwright test` gives **13 passed** (9 design + 4 run-flow tests) against the
+real API, worker and synthetic fixture. Coverage:
+- axe WCAG 2.1 A/AA with zero violations on overview, run and settings for all 3 palettes x light/dark/OLED (27 page states)
+- preferences persist across reload; the switch works by keyboard
+- a low-contrast accent (#ffe066) is rejected and a compliant one (#7a1f5c) is applied
+- reduced motion through both the system setting and the override
+- no horizontal overflow at 360/390/430 px in EN and AR
+
+Measured (`next start` production build, headless Chromium, 1280x800, local), from `docs/evidence/m2/m2-performance.json`:
+- TTFB 2.9 ms, DOMContentLoaded 21 ms, load 81 ms
+- LCP 60 ms, CLS 0, 0 long tasks
+- client navigations 70-91 ms; theme toggles 27-48 ms
+
+Evidence in `docs/evidence/m2/`: desktop overview screenshots in every palette and appearance, Arabic overview, run and
+settings pages, and mobile screenshots at 360/390/430 px. There is also a screen recording of navigation and theme
+changes (`m2-navigation-and-theme.webm`). All of it was produced by the test suite from a real run on the fixture.
+
+Not done yet in M2: authentication, tenant-isolated data and tests, server-side per-user preferences, org branding,
+white-label reports, localized finding text. Preferences are stored in the browser only.
+
 ## Required evidence per milestone
 - PR and commit links
 - Actual commands and test results, including failures
@@ -85,7 +114,7 @@ as autonomous AI; the AI planner stays unverified until a credentialed run on th
 - [ ] Functional QA and deterministic evidence verified (local and CI on synthetic fixture: yes; owner review pending)
 - [ ] Budget reservation, enforcement, cancellation and refund tests (reservation/enforcement/cancel: local yes; refunds: M3)
 - [ ] Tenant isolation and SSRF/scope enforcement tests (SSRF/scope: local yes; tenancy: M2)
-- [ ] Arabic/English and accessible theme tests (UI EN/AR + light/dark axe: yes; full theme set: M2)
+- [ ] Arabic/English and accessible theme tests (UI EN/AR + 3 palettes x light/dark/OLED axe + custom accent contrast: local yes)
 - [ ] Payment sandbox webhook/idempotency tests
 - [ ] Defensive monitoring shadow-mode and rollback tests
 - [ ] Privacy/terms, operational support and owner approval

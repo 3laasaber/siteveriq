@@ -4,24 +4,51 @@ import fs from "node:fs";
 import path from "node:path";
 
 // Evidence (screenshots, videos, performance JSON) is written here.
-const OUT = process.env.SITEVERIQ_EVIDENCE_DIR ?? path.join(__dirname, "../test-results/evidence");
+const OUT =
+  process.env.SITEVERIQ_EVIDENCE_DIR ??
+  path.join(__dirname, "../test-results/evidence");
 fs.mkdirSync(OUT, { recursive: true });
 
 const PALETTES = ["forest", "standard", "enterprise"] as const;
 const APPEARANCES = ["light", "dark", "oled"] as const;
 const WIDTHS = [360, 390, 430] as const;
 
+async function settled(page: Page) {
+  // Entrance animations fade content in; measure contrast on the final frame.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((a) => a.playState !== "running"),
+  );
+}
+
 async function axe(page: Page, label: string) {
-  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  expect(r.violations.map((v) => `${label} ${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`)).toEqual([]);
+  await settled(page);
+  const r = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  expect(
+    r.violations.map(
+      (v) =>
+        `${label} ${v.id}: ${v.nodes
+          .map((n) => n.target.join(" "))
+          .slice(0, 3)
+          .join(" | ")}`,
+    ),
+  ).toEqual([]);
 }
 
 async function setPrefs(page: Page, prefs: Record<string, unknown>) {
-  await page.evaluate((p) => localStorage.setItem("sv-prefs-v1", JSON.stringify(p)), prefs);
+  await page.evaluate(
+    (p) => localStorage.setItem("sv-prefs-v1", JSON.stringify(p)),
+    prefs,
+  );
 }
 
 async function noHorizontalOverflow(page: Page) {
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  const overflow = await page.evaluate(
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
+  );
   expect(overflow).toBeLessThanOrEqual(0);
 }
 
@@ -30,7 +57,12 @@ let runId = "";
 test.beforeAll(async ({ request }) => {
   // Real data for the dashboard: one completed run on the synthetic fixture.
   const r = await request.post("/api/runs", {
-    data: { target_url: "http://127.0.0.1:8100/", max_steps: 30, max_seconds: 180, authorization_confirmed: true },
+    data: {
+      target_url: "http://127.0.0.1:8100/",
+      max_steps: 30,
+      max_seconds: 180,
+      authorization_confirmed: true,
+    },
   });
   expect(r.status()).toBe(201);
   runId = (await r.json()).id;
@@ -43,15 +75,23 @@ test.beforeAll(async ({ request }) => {
   throw new Error("fixture run did not complete");
 });
 
-test("every palette × appearance passes axe on overview, run evidence and settings", async ({ page }) => {
+test("every palette × appearance passes axe on overview, run evidence and settings", async ({
+  page,
+}) => {
   await page.goto("/");
   for (const palette of PALETTES) {
     for (const appearance of APPEARANCES) {
       await setPrefs(page, { palette, appearance });
       for (const url of ["/", `/runs/${runId}`, "/settings"]) {
         await page.goto(url);
-        await expect(page.locator("html")).toHaveAttribute("data-appearance", appearance);
-        await expect(page.locator("html")).toHaveAttribute("data-palette", palette);
+        await expect(page.locator("html")).toHaveAttribute(
+          "data-appearance",
+          appearance,
+        );
+        await expect(page.locator("html")).toHaveAttribute(
+          "data-palette",
+          palette,
+        );
         await expect(page.locator("main h1")).toBeVisible();
         await axe(page, `${palette}/${appearance} ${url}`);
       }
@@ -59,14 +99,19 @@ test("every palette × appearance passes axe on overview, run evidence and setti
   }
 });
 
-test("theme choice persists across reloads and navigations; switch works by keyboard", async ({ page }) => {
+test("theme choice persists across reloads and navigations; switch works by keyboard", async ({
+  page,
+}) => {
   await page.goto("/settings");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.getByRole("radio", { name: "Enterprise" }).check();
   await page.getByTestId("appearance-oled").check();
   await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-palette", "enterprise");
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-palette",
+    "enterprise",
+  );
   await expect(page.locator("html")).toHaveAttribute("data-appearance", "oled");
   await page.getByTestId("nav-overview").click();
   await expect(page.locator("html")).toHaveAttribute("data-appearance", "oled");
@@ -77,62 +122,110 @@ test("theme choice persists across reloads and navigations; switch works by keyb
   await sw.focus();
   await page.keyboard.press("Space");
   await expect(sw).toHaveAttribute("aria-checked", "false");
-  await expect(page.locator("html")).toHaveAttribute("data-appearance", "light");
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-appearance",
+    "light",
+  );
   await page.keyboard.press("Enter");
   await expect(page.locator("html")).toHaveAttribute("data-appearance", "dark");
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-appearance", "dark");
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("sv-prefs-v1") ?? "{}"));
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("sv-prefs-v1") ?? "{}"),
+  );
   expect(saved).toMatchObject({ palette: "enterprise", appearance: "dark" });
 });
 
-test("custom accents are applied only when they meet WCAG AA", async ({ page }) => {
+test("custom accents are applied only when they meet WCAG AA", async ({
+  page,
+}) => {
   await page.goto("/settings");
   await setPrefs(page, { palette: "forest", appearance: "light" });
   await page.reload();
   const input = page.getByTestId("accentLight-input");
   await input.fill("#ffe066"); // pale yellow on off-white: fails
-  await expect(page.getByTestId("accentLight-status")).toHaveAttribute("data-ok", "false");
-  expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--accent"))).toBe("");
+  await expect(page.getByTestId("accentLight-status")).toHaveAttribute(
+    "data-ok",
+    "false",
+  );
+  expect(
+    await page.evaluate(() =>
+      document.documentElement.style.getPropertyValue("--accent"),
+    ),
+  ).toBe("");
   await input.fill("#7a1f5c"); // deep plum: passes
-  await expect(page.getByTestId("accentLight-status")).toHaveAttribute("data-ok", "true");
-  expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--accent"))).toBe("#7a1f5c");
+  await expect(page.getByTestId("accentLight-status")).toHaveAttribute(
+    "data-ok",
+    "true",
+  );
+  expect(
+    await page.evaluate(() =>
+      document.documentElement.style.getPropertyValue("--accent"),
+    ),
+  ).toBe("#7a1f5c");
   await page.reload();
-  expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--accent"))).toBe("#7a1f5c");
+  expect(
+    await page.evaluate(() =>
+      document.documentElement.style.getPropertyValue("--accent"),
+    ),
+  ).toBe("#7a1f5c");
   await axe(page, "custom accent");
   await page.evaluate(() => localStorage.clear());
 });
 
-test("reduced motion: system setting and in-app override disable animation", async ({ page }) => {
+test("reduced motion: system setting and in-app override disable animation", async ({
+  page,
+}) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
-  const anim = () => page.locator(".page-enter").first().evaluate((el) => getComputedStyle(el).animationName);
+  const anim = () =>
+    page
+      .locator(".page-enter")
+      .first()
+      .evaluate((el) => getComputedStyle(el).animationName);
   expect(await anim()).toBe("none");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await setPrefs(page, { motion: "reduce" });
   await page.reload();
   expect(await anim()).toBe("none");
   const sw = page.getByTestId("daynight");
-  expect(await sw.evaluate((el) => getComputedStyle(el).transitionDuration)).toMatch(/^0s/);
+  expect(
+    await sw.evaluate((el) => getComputedStyle(el).transitionDuration),
+  ).toMatch(/^0s/);
   await setPrefs(page, {});
   await page.reload();
   expect(await anim()).toBe("rise");
 });
 
 for (const width of WIDTHS) {
-  test(`mobile ${width}px: no overflow, bottom navigation reachable, EN and AR screenshots`, async ({ page }) => {
+  test(`mobile ${width}px: no overflow, bottom navigation reachable, EN and AR screenshots`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height: 844 });
     for (const lang of ["en", "ar"] as const) {
       for (const appearance of ["light", "dark"] as const) {
         await page.goto("/");
         await setPrefs(page, { lang, palette: "forest", appearance });
-        for (const [name, url] of [["overview", "/"], ["run", `/runs/${runId}`], ["settings", "/settings"]] as const) {
+        for (const [name, url] of [
+          ["overview", "/"],
+          ["run", `/runs/${runId}`],
+          ["settings", "/settings"],
+        ] as const) {
           await page.goto(url);
-          await expect(page.locator("html")).toHaveAttribute("dir", lang === "ar" ? "rtl" : "ltr");
+          await expect(page.locator("html")).toHaveAttribute(
+            "dir",
+            lang === "ar" ? "rtl" : "ltr",
+          );
           await expect(page.getByTestId("nav-runs")).toBeVisible();
           await noHorizontalOverflow(page);
           if (appearance === "light" || name === "overview") {
-            await page.screenshot({ path: path.join(OUT, `m2-${width}-${lang}-${appearance}-${name}.png`) });
+            await settled(page);
+            await page.screenshot({
+              path: path.join(
+                OUT,
+                `m2-${width}-${lang}-${appearance}-${name}.png`,
+              ),
+            });
           }
         }
       }
@@ -151,40 +244,70 @@ test("desktop screenshots in every palette, EN and AR", async ({ page }) => {
       await page.goto("/");
       await expect(page.getByTestId("overview")).toBeVisible();
       await noHorizontalOverflow(page);
-      await page.screenshot({ path: path.join(OUT, `m2-desktop-en-${palette}-${appearance}-overview.png`) });
+      await settled(page);
+      await page.screenshot({
+        path: path.join(
+          OUT,
+          `m2-desktop-en-${palette}-${appearance}-overview.png`,
+        ),
+      });
     }
   }
   await setPrefs(page, { lang: "ar", palette: "forest", appearance: "light" });
-  for (const [name, url] of [["overview", "/"], ["run", `/runs/${runId}`], ["settings", "/settings"]] as const) {
+  for (const [name, url] of [
+    ["overview", "/"],
+    ["run", `/runs/${runId}`],
+    ["settings", "/settings"],
+  ] as const) {
     await page.goto(url);
-    await page.screenshot({ path: path.join(OUT, `m2-desktop-ar-forest-light-${name}.png`) });
+    await settled(page);
+    await page.screenshot({
+      path: path.join(OUT, `m2-desktop-ar-forest-light-${name}.png`),
+    });
   }
   await page.evaluate(() => localStorage.clear());
 });
 
-test("recording + measured performance: navigation and theme change", async ({ browser }) => {
+test("recording + measured performance: navigation and theme change", async ({
+  browser,
+}) => {
   const ctx = await browser.newContext({
     viewport: { width: 1280, height: 800 },
     recordVideo: { dir: OUT, size: { width: 1280, height: 800 } },
   });
   const page = await ctx.newPage();
   await page.addInitScript(() => {
-    const w = window as unknown as { __perf: { lcp: number; cls: number; longTasks: number } };
+    const w = window as unknown as {
+      __perf: { lcp: number; cls: number; longTasks: number };
+    };
     w.__perf = { lcp: 0, cls: 0, longTasks: 0 };
-    new PerformanceObserver((l) => l.getEntries().forEach((e) => (w.__perf.lcp = e.startTime))).observe({ type: "largest-contentful-paint", buffered: true });
+    new PerformanceObserver((l) =>
+      l.getEntries().forEach((e) => (w.__perf.lcp = e.startTime)),
+    ).observe({ type: "largest-contentful-paint", buffered: true });
     new PerformanceObserver((l) =>
       l.getEntries().forEach((e) => {
-        const s = e as PerformanceEntry & { value: number; hadRecentInput: boolean };
+        const s = e as PerformanceEntry & {
+          value: number;
+          hadRecentInput: boolean;
+        };
         if (!s.hadRecentInput) w.__perf.cls += s.value;
       }),
     ).observe({ type: "layout-shift", buffered: true });
-    new PerformanceObserver((l) => (w.__perf.longTasks += l.getEntries().length)).observe({ type: "longtask", buffered: true });
+    new PerformanceObserver(
+      (l) => (w.__perf.longTasks += l.getEntries().length),
+    ).observe({ type: "longtask", buffered: true });
   });
   await page.goto("/");
   await expect(page.getByTestId("overview")).toBeVisible();
   const nav = await page.evaluate(() => {
-    const n = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
-    return { ttfb_ms: n.responseStart, dom_content_loaded_ms: n.domContentLoadedEventEnd, load_ms: n.loadEventEnd };
+    const n = performance.getEntriesByType(
+      "navigation",
+    )[0] as PerformanceNavigationTiming;
+    return {
+      ttfb_ms: n.responseStart,
+      dom_content_loaded_ms: n.domContentLoadedEventEnd,
+      load_ms: n.loadEventEnd,
+    };
   });
   const transitions: Record<string, number> = {};
   for (const [key, testid, heading] of [
@@ -202,25 +325,38 @@ test("recording + measured performance: navigation and theme change", async ({ b
     const before = await page.locator("html").getAttribute("data-appearance");
     const t0 = Date.now();
     await page.getByTestId("daynight").click();
-    await expect(page.locator("html")).not.toHaveAttribute("data-appearance", before ?? "");
+    await expect(page.locator("html")).not.toHaveAttribute(
+      "data-appearance",
+      before ?? "",
+    );
     themeTimes.push(Date.now() - t0);
     await page.waitForTimeout(500); // let the switch animation be visible in the recording
   }
   await page.getByTestId("lang-toggle").click();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await page.waitForTimeout(600);
-  const perf = await page.evaluate(() => (window as unknown as { __perf: unknown }).__perf);
+  const perf = await page.evaluate(
+    () => (window as unknown as { __perf: unknown }).__perf,
+  );
   const report = {
     measured_at: new Date().toISOString(),
-    environment: "next start (production build), headless Chromium, local API + fixture, 1280x800",
+    environment:
+      "next start (production build), headless Chromium, local API + fixture, 1280x800",
     initial_load: nav,
     web_vitals: perf,
     client_navigation_ms: transitions,
     theme_toggle_ms: themeTimes,
   };
-  fs.writeFileSync(path.join(OUT, "m2-performance.json"), JSON.stringify(report, null, 2));
+  fs.writeFileSync(
+    path.join(OUT, "m2-performance.json"),
+    JSON.stringify(report, null, 2),
+  );
   expect((perf as { cls: number }).cls).toBeLessThan(0.1);
   const video = page.video();
   await ctx.close();
-  if (video) fs.renameSync(await video.path(), path.join(OUT, "m2-navigation-and-theme.webm"));
+  if (video)
+    fs.renameSync(
+      await video.path(),
+      path.join(OUT, "m2-navigation-and-theme.webm"),
+    );
 });

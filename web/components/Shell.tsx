@@ -37,8 +37,8 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="shell">
         <nav className="rail" aria-label={t("mainNav")}>
           <div className="rail-inner">
-            <Link href="/" className="rail-brand" aria-label={t("appName")}>
-              SV
+            <Link href="/" className="rail-brand">
+              SV<span className="visually-hidden"> {t("appName")}</span>
             </Link>
             {NAV.map((item) => (
               <Link
@@ -72,9 +72,9 @@ export function Shell({ children }: { children: ReactNode }) {
                 lang={lang === "ar" ? "en" : "ar"}
                 onClick={() => set({ lang: lang === "ar" ? "en" : "ar" })}
                 data-testid="lang-toggle"
-                aria-label={t("switchLanguage")}
               >
                 {lang === "ar" ? "EN" : "ع"}
+                <span className="visually-hidden"> — {t("switchLanguage")}</span>
               </button>
               <DayNightSwitch />
             </div>
