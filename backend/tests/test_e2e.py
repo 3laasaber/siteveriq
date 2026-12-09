@@ -148,3 +148,44 @@ def test_cancel_stops_worker_mid_command(api, shop_url):
     with pytest.raises(ProcessLookupError):
         os.kill(pid, 0)
     assert c.post(f"/api/runs/{run_id}/cancel").status_code == 409
+
+
+def test_removing_the_domain_stops_a_running_run_mid_command(fixture_settings, shop_url):
+    """Revocation kills the worker at once, even while it is blocked in a navigation.
+
+    Approved local fixtures are exempt from the ownership gate, so this test verifies the fixture host over
+    HTTP and installs the same check the API attaches to non-fixture targets.
+    """
+    import httpx
+
+    from siteveriq import domains as dom
+
+    app = create_app(fixture_settings)
+    c = tenant_client(app, "revoke@example.com")
+    d = c.post("/api/domains", json={"domain": shop_url}).json()
+    httpx.post(f"{shop_url}/__fixture/verification", content=d["instructions"]["http"]["body"].encode())
+    try:
+        assert c.post(f"/api/domains/{d['id']}/verify", json={"method": "http"}).json()["status"] == "verified"
+    finally:
+        httpx.post(f"{shop_url}/__fixture/verification", content=b"")
+    run_id = start(c, shop_url + "/slow?s=60")
+    runner, db = app.state.runner, app.state.db
+    org_id = db.get_run(run_id)["org_id"]
+    with runner.lock:
+        ctx = runner.active[run_id]
+    ctx.authorize = lambda: None if dom.covers(db.verified_hostnames(org_id), "127.0.0.1") else "removed"
+    pid = None
+    end = time.time() + 60
+    while time.time() < end and pid is None:
+        pid = next((e["data"]["pid"] for e in c.get(f"/api/runs/{run_id}").json()["events"] if "pid" in e["data"]), None)
+        time.sleep(0.2)
+    assert pid
+    time.sleep(2)  # blocked inside the slow navigation
+    t0 = time.time()
+    r = c.delete(f"/api/domains/{d['id']}")
+    assert r.status_code == 200 and r.json()["stopped_runs"] == [run_id]
+    run = wait(c, run_id, timeout=20)
+    assert run["status"] == "cancelled" and run["stop_reason"] == "authorization_revoked"
+    assert time.time() - t0 < 10
+    with pytest.raises(ProcessLookupError):
+        os.kill(pid, 0)

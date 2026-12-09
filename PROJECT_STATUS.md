@@ -195,8 +195,9 @@ Status: **implemented and tested locally, not accepted**. The owner approved sep
 for the full remaining scope. Details and the test for each control are in `docs/architecture.md`.
 
 - **Domain ownership:** verify with a DNS TXT record or a file at `/.well-known/siteveriq-verify.txt`. Runs only
-  reach verified domains and their subdomains. An unverified hostname is refused before it is resolved, and IP
-  literals can never be verified. The HTTP check follows the same SSRF rules as runs, with no redirects.
+  reach the exact verified hostname (see the review follow-up below). An unverified hostname is refused before it
+  is resolved, and IP literals can never be verified. The HTTP check follows the same SSRF rules as runs, with no
+  redirects.
 - **Team:** invite by email (admin or member), revoke and re-invite, change roles, remove members, leave an
   organization, belong to several organizations and switch between them, create a new organization.
   - Owners manage everyone. Admins cannot touch owners.
@@ -224,6 +225,47 @@ Verification (local):
 
 Not verified: DNS verification against public DNS (unit-tested with a fake resolver), real SMTP delivery, and
 real-device Safari or mobile performance.
+
+### Supervisor review follow-up (comments on PR #7)
+Previous head `ac70665`: CI run 48326030959, 2 of 2 jobs passed (backend, web).
+
+- **Exact hostname only.** A proof now covers exactly its canonical hostname (lowercase, IDNA, no trailing dot).
+  Subdomains, parents and look-alikes such as `example.com.evil.net` each need their own proof. The earlier text
+  in this file, which said subdomains were covered, matched the old code and was the discrepancy the review
+  flagged.
+- **Proof expiry and re-checks.** A proof is valid for `SITEVERIQ_DOMAIN_PROOF_TTL_DAYS` (default 30) and is
+  shown as "Verification expired" afterwards.
+  - Verified domains can be checked again. A pass renews the proof; a failure revokes it at once (fail closed,
+    even if the failure is transient).
+  - Proofs recorded before this change get 30 days from their verification time.
+- **Fail closed at dispatch and during the run.** Each run carries an authorization check, bound to the
+  organization and the exact host. It is evaluated:
+  - when the worker picks up a queued run, which never starts if the proof is gone
+  - before every step
+  - immediately when a domain is removed or a re-check fails, which kills the browser worker mid-command
+
+  The stop reason is `authorization_revoked`.
+- **Cross-organization replay.** Proofs are per organization: another organization's published DNS value or HTTP
+  body never verifies this one, and is never accepted for its runs.
+- **Outbox exposure.** The dev outbox is off unless `SITEVERIQ_DEV_OUTBOX=true` and mail stays in the local
+  outbox. A preview can also restrict it to its synthetic demo domains (`SITEVERIQ_DEV_OUTBOX_DOMAINS`). Mail for
+  any other address, including reset and invitation tokens, then returns 404.
+- **Tests:**
+  - `test_domains.py` (40 tests; full `pytest` 164 passed, `playwright` 24 passed):
+    - exact-host coverage, and canonical equivalence of URL, case and trailing-dot spellings
+    - expiry and renewal
+    - revocation by a failed re-check
+    - a queued run refused at dispatch after delete, expiry or a failed re-check, with the real runner and no
+      worker started
+    - cross-organization DNS and HTTP replay
+  - `test_e2e.py`: a running browser run, blocked in a slow navigation, is stopped within seconds when its domain
+    is removed, and the worker process is gone.
+  - `test_accounts.py`: the preview outbox hides a password-reset email for a non-demo address.
+  - `domains.spec.ts`: shows the expiry date, and a re-check after the fixture removed its proof turns the domain
+    back to pending.
+  - Mutation checks:
+    - removing the dispatch check fails the 3 queued-run tests
+    - removing the revocation on delete fails the running-run test
 
 ## Required evidence per milestone
 - PR and commit links

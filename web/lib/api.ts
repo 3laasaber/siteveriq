@@ -116,10 +116,11 @@ export class ApiError extends Error {
 export type Domain = {
   id: string;
   hostname: string;
-  status: "pending" | "verified";
+  status: "pending" | "verified" | "expired";
   method: "dns" | "http" | null;
   created_at: number;
   verified_at: number | null;
+  proof_expires_at: number | null;
   last_checked_at: number | null;
   last_result: string | null;
   approved_local_fixture: boolean;
