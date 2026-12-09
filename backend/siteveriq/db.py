@@ -134,6 +134,58 @@ CREATE TABLE IF NOT EXISTS outbox (
   kind TEXT NOT NULL,
   created_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS subscriptions (
+  org_id TEXT PRIMARY KEY REFERENCES orgs(id),
+  plan TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('trialing','active','canceled')),
+  period_start REAL NOT NULL,
+  period_end REAL NOT NULL,
+  runs_quota INTEGER NOT NULL,
+  ai_budget_usd REAL NOT NULL,
+  max_steps INTEGER NOT NULL,
+  max_seconds INTEGER NOT NULL,
+  monitoring_domains INTEGER NOT NULL DEFAULT 0,
+  payment_id TEXT,
+  updated_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS credits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  kind TEXT NOT NULL CHECK (kind IN ('runs','ai_usd','monitoring_domains')),
+  amount REAL NOT NULL,
+  reason TEXT NOT NULL,
+  ref TEXT,
+  created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS run_charges (
+  run_id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('quota','credit')),
+  ai_reserved_usd REAL NOT NULL DEFAULT 0,
+  created_at REAL NOT NULL,
+  refunded_at REAL,
+  refund_reason TEXT
+);
+CREATE TABLE IF NOT EXISTS payments (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  item TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL,
+  currency TEXT NOT NULL DEFAULT 'usd',
+  provider TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('open','paid','failed','refunded')),
+  created_by TEXT NOT NULL,
+  created_at REAL NOT NULL,
+  completed_at REAL,
+  refunded_at REAL
+);
+CREATE TABLE IF NOT EXISTS webhook_events (
+  id TEXT PRIMARY KEY,
+  provider TEXT NOT NULL,
+  type TEXT NOT NULL,
+  received_at REAL NOT NULL,
+  result TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS events (
   run_id TEXT NOT NULL,
   seq INTEGER NOT NULL,
@@ -532,6 +584,111 @@ class Database:
             self._conn.execute("INSERT INTO memberships (user_id,org_id,role,created_at) VALUES (?,?,?,?)",
                                (user_id, org_id, "owner", now))
         return org_id
+
+    # billing (always scoped by org_id)
+    def subscription(self, org_id: str) -> dict | None:
+        row = self._exec("SELECT * FROM subscriptions WHERE org_id=?", (org_id,)).fetchone()
+        return dict(row) if row else None
+
+    def put_subscription(self, org_id: str, **f: Any) -> None:
+        cols = ["org_id", *f.keys(), "updated_at"]
+        vals = [org_id, *f.values(), time.time()]
+        updates = ", ".join(f"{c}=excluded.{c}" for c in cols[1:])
+        self._exec(f"INSERT INTO subscriptions ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})"
+                   f" ON CONFLICT(org_id) DO UPDATE SET {updates}", tuple(vals))
+
+    def update_subscription(self, org_id: str, **f: Any) -> None:
+        allowed = {"status", "period_end"}
+        if not f or set(f) - allowed:
+            raise ValueError("Unsupported subscription fields.")
+        cols = ", ".join(f"{k}=?" for k in f)
+        self._exec(f"UPDATE subscriptions SET {cols}, updated_at=? WHERE org_id=?", (*f.values(), time.time(), org_id))
+
+    def org_created_at(self, org_id: str) -> float:
+        row = self._exec("SELECT created_at FROM orgs WHERE id=?", (org_id,)).fetchone()
+        return row[0] if row else time.time()
+
+    def add_credit(self, org_id: str, kind: str, amount: float, reason: str, ref: str | None = None) -> None:
+        self._exec("INSERT INTO credits (org_id,kind,amount,reason,ref,created_at) VALUES (?,?,?,?,?,?)",
+                   (org_id, kind, amount, reason, ref, time.time()))
+
+    def credit_total(self, org_id: str, kind: str) -> float:
+        return self._exec("SELECT COALESCE(SUM(amount),0) FROM credits WHERE org_id=? AND kind=?",
+                          (org_id, kind)).fetchone()[0]
+
+    def credits_for_ref(self, org_id: str, ref: str) -> list[dict]:
+        rows = self._exec("SELECT * FROM credits WHERE org_id=? AND ref=?", (org_id, ref)).fetchall()
+        return [dict(r) for r in rows]
+
+    def charge_counts(self, org_id: str, since: float) -> dict:
+        q = self._exec(
+            "SELECT COALESCE(SUM(source='quota' AND created_at>=?),0),"
+            " COALESCE(SUM(source='credit'),0) FROM run_charges WHERE org_id=? AND refunded_at IS NULL",
+            (since, org_id)).fetchone()
+        return {"quota": int(q[0]), "credit": int(q[1])}
+
+    def add_charge(self, run_id: str, org_id: str, source: str, ai_reserved_usd: float) -> None:
+        self._exec("INSERT INTO run_charges (run_id,org_id,source,ai_reserved_usd,created_at) VALUES (?,?,?,?,?)",
+                   (run_id, org_id, source, ai_reserved_usd, time.time()))
+
+    def get_charge(self, run_id: str) -> dict | None:
+        row = self._exec("SELECT * FROM run_charges WHERE run_id=?", (run_id,)).fetchone()
+        return dict(row) if row else None
+
+    def refund_charge(self, run_id: str, reason: str) -> bool:
+        return self._exec("UPDATE run_charges SET refunded_at=?, refund_reason=? WHERE run_id=? AND refunded_at IS NULL",
+                          (time.time(), reason, run_id)).rowcount > 0
+
+    def ai_spent_since(self, org_id: str, since: float) -> float:
+        """Settled AI spend of finished runs plus reservations of active ones, in the period."""
+        total = 0.0
+        rows = self._exec(
+            "SELECT r.status, r.usage_json, c.ai_reserved_usd FROM run_charges c JOIN runs r ON r.id=c.run_id"
+            " WHERE c.org_id=? AND c.created_at>=? AND c.refunded_at IS NULL", (org_id, since)).fetchall()
+        for status, usage_json, reserved in rows:
+            if status in ("queued", "running"):
+                total += reserved or 0.0
+            else:
+                total += float(json.loads(usage_json or "{}").get("ai_cost_usd") or 0.0)
+        return round(total, 6)
+
+    def finished_usages(self, org_id: str, limit: int = 50) -> list[dict]:
+        rows = self._exec("SELECT usage_json FROM runs WHERE org_id=? AND status='completed'"
+                          " ORDER BY created_at DESC LIMIT ?", (org_id, limit)).fetchall()
+        return [json.loads(r[0] or "{}") for r in rows]
+
+    def create_payment(self, *, org_id: str, item: str, amount_cents: int, provider: str, created_by: str) -> dict:
+        pid = "pay_" + uuid.uuid4().hex
+        self._exec("INSERT INTO payments (id,org_id,item,amount_cents,provider,status,created_by,created_at)"
+                   " VALUES (?,?,?,?,?,?,?,?)", (pid, org_id, item, amount_cents, provider, "open", created_by, time.time()))
+        return self.get_payment(org_id, pid)  # type: ignore[return-value]
+
+    def get_payment(self, org_id: str, pid: str) -> dict | None:
+        row = self._exec("SELECT * FROM payments WHERE id=? AND org_id=?", (pid, org_id)).fetchone()
+        return dict(row) if row else None
+
+    def payment_any_org(self, pid: str) -> dict | None:
+        """Webhook path only: the event names a payment; its org comes from our own record."""
+        row = self._exec("SELECT * FROM payments WHERE id=?", (pid,)).fetchone()
+        return dict(row) if row else None
+
+    def set_payment_status(self, pid: str, frm: str, to: str) -> bool:
+        col = {"paid": "completed_at", "failed": "completed_at", "refunded": "refunded_at"}[to]
+        return self._exec(f"UPDATE payments SET status=?, {col}=? WHERE id=? AND status=?",
+                          (to, time.time(), pid, frm)).rowcount > 0
+
+    def list_payments(self, org_id: str) -> list[dict]:
+        rows = self._exec("SELECT * FROM payments WHERE org_id=? ORDER BY created_at DESC LIMIT 100", (org_id,))
+        return [dict(r) for r in rows.fetchall()]
+
+    def record_webhook_event(self, event_id: str, provider: str, kind: str, result: str) -> bool:
+        """False when the event was already processed (idempotency)."""
+        try:
+            self._exec("INSERT INTO webhook_events (id,provider,type,received_at,result) VALUES (?,?,?,?,?)",
+                       (event_id, provider, kind, time.time(), result))
+            return True
+        except sqlite3.IntegrityError:
+            return False
 
     # outbox (local/demo mail backend)
     def store_mail(self, to: str, subject: str, body: str, kind: str) -> None:

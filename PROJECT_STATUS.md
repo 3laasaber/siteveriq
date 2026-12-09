@@ -225,6 +225,51 @@ Verification (local):
 Not verified: DNS verification against public DNS (unit-tested with a fake resolver), real SMTP delivery, and
 real-device Safari or mobile performance.
 
+## Milestone 3 — pricing engine, trials, marketplace, sandbox payments (2026-12-09, local; branch `claude/m3-billing-marketplace`)
+Status: **implemented and tested locally, not accepted**. No real payment provider is connected and no money
+can move. Details and the test for each control are in `docs/architecture.md`.
+
+- **Catalogue (proposed prices for owner review):**
+
+  | Item | Price | Includes |
+  |---|---|---|
+  | Trial | free | 10 runs in 14 days |
+  | Starter | $19 / 30 days | 40 runs |
+  | Pro | $79 / 30 days | 200 runs, a $10 AI budget, 5 monitored domains |
+  | 25 extra runs | $9 | |
+  | 1 monitored domain | $5 | |
+
+  Run limits per plan: the trial and Starter allow 30 steps / 300 s per run, Pro allows 60 steps / 600 s.
+- **Pricing engine:** each offer shows its estimated operating cost per run and the resulting margin.
+  - The estimate uses measured usage from the organization's finished runs once there are 3 of them; until then
+    it uses the worst case for the plan's limits.
+  - Offers below the target margin are flagged.
+  - Cost rates are environment assumptions, not measured cloud bills.
+- **Entitlements:** a run is charged when it starts, under the same lock as the quota check. Runs come from the
+  plan quota first, then from purchased packs. Runs above the plan limits, past the period end or over the AI
+  budget are refused with a clear message and a link to Billing. A run that fails or is cancelled before any
+  step is refunded.
+- **Payments:**
+  - Payment state changes only through signed, replay-protected, idempotent webhooks; the format is
+    Stripe-compatible.
+  - The built-in sandbox provider has a test-mode checkout page (succeed or decline) and owner-only refunds.
+  - Stripe can be used only with a test key from the environment. With a live key, checkout is refused and no
+    payment is created.
+- **Change to the Milestone 1 suite:** the browser end-to-end tests ask for 40 steps / 240 s, more than the
+  trial allows. Their organization is now put on Pro through `Billing.grant_plan`, the same code a paid
+  webhook runs. The trial limits were not loosened.
+
+Verification (local):
+- `pytest` gives **168 passed**, including the browser-marked suite. `test_billing.py` (16 tests) covers
+  quotes, signatures, replay and idempotency, live-key refusal, trial exhaustion, purchase, decline, refund,
+  automatic refunds, expiry and tenant and role scoping.
+- `playwright` gives **25 passed**. The new `billing.spec.ts` covers a declined then successful sandbox
+  purchase, the credits granted, an owner refund, the test-mode notice, Arabic and axe on Billing and Checkout.
+  The mobile overflow check now includes Billing.
+
+Not verified: Stripe test mode against Stripe's servers (no account), taxes and invoices (not implemented), and
+whether the cost rates match a real hosting bill.
+
 ## Required evidence per milestone
 - PR and commit links
 - Actual commands and test results, including failures
@@ -235,9 +280,9 @@ real-device Safari or mobile performance.
 
 ## Release gates
 - [ ] Functional QA and deterministic evidence verified (local and CI on synthetic fixture: yes; owner review pending)
-- [ ] Budget reservation, enforcement, cancellation and refund tests (reservation/enforcement/cancel: local yes; refunds: M3)
+- [ ] Budget reservation, enforcement, cancellation and refund tests (reservation/enforcement/cancel: local yes; refunds: local yes, M3)
 - [ ] Tenant isolation and SSRF/scope enforcement tests (SSRF/scope: local yes; tenancy: API + UI cross-tenant tests pass locally and in CI run 48315604060; owner review pending)
 - [ ] Arabic/English and accessible theme tests (UI EN/AR + 3 palettes x light/dark/OLED axe + custom accent contrast: local yes)
-- [ ] Payment sandbox webhook/idempotency tests
+- [ ] Payment sandbox webhook/idempotency tests (sandbox provider: local yes, M3; Stripe test mode against Stripe: not run)
 - [ ] Defensive monitoring shadow-mode and rollback tests
 - [ ] Privacy/terms, operational support and owner approval

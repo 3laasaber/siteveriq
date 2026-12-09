@@ -42,6 +42,8 @@ from .prefs import DEFAULT_PREFS, PrefsError, validate_brand_accent, validate_pr
 from . import domains as dom
 from . import images
 from .accounts_api import Deps, register_account_routes
+from .billing import CostRates
+from .billing_api import Billing, BillingDeps, register_billing_routes
 from .mailer import make_mailer
 from .scope import ScopeError, validate_target
 
@@ -118,6 +120,7 @@ class Runner:
         self.pool = ThreadPoolExecutor(max_workers=settings.max_concurrent_runs, thread_name_prefix="run")
         self.active: dict[str, RunContext] = {}
         self.lock = threading.Lock()
+        self.on_finish = None  # called with the run id after every run (billing refunds)
 
     def submit(self, ctx: RunContext) -> None:
         with self.lock:
@@ -132,6 +135,11 @@ class Runner:
             finally:
                 with self.lock:
                     self.active.pop(ctx.run_id, None)
+                if self.on_finish is not None:
+                    try:
+                        self.on_finish(ctx.run_id)
+                    except Exception:  # noqa: BLE001 - never let accounting break the worker pool
+                        pass
 
         self.pool.submit(job)
 
@@ -162,7 +170,10 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     settings = settings or load_settings()
     db = Database(settings.data_dir / "siteveriq.sqlite3")
     runner = Runner(settings, db, ai_client=ai_client)
-    mailer = make_mailer(settings.mail_backend, db)  # fails fast when SMTP is selected but not configured
+    mailer = make_mailer(settings.mail_backend, db)
+    billing = Billing(db, settings, CostRates.from_env())
+    runner.on_finish = billing.after_run
+    charge_lock = threading.Lock()  # entitlement check and charge happen atomically  # fails fast when SMTP is selected but not configured
     throttle = LoginThrottle(max_failures=10)  # per email
     ip_throttle = LoginThrottle(max_failures=50)  # per client address (shared NATs need headroom)
     app = FastAPI(title="SiteVeriq API", version=__version__)
@@ -183,7 +194,9 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         # CSRF defence in depth (cookie is also SameSite=Lax): state-changing requests must carry a custom
         # header (cross-site pages cannot add it without a CORS preflight we refuse) and, when the browser
         # states an origin, it must be one we serve.
-        if request.method in UNSAFE and request.url.path.startswith("/api/"):
+        # Provider webhooks are authenticated by their signature, not by cookies, so the CSRF checks do not apply.
+        if (request.method in UNSAFE and request.url.path.startswith("/api/")
+                and not request.url.path.startswith("/api/billing/webhook/")):
             origin = request.headers.get("origin")
             if request.headers.get(CSRF_HEADER, "").lower() != CSRF_VALUE:
                 return JSONResponse({"detail": "Missing request header."}, status_code=403)
@@ -221,6 +234,11 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
 
     def verified_admin(p: Principal = Depends(verified)) -> Principal:
         return admin(p)
+
+    def owner(p: Principal = Depends(current)) -> Principal:
+        if p.role != "owner":
+            raise HTTPException(403, "Only organization owners can do this.")
+        return p
 
     def clear_session(request: Request) -> None:
         token = request.cookies.get(SESSION_COOKIE)
@@ -268,6 +286,10 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         verified_admin=verified_admin, set_session=set_session, clear_session=clear_session, me_for=me_for,
         client_ip=_client_ip,
     ))
+
+    register_billing_routes(app, BillingDeps(db=db, settings=settings, current=current, admin=admin,
+                                             verified_admin=verified_admin, owner=owner), billing)
+    app.state.billing = billing
 
     # ---------- public ----------
     @app.get("/api/health")
@@ -530,8 +552,11 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             raise HTTPException(403, not_verified(target.host))  # e.g. a public IP literal: never verifiable
         if req.planner == "ai" and limits.max_ai_cost_usd <= 0:
             raise HTTPException(400, "AI planner needs max_ai_cost_usd > 0.")
-        run_id = db.create_run(org_id=p.org_id, created_by=p.user_id, target_url=target.url, origin=target.origin,
-                               planner=req.planner, limits=limits)
+        with charge_lock:
+            source = billing.reserve_run(p.org_id, limits.max_steps, limits.max_seconds, limits.max_ai_cost_usd)
+            run_id = db.create_run(org_id=p.org_id, created_by=p.user_id, target_url=target.url,
+                                   origin=target.origin, planner=req.planner, limits=limits)
+            db.add_charge(run_id, p.org_id, source, limits.max_ai_cost_usd)
         db.add_event(run_id, "info", "Run accepted", {
             "origin": target.origin, "resolved": list(target.addresses), "approved_local_fixture": target.private_allowed,
         })

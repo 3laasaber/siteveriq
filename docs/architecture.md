@@ -64,11 +64,29 @@ findings; `test_results_are_deterministic` runs twice and compares fingerprints 
 `test_full_run_finds_every_seeded_defect_and_nothing_invented` requires every non-info finding to map to a
 seeded defect and every seeded defect to be found.
 
+## Billing, trials and sandbox payments (Milestone 3)
+Prices in the catalogue are **proposals** for the owner to approve. Cost rates are assumptions set through the
+environment (`SITEVERIQ_COST_*`); nothing here is a measured cloud bill.
+
+| Control | Where | Verified by |
+|---|---|---|
+| Every organization starts on a trial (runs and days from `SITEVERIQ_TRIAL_RUNS` / `SITEVERIQ_TRIAL_DAYS`, 30 steps / 300 s per run); the row is created on first use | `billing_api.Billing.subscription` | `test_billing.py::test_trial_quota_then_purchase_and_refund` |
+| A run is charged when it is created, under one lock with the quota check, so parallel requests cannot overspend; runs come from the plan quota first, then from purchased packs; requests above the plan's step/time limit, past the period end or over the AI budget answer 402 with a code (`plan_limit`, `plan_expired`, `quota_exhausted`, `ai_budget`) | `Billing.reserve_run`, `api.create_run` | `test_billing.py` |
+| A run that failed or was cancelled before doing any step is refunded automatically | `Billing.after_run` | `test_runs_that_never_start_are_refunded` |
+| Quotes: price vs estimated operating cost per run, from measured usage of finished runs when there are at least 3, otherwise the worst case for the plan limits; prices below the target margin are flagged in the UI | `billing.quote` | `test_quote_*`, e2e `billing.spec.ts` |
+| Checkout needs a confirmed email and an admin; only owners can refund; payments and credits are per organization (another organization's payment answers 404) | `billing_api` routes | `test_billing_is_tenant_scoped_and_role_gated` |
+| Payment state changes only through signed webhooks: HMAC-SHA256 over `t.body` (Stripe-compatible `t=…,v1=…` header), 5-minute window, constant-time compare; each event id is applied once; transitions are guarded (open→paid/failed, paid→refunded) | `billing.verify_signature`, `apply_event` | `test_signature_verification`, `test_webhooks_require_valid_signatures_and_are_idempotent` |
+| The sandbox provider signs its own events with a per-installation secret (env, or generated once with mode 0600); the checkout page shows a test-mode notice and charges nothing | `billing.sandbox_secret`, `app/billing/checkout` | `test_sandbox_secret_*`, e2e `billing.spec.ts` |
+| Stripe is used only with a test key (`sk_test_…`) and its own webhook secret, both from the environment; with a live key, checkout answers 503 and no payment is created | `billing.stripe_test_key` | `test_live_stripe_keys_are_refused`, `test_live_key_blocks_checkout_but_not_the_billing_page`, `test_stripe_webhook_needs_its_own_secret` |
+| A refund withdraws the credits that the payment granted; a refunded plan ends | `apply_event` | `test_trial_quota_then_purchase_and_refund`, e2e `billing.spec.ts` |
+
 ## Known limits
 - Single-node: runs execute in API threads; no external queue. SQLite only.
 - Sign-up is open unless `SITEVERIQ_ALLOW_SIGNUP=false`. A user can belong to several organizations and switch.
 - Real email delivery needs an SMTP account configured by the operator; it is not exercised in CI.
 - DNS verification uses the server's resolver; it is unit-tested with a fake resolver, not against public DNS in CI.
+- Payments are sandbox only. The Stripe test-mode path is unit-tested against signed events but has not been
+  run against Stripe's servers (no account is configured). Taxes, invoices and receipts are not implemented.
 - Accessibility checks are an automated subset, not a WCAG audit.
 - Identical forms (same action and field names) are exercised once per run.
 - Worker RSS reported is the Python worker process only, not Chromium child processes.

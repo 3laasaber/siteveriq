@@ -60,7 +60,13 @@ def match_seeded(f):
 
 @pytest.fixture
 def api(fixture_settings):
-    return tenant_client(create_app(fixture_settings), "e2e@example.com"), fixture_settings
+    app = create_app(fixture_settings)
+    c = tenant_client(app, "e2e@example.com")
+    # These runs need 40 steps / 240 s to cover the whole shop: more than the trial allows.
+    # Put the organization on the Pro plan directly, as a paid test-mode subscription would.
+    org_id = c.get("/api/auth/me").json()["org"]["id"]
+    app.state.billing.grant_plan(org_id, "pro")
+    return c, fixture_settings
 
 
 def test_full_run_finds_every_seeded_defect_and_nothing_invented(api, shop_url):

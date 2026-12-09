@@ -44,6 +44,8 @@ export default defineConfig({
         SITEVERIQ_MAIL_BACKEND: "outbox",
         SITEVERIQ_DEV_OUTBOX: "true",
         SITEVERIQ_PUBLIC_URL: "http://127.0.0.1:3000",
+        // The suite runs more fixture runs in one organization than a real trial allows.
+        SITEVERIQ_TRIAL_RUNS: "200",
       },
     },
     {

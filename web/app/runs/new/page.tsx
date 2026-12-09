@@ -13,6 +13,7 @@ export default function NewRunPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [needsDomain, setNeedsDomain] = useState(false);
+  const [needsBilling, setNeedsBilling] = useState(false);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
     target_url: "",
@@ -36,6 +37,7 @@ export default function NewRunPage() {
     setBusy(true);
     setSubmitError(null);
     setNeedsDomain(false);
+    setNeedsBilling(false);
     try {
       const run = await api.create({
         ...form,
@@ -45,6 +47,7 @@ export default function NewRunPage() {
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : String(err));
       setNeedsDomain(err instanceof ApiError && err.code === "domain_not_verified");
+      setNeedsBilling(err instanceof ApiError && err.status === 402);
       setBusy(false);
     }
   }
@@ -124,6 +127,14 @@ export default function NewRunPage() {
         {submitError && (
           <p className="alert" role="alert" data-testid="submit-error">
             {submitError}
+            {needsBilling && (
+              <>
+                {" "}
+                <Link href="/billing" data-testid="go-billing">
+                  {t("goBilling")}
+                </Link>
+              </>
+            )}
             {needsDomain && (
               <>
                 {" "}

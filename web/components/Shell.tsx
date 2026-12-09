@@ -20,12 +20,14 @@ const NAV = [
   { href: "/runs/new", key: "newRun" },
   { href: "/domains", key: "domains" },
   { href: "/team", key: "team" },
+  { href: "/billing", key: "billing" },
   { href: "/settings", key: "settings" },
 ];
 
 function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
   if (href === "/runs") return pathname === "/runs" || (pathname.startsWith("/runs/") && pathname !== "/runs/new");
+  if (href === "/billing") return pathname.startsWith("/billing");
   return pathname === href;
 }
 
@@ -38,6 +40,7 @@ function pageHeading(pathname: string): { title: string; lead: string } {
   if (pathname === "/settings") return { title: "settings", lead: "settingsLead" };
   if (pathname === "/domains") return { title: "domains", lead: "domainsLead" };
   if (pathname === "/team") return { title: "team", lead: "teamLead" };
+  if (pathname.startsWith("/billing")) return { title: "billing", lead: "billingLead" };
   return { title: "appName", lead: "tagline" };
 }
 
