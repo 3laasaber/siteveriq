@@ -1,25 +1,25 @@
 {
-  "measured_at": "2026-12-09T09:32:51.986Z",
+  "measured_at": "2026-12-09T09:57:02.231Z",
   "environment": "next start (production build), headless Chromium, local API + fixture, 1280x800",
   "initial_load": {
-    "ttfb_ms": 3,
-    "dom_content_loaded_ms": 41,
-    "load_ms": 78.5
+    "ttfb_ms": 4.1000000005587935,
+    "dom_content_loaded_ms": 46.5,
+    "load_ms": 78.40000000037253
   },
   "web_vitals": {
-    "lcp": 56,
+    "lcp": 60,
     "cls": 0,
     "longTasks": 0
   },
   "client_navigation_ms": {
-    "overview_to_runs": 66,
-    "runs_to_settings": 75,
-    "settings_to_overview": 58
+    "overview_to_runs": 104,
+    "runs_to_settings": 67,
+    "settings_to_overview": 73
   },
   "theme_toggle_ms": [
+    50,
+    48,
     54,
-    43,
-    34,
-    32
+    41
   ]
 }

@@ -4,7 +4,7 @@ Last updated: 2026-12-09. Only measured, reproducible results are recorded here.
 | Milestone | State |
 |---|---|
 | 1 — Real adaptive QA vertical slice (#1) | Implemented in PR https://github.com/3laasaber/siteveriq/pull/6 (draft, awaiting owner review). CI green on GitHub at `c861961` (run 48267826413). |
-| 2 — Workspace, tenancy, themes (#2) | In progress: design system and real-data workspace UI verified locally; auth, tenant isolation, org branding and white-label reports not started |
+| 2 — Workspace, tenancy, themes (#2) | In progress: design revised after supervisor review (not yet accepted); auth, tenant isolation, org branding and white-label reports not started |
 | 3 — Cost engine, marketplace, sandbox payments (#3) | Not started |
 | 4 — Defensive monitoring, release gates (#4) | Not started |
 
@@ -73,31 +73,68 @@ enterprise and custom themes; white-label reports. Supervisor review: current UI
 the approved premium mobile-first design (reference: draft PR #5). The deterministic planner must not be presented
 as autonomous AI; the AI planner stays unverified until a credentialed run on the synthetic fixture is measured.
 
-## Milestone 2 — design system, verified locally (2026-12-09)
-Scope done: persistent shell with a floating forest-green pill rail (bottom pill nav at 760px and below); bento
-overview built only from `/api/overview` (stored runs, steps, findings, browser time, AI spend); runs list; settings
-for palette (Forest/Mint, Standard, Enterprise), appearance (system, light, dark with a restrained forest glow, OLED),
-language, motion and custom accents. A custom accent is applied only if it reaches 4.5:1 against both the surface and
-its own text colour. A glass day/night switch (role=switch, keyboard operable, state saved) and EN/AR with RTL are
-included. Short staggered entrances are disabled by `prefers-reduced-motion` or the in-app motion setting. There is no
-heavy blur. The defence card states "Not connected" and nothing is simulated.
+## Milestone 2 — design system, revised after design review (2026-12-09, local)
+Status: **not accepted**. The supervisor's design review of `b386c96` asked for changes (CI 48271203675 failed at
+360 px, and the dashboard read as a basic admin panel). The redesign below responds to that review. Passing tests,
+axe included, do not establish design quality; visual acceptance is for the owner and supervisor.
 
-Command: `cd web && npm run build && npx playwright test` gives **14 passed** (10 design + 4 run-flow tests, including pixel-comparison tests for the day/night switch in light, dark and RTL) against the
-real API, worker and synthetic fixture. Coverage:
-- axe WCAG 2.1 A/AA with zero violations on overview, run and settings for all 3 palettes x light/dark/OLED (27 page states)
-- preferences persist across reload; the switch works by keyboard
-- a low-contrast accent (#ffe066) is rejected and a compliant one (#7a1f5c) is applied
-- reduced motion through both the system setting and the override
-- no horizontal overflow at 360/390/430 px in EN and AR
+### CI failure at 360 px: cause and fix
+- CI rendered `system-ui` with DejaVu Sans, which is wider than the font used locally (Inter). The finding text
+  `[address,country,email,fullname,phone]` is one unbreakable token. Its min-content width (321 px) pushed the
+  run-page finding cards to 351 px, 5 px past the 360 px viewport. This was reproduced locally on `b386c96` by
+  forcing DejaVu Sans; the test now names the offending elements: `li.card.finding [14..365 of 360]`.
+- Fixes:
+  - Fonts are bundled (Inter Variable and IBM Plex Sans Arabic, OFL, self-hosted via Fontsource), so local and CI
+    rendering match.
+  - The shell column is `minmax(0, 1fr)`.
+  - Finding, step and run-list text may wrap anywhere.
+  - The assertion was not loosened and nothing is hidden with `overflow: hidden`.
+- The overflow check now:
+  - waits for each page's real content (on `b386c96` it could run before the findings loaded);
+  - runs a second pass with DejaVu Sans forced, so it also covers wider fallback fonts.
 
-Measured (`next start` production build, headless Chromium, 1280x800, local), from `docs/evidence/m2/m2-performance.json`:
-- TTFB 2.9 ms, DOMContentLoaded 21 ms, load 81 ms
+### What changed
+- **Header:** each page title, its short description and the global controls share one row; there is no detached
+  brand bar.
+- **Overview, desktop:** a compact KPI row with icons; the latest run with a primary "New run" action; and a severity
+  breakdown that labels each severity with its count and share. Below them sit earlier runs as an evidence list and
+  service status. AI planner, payments and defensive monitoring each say "Unavailable" with the reason; nothing is
+  simulated.
+- **Overview, mobile:** the action and latest status come first, then KPIs, severity and lists. The bottom nav sits on
+  a solid backdrop with safe-area padding, and content has bottom padding so nothing is covered.
+- **Trend chart:** rendered only when at least 3 runs have finished; otherwise the earlier-runs card says so.
+- **Day/night switch:** developed from PR #5's glass landscape. The sun sets behind the hills while a crescent moon
+  rises, clouds drift off and stars fade in, and the cottage windows light up. A pond reflects the sky, and the glass
+  orb has a specular highlight and a caustic. The orb moves with a spring easing. Motion uses transitions only, with no
+  loops, and is removed under reduced motion. The header control is compact (76x38); Settings has a large preview
+  (232x104).
+- **Type and spacing:** a 1.2 type scale and a 4 px spacing grid, used consistently.
+- **Arabic numbers:** percentages and currency use `Intl` formatting in Arabic.
+
+### Verification (local)
+`cd web && npm run build && npx playwright test` gives **14 passed** (10 design + 4 functional run-flow tests,
+unchanged):
+- axe WCAG 2.1 A/AA with zero violations across 3 palettes x light/dark/OLED on overview, run and settings
+- preferences persist across reloads, and the switch works by keyboard
+- accent contrast gating and reduced motion
+- no horizontal overflow at 360/390/430 px in EN and AR, with the bundled font and with DejaVu Sans
+- visual regression baselines for the compact switch and the Settings preview in light, dark and RTL dark
+  (`web/e2e/design.spec.ts-snapshots/`)
+
+Measured (`next start` production build, headless Chromium, 1280x800, local; `docs/evidence/m2/m2-performance.json`):
+- TTFB 4.1 ms, DOMContentLoaded 47 ms, load 78 ms
 - LCP 60 ms, CLS 0, 0 long tasks
-- client navigations 70-91 ms; theme toggles 27-48 ms
+- client navigations (until the next page's data is visible): 67–104 ms
+- theme toggles: 41–54 ms
 
-Evidence in `docs/evidence/m2/`: desktop overview screenshots in every palette and appearance, Arabic overview, run and
-settings pages, and mobile screenshots at 360/390/430 px. There is also a screen recording of navigation and theme
-changes (`m2-navigation-and-theme.webm`). All of it was produced by the test suite from a real run on the fixture.
+Evidence (all produced by the test suite from a real fixture run):
+- `docs/evidence/m2/` (after): mobile 360/390/430 EN/AR, desktop 1440 in every palette and appearance, Arabic
+  overview, run and settings pages, and the recording `m2-navigation-and-theme.webm`.
+- `docs/evidence/m2/before/`: the same views from `b386c96`.
+
+Not yet verified:
+- this revision on GitHub CI
+- visual regression for full pages (only the switch has pixel baselines)
 
 Not done yet in M2: authentication, tenant-isolated data and tests, server-side per-user preferences, org branding,
 white-label reports, localized finding text. Preferences are stored in the browser only.

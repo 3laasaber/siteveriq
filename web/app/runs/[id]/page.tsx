@@ -70,11 +70,11 @@ export default function RunPage() {
       <p>
         <Link href="/runs">{lang === "ar" ? "→" : "←"} {t("back")}</Link>
       </p>
-      <h1>
+      <h2 className="subject">
         <span className="mono" dir="ltr">
           {run.target_url}
         </span>
-      </h1>
+      </h2>
       <div className="toolbar">
         <StatusBadge status={run.status} />
         {run.stop_reason && (

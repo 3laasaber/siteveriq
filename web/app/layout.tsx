@@ -2,6 +2,11 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Shell } from "@/components/Shell";
 import { PrefsProvider, prefsBootScript } from "@/lib/prefs";
+// Self-hosted, OFL-licensed fonts (no third-party font requests at runtime).
+import "@fontsource-variable/inter/wght.css";
+import "@fontsource/ibm-plex-sans-arabic/arabic-400.css";
+import "@fontsource/ibm-plex-sans-arabic/arabic-600.css";
+import "@fontsource/ibm-plex-sans-arabic/arabic-700.css";
 import "./globals.css";
 
 export const metadata: Metadata = {

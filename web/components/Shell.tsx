@@ -5,13 +5,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { usePrefs } from "@/lib/prefs";
 import { DayNightSwitch } from "./DayNightSwitch";
-
-const ICONS: Record<string, ReactNode> = {
-  overview: <path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 4v4h6V4z" />,
-  runs: <path d="M4 6h16M4 12h10M4 18h7M17 15l3 3-3 3" />,
-  newRun: <path d="M12 5v14M5 12h14" />,
-  settings: <path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4" />,
-};
+import { Icon } from "./Icon";
 
 const NAV = [
   { href: "/", key: "overview" },
@@ -26,9 +20,20 @@ function isActive(pathname: string, href: string): boolean {
   return pathname === href;
 }
 
+/** One page header per route: title + lead live in the same row as the global controls. */
+function pageHeading(pathname: string): { title: string; lead: string } {
+  if (pathname === "/") return { title: "overviewTitle", lead: "overviewLead" };
+  if (pathname === "/runs") return { title: "recentRuns", lead: "runsLead" };
+  if (pathname === "/runs/new") return { title: "newRun", lead: "newRunLead" };
+  if (pathname.startsWith("/runs/")) return { title: "runDetail", lead: "runDetailLead" };
+  if (pathname === "/settings") return { title: "settings", lead: "savedLocally" };
+  return { title: "appName", lead: "tagline" };
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { t, lang, set } = usePrefs();
+  const heading = pageHeading(pathname);
   return (
     <>
       <a className="skip" href="#main">
@@ -48,24 +53,25 @@ export function Shell({ children }: { children: ReactNode }) {
                 aria-current={isActive(pathname, item.href) ? "page" : undefined}
                 data-testid={`nav-${item.key}`}
               >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  {ICONS[item.key]}
-                </svg>
+                <Icon name={item.key} size={22} />
                 <span className="nav-label">{t(item.key)}</span>
               </Link>
             ))}
-            <span className="rail-spacer" />
           </div>
         </nav>
         <div className="content">
-          <header className="topbar">
-            <div className="title">
-              <span className="brandline">{t("appName")}</span>
-              <span className="muted" style={{ fontSize: "0.85rem" }}>
-                {t("tagline")}
-              </span>
+          <header className="appbar">
+            <div className="appbar-title">
+              <Link href="/" className="appbar-brand">
+                <span className="brand-mark" aria-hidden="true">
+                  SV
+                </span>
+                <span className="brand-name">{t("appName")}</span>
+              </Link>
+              <h1>{t(heading.title)}</h1>
+              <p className="lead">{t(heading.lead)}</p>
             </div>
-            <div className="topbar-actions">
+            <div className="appbar-actions">
               <button
                 type="button"
                 className="lang-toggle"

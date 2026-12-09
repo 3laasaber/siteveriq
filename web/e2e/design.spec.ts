@@ -43,13 +43,35 @@ async function setPrefs(page: Page, prefs: Record<string, unknown>) {
   );
 }
 
-async function noHorizontalOverflow(page: Page) {
-  const overflow = await page.evaluate(
-    () =>
-      document.documentElement.scrollWidth -
-      document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
+async function noHorizontalOverflow(page: Page, label = "") {
+  // Report the innermost elements that cross the viewport edge, so a failure names its cause.
+  const offenders = await page.evaluate(() => {
+    const vw = document.documentElement.clientWidth;
+    const out: string[] = [];
+    const bad = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && (r.right > vw + 0.5 || r.left < -0.5);
+    };
+    for (const el of Array.from(document.body.querySelectorAll("*"))) {
+      if (!bad(el) || Array.from(el.children).some(bad)) continue;
+      if (el.closest(".visually-hidden, .skip")) continue;
+      const r = el.getBoundingClientRect();
+      const cls = typeof el.className === "string" && el.className ? "." + el.className.split(" ").join(".") : "";
+      out.push(`${el.tagName.toLowerCase()}${cls} [${Math.round(r.left)}..${Math.round(r.right)} of ${vw}]`);
+    }
+    const overflow = document.documentElement.scrollWidth - vw;
+    return overflow > 0 ? [`overflow ${overflow}px`, ...out.slice(0, 8)] : [];
+  });
+  expect(offenders, label).toEqual([]);
+}
+
+/** Re-check layout with a wider fallback font (what Linux CI used before fonts were bundled). */
+async function noOverflowWithWideFont(page: Page, label: string) {
+  const handle = await page.addStyleTag({
+    content: '*{font-family:"DejaVu Sans",sans-serif !important}',
+  });
+  await noHorizontalOverflow(page, `${label} (DejaVu Sans)`);
+  await handle.evaluate((el) => (el as Element).remove());
 }
 
 let runId = "";
@@ -92,7 +114,7 @@ test("every palette × appearance passes axe on overview, run evidence and setti
           "data-palette",
           palette,
         );
-        await expect(page.locator("main h1")).toBeVisible();
+        await expect(page.locator("h1")).toBeVisible();
         await axe(page, `${palette}/${appearance} ${url}`);
       }
     }
@@ -206,18 +228,22 @@ for (const width of WIDTHS) {
       for (const appearance of ["light", "dark"] as const) {
         await page.goto("/");
         await setPrefs(page, { lang, palette: "forest", appearance });
-        for (const [name, url] of [
-          ["overview", "/"],
-          ["run", `/runs/${runId}`],
-          ["settings", "/settings"],
+        for (const [name, url, ready] of [
+          ["overview", "/", "[data-testid=overview]"],
+          ["run", `/runs/${runId}`, "li.finding"],
+          ["settings", "/settings", "[data-testid=daynight-preview]"],
         ] as const) {
           await page.goto(url);
+          // Check layout only once the page's data-driven content has rendered.
+          await expect(page.locator(ready).first()).toBeVisible();
           await expect(page.locator("html")).toHaveAttribute(
             "dir",
             lang === "ar" ? "rtl" : "ltr",
           );
           await expect(page.getByTestId("nav-runs")).toBeVisible();
-          await noHorizontalOverflow(page);
+          await settled(page);
+          await noHorizontalOverflow(page, `${width} ${lang} ${appearance} ${name}`);
+          await noOverflowWithWideFont(page, `${width} ${lang} ${appearance} ${name}`);
           if (appearance === "light" || name === "overview") {
             await settled(page);
             await page.screenshot({
@@ -311,13 +337,14 @@ test("recording + measured performance: navigation and theme change", async ({
   });
   const transitions: Record<string, number> = {};
   for (const [key, testid, heading] of [
-    ["overview_to_runs", "nav-runs", /recent runs/i],
-    ["runs_to_settings", "nav-settings", /settings/i],
-    ["settings_to_overview", "nav-overview", /quality evidence/i],
+    ["overview_to_runs", "nav-runs", "main table"],
+    ["runs_to_settings", "nav-settings", "[data-testid=daynight-preview]"],
+    ["settings_to_overview", "nav-overview", "[data-testid=overview]"],
   ] as const) {
     const t0 = Date.now();
     await page.getByTestId(testid).click();
-    await expect(page.locator("main h1")).toHaveText(heading);
+    // Navigation is complete when the new page's own data-driven content is visible.
+    await expect(page.locator(heading)).toBeVisible();
     transitions[key] = Date.now() - t0;
   }
   const themeTimes: number[] = [];
@@ -384,6 +411,10 @@ test("visual regression: glass day/night switch in light, dark and RTL dark", as
     await settled(page);
     await expect(page.getByTestId("daynight")).toHaveScreenshot(
       `daynight-${s.name}.png`,
+      { animations: "disabled", maxDiffPixelRatio: 0.01 },
+    );
+    await expect(page.getByTestId("daynight-preview")).toHaveScreenshot(
+      `daynight-preview-${s.name}.png`,
       { animations: "disabled", maxDiffPixelRatio: 0.01 },
     );
   }

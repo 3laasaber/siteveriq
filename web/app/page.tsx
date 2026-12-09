@@ -2,14 +2,46 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RunsChart, SeverityBar } from "@/components/charts";
-import { api, type Overview } from "@/lib/api";
+import { MIN_RUNS_FOR_TREND, RunsChart, SeverityBreakdown, SeverityChips, total } from "@/components/charts";
+import { Icon } from "@/components/Icon";
+import { ACTIVE, api, type ApiConfig, type Overview } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
-import { StatusBadge, formatNumber, formatTime } from "./ui";
+import { StatusBadge, formatNumber, formatTime, formatUsd } from "./ui";
+
+function Kpi({ icon, label, value, testId }: { icon: string; label: string; value: string; testId?: string }) {
+  return (
+    <div className="kpi">
+      <span className="kpi-icon">
+        <Icon name={icon} size={18} />
+      </span>
+      <span className="kpi-label">{label}</span>
+      <span className="kpi-value" data-testid={testId}>
+        {value}
+      </span>
+    </div>
+  );
+}
+
+function Service({ icon, name, state, note, ok }: { icon: string; name: string; state: string; note: string; ok: boolean }) {
+  return (
+    <li className="service">
+      <span className="kpi-icon">
+        <Icon name={icon} size={18} />
+      </span>
+      <span className="service-text">
+        <span className="service-name">
+          {name} <span className={`pill ${ok ? "pill-ok" : "pill-off"}`}>{state}</span>
+        </span>
+        <span className="help">{note}</span>
+      </span>
+    </li>
+  );
+}
 
 export default function OverviewPage() {
   const { t, lang } = usePrefs();
   const [data, setData] = useState<Overview | null>(null);
+  const [config, setConfig] = useState<ApiConfig | null>(null);
   const [error, setError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -28,94 +60,135 @@ export default function OverviewPage() {
 
   useEffect(() => {
     load();
+    api.config().then(setConfig).catch(() => setConfig(null));
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
   }, [load]);
 
   const latest = data?.recent[0];
+  const finished = data?.recent.filter((r) => !ACTIVE.has(r.status)) ?? [];
+  const findingsTotal = data ? total(data.findings_by_severity) : 0;
+  const aiOn = config?.ai.configured ?? false;
+
   return (
     <>
-      <h1>{t("overviewTitle")}</h1>
-      <p className="muted">{t("overviewLead")}</p>
       {error && (
         <p className="alert" role="alert">
           {error}
         </p>
       )}
-      {!data && !error && <p>{t("loading")}</p>}
+      {!data && !error && <p className="muted">{t("loading")}</p>}
       {data && data.totals.runs === 0 && (
-        <section className="card hero" style={{ marginTop: 16 }}>
-          <p>{t("noData")}</p>
+        <section className="card spotlight empty-state">
+          <h2>{t("noData")}</h2>
           <Link className="button" href="/runs/new">
+            <Icon name="play" size={18} />
             {t("startFirst")}
           </Link>
         </section>
       )}
       {data && data.totals.runs > 0 && (
-        <div className="bento enter" style={{ marginTop: 18 }} data-testid="overview">
-          <section className="card hero span-5" style={{ ["--i" as string]: 0 }}>
-            <span className="eyebrow">{t("findingsBySeverity")}</span>
-            <div className="metric-value" style={{ margin: "8px 0 12px" }}>
-              {formatNumber(Object.values(data.findings_by_severity).reduce((a, b) => a + b, 0), lang)}
+        <div className="dash enter" data-testid="overview">
+          <section className="card spotlight area-latest" style={{ ["--i" as string]: 0 }} aria-labelledby="latest-h">
+            <div className="spotlight-head">
+              <h2 id="latest-h" className="eyebrow">
+                {t("latestRun")}
+              </h2>
+              <Link className="button" href="/runs/new">
+                <Icon name="play" size={18} />
+                {t("newRun")}
+              </Link>
             </div>
-            <SeverityBar counts={data.findings_by_severity} />
-          </section>
-          <section className="card span-7" style={{ ["--i" as string]: 1 }}>
-            <span className="eyebrow">{t("findingsPerRun")}</span>
-            <RunsChart runs={data.recent} />
-          </section>
-          <section className="card span-3" style={{ ["--i" as string]: 2 }}>
-            <div className="metric-label">{t("totalRuns")}</div>
-            <div className="metric-value" data-testid="total-runs">{formatNumber(data.totals.runs, lang)}</div>
-          </section>
-          <section className="card span-3" style={{ ["--i" as string]: 3 }}>
-            <div className="metric-label">{t("totalSteps")}</div>
-            <div className="metric-value">{formatNumber(data.totals.steps, lang)}</div>
-          </section>
-          <section className="card span-3" style={{ ["--i" as string]: 4 }}>
-            <div className="metric-label">{t("totalBrowser")}</div>
-            <div className="metric-value">
-              {formatNumber(Math.round(data.totals.browser_seconds), lang)} {t("seconds")}
-            </div>
-          </section>
-          <section className="card span-3" style={{ ["--i" as string]: 5 }}>
-            <div className="metric-label">{t("totalAiCost")}</div>
-            <div className="metric-value">${formatNumber(data.totals.ai_cost_usd, lang)}</div>
-          </section>
-          {latest && (
-            <section className="card span-8" style={{ ["--i" as string]: 6 }}>
-              <span className="eyebrow">{t("latestRun")}</span>
-              <h2 style={{ marginTop: 6 }}>
-                <Link href={`/runs/${latest.id}`} className="mono" dir="ltr">
+            {latest && (
+              <>
+                <Link href={`/runs/${latest.id}`} className="latest-target mono" dir="ltr">
                   {latest.target_url}
                 </Link>
-              </h2>
-              <div className="toolbar">
-                <StatusBadge status={latest.status} />
-                <span className="muted">{formatTime(latest.created_at, lang)}</span>
-                <span className="muted">
-                  {formatNumber(latest.steps, lang)} {t("steps")}
-                </span>
-              </div>
-              <SeverityBar counts={latest.findings} />
-              <p style={{ marginTop: 12 }}>
-                <Link href="/runs">{t("viewAll")}</Link>
+                <div className="meta-row">
+                  <StatusBadge status={latest.status} />
+                  <span>{formatTime(latest.created_at, lang)}</span>
+                  <span>
+                    {formatNumber(latest.steps, lang)} {t("steps")}
+                  </span>
+                </div>
+                <SeverityChips counts={latest.findings} />
+              </>
+            )}
+          </section>
+
+          <section className="card kpis area-kpis" style={{ ["--i" as string]: 1 }} aria-label={t("totals")}>
+            <Kpi icon="runs" label={t("totalRuns")} value={formatNumber(data.totals.runs, lang)} testId="total-runs" />
+            <Kpi icon="steps" label={t("totalSteps")} value={formatNumber(data.totals.steps, lang)} />
+            <Kpi
+              icon="clock"
+              label={t("totalBrowser")}
+              value={`${formatNumber(Math.round(data.totals.browser_seconds), lang)} ${t("seconds")}`}
+            />
+            <Kpi icon="coin" label={t("totalAiCost")} value={formatUsd(data.totals.ai_cost_usd, lang)} />
+          </section>
+
+          <section className="card area-severity" style={{ ["--i" as string]: 2 }} aria-labelledby="sev-h">
+            <div className="card-head">
+              <h2 id="sev-h">{t("findingsBySeverity")}</h2>
+              <span className="card-figure">{formatNumber(findingsTotal, lang)}</span>
+            </div>
+            <SeverityBreakdown counts={data.findings_by_severity} />
+          </section>
+
+          <section className="card area-recent" style={{ ["--i" as string]: 3 }} aria-labelledby="recent-h">
+            <div className="card-head">
+              <h2 id="recent-h">{t("earlierRuns")}</h2>
+              <Link href="/runs" className="text-link">
+                {t("viewAll")}
+              </Link>
+            </div>
+            {data.recent.length < 2 && <p className="help">{t("noEarlierRuns")}</p>}
+            <ol className="runlist">
+              {data.recent.slice(1, 6).map((r) => (
+                <li key={r.id}>
+                  <Link href={`/runs/${r.id}`} className="runlist-target mono" dir="ltr">
+                    {r.target_url}
+                  </Link>
+                  <span className="runlist-meta">
+                    <StatusBadge status={r.status} />
+                    <span>{formatTime(r.created_at, lang)}</span>
+                    <span>
+                      {formatNumber(r.steps, lang)} {t("steps")}
+                    </span>
+                  </span>
+                  <SeverityChips counts={r.findings} />
+                </li>
+              ))}
+            </ol>
+            {finished.length < MIN_RUNS_FOR_TREND && (
+              <p className="help" data-testid="trend-pending">
+                {t("trendNeedsData")}
               </p>
+            )}
+          </section>
+
+          <section className="card area-services" style={{ ["--i" as string]: 4 }} aria-labelledby="svc-h">
+            <h2 id="svc-h">{t("services")}</h2>
+            <ul className="services">
+              <Service
+                icon="sparkle"
+                name={t("svc.ai")}
+                ok={aiOn}
+                state={aiOn ? t("configured") : t("unavailable")}
+                note={aiOn ? t("svcAiOn") : t("svcAiOff")}
+              />
+              <Service icon="card" name={t("svc.payments")} ok={false} state={t("unavailable")} note={t("svcPaymentsOff")} />
+              <Service icon="shield" name={t("svc.defense")} ok={false} state={t("unavailable")} note={t("svcDefenseOff")} />
+            </ul>
+          </section>
+
+          {finished.length >= MIN_RUNS_FOR_TREND && (
+            <section className="card area-trend" style={{ ["--i" as string]: 5 }} aria-labelledby="trend-h">
+              <h2 id="trend-h">{t("trendTitle")}</h2>
+              <RunsChart runs={finished} />
             </section>
           )}
-          <section className="card span-4" style={{ ["--i" as string]: 7 }}>
-            <span className="eyebrow">{t("defense")}</span>
-            <p style={{ marginTop: 8 }} className="muted">
-              {t("defenseNote")}
-            </p>
-            <span className="eyebrow" style={{ display: "block", marginTop: 12 }}>
-              {t("costs")}
-            </span>
-            <p className="muted" style={{ marginTop: 6 }}>
-              {t("costsNote")}
-            </p>
-          </section>
         </div>
       )}
     </>

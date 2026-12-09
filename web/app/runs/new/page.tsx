@@ -49,7 +49,6 @@ export default function NewRunPage() {
 
   return (
     <>
-      <h1>{t("newRun")}</h1>
       {loadError && (
         <p className="alert" role="alert">
           {loadError}

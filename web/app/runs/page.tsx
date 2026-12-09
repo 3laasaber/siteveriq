@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, type Run } from "@/lib/api";
+import { Icon } from "@/components/Icon";
 import { usePrefs } from "@/lib/prefs";
 import { StatusBadge, formatNumber, formatTime } from "../ui";
 
@@ -16,9 +17,9 @@ export default function RunsPage() {
   }, []);
   return (
     <>
-      <div className="toolbar" style={{ justifyContent: "space-between" }}>
-        <h1>{t("recentRuns")}</h1>
+      <div className="toolbar page-actions">
         <Link className="button" href="/runs/new">
+          <Icon name="play" size={18} />
           {t("newRun")}
         </Link>
       </div>

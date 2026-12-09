@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { checkAccent } from "@/lib/contrast";
+import { DayNightSwitch } from "@/components/DayNightSwitch";
 import { usePrefs, type Motion } from "@/lib/prefs";
 import { APPEARANCES, PALETTES, SURFACES, type Appearance, type Palette } from "@/lib/themes";
 
@@ -51,10 +52,15 @@ export default function SettingsPage() {
   const { t, palette, appearance, motion, lang, set } = usePrefs();
   return (
     <>
-      <h1>{t("settings")}</h1>
-      <p className="muted">{t("savedLocally")}</p>
-      <div className="bento enter" style={{ marginTop: 16 }}>
-        <section className="card span-7" style={{ ["--i" as string]: 0 }}>
+      <div className="bento enter">
+        <section className="card span-12 preview-card" style={{ ["--i" as string]: 0 }} aria-labelledby="preview-h">
+          <div>
+            <h2 id="preview-h">{t("appearancePreview")}</h2>
+            <p className="help">{t(`appearance.${appearance}`)}</p>
+          </div>
+          <DayNightSwitch size="lg" testId="daynight-preview" />
+        </section>
+        <section className="card span-7" style={{ ["--i" as string]: 1 }}>
           <fieldset className="segmented" style={{ display: "grid", gap: 10 }}>
             <legend style={{ marginBottom: 8 }}>{t("palette")}</legend>
             <div className="segmented">
@@ -79,7 +85,7 @@ export default function SettingsPage() {
             </div>
           </fieldset>
         </section>
-        <section className="card span-5" style={{ ["--i" as string]: 1 }}>
+        <section className="card span-5" style={{ ["--i" as string]: 2 }}>
           <fieldset className="segmented" style={{ display: "grid", gap: 10 }}>
             <legend style={{ marginBottom: 8 }}>{t("language")}</legend>
             <div className="segmented">
@@ -105,7 +111,7 @@ export default function SettingsPage() {
             </div>
           </fieldset>
         </section>
-        <section className="card span-12" style={{ ["--i" as string]: 2, gridColumn: "1 / -1" }}>
+        <section className="card span-12" style={{ ["--i" as string]: 3, gridColumn: "1 / -1" }}>
           <h2>{t("accent")}</h2>
           <p className="help" style={{ marginBottom: 12 }}>
             {t("accentHelp")}
