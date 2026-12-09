@@ -44,6 +44,7 @@ from . import images
 from .accounts_api import Deps, register_account_routes
 from .billing import CostRates
 from .billing_api import Billing, BillingDeps, register_billing_routes
+from .monitoring_api import MonitoringDeps, MonitorScheduler, Monitoring, register_monitoring_routes
 from .mailer import make_mailer
 from .scope import ScopeError, validate_target
 
@@ -310,6 +311,13 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     register_billing_routes(app, BillingDeps(db=db, settings=settings, current=current, admin=admin,
                                              verified_admin=verified_admin, owner=owner), billing)
     app.state.billing = billing
+    monitoring = Monitoring(db, settings, billing, mailer)
+    register_monitoring_routes(app, MonitoringDeps(db=db, settings=settings, current=current, admin=admin,
+                                                   verified_admin=verified_admin), monitoring)
+    app.state.monitoring = monitoring
+    if settings.monitor_scheduler:
+        app.state.monitor_scheduler = MonitorScheduler(monitoring)
+        app.state.monitor_scheduler.start()
 
     # ---------- public ----------
     @app.get("/api/health")
@@ -528,8 +536,13 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
 
     @app.delete("/api/domains/{domain_id}")
     def delete_domain(domain_id: str, p: Principal = Depends(admin)):
-        domain_for(domain_id, p)
+        d = domain_for(domain_id, p)
         db.delete_domain(p.org_id, domain_id)
+        # Monitoring stops for hosts that no remaining verified domain covers.
+        remaining = db.verified_hostnames(p.org_id)
+        for m in db.monitors_for_domain(p.org_id, d["hostname"]):
+            if not dom.covers(remaining, m["domain"]):
+                db.delete_monitor(p.org_id, m["id"])
         stopped = runner.revoke_unauthorized(p.org_id)
         return {"deleted": True, "stopped_runs": stopped}
 

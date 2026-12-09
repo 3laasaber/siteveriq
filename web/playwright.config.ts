@@ -46,6 +46,8 @@ export default defineConfig({
         SITEVERIQ_PUBLIC_URL: "http://127.0.0.1:3000",
         // The suite runs more fixture runs in one organization than a real trial allows.
         SITEVERIQ_TRIAL_RUNS: "200",
+        // Lets the monitoring spec run consecutive manual checks (production default: 60 s).
+        SITEVERIQ_MONITOR_COOLDOWN_S: "1",
       },
     },
     {

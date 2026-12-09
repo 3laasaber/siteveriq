@@ -47,12 +47,23 @@ def create_app() -> FastAPI:
     app = FastAPI(title="SiteVeriq demo shop (synthetic fixture)", docs_url=None, redoc_url=None, openapi_url=None)
     carts: dict[str, dict[int, int]] = {}
     hits: list[str] = []
+    total = [0]  # requests ever received (the hits list keeps only the last 2000)
+
+    # Fixture control for monitoring tests: how "/" answers (status override and extra headers).
+    monitoring = {"status": None, "headers": {}}
 
     @app.middleware("http")
     async def record(request: Request, call_next):
         hits.append(request.url.path)
+        total[0] += 1
         del hits[:-2000]
-        return await call_next(request)
+        if request.url.path == "/" and monitoring["status"]:
+            return PlainTextResponse("unavailable", status_code=monitoring["status"])
+        resp = await call_next(request)
+        if request.url.path == "/":
+            for k, v in monitoring["headers"].items():
+                resp.headers[k] = v
+        return resp
 
     def sid(request: Request) -> str:
         return request.cookies.get("sid") or ""
@@ -218,9 +229,17 @@ nav a{{margin-inline-end:12px}} table{{border-collapse:collapse}} td,th{{border:
             return PlainTextResponse("not found", status_code=404)
         return PlainTextResponse(verification["token"])
 
+    @app.post("/__fixture/monitoring")
+    async def set_monitoring(request: Request):
+        # Fixture control only: {"status": 503} makes "/" fail; {"headers": {...}} adds response headers.
+        body = await request.json()
+        monitoring["status"] = int(body["status"]) if body.get("status") else None
+        monitoring["headers"] = {str(k)[:100]: str(v)[:500] for k, v in (body.get("headers") or {}).items()}
+        return JSONResponse({"ok": True})
+
     @app.get("/__fixture/hits")
     def fixture_hits():
-        return JSONResponse({"hits": hits})
+        return JSONResponse({"hits": hits, "total": total[0]})
 
     @app.get("/__fixture/defects")
     def fixture_defects():

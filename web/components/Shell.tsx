@@ -14,20 +14,23 @@ const PUBLIC = new Set(["/login", "/register", "/forgot-password", "/reset-passw
 /** Pages opened from emailed links: they work signed in or out. */
 const OPEN = new Set(["/verify-email", "/invite"]);
 
+/** `primary` items stay in the phone bottom bar; the rest move into the "More" sheet there. */
 const NAV = [
-  { href: "/", key: "overview" },
-  { href: "/runs", key: "runs" },
-  { href: "/runs/new", key: "newRun" },
-  { href: "/domains", key: "domains" },
-  { href: "/team", key: "team" },
-  { href: "/billing", key: "billing" },
-  { href: "/settings", key: "settings" },
+  { href: "/", key: "overview", primary: true },
+  { href: "/runs", key: "runs", primary: true },
+  { href: "/runs/new", key: "newRun", primary: true },
+  { href: "/monitoring", key: "monitoring", primary: true },
+  { href: "/domains", key: "domains", primary: false },
+  { href: "/team", key: "team", primary: false },
+  { href: "/billing", key: "billing", primary: false },
+  { href: "/settings", key: "settings", primary: false },
 ];
 
 function isActive(pathname: string, href: string): boolean {
   if (href === "/") return pathname === "/";
   if (href === "/runs") return pathname === "/runs" || (pathname.startsWith("/runs/") && pathname !== "/runs/new");
   if (href === "/billing") return pathname.startsWith("/billing");
+  if (href === "/monitoring") return pathname.startsWith("/monitoring");
   return pathname === href;
 }
 
@@ -41,6 +44,8 @@ function pageHeading(pathname: string): { title: string; lead: string } {
   if (pathname === "/domains") return { title: "domains", lead: "domainsLead" };
   if (pathname === "/team") return { title: "team", lead: "teamLead" };
   if (pathname.startsWith("/billing")) return { title: "billing", lead: "billingLead" };
+  if (pathname === "/monitoring") return { title: "monitoring", lead: "monitoringLead" };
+  if (pathname.startsWith("/monitoring/")) return { title: "monitorDetail", lead: "monitorDetailLead" };
   return { title: "appName", lead: "tagline" };
 }
 
@@ -123,6 +128,50 @@ function OrgSwitcher() {
   );
 }
 
+/** Phones only (hidden by CSS on wider screens): the secondary destinations in a sheet above the bar. */
+function MoreMenu({ pathname }: { pathname: string }) {
+  const { t } = usePrefs();
+  const [open, setOpen] = useState(false);
+  const items = NAV.filter((i) => !i.primary);
+  const active = items.some((i) => isActive(pathname, i.href));
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+  return (
+    <div className="nav-more">
+      <button
+        type="button"
+        className="nav-link"
+        aria-expanded={open}
+        aria-controls="more-sheet"
+        data-active={active || undefined}
+        onClick={() => setOpen((o) => !o)}
+        data-testid="nav-more"
+      >
+        <Icon name="more" size={22} />
+        <span className="nav-label">{t("more")}</span>
+      </button>
+      {open && (
+        <ul id="more-sheet" className="more-sheet" data-testid="more-sheet">
+          {items.map((item) => (
+            <li key={item.href}>
+              <Link href={item.href} aria-current={isActive(pathname, item.href) ? "page" : undefined}
+                data-testid={`more-${item.key}`}>
+                <Icon name={item.key} size={20} />
+                <span>{t(item.key)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function VerifyBanner() {
   const { t } = usePrefs();
   const [state, setState] = useState<"idle" | "sent" | "error">("idle");
@@ -191,7 +240,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className="nav-link"
+                className={`nav-link${item.primary ? "" : " nav-secondary"}`}
                 aria-current={isActive(pathname, item.href) ? "page" : undefined}
                 data-testid={`nav-${item.key}`}
               >
@@ -199,6 +248,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span className="nav-label">{t(item.key)}</span>
               </Link>
             ))}
+            <MoreMenu pathname={pathname} />
           </div>
         </nav>
         <div className="content">

@@ -188,6 +188,67 @@ CREATE TABLE IF NOT EXISTS webhook_events (
   received_at REAL NOT NULL,
   result TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS monitors (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  domain TEXT NOT NULL,
+  interval_min INTEGER NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'pending',
+  baseline_json TEXT,
+  created_by TEXT,
+  created_at REAL NOT NULL,
+  last_check_at REAL,
+  next_check_at REAL NOT NULL,
+  UNIQUE (org_id, domain)
+);
+CREATE TABLE IF NOT EXISTS monitor_checks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  monitor_id TEXT NOT NULL REFERENCES monitors(id) ON DELETE CASCADE,
+  org_id TEXT NOT NULL,
+  at REAL NOT NULL,
+  status TEXT NOT NULL,
+  http_status INTEGER,
+  response_ms INTEGER,
+  tls_not_after REAL,
+  trigger TEXT NOT NULL,
+  observation_json TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS monitor_checks_monitor ON monitor_checks(monitor_id, at);
+CREATE TABLE IF NOT EXISTS monitor_alerts (
+  id TEXT PRIMARY KEY,
+  monitor_id TEXT NOT NULL REFERENCES monitors(id) ON DELETE CASCADE,
+  org_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  severity TEXT NOT NULL,
+  params_json TEXT NOT NULL DEFAULT '{}',
+  opened_at REAL NOT NULL,
+  last_seen_at REAL NOT NULL,
+  resolved_at REAL
+);
+CREATE INDEX IF NOT EXISTS monitor_alerts_open ON monitor_alerts(monitor_id, resolved_at);
+CREATE TABLE IF NOT EXISTS recommendations (
+  id TEXT PRIMARY KEY,
+  monitor_id TEXT NOT NULL REFERENCES monitors(id) ON DELETE CASCADE,
+  org_id TEXT NOT NULL,
+  key TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('proposed','approved','dismissed','verified','rolled_back')),
+  created_at REAL NOT NULL,
+  updated_at REAL NOT NULL,
+  UNIQUE (monitor_id, key)
+);
+CREATE TABLE IF NOT EXISTS recommendation_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  rec_id TEXT NOT NULL REFERENCES recommendations(id) ON DELETE CASCADE,
+  org_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  from_status TEXT,
+  to_status TEXT NOT NULL,
+  actor_user_id TEXT,
+  actor_name TEXT,
+  note TEXT,
+  at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS events (
   run_id TEXT NOT NULL,
   seq INTEGER NOT NULL,
@@ -778,6 +839,161 @@ class Database:
 
     def delete_domain(self, org_id: str, domain_id: str) -> bool:
         return self._exec("DELETE FROM domains WHERE id=? AND org_id=?", (domain_id, org_id)).rowcount > 0
+
+    # monitoring (always scoped by org_id)
+    def add_monitor(self, org_id: str, domain: str, interval_min: int, created_by: str) -> dict:
+        mid = uuid.uuid4().hex
+        now = time.time()
+        try:
+            self._exec("INSERT INTO monitors (id,org_id,domain,interval_min,created_by,created_at,next_check_at)"
+                       " VALUES (?,?,?,?,?,?,?)", (mid, org_id, domain, interval_min, created_by, now, now))
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("duplicate") from exc
+        return self.get_monitor(org_id, mid)  # type: ignore[return-value]
+
+    def get_monitor(self, org_id: str, mid: str) -> dict | None:
+        row = self._exec("SELECT * FROM monitors WHERE id=? AND org_id=?", (mid, org_id)).fetchone()
+        return self._monitor(row) if row else None
+
+    @staticmethod
+    def _monitor(row) -> dict:
+        d = dict(row)
+        d["enabled"] = bool(d["enabled"])
+        d["baseline"] = json.loads(d.pop("baseline_json") or "null")
+        return d
+
+    def list_monitors(self, org_id: str) -> list[dict]:
+        rows = self._exec("SELECT * FROM monitors WHERE org_id=? ORDER BY created_at, id", (org_id,)).fetchall()
+        return [self._monitor(r) for r in rows]
+
+    def due_monitors(self, now: float, limit: int) -> list[dict]:
+        rows = self._exec("SELECT * FROM monitors WHERE enabled=1 AND next_check_at<=? ORDER BY next_check_at LIMIT ?",
+                          (now, limit)).fetchall()
+        return [self._monitor(r) for r in rows]
+
+    def claim_monitor(self, mid: str, due_at: float, now: float, lease_s: float) -> bool:
+        """Compare-and-set claim of one due check: of several schedulers (threads, processes, or an old and a
+        new process around a restart), exactly one wins. The lease makes an abandoned claim due again."""
+        return self._exec("UPDATE monitors SET next_check_at=? WHERE id=? AND enabled=1 AND next_check_at=?"
+                          " AND next_check_at<=?", (now + lease_s, mid, due_at, now)).rowcount == 1
+
+    def update_monitor(self, org_id: str, mid: str, **f: Any) -> None:
+        allowed = {"interval_min", "enabled", "status", "last_check_at", "next_check_at", "baseline"}
+        if not f or set(f) - allowed:
+            raise ValueError("Unsupported monitor fields.")
+        if "baseline" in f:
+            f["baseline_json"] = json.dumps(f.pop("baseline"), sort_keys=True)
+        if "enabled" in f:
+            f["enabled"] = int(bool(f["enabled"]))
+        cols = ", ".join(f"{k}=?" for k in f)
+        self._exec(f"UPDATE monitors SET {cols} WHERE id=? AND org_id=?", (*f.values(), mid, org_id))
+
+    def delete_monitor(self, org_id: str, mid: str) -> bool:
+        with self._lock:
+            for table in ("recommendation_events", ):
+                self._exec(f"DELETE FROM {table} WHERE rec_id IN (SELECT id FROM recommendations WHERE monitor_id=?"
+                           " AND org_id=?)", (mid, org_id))
+            for table in ("recommendations", "monitor_alerts", "monitor_checks"):
+                self._exec(f"DELETE FROM {table} WHERE monitor_id=? AND org_id=?", (mid, org_id))
+            return self._exec("DELETE FROM monitors WHERE id=? AND org_id=?", (mid, org_id)).rowcount > 0
+
+    def monitors_for_domain(self, org_id: str, hostname: str) -> list[dict]:
+        rows = self._exec("SELECT * FROM monitors WHERE org_id=? AND (domain=? OR domain LIKE ?)",
+                          (org_id, hostname, "%." + hostname)).fetchall()
+        return [self._monitor(r) for r in rows]
+
+    def add_monitor_check(self, org_id: str, mid: str, status: str, observation: dict, trigger: str,
+                          keep: int = 500) -> int:
+        http = observation.get("http", {})
+        tls = http.get("tls") or {}
+        with self._lock:
+            r = self._exec("INSERT INTO monitor_checks (monitor_id,org_id,at,status,http_status,response_ms,tls_not_after,"
+                           "trigger,observation_json) VALUES (?,?,?,?,?,?,?,?,?)",
+                           (mid, org_id, observation["at"], status, http.get("status"), http.get("response_ms"),
+                            tls.get("not_after"), trigger, json.dumps(observation, sort_keys=True)))
+            self._exec("DELETE FROM monitor_checks WHERE monitor_id=? AND id NOT IN (SELECT id FROM monitor_checks"
+                       " WHERE monitor_id=? ORDER BY id DESC LIMIT ?)", (mid, mid, keep))
+            return r.lastrowid  # type: ignore[return-value]
+
+    def monitor_checks(self, org_id: str, mid: str, limit: int = 50) -> list[dict]:
+        rows = self._exec("SELECT * FROM monitor_checks WHERE monitor_id=? AND org_id=? ORDER BY id DESC LIMIT ?",
+                          (mid, org_id, limit)).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["observation"] = json.loads(d.pop("observation_json"))
+            out.append(d)
+        return out
+
+    def open_alerts(self, org_id: str, mid: str) -> list[dict]:
+        rows = self._exec("SELECT * FROM monitor_alerts WHERE monitor_id=? AND org_id=? AND resolved_at IS NULL"
+                          " ORDER BY opened_at", (mid, org_id)).fetchall()
+        return [dict(r) | {"params": json.loads(r["params_json"])} for r in rows]
+
+    def recent_alerts(self, org_id: str, mid: str, limit: int = 50) -> list[dict]:
+        rows = self._exec("SELECT * FROM monitor_alerts WHERE monitor_id=? AND org_id=? ORDER BY opened_at DESC LIMIT ?",
+                          (mid, org_id, limit)).fetchall()
+        return [{k: r[k] for k in r.keys() if k != "params_json"} | {"params": json.loads(r["params_json"])}
+                for r in rows]
+
+    def open_alert(self, org_id: str, mid: str, key: str, severity: str, params: dict, now: float) -> str:
+        aid = uuid.uuid4().hex
+        self._exec("INSERT INTO monitor_alerts (id,monitor_id,org_id,key,severity,params_json,opened_at,last_seen_at)"
+                   " VALUES (?,?,?,?,?,?,?,?)", (aid, mid, org_id, key, severity, json.dumps(params, sort_keys=True),
+                                                 now, now))
+        return aid
+
+    def touch_alert(self, alert_id: str, severity: str, params: dict, now: float) -> None:
+        self._exec("UPDATE monitor_alerts SET severity=?, params_json=?, last_seen_at=? WHERE id=?",
+                   (severity, json.dumps(params, sort_keys=True), now, alert_id))
+
+    def resolve_alert(self, alert_id: str, now: float) -> None:
+        self._exec("UPDATE monitor_alerts SET resolved_at=? WHERE id=? AND resolved_at IS NULL", (now, alert_id))
+
+    def recommendations(self, org_id: str, mid: str) -> list[dict]:
+        rows = self._exec("SELECT * FROM recommendations WHERE monitor_id=? AND org_id=? ORDER BY created_at, key",
+                          (mid, org_id)).fetchall()
+        recs = [dict(r) for r in rows]
+        for rec in recs:
+            rec["events"] = self.recommendation_events(org_id, rec["id"])
+        return recs
+
+    def get_recommendation(self, org_id: str, rec_id: str) -> dict | None:
+        row = self._exec("SELECT * FROM recommendations WHERE id=? AND org_id=?", (rec_id, org_id)).fetchone()
+        return dict(row) if row else None
+
+    def recommendation_events(self, org_id: str, rec_id: str) -> list[dict]:
+        rows = self._exec("SELECT action, from_status, to_status, actor_user_id, actor_name, note, at"
+                          " FROM recommendation_events WHERE rec_id=? AND org_id=? ORDER BY id", (rec_id, org_id))
+        return [dict(r) for r in rows.fetchall()]
+
+    def add_recommendation(self, org_id: str, mid: str, key: str, now: float) -> str:
+        rid = uuid.uuid4().hex
+        with self._lock:
+            self._exec("INSERT INTO recommendations (id,monitor_id,org_id,key,status,created_at,updated_at)"
+                       " VALUES (?,?,?,?,'proposed',?,?)", (rid, mid, org_id, key, now, now))
+            self._exec("INSERT INTO recommendation_events (rec_id,org_id,action,from_status,to_status,actor_name,at)"
+                       " VALUES (?,?,'proposed',NULL,'proposed','SiteVeriq',?)", (rid, org_id, now))
+        return rid
+
+    def transition_recommendation(self, org_id: str, rec_id: str, from_status: str, to_status: str, action: str,
+                                  actor_user_id: str | None, actor_name: str, note: str | None, now: float) -> bool:
+        """Compare-and-set: the change happens only if the status is still `from_status`."""
+        with self._lock:
+            r = self._exec("UPDATE recommendations SET status=?, updated_at=? WHERE id=? AND org_id=? AND status=?",
+                           (to_status, now, rec_id, org_id, from_status))
+            if r.rowcount != 1:
+                return False
+            self._exec("INSERT INTO recommendation_events (rec_id,org_id,action,from_status,to_status,actor_user_id,"
+                       "actor_name,note,at) VALUES (?,?,?,?,?,?,?,?,?)",
+                       (rec_id, org_id, action, from_status, to_status, actor_user_id, actor_name, note, now))
+            return True
+
+    def alert_recipients(self, org_id: str) -> list[str]:
+        rows = self._exec("SELECT u.email FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.org_id=?"
+                          " AND m.role IN ('owner','admin') AND u.email_verified_at IS NOT NULL ORDER BY u.email",
+                          (org_id,))
+        return [r[0] for r in rows.fetchall()]
 
     # steps
     def add_step(self, run_id: str, step: dict) -> None:
