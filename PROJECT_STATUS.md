@@ -3,7 +3,7 @@ Last updated: 2026-12-09. Only measured, reproducible results are recorded here.
 
 | Milestone | State |
 |---|---|
-| 1 — Real adaptive QA vertical slice (#1) | Implemented on branch `claude/confident-gates-0fxncx`, PR open for review. Local tests pass; CI not yet observed green on GitHub. |
+| 1 — Real adaptive QA vertical slice (#1) | Implemented in PR https://github.com/3laasaber/siteveriq/pull/6 (draft, awaiting review). Local tests pass; CI not yet observed green on GitHub. |
 | 2 — Workspace, tenancy, themes (#2) | Not started |
 | 3 — Cost engine, marketplace, sandbox payments (#3) | Not started |
 | 4 — Defensive monitoring, release gates (#4) | Not started |
