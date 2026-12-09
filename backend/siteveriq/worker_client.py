@@ -14,6 +14,17 @@ import threading
 from pathlib import Path
 
 
+def browsers_path() -> str:
+    configured = os.environ.get("PLAYWRIGHT_BROWSERS_PATH")
+    if configured and configured != "0":
+        return configured
+    if sys.platform == "darwin":
+        return os.path.expanduser("~/Library/Caches/ms-playwright")
+    if sys.platform.startswith("win"):
+        return os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "ms-playwright")
+    return os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "ms-playwright")
+
+
 class WorkerError(RuntimeError):
     pass
 
@@ -46,8 +57,9 @@ class WorkerProcess:
             "PYTHONIOENCODING": "utf-8",
             "PYTHONPATH": str(Path(__file__).resolve().parent.parent),
         }
-        if os.environ.get("PLAYWRIGHT_BROWSERS_PATH"):
-            env["PLAYWRIGHT_BROWSERS_PATH"] = os.environ["PLAYWRIGHT_BROWSERS_PATH"]
+        # The worker's HOME is a throwaway directory, so Playwright's default
+        # browser cache (~/.cache/ms-playwright) must be resolved from ours.
+        env["PLAYWRIGHT_BROWSERS_PATH"] = browsers_path()
         self.proc = subprocess.Popen(
             [sys.executable, "-m", "siteveriq.worker.main"],
             stdin=subprocess.PIPE,
