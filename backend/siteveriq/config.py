@@ -93,6 +93,8 @@ class Settings:
     monitor_scheduler: bool = True
     # Minimum seconds between manual "check now" requests for one monitor.
     monitor_cooldown_s: float = 60.0
+    domain_proof_ttl_s: float = 30 * 86400.0
+    dev_outbox_domains: tuple[str, ...] = ()
 
 
 def load_settings() -> Settings:
@@ -141,6 +143,10 @@ def load_settings() -> Settings:
         # Starting runs, adding domains and inviting people need a confirmed email address.
         require_verified_email=os.environ.get("SITEVERIQ_REQUIRE_VERIFIED_EMAIL", "true").strip().lower()
         not in ("0", "false", "no"),
+        # A verified domain stays verified this long; then the proof must be checked again.
+        domain_proof_ttl_s=_float("SITEVERIQ_DOMAIN_PROOF_TTL_DAYS", 30.0) * 86400,
+        # Preview deployments: the dev outbox only shows mail addressed to these domains (empty: any).
+        dev_outbox_domains=tuple(d.lower() for d in _list("SITEVERIQ_DEV_OUTBOX_DOMAINS", "")),
         ai=ai,
         monitor_cooldown_s=_float("SITEVERIQ_MONITOR_COOLDOWN_S", 60.0),
         monitor_scheduler=os.environ.get("SITEVERIQ_MONITOR_SCHEDULER", "true").strip().lower()

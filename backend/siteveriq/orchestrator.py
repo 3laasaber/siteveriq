@@ -12,6 +12,7 @@ import shutil
 import time
 import traceback
 from pathlib import Path
+from typing import Callable
 
 from . import checks
 from .budget import BudgetLimits, BudgetMeter
@@ -22,6 +23,10 @@ from .scope import Target, looks_destructive, normalize_url, same_origin
 from .worker_client import WorkerError, WorkerProcess, WorkerTimeout
 
 INIT_TIMEOUT_S = 60.0
+
+
+class Revoked(Exception):
+    """The organization no longer holds a valid ownership proof for the target."""
 
 
 class Cancelled(Exception):
@@ -40,6 +45,10 @@ class RunContext:
         self.planner_name = planner_name
         self.ai_client = ai_client
         self.artifact_dir = settings.data_dir / "artifacts" / run_id
+        # Returns None while the run is still authorized, else the reason it is not (set by the API).
+        self.authorize: Callable[[], str | None] | None = None
+        self.revoked_reason: str | None = None
+        self.org_id: str | None = None
         self.usage = {
             "steps": 0, "pages_observed": 0, "links_checked": 0, "browser_seconds": 0.0,
             "ai_calls": 0, "ai_input_tokens": 0, "ai_output_tokens": 0, "ai_cost_usd": 0.0,
@@ -58,9 +67,18 @@ class RunContext:
         if self.worker is not None:
             self.worker.kill()
 
+    def revoke(self, reason: str) -> None:
+        """Stop now: ownership was removed or expired. Kills the worker even mid-command."""
+        self.revoked_reason = reason
+        self.kill_worker()
+
     def check_cancel(self) -> None:
         if self.db.cancel_requested(self.run_id):
             raise Cancelled()
+        if self.revoked_reason is None and self.authorize is not None:
+            self.revoked_reason = self.authorize()
+        if self.revoked_reason is not None:
+            raise Revoked(self.revoked_reason)
 
     def remaining(self, cap: float) -> float:
         return max(0.5, min(cap, self.meter.remaining_seconds))
@@ -175,7 +193,12 @@ class RunContext:
             status, stop_reason = "cancelled", "cancelled"
             self.event("warning", "Run cancelled by user; worker terminated.")
         except Exception as exc:  # noqa: BLE001 - surface the real error, never hide it
-            if self.db.cancel_requested(self.run_id):
+            if self.revoked_reason is not None:
+                # Revocation kills the worker mid-command too; record why the run stopped.
+                status, stop_reason = "cancelled", "authorization_revoked"
+                self.event("warning", "Run stopped: ownership is no longer verified; worker terminated.",
+                           reason=self.revoked_reason)
+            elif self.db.cancel_requested(self.run_id):
                 # Cancel kills the worker mid-command; the broken pipe is expected.
                 status, stop_reason = "cancelled", "cancelled"
                 self.event("warning", "Run cancelled by user; worker terminated.")
@@ -187,7 +210,7 @@ class RunContext:
                 self.event("error", "Run failed", error=error, trace=traceback.format_exc()[-2000:])
         finally:
             if self.worker is not None:
-                if status == "cancelled":
+                if status == "cancelled":  # user cancel or revoked authorization
                     self.worker.kill()
                     closed = None
                 else:

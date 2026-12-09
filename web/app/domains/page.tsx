@@ -42,6 +42,7 @@ function DomainCard({ d, canEdit, onChange, i }: { d: Domain; canEdit: boolean; 
   const [busy, setBusy] = useState<"dns" | "http" | "delete" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const verified = d.status === "verified";
+  const expired = d.status === "expired";
 
   async function act(kind: "dns" | "http" | "delete") {
     setBusy(kind);
@@ -65,9 +66,19 @@ function DomainCard({ d, canEdit, onChange, i }: { d: Domain; canEdit: boolean; 
         </h2>
         <span className={`badge ${verified ? "ok" : "pending"}`} data-testid="domain-status">
           <Icon name={verified ? "check" : "clock"} size={14} />
-          {verified ? t("domainVerified") : t("domainPending")}
+          {verified ? t("domainVerified") : expired ? t("domainExpired") : t("domainPending")}
         </span>
       </header>
+      {verified && d.proof_expires_at && (
+        <p className="help" data-testid="domain-expiry">
+          {t("domainValidUntil")} {formatTime(d.proof_expires_at, lang)}
+        </p>
+      )}
+      {expired && (
+        <p className="notice" data-testid="domain-expired">
+          {t("domainExpiredHelp")}
+        </p>
+      )}
       {d.approved_local_fixture && <p className="help">{t("localFixture")}</p>}
       {!verified && (
         <div className="domain-steps">
@@ -100,6 +111,12 @@ function DomainCard({ d, canEdit, onChange, i }: { d: Domain; canEdit: boolean; 
                 {busy === "http" ? t("pleaseWait") : t("verifyWithHttp")}
               </button>
             </>
+          )}
+          {verified && d.method && (
+            <button type="button" className="button secondary" disabled={!!busy} onClick={() => act(d.method!)}
+              data-testid="recheck-domain">
+              {busy === d.method ? t("pleaseWait") : t("recheckDomain")}
+            </button>
           )}
           <button type="button" className="button danger" disabled={!!busy} onClick={() => act("delete")}>
             {t("remove")}
