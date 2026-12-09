@@ -44,6 +44,7 @@ from . import images
 from .accounts_api import Deps, register_account_routes
 from .billing import CostRates
 from .billing_api import Billing, BillingDeps, register_billing_routes
+from .ai_status import AIDeps, register_ai_routes
 from .monitoring_api import MonitoringDeps, MonitorScheduler, Monitoring, register_monitoring_routes
 from .mailer import make_mailer
 from .scope import ScopeError, validate_target
@@ -315,6 +316,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     register_monitoring_routes(app, MonitoringDeps(db=db, settings=settings, current=current, admin=admin,
                                                    verified_admin=verified_admin), monitoring)
     app.state.monitoring = monitoring
+    register_ai_routes(app, AIDeps(settings=settings, admin=admin, owner=owner, billing=billing))
     if settings.monitor_scheduler:
         app.state.monitor_scheduler = MonitorScheduler(monitoring)
         app.state.monitor_scheduler.start()

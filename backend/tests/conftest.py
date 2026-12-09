@@ -35,7 +35,7 @@ def shop_url():
 
 @pytest.fixture
 def settings(tmp_path, monkeypatch):
-    for k in ("SITEVERIQ_AI_PROVIDER", "ANTHROPIC_API_KEY", "SITEVERIQ_API_TOKEN", "SITEVERIQ_ALLOWED_PRIVATE_TARGETS"):
+    for k in ("SITEVERIQ_AI_PROVIDER", "ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY_FILE", "SITEVERIQ_AI_EFFORT", "SITEVERIQ_API_TOKEN", "SITEVERIQ_ALLOWED_PRIVATE_TARGETS"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("SITEVERIQ_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("SITEVERIQ_MONITOR_SCHEDULER", "false")

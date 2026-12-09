@@ -441,6 +441,39 @@ Verification (local): `pytest` gives **225 passed** (the 9 new tests are in `tes
 Not verified: monitoring across several real processes and hosts (two schedulers were tested as two instances in one
 process sharing one SQLite file), and public DNS.
 
+## AI API readiness (2026-12-09, local; branch `claude/m5-ai-readiness`)
+Status: **ready to connect, not connected**. No key is configured and nothing has been spent. Adding a key and
+choosing a model is an owner decision.
+
+- **Key handling:** the key comes from `ANTHROPIC_API_KEY` or from a secret file named by
+  `ANTHROPIC_API_KEY_FILE` (Docker or Kubernetes secrets).
+  - A key file readable by other users is refused, with the fix (`chmod 600`).
+  - The key never appears in any response, form or log, and the browser worker never inherits it or the file
+    path.
+- **Settings → AI provider** (owners and admins): provider, model, effort, key source, prices, the per-run cap,
+  the plan's AI budget, and what is missing. There is no field to paste a key into.
+- **Free connection check** (owners): uses the Models API, which bills no tokens, and reports clearly when the key
+  is rejected, the model is unavailable, the request is rate limited or the network fails.
+- **Validation:** an invalid effort level is reported as missing configuration.
+- **Model prices:** checked against Anthropic's current list prices. Opus 5.5 is $4 / $20 per million tokens.
+  Metering counts cached input at the full input price, so it over-estimates and never under-counts.
+
+Verification (local):
+- `pytest` gives **195 passed**. The new `test_ai_readiness.py` runs the real Anthropic SDK over real HTTP
+  against a local stand-in for the API, which checks the credential the SDK actually sent. It covers:
+  - the key from the environment or a private file
+  - a refused shared-readable file
+  - every check outcome
+  - the exact planner request, and metering from the reply's usage
+  - the key absent from every response
+  - role gating
+- `playwright` gives **28 passed**, twice in a row. The new `ai.spec.ts` covers the Settings card without a key:
+  the free check result, Arabic and axe.
+- A browser-suite flake (an axe colour-contrast reading during a style transition on Settings) was fixed by
+  waiting two frames before checking that animations have settled.
+
+Not verified: a real call to the Anthropic API (no key; spending needs owner approval).
+
 ## Required evidence per milestone
 - PR and commit links
 - Actual commands and test results, including failures

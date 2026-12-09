@@ -224,6 +224,15 @@ DECISION_SCHEMA = {
 }
 
 
+def make_client(timeout: float, max_retries: int):
+    """An Anthropic SDK client with the key from ANTHROPIC_API_KEY or ANTHROPIC_API_KEY_FILE."""
+    import anthropic
+
+    from .config import load_api_key
+
+    return anthropic.Anthropic(api_key=load_api_key(), timeout=timeout, max_retries=max_retries)
+
+
 class AnthropicPlanner:
     """Chooses among candidates with Claude. Falls back to the heuristic planner
     whenever the budget cannot cover a worst-case call, or the reply is unusable."""
@@ -237,9 +246,7 @@ class AnthropicPlanner:
         self.meter = meter
         self.fallback = HeuristicPlanner()
         if client is None:
-            import anthropic
-
-            client = anthropic.Anthropic(max_retries=1, timeout=60.0)
+            client = make_client(timeout=60.0, max_retries=1)
         self.client = client
 
     def _prompt(self, candidates: list[Candidate], context: dict) -> str:

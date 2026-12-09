@@ -9,6 +9,8 @@ from pathlib import Path
 # USD per million tokens, Anthropic first-party list prices. Used to meter and
 # hard-cap AI planner spend. A model missing from this table cannot be used
 # unless explicit prices are configured, because spend could not be metered.
+# Haiku 5.5 has a higher rate card above 100K prompt tokens; planner prompts are capped far below that.
+# Cache reads are metered at the full input price, which over-estimates and never under-counts.
 MODEL_PRICES_PER_MTOK: dict[str, tuple[float, float]] = {
     "claude-opus-5-5": (4.00, 20.00),
     "claude-sonnet-5-5": (2.00, 10.00),
@@ -31,6 +33,53 @@ def _list(name: str, default: str = "") -> list[str]:
     return [p.strip() for p in raw.split(",") if p.strip()]
 
 
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+
+
+class KeyFileError(ValueError):
+    """The configured key file cannot be used; the message never contains key material."""
+
+
+def read_key_file(path: str) -> str:
+    """Read an API key from a secret file (Docker/Kubernetes secrets). It must not be readable by other users."""
+    p = Path(path)
+    try:
+        st = p.stat()
+    except OSError as exc:
+        raise KeyFileError(f"ANTHROPIC_API_KEY_FILE: cannot read {path} ({exc.__class__.__name__})") from None
+    if not p.is_file():
+        raise KeyFileError(f"ANTHROPIC_API_KEY_FILE: {path} is not a file")
+    if st.st_mode & 0o077:
+        raise KeyFileError(f"ANTHROPIC_API_KEY_FILE: {path} is readable by other users (run chmod 600)")
+    key = p.read_text(encoding="utf-8").strip()
+    if not key:
+        raise KeyFileError(f"ANTHROPIC_API_KEY_FILE: {path} is empty")
+    return key
+
+
+def ai_key_source() -> tuple[str, str | None]:
+    """Where the Anthropic key comes from: ("environment"|"file"|"none", problem or None). Never returns the key."""
+    if os.environ.get("ANTHROPIC_API_KEY", "").strip():
+        return "environment", None
+    path = os.environ.get("ANTHROPIC_API_KEY_FILE", "").strip()
+    if not path:
+        return "none", None
+    try:
+        read_key_file(path)
+    except KeyFileError as exc:
+        return "file", str(exc)
+    return "file", None
+
+
+def load_api_key() -> str | None:
+    """The key itself, only for constructing the SDK client. Not stored, logged or returned by any route."""
+    env = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    if env:
+        return env
+    path = os.environ.get("ANTHROPIC_API_KEY_FILE", "").strip()
+    return read_key_file(path) if path else None
+
+
 @dataclass(frozen=True)
 class AISettings:
     provider: str  # "none" | "anthropic"
@@ -40,6 +89,8 @@ class AISettings:
     price_out_per_mtok: float | None
     max_output_tokens: int
     effort: str
+    key_source: str = "none"  # environment | file | none
+    key_problem: str | None = None
 
     @property
     def missing(self) -> list[str]:
@@ -49,8 +100,12 @@ class AISettings:
         out: list[str] = []
         if self.provider != "anthropic":
             out.append(f"unsupported provider '{self.provider}' (supported: anthropic)")
-        if not self.api_key_present:
-            out.append("ANTHROPIC_API_KEY")
+        if self.key_problem:
+            out.append(self.key_problem)
+        elif not self.api_key_present:
+            out.append("ANTHROPIC_API_KEY or ANTHROPIC_API_KEY_FILE")
+        if self.effort not in EFFORTS:
+            out.append(f"SITEVERIQ_AI_EFFORT must be one of {', '.join(EFFORTS)}")
         if self.price_in_per_mtok is None or self.price_out_per_mtok is None:
             out.append(
                 f"pricing for model '{self.model}' (set SITEVERIQ_AI_PRICE_IN_PER_MTOK and "
@@ -111,14 +166,17 @@ def load_settings() -> Settings:
     price_out = os.environ.get("SITEVERIQ_AI_PRICE_OUT_PER_MTOK")
     p_in = float(price_in) if price_in else (known[0] if known else None)
     p_out = float(price_out) if price_out else (known[1] if known else None)
+    key_source, key_problem = ai_key_source()
     ai = AISettings(
         provider=provider,
         model=model,
-        api_key_present=bool(os.environ.get("ANTHROPIC_API_KEY")),
+        api_key_present=key_source != "none" and key_problem is None,
         price_in_per_mtok=p_in,
         price_out_per_mtok=p_out,
         max_output_tokens=_int("SITEVERIQ_AI_MAX_OUTPUT_TOKENS", 2048),
-        effort=os.environ.get("SITEVERIQ_AI_EFFORT", "low"),
+        effort=os.environ.get("SITEVERIQ_AI_EFFORT", "low").strip().lower(),
+        key_source=key_source,
+        key_problem=key_problem,
     )
     return Settings(
         data_dir=Path(os.environ.get("SITEVERIQ_DATA_DIR", "./.siteveriq-data")).resolve(),
