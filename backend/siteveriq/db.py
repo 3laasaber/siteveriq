@@ -10,8 +10,6 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from .messages import localized
-
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
   id TEXT PRIMARY KEY,
@@ -58,40 +56,6 @@ CREATE TABLE IF NOT EXISTS findings (
   occurrences INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY (run_id, fingerprint)
 );
-CREATE TABLE IF NOT EXISTS orgs (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  brand_accent TEXT,
-  report_footer TEXT NOT NULL DEFAULT '',
-  white_label INTEGER NOT NULL DEFAULT 0,
-  created_at REAL NOT NULL
-);
-CREATE TABLE IF NOT EXISTS users (
-  id TEXT PRIMARY KEY,
-  email TEXT NOT NULL UNIQUE,
-  password_hash TEXT NOT NULL,
-  display_name TEXT NOT NULL,
-  created_at REAL NOT NULL
-);
-CREATE TABLE IF NOT EXISTS memberships (
-  user_id TEXT NOT NULL REFERENCES users(id),
-  org_id TEXT NOT NULL REFERENCES orgs(id),
-  role TEXT NOT NULL CHECK (role IN ('owner','admin','member')),
-  created_at REAL NOT NULL,
-  PRIMARY KEY (user_id, org_id)
-);
-CREATE TABLE IF NOT EXISTS sessions (
-  token_hash TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL REFERENCES users(id),
-  org_id TEXT NOT NULL REFERENCES orgs(id),
-  created_at REAL NOT NULL,
-  expires_at REAL NOT NULL
-);
-CREATE TABLE IF NOT EXISTS user_prefs (
-  user_id TEXT PRIMARY KEY REFERENCES users(id),
-  prefs_json TEXT NOT NULL,
-  updated_at REAL NOT NULL
-);
 CREATE TABLE IF NOT EXISTS events (
   run_id TEXT NOT NULL,
   seq INTEGER NOT NULL,
@@ -115,7 +79,6 @@ class Database:
         with self._lock:
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.executescript(SCHEMA)
-            self._migrate()
             # Runs interrupted by a process restart can never resume.
             self._conn.execute(
                 "UPDATE runs SET status='failed', stop_reason='error', error='interrupted by API restart',"
@@ -123,36 +86,18 @@ class Database:
                 (time.time(),),
             )
 
-    def _migrate(self) -> None:
-        cols = {r[1] for r in self._conn.execute("PRAGMA table_info(runs)")}
-        # Runs created before tenancy have no owner and are therefore visible to nobody.
-        if "org_id" not in cols:
-            self._conn.execute("ALTER TABLE runs ADD COLUMN org_id TEXT")
-        if "created_by" not in cols:
-            self._conn.execute("ALTER TABLE runs ADD COLUMN created_by TEXT")
-        fcols = {r[1] for r in self._conn.execute("PRAGMA table_info(findings)")}
-        if "msg" not in fcols:
-            self._conn.execute("ALTER TABLE findings ADD COLUMN msg TEXT")
-        if "params_json" not in fcols:
-            self._conn.execute("ALTER TABLE findings ADD COLUMN params_json TEXT")
-        self._conn.execute("CREATE INDEX IF NOT EXISTS runs_org_created ON runs(org_id, created_at)")
-        self._conn.execute("CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)")
-
     def _exec(self, sql: str, params: tuple = ()) -> sqlite3.Cursor:
         with self._lock:
             return self._conn.execute(sql, params)
 
     # runs
-    def create_run(self, *, org_id: str, created_by: str, target_url: str, origin: str, planner: str,
-                   limits) -> str:
-        if not org_id:
-            raise ValueError("A run must belong to an organization.")
+    def create_run(self, *, target_url: str, origin: str, planner: str, limits) -> str:
         run_id = uuid.uuid4().hex
         self._exec(
-            "INSERT INTO runs (id,org_id,created_by,target_url,origin,planner,status,max_steps,max_seconds,"
-            "max_ai_cost_usd,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-            (run_id, org_id, created_by, target_url, origin, planner, "queued", limits.max_steps,
-             limits.max_seconds, limits.max_ai_cost_usd, time.time()),
+            "INSERT INTO runs (id,target_url,origin,planner,status,max_steps,max_seconds,max_ai_cost_usd,created_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?)",
+            (run_id, target_url, origin, planner, "queued", limits.max_steps, limits.max_seconds,
+             limits.max_ai_cost_usd, time.time()),
         )
         return run_id
 
@@ -174,150 +119,15 @@ class Database:
         return bool(row and row[0])
 
     def get_run(self, run_id: str) -> dict | None:
-        """Internal (worker/orchestrator) lookup. HTTP handlers must use get_run_for_org."""
         row = self._exec("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
         return _run(row) if row else None
 
-    def get_run_for_org(self, run_id: str, org_id: str) -> dict | None:
-        row = self._exec("SELECT * FROM runs WHERE id=? AND org_id=?", (run_id, org_id)).fetchone()
-        return _run(row) if row else None
-
-    def list_runs(self, org_id: str, limit: int = 50) -> list[dict]:
-        rows = self._exec(
-            "SELECT * FROM runs WHERE org_id=? ORDER BY created_at DESC LIMIT ?", (org_id, limit)
-        ).fetchall()
+    def list_runs(self, limit: int = 50) -> list[dict]:
+        rows = self._exec("SELECT * FROM runs ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
         return [_run(r) for r in rows]
 
-    def overview(self, org_id: str, limit: int = 12) -> dict:
-        """Aggregates for one organization, computed from stored runs and findings only (no estimates)."""
-        runs = self.list_runs(org_id, limit)
-        ids = [r["id"] for r in runs]
-        per_run: dict[str, dict[str, int]] = {i: {"high": 0, "medium": 0, "low": 0, "info": 0} for i in ids}
-        if ids:
-            marks = ",".join("?" for _ in ids)
-            for run_id, sev, n in self._exec(
-                f"SELECT run_id, severity, COUNT(*) FROM findings WHERE run_id IN ({marks}) GROUP BY run_id, severity",
-                tuple(ids),
-            ).fetchall():
-                per_run[run_id][sev] = n
-        status_counts = {s: n for s, n in self._exec(
-            "SELECT status, COUNT(*) FROM runs WHERE org_id=? GROUP BY status", (org_id,)).fetchall()}
-        all_runs = self._exec("SELECT usage_json FROM runs WHERE org_id=?", (org_id,)).fetchall()
-        totals = {"runs": sum(status_counts.values()), "steps": 0, "browser_seconds": 0.0, "ai_cost_usd": 0.0,
-                  "ai_calls": 0, "links_checked": 0, "blocked_requests": 0}
-        for (u,) in all_runs:
-            usage = json.loads(u or "{}")
-            for k in ("steps", "browser_seconds", "ai_cost_usd", "ai_calls", "links_checked", "blocked_requests"):
-                v = usage.get(k)
-                if isinstance(v, (int, float)):
-                    totals[k] += v
-        totals["browser_seconds"] = round(totals["browser_seconds"], 3)
-        totals["ai_cost_usd"] = round(totals["ai_cost_usd"], 6)
-        sev_totals = {s: n for s, n in self._exec(
-            "SELECT f.severity, COUNT(*) FROM findings f JOIN runs r ON r.id=f.run_id WHERE r.org_id=?"
-            " GROUP BY f.severity", (org_id,)).fetchall()}
-        return {
-            "status_counts": status_counts,
-            "totals": totals,
-            "findings_by_severity": {k: sev_totals.get(k, 0) for k in ("high", "medium", "low", "info")},
-            "recent": [
-                {"id": r["id"], "target_url": r["target_url"], "status": r["status"], "planner": r["planner"],
-                 "created_at": r["created_at"], "stop_reason": r["stop_reason"],
-                 "steps": r["usage"].get("steps", 0), "ai_cost_usd": r["usage"].get("ai_cost_usd", 0.0),
-                 "findings": per_run[r["id"]]}
-                for r in runs
-            ],
-        }
-
-    def count_active(self, org_id: str | None = None) -> int:
-        if org_id is None:
-            return self._exec("SELECT COUNT(*) FROM runs WHERE status IN ('queued','running')").fetchone()[0]
-        return self._exec(
-            "SELECT COUNT(*) FROM runs WHERE org_id=? AND status IN ('queued','running')", (org_id,)
-        ).fetchone()[0]
-
-    # accounts, organizations, sessions
-    def create_account(self, *, email: str, password_hash: str, display_name: str, org_name: str) -> dict:
-        """Create a user, their organization and an owner membership in one transaction."""
-        now = time.time()
-        user_id, org_id = uuid.uuid4().hex, uuid.uuid4().hex
-        with self._lock:
-            try:
-                self._conn.execute("BEGIN IMMEDIATE")
-                self._conn.execute("INSERT INTO orgs (id,name,created_at) VALUES (?,?,?)", (org_id, org_name, now))
-                self._conn.execute(
-                    "INSERT INTO users (id,email,password_hash,display_name,created_at) VALUES (?,?,?,?,?)",
-                    (user_id, email, password_hash, display_name, now),
-                )
-                self._conn.execute(
-                    "INSERT INTO memberships (user_id,org_id,role,created_at) VALUES (?,?,?,?)",
-                    (user_id, org_id, "owner", now),
-                )
-                self._conn.execute("COMMIT")
-            except BaseException:
-                self._conn.execute("ROLLBACK")
-                raise
-        return {"user_id": user_id, "org_id": org_id}
-
-    def user_by_email(self, email: str) -> dict | None:
-        row = self._exec("SELECT * FROM users WHERE email=?", (email,)).fetchone()
-        return dict(row) if row else None
-
-    def primary_membership(self, user_id: str) -> dict | None:
-        row = self._exec(
-            "SELECT org_id, role FROM memberships WHERE user_id=? ORDER BY created_at LIMIT 1", (user_id,)
-        ).fetchone()
-        return dict(row) if row else None
-
-    def create_session(self, token_hash: str, user_id: str, org_id: str, ttl_s: float) -> None:
-        now = time.time()
-        self._exec("DELETE FROM sessions WHERE expires_at < ?", (now,))
-        self._exec(
-            "INSERT INTO sessions (token_hash,user_id,org_id,created_at,expires_at) VALUES (?,?,?,?,?)",
-            (token_hash, user_id, org_id, now, now + ttl_s),
-        )
-
-    def session(self, token_hash: str) -> dict | None:
-        """Resolve a session to its user, organization and current role (membership re-checked each time)."""
-        row = self._exec(
-            "SELECT s.user_id, s.org_id, s.expires_at, u.email, u.display_name, m.role, o.name AS org_name"
-            " FROM sessions s JOIN users u ON u.id=s.user_id"
-            " JOIN memberships m ON m.user_id=s.user_id AND m.org_id=s.org_id"
-            " JOIN orgs o ON o.id=s.org_id WHERE s.token_hash=?",
-            (token_hash,),
-        ).fetchone()
-        if not row or row["expires_at"] < time.time():
-            return None
-        return dict(row)
-
-    def delete_session(self, token_hash: str) -> None:
-        self._exec("DELETE FROM sessions WHERE token_hash=?", (token_hash,))
-
-    def get_prefs(self, user_id: str) -> dict | None:
-        row = self._exec("SELECT prefs_json FROM user_prefs WHERE user_id=?", (user_id,)).fetchone()
-        return json.loads(row[0]) if row else None
-
-    def set_prefs(self, user_id: str, prefs: dict) -> None:
-        self._exec(
-            "INSERT INTO user_prefs (user_id,prefs_json,updated_at) VALUES (?,?,?)"
-            " ON CONFLICT(user_id) DO UPDATE SET prefs_json=excluded.prefs_json, updated_at=excluded.updated_at",
-            (user_id, json.dumps(prefs, sort_keys=True), time.time()),
-        )
-
-    def get_org(self, org_id: str) -> dict | None:
-        row = self._exec("SELECT * FROM orgs WHERE id=?", (org_id,)).fetchone()
-        if not row:
-            return None
-        d = dict(row)
-        d["white_label"] = bool(d["white_label"])
-        return d
-
-    def update_org(self, org_id: str, **fields: Any) -> None:
-        allowed = {"name", "brand_accent", "report_footer", "white_label"}
-        if not fields or set(fields) - allowed:
-            raise ValueError("Unsupported organization fields.")
-        cols = ", ".join(f"{k}=?" for k in fields)
-        self._exec(f"UPDATE orgs SET {cols} WHERE id=?", (*fields.values(), org_id))
+    def count_active(self) -> int:
+        return self._exec("SELECT COUNT(*) FROM runs WHERE status IN ('queued','running')").fetchone()[0]
 
     # steps
     def add_step(self, run_id: str, step: dict) -> None:
@@ -351,12 +161,10 @@ class Database:
             if cur.rowcount:
                 return False
             self._conn.execute(
-                "INSERT INTO findings (run_id,fingerprint,kind,severity,title,detail,url,step_idx,evidence_json,"
-                "msg,params_json) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO findings (run_id,fingerprint,kind,severity,title,detail,url,step_idx,evidence_json)"
+                " VALUES (?,?,?,?,?,?,?,?,?)",
                 (run_id, f["fingerprint"], f["kind"], f["severity"], f["title"], f["detail"], f.get("url"),
-                 f.get("step_idx"), json.dumps(f.get("evidence", {}), sort_keys=True, ensure_ascii=False),
-                 f.get("msg"), json.dumps(f["params"], sort_keys=True, ensure_ascii=False) if f.get("params") is not None
-                 else None),
+                 f.get("step_idx"), json.dumps(f.get("evidence", {}), sort_keys=True, ensure_ascii=False)),
             )
             return True
 
@@ -370,9 +178,6 @@ class Database:
         for r in rows:
             d = dict(r)
             d["evidence"] = json.loads(d.pop("evidence_json"))
-            raw = d.pop("params_json", None)
-            d["params"] = json.loads(raw) if raw else None
-            d["text"] = localized(d)  # {"en": {title, detail}, "ar": {...}} when the finding has a message key
             out.append(d)
         return out
 

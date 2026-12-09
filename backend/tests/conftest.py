@@ -45,26 +45,3 @@ def settings(tmp_path, monkeypatch):
 def fixture_settings(settings, shop_url):
     hostport = shop_url.split("//")[1]
     return replace(settings, allowed_private_targets=[hostport])
-
-
-# ---------- signed-in API clients ----------
-from fastapi.testclient import TestClient  # noqa: E402
-
-CSRF = {"X-Requested-With": "siteveriq"}
-PASSWORD = "correct horse battery"
-
-
-def tenant_client(app, email: str, org: str = "Acme QA", name: str = "Test User") -> TestClient:
-    """A browser-like client (own cookie jar) signed up as a new user in a new organization."""
-    c = TestClient(app, headers=CSRF)
-    r = c.post("/api/auth/register", json={"email": email, "password": PASSWORD, "display_name": name,
-                                           "org_name": org})
-    assert r.status_code == 201, r.text
-    return c
-
-
-@pytest.fixture
-def app(settings):
-    from siteveriq.api import create_app
-
-    return create_app(settings)

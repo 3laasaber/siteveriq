@@ -29,21 +29,7 @@ web (Next.js, :3000) --/api rewrite--> API (FastAPI, :8000) --JSON lines--> work
 | AI spend: worst-case reservation before each call; no call if it does not fit; settled from reported usage | `budget.BudgetMeter`, `planner.AnthropicPlanner` | `test_planner.py`, `test_budget.py` |
 | AI may only choose listed candidate ids; page text is wrapped as untrusted data | `planner.AnthropicPlanner` | `test_planner.py` |
 | Worker gets a stripped environment (no API keys), own temp HOME, own process group, core dumps off, file size limit | `worker_client` | code review |
-| Artifact paths validated; run ids validated; security headers | `api.py` | `test_api.py` |
-
-## Accounts and tenancy (Milestone 2)
-| Control | Where | Verified by |
-|---|---|---|
-| Every run, report, screenshot, overview and cancel route requires a session and is scoped to the caller's organization; another organization's run answers 404, exactly like an unknown id | `api.run_for`, `db.get_run_for_org`, `db.list_runs/overview(org_id)` | `test_tenancy.py` (routes discovered from the app, so a new run route without a test fails), e2e `auth.spec.ts` |
-| Passwords: scrypt (N=2^14, r=8, p=1), per-user salt; unknown emails still pay a hash check | `auth.py` | `test_auth.py` |
-| Sessions: 256-bit random token in an HttpOnly, SameSite=Lax cookie (Secure when `SITEVERIQ_COOKIE_SECURE`); only its SHA-256 is stored; expiry and logout revoke server-side; membership re-checked on each request | `auth.py`, `db.session` | `test_auth.py`, `test_tenancy.py` |
-| CSRF: unsafe `/api/` requests need `X-Requested-With: siteveriq`; a stated Origin must be one we serve; cross-site fetch metadata refused | `api.py` middleware | `test_auth.py` |
-| Login throttling: 10 failures per email and 50 per client per 15 min; one generic error message | `auth.LoginThrottle` | `test_auth.py` |
-| Per-organization active-run cap (checked before any DNS work) | `api.create_run` | `test_tenancy.py` |
-| Preferences stored per user and validated server-side, including the WCAG AA rule for custom accents | `prefs.validate_prefs` | `test_auth.py`, e2e `auth.spec.ts` |
-| Organization branding (name, report accent, footer, white label) changeable by owners/admins only; the accent is re-validated when the report is rendered | `api.update_org`, `api.render_report` | `test_tenancy.py`, `test_api.py` |
-| Shared HTML report: every value escaped, no scripts allowed by its CSP, English or Arabic (RTL) | `api.render_report` | `test_api.py`, e2e `run.spec.ts` |
-| Finding text: checks store a message key and parameters; English and Arabic are rendered from one catalogue with placeholder parity tests | `messages.py` | `test_checks.py`, `test_e2e.py` |
+| Artifact paths validated; run ids validated; optional bearer token; security headers | `api.py` | `test_api.py` |
 
 ## Determinism and evidence
 Findings are computed from observed status codes, DOM, console and network data. Fingerprints exclude
@@ -55,11 +41,10 @@ findings; `test_results_are_deterministic` runs twice and compares fingerprints 
 `test_full_run_finds_every_seeded_defect_and_nothing_invented` requires every non-info finding to map to a
 seeded defect and every seeded defect to be found.
 
-## Known limits
+## Known limits (Milestone 1)
 - Single-node: runs execute in API threads; no external queue. SQLite only.
-- One organization per user; no invitations or member management yet. Sign-up is open unless
-  `SITEVERIQ_ALLOW_SIGNUP=false`.
-- No password reset or email verification yet (no email is sent by the product).
+- No user accounts or tenancy yet (Milestone 2); bind to localhost or set `SITEVERIQ_API_TOKEN`.
+- Finding titles/details are English; UI chrome is English/Arabic with RTL.
 - Accessibility checks are an automated subset, not a WCAG audit.
 - Identical forms (same action and field names) are exercised once per run.
 - Worker RSS reported is the Python worker process only, not Chromium child processes.

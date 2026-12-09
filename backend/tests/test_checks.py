@@ -81,23 +81,3 @@ def test_rtl_mismatch():
     obs = {"url": "http://s/", "title": "t", "lang": "ar", "dir": "ltr", "signals": {"main_status": 200}}
     f, _ = checks.analyze_page(obs, 1, is_form_submit=False)
     assert [x["kind"] for x in f] == ["i18n_rtl"]
-
-
-def test_messages_have_matching_placeholders_in_every_language():
-    from siteveriq.messages import LANGS, MESSAGES, placeholders
-
-    for key, langs in MESSAGES.items():
-        assert set(langs) == set(LANGS), key
-        for i in (0, 1):
-            assert placeholders(langs["en"][i]) == placeholders(langs["ar"][i]), (key, i)
-
-
-def test_finding_text_is_rendered_from_message_and_params():
-    from siteveriq.checks import analyze_links
-    from siteveriq.messages import localized
-
-    [f] = analyze_links([{"url": "https://shop.example/shipping", "status": 404}], {})
-    assert (f["title"], f["detail"]) == ("Broken link (HTTP 404)", "Link to /shipping returns HTTP 404.")
-    text = localized(f)
-    assert text["en"] == {"title": f["title"], "detail": f["detail"]}
-    assert text["ar"]["title"] == "رابط معطّل (HTTP 404)" and "/shipping" in text["ar"]["detail"]

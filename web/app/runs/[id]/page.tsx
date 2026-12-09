@@ -28,10 +28,8 @@ export default function RunPage() {
       setError(null);
       if (ACTIVE.has(r.status)) timer.current = setTimeout(load, POLL_MS);
     } catch (e) {
-      const missing = e instanceof ApiError && e.status === 404;
-      setError(missing ? t("notFound") : t("apiDown"));
-      // A run that is not in this workspace stays not found; only transient failures are retried.
-      if (!missing) timer.current = setTimeout(load, POLL_MS * 3);
+      setError(e instanceof ApiError && e.status === 404 ? t("notFound") : t("apiDown"));
+      timer.current = setTimeout(load, POLL_MS * 3);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
@@ -56,7 +54,7 @@ export default function RunPage() {
 
   if (!run) {
     return error ? (
-      <p className="alert" role="alert" data-testid="run-error">
+      <p className="alert" role="alert">
         {error}
       </p>
     ) : (
@@ -70,13 +68,13 @@ export default function RunPage() {
   return (
     <>
       <p>
-        <Link href="/runs">{lang === "ar" ? "→" : "←"} {t("back")}</Link>
+        <Link href="/">{lang === "ar" ? "→" : "←"} {t("back")}</Link>
       </p>
-      <h2 className="subject">
+      <h1>
         <span className="mono" dir="ltr">
           {run.target_url}
         </span>
-      </h2>
+      </h1>
       <div className="toolbar">
         <StatusBadge status={run.status} />
         {run.stop_reason && (
@@ -86,18 +84,13 @@ export default function RunPage() {
         )}
         {active && <span className="help">{t("live")}</span>}
         {active && (
-          <button className="button danger" onClick={cancel} disabled={cancelling || run.cancel_requested}>
+          <button className="danger" onClick={cancel} disabled={cancelling || run.cancel_requested}>
             {cancelling ? t("cancelling") : t("cancel")}
           </button>
         )}
         {!active && (
           <a className="button secondary" href={api.reportUrl(run.id)} download>
             {t("downloadReport")}
-          </a>
-        )}
-        {!active && (
-          <a className="button secondary" href={api.reportHtmlUrl(run.id, lang)} target="_blank" rel="noopener" data-testid="open-report">
-            {t("openReport")}
           </a>
         )}
       </div>
@@ -145,9 +138,9 @@ export default function RunPage() {
       {run.findings.length === 0 ? (
         <p>{t("noFindings")}</p>
       ) : (
-        <ul className="list enter" data-testid="findings">
-          {run.findings.map((f, i) => (
-            <FindingCard key={f.fingerprint} f={f} runId={run.id} i={i} />
+        <ul className="steps" data-testid="findings">
+          {run.findings.map((f) => (
+            <FindingCard key={f.fingerprint} f={f} runId={run.id} />
           ))}
         </ul>
       )}
@@ -168,7 +161,7 @@ export default function RunPage() {
       <h2>
         {t("steps")} ({formatNumber(run.steps.length, lang)} / {formatNumber(run.max_steps, lang)})
       </h2>
-      <ol className="list" data-testid="steps">
+      <ol className="steps" data-testid="steps">
         {run.steps.map((s) => (
           <StepCard key={s.idx} s={s} runId={run.id} />
         ))}
@@ -186,25 +179,22 @@ export default function RunPage() {
   );
 }
 
-function FindingCard({ f, runId, i }: { f: Finding; runId: string; i: number }) {
-  const { t, lang } = usePrefs();
-  // The server renders each finding in both languages from a message catalogue; older rows fall back to English.
-  const title = f.text?.[lang]?.title ?? f.title;
-  const detail = f.text?.[lang]?.detail ?? f.detail;
+function FindingCard({ f, runId }: { f: Finding; runId: string }) {
+  const { t } = usePrefs();
   const ev = f.evidence as Record<string, unknown>;
   const shot = typeof ev.screenshot === "string" ? ev.screenshot : null;
   return (
-    <li className="card finding" data-kind={f.kind} style={{ ["--i" as string]: i }}>
+    <li className="card finding" data-kind={f.kind}>
       <header>
         <SeverityBadge severity={f.severity} />
-        <h3>{title}</h3>
+        <h3>{f.title}</h3>
         {f.occurrences > 1 && (
           <span className="help">
             ×{f.occurrences} {t("occurrences")}
           </span>
         )}
       </header>
-      <p style={{ margin: 0 }}>{detail}</p>
+      <p style={{ margin: 0 }}>{f.detail}</p>
       <dl className="kv">
         {f.url && (
           <>
@@ -234,7 +224,7 @@ function FindingCard({ f, runId, i }: { f: Finding; runId: string; i: number }) 
       {shot && (
         <a href={api.artifactUrl(runId, shot)} target="_blank" rel="noopener noreferrer">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={api.artifactUrl(runId, shot)} alt={`${t("screenshot")}: ${title}`} loading="lazy" />
+          <img src={api.artifactUrl(runId, shot)} alt={`${t("screenshot")}: ${f.title}`} loading="lazy" />
           <span className="visually-hidden">{t("openScreenshot")}</span>
         </a>
       )}

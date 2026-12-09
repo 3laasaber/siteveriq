@@ -27,21 +27,3 @@ export function formatNumber(value: unknown, lang: string): string {
   if (typeof value !== "number") return value === null || value === undefined ? "—" : String(value);
   return new Intl.NumberFormat(lang === "ar" ? "ar-EG" : "en-US", { maximumFractionDigits: 6 }).format(value);
 }
-
-const locale = (lang: string) => (lang === "ar" ? "ar-EG" : "en-US");
-
-/** Percent of a whole (0–100 input), localised: "30%" / "٣٠٪". */
-export function formatPercent(pct: number, lang: string): string {
-  return new Intl.NumberFormat(locale(lang), { style: "percent", maximumFractionDigits: 0 }).format(pct / 100);
-}
-
-/** US dollars with localised digits and symbol placement; tiny values keep enough precision to stay honest. */
-export function formatUsd(value: number, lang: string): string {
-  return new Intl.NumberFormat(locale(lang), {
-    style: "currency",
-    currency: "USD",
-    currencyDisplay: "narrowSymbol",
-    minimumFractionDigits: value === 0 ? 0 : 2,
-    maximumFractionDigits: value > 0 && value < 0.01 ? 4 : 2,
-  }).format(value);
-}

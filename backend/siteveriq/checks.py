@@ -13,8 +13,6 @@ import re
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 
-from .messages import render
-
 ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩٫٬", "0123456789.,")
 MONEY_RE = re.compile(r"-?\d{1,3}(?:,\d{3})+(?:\.\d+)?|-?\d+(?:\.\d+)?")
 QTY_H = re.compile(r"qty|quantity|الكمية|كمية", re.I)
@@ -45,17 +43,13 @@ def parse_money(text: str) -> Decimal | None:
         return None
 
 
-def _finding(kind, severity, msg, params, url, step_idx, evidence, *fp_parts) -> dict:
-    """A finding whose English text is rendered from `msg` + `params` (see messages.py)."""
-    title, detail = render(msg, params, "en")
+def _finding(kind, severity, title, detail, url, step_idx, evidence, *fp_parts) -> dict:
     return {
         "fingerprint": fingerprint(kind, *fp_parts),
         "kind": kind,
         "severity": severity,
         "title": title,
         "detail": detail,
-        "msg": msg,
-        "params": params,
         "url": url,
         "step_idx": step_idx,
         "evidence": evidence,
@@ -95,8 +89,8 @@ def analyze_tables(obs: dict, step_idx: int, shot: str | None) -> tuple[list[dic
             expected = unit * qty
             if abs(expected - line) > TOL:
                 findings.append(_finding(
-                    "business_logic_line_total", "high", "business_logic_line_total",
-                    {"row": r[0], "unit": str(unit), "qty": str(qty), "expected": str(expected), "line": str(line)},
+                    "business_logic_line_total", "high", "Line total does not equal unit price × quantity",
+                    f"Row '{r[0]}': {unit} × {qty} = {expected}, but the page shows {line}.",
                     url, step_idx,
                     {"table": table["selector"], "row": r, "expected": str(expected), "actual": str(line), "screenshot": shot},
                     urlsplit(url).path, t_i, r[0]))
@@ -113,8 +107,8 @@ def analyze_tables(obs: dict, step_idx: int, shot: str | None) -> tuple[list[dic
         label, value, row = target
         if abs(value - line_sum) > TOL:
             findings.append(_finding(
-                "business_logic_subtotal", "high", "business_logic_subtotal",
-                {"count": len(items), "sum": str(line_sum), "label": label, "value": str(value)},
+                "business_logic_subtotal", "high", "Cart subtotal does not equal the sum of line totals",
+                f"Sum of {len(items)} line totals is {line_sum}, but '{label}' shows {value}.",
                 url, step_idx,
                 {"table": table["selector"], "line_totals": [str(x[3]) for x in items], "expected": str(line_sum),
                  "actual": str(value), "row": row, "screenshot": shot},
@@ -137,31 +131,30 @@ def analyze_page(obs: dict, step_idx: int, *, is_form_submit: bool) -> tuple[lis
 
     if status is not None and not is_form_submit and url.startswith("http"):
         if status >= 500:
-            findings.append(_finding("http_5xx", "high", "http_5xx", {"status": status, "path": p},
+            findings.append(_finding("http_5xx", "high", f"Server error HTTP {status}", f"{p} returned HTTP {status}.",
                                      url, step_idx, {"status": status, "screenshot": shot}, p))
         elif status >= 400:
-            findings.append(_finding("http_4xx_page", "medium", "http_4xx_page",
-                                     {"status": status, "path": p}, url, step_idx, {"status": status, "screenshot": shot}, p))
+            findings.append(_finding("http_4xx_page", "medium", f"Page returned HTTP {status}",
+                                     f"{p} returned HTTP {status}.", url, step_idx, {"status": status, "screenshot": shot}, p))
 
     for err in sig.get("page_errors", []):
-        findings.append(_finding("js_error", "medium", "js_error",
-                                 {"message": err.splitlines()[0][:300]}, url, step_idx, {"error": err, "screenshot": shot},
+        findings.append(_finding("js_error", "medium", "Uncaught JavaScript error",
+                                 err.splitlines()[0][:300], url, step_idx, {"error": err, "screenshot": shot},
                                  p, err.splitlines()[0][:200]))
     for err in sig.get("console_errors", []):
         if "Failed to load resource" in err:
             continue  # covered by broken_resource with the exact URL
-        findings.append(_finding("console_error", "low", "console_error", {"message": err[:300]}, url, step_idx,
+        findings.append(_finding("console_error", "low", "Console error", err[:300], url, step_idx,
                                  {"error": err}, p, err[:200]))
     for r in sig.get("bad_responses", []):
         sev = "medium" if r["status"] >= 500 or r.get("resource_type") in ("script", "stylesheet") else "low"
-        findings.append(_finding("broken_resource", sev, "broken_resource",
-                                 {"status": r["status"], "type": r.get("resource_type"), "resource": path_of(r["url"]),
-                                  "page": p},
+        findings.append(_finding("broken_resource", sev, f"Resource failed with HTTP {r['status']}",
+                                 f"{r.get('resource_type')} {path_of(r['url'])} returned HTTP {r['status']} on {p}.",
                                  url, step_idx, {"resource": r}, path_of(r["url"]), r["status"]))
     for b in sig.get("blocked_requests", []):
         host = urlsplit(b["url"]).netloc
-        findings.append(_finding("egress_blocked", "info", "egress_blocked",
-                                 {"type": b.get("resource_type"), "host": host, "layer": b.get("layer")},
+        findings.append(_finding("egress_blocked", "info", "Out-of-scope request blocked",
+                                 f"{b.get('resource_type')} request to {host} was blocked by scope enforcement ({b.get('layer')}).",
                                  url, step_idx, {"request": b, "page": p}, host, b.get("layer")))
 
     if "observe_error" in obs or not url.startswith("http"):
@@ -170,26 +163,28 @@ def analyze_page(obs: dict, step_idx: int, *, is_form_submit: bool) -> tuple[lis
         return findings, passed  # error pages are reported as errors, not audited for a11y
 
     if not obs.get("lang"):
-        findings.append(_finding("a11y_lang", "low", "a11y_lang", {}, url, step_idx, {"screenshot": shot}, p))
+        findings.append(_finding("a11y_lang", "low", "Page has no lang attribute",
+                                 "WCAG 3.1.1: <html> should declare the page language.", url, step_idx, {"screenshot": shot}, p))
     if not obs.get("title"):
-        findings.append(_finding("a11y_title", "low", "a11y_title", {},
+        findings.append(_finding("a11y_title", "low", "Page has no title", "WCAG 2.4.2: page needs a title.",
                                  url, step_idx, {"screenshot": shot}, p))
     for img in obs.get("imagesMissingAlt", []):
-        findings.append(_finding("a11y_img_alt", "medium", "a11y_img_alt",
-                                 {"src": path_of(img["src"])}, url, step_idx,
+        findings.append(_finding("a11y_img_alt", "medium", "Image has no alt attribute",
+                                 f"WCAG 1.1.1: image {path_of(img['src'])} has no alt text.", url, step_idx,
                                  {"selector": img["selector"], "src": img["src"], "screenshot": shot}, path_of(img["src"])))
     for f in obs.get("fieldsMissingLabel", []):
-        findings.append(_finding("a11y_field_label", "medium",
-                                 "a11y_field_label.placeholder" if f.get("placeholder") else "a11y_field_label",
-                                 {"field": f.get("name") or f["selector"], "placeholder": f.get("placeholder")},
+        findings.append(_finding("a11y_field_label", "medium", "Form field has no accessible label",
+                                 f"WCAG 1.3.1/4.1.2: field '{f.get('name') or f['selector']}' has no label"
+                                 + (f" (placeholder '{f['placeholder']}' is not a label)." if f.get("placeholder") else "."),
                                  url, step_idx, {"selector": f["selector"], "name": f.get("name"), "screenshot": shot},
                                  p, f.get("name") or f["selector"]))
     for b in obs.get("unnamedButtons", []):
-        findings.append(_finding("a11y_unnamed_control", "medium", "a11y_unnamed_control",
-                                 {"tag": b["tag"], "selector": b["selector"]}, url, step_idx,
+        findings.append(_finding("a11y_unnamed_control", "medium", "Interactive control has no accessible name",
+                                 f"WCAG 4.1.2: <{b['tag']}> {b['selector']} has no accessible name.", url, step_idx,
                                  {"selector": b["selector"], "screenshot": shot}, p, b["selector"]))
     if obs.get("lang", "").lower().startswith("ar") and obs.get("dir", "").lower() != "rtl":
-        findings.append(_finding("i18n_rtl", "medium", "i18n_rtl", {}, url, step_idx, {"screenshot": shot}, p))
+        findings.append(_finding("i18n_rtl", "medium", "Arabic page is not right-to-left",
+                                 "lang is Arabic but dir is not rtl.", url, step_idx, {"screenshot": shot}, p))
 
     tf, tp = analyze_tables(obs, step_idx, shot)
     return findings + tf, passed + tp
@@ -209,9 +204,12 @@ def analyze_form_submit(action: dict, result: dict, step_idx: int) -> tuple[list
     sent_values = {k: v for k, v in action.get("values", {}).items()}
 
     if result.get("submitted") and status is not None and status >= 500:
-        msg = f"form_submit_error.{variant}" if variant in ("i18n", "missing") else "form_submit_error"
-        findings.append(_finding("form_submit_error", "high", msg,
-                                 {"form": key, "variant": variant, "status": status}, url, step_idx,
+        title = {
+            "i18n": "Form crashes on Arabic / non-ASCII input",
+            "missing": "Form crashes when a field is left empty",
+        }.get(variant, "Form submission causes a server error")
+        findings.append(_finding("form_submit_error", "high", title,
+                                 f"Submitting {key} ({variant}) returned HTTP {status}.", url, step_idx,
                                  {"status": status, "variant": variant, "values_sent": sent_values, "screenshot": shot},
                                  key, variant))
         return findings, passed
@@ -227,8 +225,9 @@ def analyze_form_submit(action: dict, result: dict, step_idx: int) -> tuple[list
             passed.append(f"Server rejected empty '{label}' (HTTP {status}{', alert shown' if alerts else ''})")
         elif status is not None and status < 400:
             findings.append(_finding(
-                "form_required_not_enforced", "high", "form_required_not_enforced",
-                {"label": label, "status": status},
+                "form_required_not_enforced", "high",
+                f"Required field '{label}' is not enforced",
+                f"The field is marked required but the form was accepted with it empty (HTTP {status}, no error shown).",
                 url, step_idx,
                 {"omitted_field": omitted, "status": status, "page_title": obs.get("title"),
                  "page_text_excerpt": (obs.get("text") or "")[:300], "screenshot": shot},
@@ -244,7 +243,7 @@ def analyze_links(link_results: list[dict], found_on: dict[str, str]) -> list[di
         st = r.get("status")
         if st is not None and (st >= 400):
             p = path_of(r["url"])
-            findings.append(_finding("broken_link", "high" if st >= 500 else "medium", "broken_link",
-                                     {"status": st, "path": p}, r["url"], None,
+            findings.append(_finding("broken_link", "high" if st >= 500 else "medium", f"Broken link (HTTP {st})",
+                                     f"Link to {p} returns HTTP {st}.", r["url"], None,
                                      {"status": st, "found_on": found_on.get(r["url"])}, p, st))
     return findings
