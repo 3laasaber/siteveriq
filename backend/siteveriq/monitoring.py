@@ -18,6 +18,7 @@ from __future__ import annotations
 import http.client
 import socket
 import ssl
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Callable
@@ -29,7 +30,9 @@ from .scope import ScopeError, validate_target
 
 USER_AGENT = "SiteVeriq-Monitor/1 (passive check of an owner-verified domain)"
 MAX_BODY = 64 * 1024
-TIMEOUT_S = 10.0
+TIMEOUT_S = 10.0  # per network operation
+HTTP_DEADLINE_S = 15.0  # whole HTTP probe: connect, TLS, headers and body, even if a server drips bytes
+DNS_DEADLINE_S = 10.0  # all DNS lookups of one check together
 SLOW_MS = 3000
 TLS_WARN_DAYS = 14
 TLS_CRITICAL_DAYS = 7
@@ -43,8 +46,13 @@ def probe_url(domain: str, settings: Settings) -> str:
     return f"http://{domain}:{port}/" if port else f"https://{domain}/"
 
 
-def http_probe(url: str, settings: Settings, timeout: float = TIMEOUT_S, cafile: str | None = None) -> dict:
-    """One pinned GET. Never raises for network problems: they are part of the observation."""
+def http_probe(url: str, settings: Settings, timeout: float = TIMEOUT_S, cafile: str | None = None,
+               deadline_s: float = HTTP_DEADLINE_S) -> dict:
+    """One pinned GET. Never raises for network problems: they are part of the observation.
+
+    Bounded in total: a watchdog shuts the socket down at the deadline, so a server that sends one byte at a
+    time cannot hold a check open (per-operation timeouts alone would reset with every byte).
+    """
     obs: dict = {"url": url, "ok": False, "status": None, "response_ms": None, "headers": {}, "error": None,
                  "tls": None}
     try:
@@ -54,12 +62,31 @@ def http_probe(url: str, settings: Settings, timeout: float = TIMEOUT_S, cafile:
         return obs
     start = time.monotonic()
     sock = None
+    expired = threading.Event()
+    holder: dict = {}
+
+    def watchdog() -> None:
+        expired.set()
+        live = holder.get("sock")
+        if live is not None:
+            try:
+                live.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+
+    timer = threading.Timer(deadline_s, watchdog)
+    timer.daemon = True
+    timer.start()
     try:
-        sock = socket.create_connection((target.addresses[0], target.port), timeout=timeout)
+        sock = socket.create_connection((target.addresses[0], target.port), timeout=min(timeout, deadline_s))
+        holder["sock"] = sock
+        if expired.is_set():
+            raise TimeoutError("deadline")
         if target.scheme == "https":
             ctx = ssl.create_default_context(cafile=cafile)  # cafile: tests with a local CA only
             try:
                 sock = ctx.wrap_socket(sock, server_hostname=target.host)
+                holder["sock"] = sock
             except ssl.SSLCertVerificationError as exc:
                 obs["tls"] = {"error": exc.verify_message or "certificate not trusted"}
                 obs["error"] = "tls"
@@ -81,25 +108,38 @@ def http_probe(url: str, settings: Settings, timeout: float = TIMEOUT_S, cafile:
         obs["headers"] = {k.lower(): v[:1000] for k, v in resp.getheaders()}
         obs["response_ms"] = round((time.monotonic() - start) * 1000)
         obs["ok"] = resp.status < 500
-    except (OSError, http.client.HTTPException) as exc:
-        obs["error"] = f"connect: {exc.__class__.__name__}"
+    except (OSError, http.client.HTTPException, ValueError) as exc:
+        obs["error"] = "deadline" if expired.is_set() else f"connect: {exc.__class__.__name__}"
+        obs["status"] = None if expired.is_set() else obs["status"]
     finally:
+        timer.cancel()
         if sock is not None:
             sock.close()
+    if expired.is_set():  # whatever was read before the cut-off is incomplete, not an observation
+        obs.update(ok=False, status=None, headers={}, error="deadline",
+                   response_ms=round((time.monotonic() - start) * 1000))
     return obs
 
 
-def dns_observe(domain: str, settings: Settings) -> dict:
-    """Public DNS records relevant to availability and email spoofing. Local fixtures: addresses only."""
+def dns_observe(domain: str, settings: Settings, deadline_s: float = DNS_DEADLINE_S) -> dict:
+    """Public DNS records relevant to availability and email spoofing. Local fixtures: addresses only.
+
+    All lookups share one deadline; lookups that would start after it are skipped and marked as such.
+    """
     if fixture_port(domain, settings) is not None:
         return {"a": [domain]}
     import dns.exception
     import dns.resolver
 
+    end = time.monotonic() + deadline_s
+
     def records(name: str, rtype: str) -> list[str]:
+        left = end - time.monotonic()
+        if left <= 0.05:
+            return ["<lookup skipped: deadline>"]
         try:
             return sorted({r.to_text().strip('"') if rtype != "TXT" else b"".join(r.strings).decode("utf-8", "replace")
-                           for r in dns.resolver.resolve(name, rtype, lifetime=5.0)})
+                           for r in dns.resolver.resolve(name, rtype, lifetime=min(5.0, left))})
         except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer, dns.resolver.NoNameservers):
             return []
         except dns.exception.DNSException:

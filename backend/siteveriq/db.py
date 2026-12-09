@@ -871,6 +871,12 @@ class Database:
                           (now, limit)).fetchall()
         return [self._monitor(r) for r in rows]
 
+    def claim_monitor(self, mid: str, due_at: float, now: float, lease_s: float) -> bool:
+        """Compare-and-set claim of one due check: of several schedulers (threads, processes, or an old and a
+        new process around a restart), exactly one wins. The lease makes an abandoned claim due again."""
+        return self._exec("UPDATE monitors SET next_check_at=? WHERE id=? AND enabled=1 AND next_check_at=?"
+                          " AND next_check_at<=?", (now + lease_s, mid, due_at, now)).rowcount == 1
+
     def update_monitor(self, org_id: str, mid: str, **f: Any) -> None:
         allowed = {"interval_min", "enabled", "status", "last_check_at", "next_check_at", "baseline"}
         if not f or set(f) - allowed:

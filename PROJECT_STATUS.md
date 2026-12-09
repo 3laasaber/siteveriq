@@ -419,6 +419,28 @@ Verification (local):
 Not verified: DNS observations against public DNS (no DNS in CI), real SMTP delivery of alerts, behaviour with
 many monitors (the checks run in sequence in one thread), and real-device Safari.
 
+### Supervisor review follow-up (comment on PR #9)
+Previous head `066696d`: GitHub CI run 48334047617, 2/2 jobs (backend, web) succeeded.
+
+| Requested | What was done | Evidence |
+|---|---|---|
+| Exact-host authorization and expiry/revocation at dispatch; no requests after revocation | Ownership is re-read immediately before every request. It is an exact hostname match (from the M2 follow-up), with a proof that expires and is revoked by a failed re-check. A lapsed proof gives status `unverified` and no request, for scheduled and manual checks | `test_a_lapsed_proof_means_no_request_at_all` (the fixture request log is unchanged), `test_checks_stop_if_the_domain_is_no_longer_verified` |
+| Global and per-org scheduling and concurrency caps | 20 checks per pass and 5 per organization per pass; 4 concurrent checks per process and 2 per organization; a manual check over the cap answers 429. All four are settings | `test_one_organization_cannot_take_a_whole_scheduler_pass`, `test_concurrency_slots_cap_the_process_and_each_organization`, `test_a_busy_organization_gets_429_for_a_manual_check` |
+| Bounded DNS/TLS/HTTP deadlines | A 15 s watchdog over the whole HTTP exchange, TLS handshake included; a cut-off response is discarded. DNS shares a 10 s deadline, at most 5 s per lookup, and later lookups are skipped and labelled as skipped | `test_a_drip_feeding_server_cannot_hold_a_check_past_its_deadline` (a real socket server sending one byte every 100 ms; the probe returns after about 1 s with a 1 s deadline), `test_a_silent_tls_handshake_is_bounded_too`, `test_dns_lookups_share_one_deadline` |
+| Restart and duplicate-scheduler safety | A compare-and-set claim with a 120 s lease before each check. Exactly one of several schedulers wins; a claim abandoned by a crash becomes due again after the lease | `test_two_schedulers_ticking_at_once_check_a_due_monitor_once` (two `Monitoring` instances on one database, four threads: one check, one request), `test_an_abandoned_claim_becomes_due_again_after_its_lease` |
+| Label approval and rollback as a manual recommendation workflow | The UI says so in English and Arabic: "Hardening recommendations (manual workflow)", "Approved (you apply it)", "Rollback recorded", "How to undo it", plus a notice that SiteVeriq never changes the site, applies protections or performs rollbacks. The docs state that any future configuration-changing integration would be opt-in, separately authorized, reversible and off by default; none exists | `web/lib/i18n.ts`, `docs/architecture.md` |
+| Fixture-only staging package and health checks | Handled on the staging branch (`claude/m6-preview-staging`, PR #11) | see the preview section |
+
+Mutation checks:
+- A claim that always succeeds fails both duplicate-scheduler and lease tests.
+- Removing the per-organization pass cap fails the fairness test.
+- A deadline 100 times longer fails the drip test, which then takes 100 s.
+
+Verification (local): `pytest` gives **225 passed** (the 9 new tests are in `test_monitoring_scheduling.py`); `playwright` gives **27 passed**.
+
+Not verified: monitoring across several real processes and hosts (two schedulers were tested as two instances in one
+process sharing one SQLite file), and public DNS.
+
 ## Required evidence per milestone
 - PR and commit links
 - Actual commands and test results, including failures
