@@ -218,6 +218,7 @@ for (const width of WIDTHS) {
           ["settings", "/settings", "[data-testid=daynight-preview]"],
           ["domains", "/domains", "[data-testid=add-domain]"],
           ["billing", "/billing", "[data-testid=plan-name]"],
+          ["monitoring", "/monitoring", "[data-testid=passive-note]"],
         ] as const) {
           await page.goto(url);
           // Check layout only once the page's data-driven content has rendered.

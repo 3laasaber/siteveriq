@@ -80,6 +80,20 @@ environment (`SITEVERIQ_COST_*`); nothing here is a measured cloud bill.
 | Stripe is used only with a test key (`sk_test_…`) and its own webhook secret, both from the environment; with a live key, checkout answers 503 and no payment is created | `billing.stripe_test_key` | `test_live_stripe_keys_are_refused`, `test_live_key_blocks_checkout_but_not_the_billing_page`, `test_stripe_webhook_needs_its_own_secret` |
 | A refund withdraws the credits that the payment granted; a refunded plan ends | `apply_event` | `test_trial_quota_then_purchase_and_refund`, e2e `billing.spec.ts` |
 
+## Passive defensive monitoring (Milestone 4)
+Monitoring observes; it never changes a customer's site or DNS, and it never probes beyond what a visitor sees.
+
+| Control | Where | Verified by |
+|---|---|---|
+| Only domains the organization has verified can be monitored. Every check re-checks verification, so a monitor that outlives its domain makes no request. Removing a domain deletes its monitors | `monitoring_api.create_monitor`, `Monitoring.check`, `api.delete_domain` | `test_only_verified_domains_can_be_monitored`, `test_checks_stop_if_the_domain_is_no_longer_verified`, `test_removing_the_domain_stops_monitoring` |
+| A check sends one GET of `/` through the run SSRF rules: pinned to the validated address, no redirects, body capped at 64 KB, a descriptive User-Agent. Plus ordinary public DNS lookups (A, AAAA, NS, MX, SPF, DMARC). No ports, paths or payloads | `monitoring.http_probe`, `monitoring.dns_observe` | `test_first_check_is_passive_and_proposes_hardening` (the fixture logs exactly `["/"]`), `test_probe_obeys_ssrf_rules` |
+| TLS: the certificate is validated against the system trust store; its expiry warns under 14 days and is critical under 7; an untrusted certificate is critical | `http_probe`, `evaluate` | `test_probe_reads_a_real_certificate_and_flags_its_expiry` and `test_probe_refuses_an_untrusted_certificate` (real local TLS server, `openssl`-issued certificates), `test_tls_expiry_thresholds_and_errors` |
+| Alerts (down, TLS, slow, DNS drift) open and resolve from check results. Owners and admins with a confirmed email are mailed when a critical alert or a DNS change opens and on recovery, never on repeats | `Monitoring._sync_alerts` | `test_outage_opens_an_alert_mails_admins_and_recovers`, `test_dns_drift_alerts_and_can_be_accepted` |
+| Recommendations run in shadow mode. Each has an exact change, a rollback and a reason. Transitions are compare-and-set (proposed→approved/dismissed, dismissed→proposed, approved/verified→rolled back, rolled back→approved). Only a later check can mark one verified, or regressed when the problem returns. Every step is kept in an append-only record of who, when and the note | `USER_ACTIONS`, `db.transition_recommendation` | `test_recommendation_approval_verification_regression_and_rollback`, e2e `monitoring.spec.ts` |
+| Entitlement: the number of monitored domains comes from the plan and purchased add-ons (the trial includes one). Beyond it, creation answers 402 and scheduled checks make no request | `Monitoring.within_plan` | `test_plan_limits_monitoring` |
+| Intervals of 15 min to 1 day. Manual checks have a cooldown (`SITEVERIQ_MONITOR_COOLDOWN_S`, 60 s). The last 500 checks per monitor are kept. The scheduler is a single background thread (`SITEVERIQ_MONITOR_SCHEDULER`) | `monitoring_api` | `test_pause_interval_and_delete` |
+| Tenancy: every route is scoped to the caller's organization (404 otherwise); members can read; only owners and admins act | `monitoring_api` routes | `test_monitoring_is_tenant_scoped_and_role_gated` |
+
 ## Known limits
 - Single-node: runs execute in API threads; no external queue. SQLite only.
 - Sign-up is open unless `SITEVERIQ_ALLOW_SIGNUP=false`. A user can belong to several organizations and switch.
@@ -87,6 +101,8 @@ environment (`SITEVERIQ_COST_*`); nothing here is a measured cloud bill.
 - DNS verification uses the server's resolver; it is unit-tested with a fake resolver, not against public DNS in CI.
 - Payments are sandbox only. The Stripe test-mode path is unit-tested against signed events but has not been
   run against Stripe's servers (no account is configured). Taxes, invoices and receipts are not implemented.
+- Monitoring runs in the API process (one scheduler thread, checks in sequence); a large number of monitors
+  would need a separate worker. DNS observations are not exercised against public DNS in CI.
 - Accessibility checks are an automated subset, not a WCAG audit.
 - Identical forms (same action and field names) are exercised once per run.
 - Worker RSS reported is the Python worker process only, not Chromium child processes.

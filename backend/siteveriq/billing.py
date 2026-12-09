@@ -42,7 +42,8 @@ class Plan:
 
 
 CATALOGUE: dict[str, Plan] = {
-    "trial": Plan("trial", "trial", 0, runs=10, ai_budget_usd=0.0, period_days=14, max_steps=30, max_seconds=300),
+    "trial": Plan("trial", "trial", 0, runs=10, ai_budget_usd=0.0, period_days=14, max_steps=30, max_seconds=300,
+                  monitoring_domains=1),
     "starter": Plan("starter", "plan", 1900, runs=40, ai_budget_usd=0.0, period_days=30, max_steps=30, max_seconds=300),
     "pro": Plan("pro", "plan", 7900, runs=200, ai_budget_usd=10.0, period_days=30, max_steps=60, max_seconds=600,
                 monitoring_domains=5),

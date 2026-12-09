@@ -173,6 +173,73 @@ export type Domain = {
   instructions: { dns: { type: "TXT"; name: string; value: string }; http: { url: string; body: string } };
 };
 
+export type MonitorStatus = "pending" | "up" | "degraded" | "down" | "paused" | "unverified" | "over_limit";
+export type Severity3 = "info" | "warning" | "critical";
+
+export interface MonitorSummary {
+  id: string;
+  domain: string;
+  interval_min: number;
+  enabled: boolean;
+  status: MonitorStatus;
+  created_at: number;
+  last_check_at: number | null;
+  next_check_at: number;
+  open_alerts: number;
+  worst: Severity3 | null;
+  open_recommendations: number;
+  response_ms: number | null;
+  http_status: number | null;
+  tls_not_after: number | null;
+}
+
+export interface MonitorAlert {
+  id: string;
+  key: string;
+  severity: Severity3;
+  params: Record<string, unknown>;
+  opened_at: number;
+  last_seen_at: number;
+  resolved_at: number | null;
+}
+
+export type RecStatus = "proposed" | "approved" | "dismissed" | "verified" | "rolled_back";
+
+export interface Recommendation {
+  id: string;
+  key: string;
+  status: RecStatus;
+  created_at: number;
+  updated_at: number;
+  proposal: { change?: string; rollback?: string; note?: string };
+  events: {
+    action: string;
+    from_status: RecStatus | null;
+    to_status: RecStatus;
+    actor_user_id: string | null;
+    actor_name: string | null;
+    note: string | null;
+    at: number;
+  }[];
+}
+
+export interface MonitorDetail {
+  monitor: MonitorSummary & { baseline: Record<string, string[]> | null };
+  checks: { at: number; status: MonitorStatus; http_status: number | null; response_ms: number | null; trigger: string }[];
+  latest: {
+    at: number;
+    http: { url: string; status: number | null; response_ms: number | null; headers: Record<string, string>; error: string | null;
+      tls: { not_after?: number; issuer?: string; version?: string; error?: string } | null };
+    dns: Record<string, string[]> | null;
+    issues: { key: string; severity: Severity3; params: Record<string, unknown> }[];
+  } | null;
+  alerts: MonitorAlert[];
+  recommendations: Recommendation[];
+  actions: Record<string, RecStatus[]>;
+}
+
+export type RecAction = "approve" | "dismiss" | "reopen" | "rollback";
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
@@ -250,6 +317,26 @@ export const api = {
   verifyDomain: (id: string, method: "dns" | "http") =>
     request<Domain>(`/api/domains/${encodeURIComponent(id)}/verify`, { method: "POST", body: JSON.stringify({ method }) }),
   deleteDomain: (id: string) => request<{ deleted: boolean }>(`/api/domains/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  monitors: () =>
+    request<{ monitors: MonitorSummary[]; allowed: number; used: number; intervals: number[]; verified_domains: string[] }>("/api/monitors"),
+  addMonitor: (domain: string, interval_min: number) =>
+    request<MonitorDetail>("/api/monitors", { method: "POST", body: JSON.stringify({ domain, interval_min }) }),
+  monitor: (id: string) => request<MonitorDetail>(`/api/monitors/${encodeURIComponent(id)}`),
+  updateMonitor: (id: string, body: { enabled?: boolean; interval_min?: number }) =>
+    request<MonitorDetail>(`/api/monitors/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(body) }),
+  deleteMonitor: async (id: string) => {
+    const res = await fetch(`/api/monitors/${encodeURIComponent(id)}`, {
+      method: "DELETE", credentials: "same-origin", headers: { "X-Requested-With": "siteveriq" },
+    });
+    if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);
+  },
+  checkMonitor: (id: string) => request<MonitorDetail>(`/api/monitors/${encodeURIComponent(id)}/check`, { method: "POST" }),
+  acceptBaseline: (id: string) => request<MonitorDetail>(`/api/monitors/${encodeURIComponent(id)}/baseline`, { method: "POST" }),
+  recAction: (id: string, action: RecAction, note?: string) =>
+    request<MonitorDetail>(`/api/recommendations/${encodeURIComponent(id)}/${action}`, {
+      method: "POST",
+      body: JSON.stringify({ note: note || null }),
+    }),
   overview: () => request<Overview>("/api/overview"),
   runs: () => request<{ runs: Run[] }>("/api/runs"),
   run: (id: string) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}`),

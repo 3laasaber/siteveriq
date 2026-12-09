@@ -89,6 +89,10 @@ class Settings:
     dev_outbox: bool
     require_verified_email: bool
     ai: AISettings = field(repr=False)
+    # Background checks of monitored domains (off in unit tests, which call Monitoring.tick directly).
+    monitor_scheduler: bool = True
+    # Minimum seconds between manual "check now" requests for one monitor.
+    monitor_cooldown_s: float = 60.0
 
 
 def load_settings() -> Settings:
@@ -138,4 +142,7 @@ def load_settings() -> Settings:
         require_verified_email=os.environ.get("SITEVERIQ_REQUIRE_VERIFIED_EMAIL", "true").strip().lower()
         not in ("0", "false", "no"),
         ai=ai,
+        monitor_cooldown_s=_float("SITEVERIQ_MONITOR_COOLDOWN_S", 60.0),
+        monitor_scheduler=os.environ.get("SITEVERIQ_MONITOR_SCHEDULER", "true").strip().lower()
+        not in ("0", "false", "no"),
     )

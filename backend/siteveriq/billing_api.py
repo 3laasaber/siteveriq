@@ -55,7 +55,7 @@ class Billing:
                 org_id, plan="trial", status="trialing", period_start=start,
                 period_end=start + self.rates.trial_days * 86400, runs_quota=self.rates.trial_runs,
                 ai_budget_usd=trial.ai_budget_usd, max_steps=trial.max_steps, max_seconds=trial.max_seconds,
-                monitoring_domains=0, payment_id=None)
+                monitoring_domains=trial.monitoring_domains, payment_id=None)
             sub = self.db.subscription(org_id)
         return sub
 

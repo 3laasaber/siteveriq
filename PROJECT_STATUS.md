@@ -233,7 +233,7 @@ can move. Details and the test for each control are in `docs/architecture.md`.
 
   | Item | Price | Includes |
   |---|---|---|
-  | Trial | free | 10 runs in 14 days |
+  | Trial | free | 10 runs in 14 days; 1 monitored domain (added in M4) |
   | Starter | $19 / 30 days | 40 runs |
   | Pro | $79 / 30 days | 200 runs, a $10 AI budget, 5 monitored domains |
   | 25 extra runs | $9 | |
@@ -270,6 +270,60 @@ Verification (local):
 Not verified: Stripe test mode against Stripe's servers (no account), taxes and invoices (not implemented), and
 whether the cost rates match a real hosting bill.
 
+## Milestone 4 — passive defensive monitoring (2026-12-09, local; branch `claude/m4-defensive-monitoring`)
+Status: **implemented and tested locally, not accepted**. Monitoring observes only. It never changes a
+customer's site or DNS, and it never sends anything a normal visitor would not send.
+
+- **Scope:** verified domains only. Verification is checked again on every check, and removing a domain deletes
+  its monitors. The number of monitored domains comes from the plan: the trial includes 1, Pro includes 5, and
+  more can be bought as add-ons.
+- **What a check does:** one GET of `/` through the same SSRF rules as runs, plus ordinary public DNS lookups
+  (A, AAAA, NS, MX, SPF, DMARC). The test fixture's request log shows exactly `["/"]` per check.
+- **Alerts:** site down, untrusted or expiring certificate, slow response, DNS records changed.
+  - Owners and admins with a confirmed email are mailed when a critical alert or a DNS change opens and when
+    the site recovers. Repeats are not mailed.
+  - A DNS change can be accepted as the new baseline.
+- **Recommendations (shadow mode):** HSTS, a Content Security Policy (report-only first), nosniff, framing
+  protection, Referrer-Policy, hiding version numbers, SPF and DMARC.
+  - Each comes with an exact change, a rollback and a reason.
+  - Approve, dismiss, reopen and rollback are recorded with who, when and an optional note.
+  - Only a later check can mark a recommendation *verified*. If the problem returns, it goes back to
+    *proposed* with a "regressed" record.
+- **UI:** a Monitoring page (passive-only notice, quota, add a monitor) and a detail page:
+  - status, response time, certificate expiry and controls
+  - alerts, and recommendations with their decision record
+  - recent checks, and the exact request and headers observed
+  - Arabic and English throughout
+- **Phone navigation:** with 8 destinations, the bottom bar now shows 4 (Overview, Runs, New run, Monitoring).
+  The rest are in a "More" sheet, which closes with Escape and on navigation.
+
+Verification (local):
+- `pytest` gives **189 passed**. `test_monitoring.py` has 21 tests:
+  - rules for every issue type
+  - probes against the real fixture and real local TLS servers (one certificate trusted through a test CA, and
+    an untrusted one)
+  - the passive-only request log
+  - alert mail and recovery
+  - DNS drift and baseline acceptance
+  - the full recommendation lifecycle
+  - plan limits, pause and interval, domain removal
+  - tenant and role scoping
+- A mutation check: removing the verification check at check time makes
+  `test_checks_stop_if_the_domain_is_no_longer_verified` fail.
+- `playwright` gives **27 passed**. The new `monitoring.spec.ts` covers:
+  - adding a monitor, then approving a recommendation with a note
+  - the site applying the header, and the check confirming it
+  - an outage alert and recovery, then regression when the header is removed
+  - Arabic, axe on every state, and deletion
+  - the phone "More" sheet
+
+  The mobile overflow check now includes `/monitoring`.
+- An endless "pulse" animation on the status dot was removed: it never let animations settle, and it costs
+  battery.
+
+Not verified: DNS observations against public DNS (no DNS in CI), real SMTP delivery of alerts, behaviour with
+many monitors (the checks run in sequence in one thread), and real-device Safari.
+
 ## Required evidence per milestone
 - PR and commit links
 - Actual commands and test results, including failures
@@ -284,5 +338,5 @@ whether the cost rates match a real hosting bill.
 - [ ] Tenant isolation and SSRF/scope enforcement tests (SSRF/scope: local yes; tenancy: API + UI cross-tenant tests pass locally and in CI run 48315604060; owner review pending)
 - [ ] Arabic/English and accessible theme tests (UI EN/AR + 3 palettes x light/dark/OLED axe + custom accent contrast: local yes)
 - [ ] Payment sandbox webhook/idempotency tests (sandbox provider: local yes, M3; Stripe test mode against Stripe: not run)
-- [ ] Defensive monitoring shadow-mode and rollback tests
+- [ ] Defensive monitoring shadow-mode and rollback tests (local yes, M4; owner review pending)
 - [ ] Privacy/terms, operational support and owner approval
