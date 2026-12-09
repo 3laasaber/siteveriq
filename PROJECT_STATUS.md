@@ -165,7 +165,7 @@ What exists now (all real, nothing simulated):
 
 Security controls and the tests that cover each are listed in `docs/architecture.md` ("Accounts and tenancy").
 
-Verification (local, this branch):
+Verification: GitHub CI run 48315604060 at `da7209b` is green (backend and web jobs). Locally on this branch:
 - **Backend:** `pytest` gives **94 passed**.
   - `test_tenancy.py` discovers every run route from the app, so a new route without a cross-tenant test fails.
     For each route it checks another tenant gets 404, that this is indistinguishable from an unknown id, scoped
@@ -186,7 +186,6 @@ Verification (local, this branch):
 Not yet verified or not done:
 - Invitations and member management (one organization per user), password reset, email verification, SSO.
 - Logo upload for branding.
-- CI for this commit (pending at the time of writing).
 - Full-page visual baselines; only the switch has pixel baselines.
 - Real-device Safari and mobile performance. The timings above are local headless Chromium on a fast machine, not
   field performance.
@@ -202,7 +201,7 @@ Not yet verified or not done:
 ## Release gates
 - [ ] Functional QA and deterministic evidence verified (local and CI on synthetic fixture: yes; owner review pending)
 - [ ] Budget reservation, enforcement, cancellation and refund tests (reservation/enforcement/cancel: local yes; refunds: M3)
-- [ ] Tenant isolation and SSRF/scope enforcement tests (SSRF/scope: local yes; tenancy: local yes, API + UI cross-tenant tests; CI and owner review pending)
+- [ ] Tenant isolation and SSRF/scope enforcement tests (SSRF/scope: local yes; tenancy: API + UI cross-tenant tests pass locally and in CI run 48315604060; owner review pending)
 - [ ] Arabic/English and accessible theme tests (UI EN/AR + 3 palettes x light/dark/OLED axe + custom accent contrast: local yes)
 - [ ] Payment sandbox webhook/idempotency tests
 - [ ] Defensive monitoring shadow-mode and rollback tests
