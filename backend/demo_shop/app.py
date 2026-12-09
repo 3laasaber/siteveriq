@@ -204,6 +204,20 @@ nav a{{margin-inline-end:12px}} table{{border-collapse:collapse}} td,th{{border:
         await asyncio.sleep(float(request.query_params.get("s", "20")))
         return page(request, "Slow", "<h1>Slow page</h1>")
 
+    verification = {"token": ""}
+
+    @app.post("/__fixture/verification")
+    async def set_verification(request: Request):
+        # Fixture control only: lets tests publish a domain-ownership token on this local host.
+        verification["token"] = (await request.body()).decode()[:200]
+        return JSONResponse({"ok": True})
+
+    @app.get("/.well-known/siteveriq-verify.txt")
+    def verification_file():
+        if not verification["token"]:
+            return PlainTextResponse("not found", status_code=404)
+        return PlainTextResponse(verification["token"])
+
     @app.get("/__fixture/hits")
     def fixture_hits():
         return JSONResponse({"hits": hits})

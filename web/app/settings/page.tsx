@@ -74,6 +74,68 @@ function AccountCard() {
   );
 }
 
+function LogoField() {
+  const { t } = usePrefs();
+  const { me, refresh } = useSession();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const logo = me?.org.logo ?? null;
+
+  async function change(file: File | null) {
+    setError(null);
+    setBusy(true);
+    try {
+      if (file) await api.uploadLogo(file);
+      else await api.deleteLogo();
+      await refresh();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t("apiDown"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="field">
+      <span className="field-label">{t("logo")}</span>
+      <div className="logo-row">
+        <div className="logo-preview" data-testid="logo-preview">
+          {logo ? <img src={api.logoUrl(logo)} alt={`${me?.org.name} ${t("logoAlt")}`} /> : <span aria-hidden="true">SV</span>}
+        </div>
+        <label className="button secondary small file-button">
+          {busy ? t("pleaseWait") : t("uploadLogo")}
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="visually-hidden"
+            data-testid="logo-input"
+            aria-describedby="logo-help"
+            disabled={busy}
+            onChange={(e) => {
+              const f = e.target.files?.[0] ?? null;
+              e.target.value = "";
+              if (f) void change(f);
+            }}
+          />
+        </label>
+        {logo && (
+          <button type="button" className="button danger small" onClick={() => change(null)} disabled={busy}>
+            {t("removeLogo")}
+          </button>
+        )}
+      </div>
+      <p id="logo-help" className="help">
+        {t("logoHelp")}
+      </p>
+      {error && (
+        <p className="alert" role="alert" data-testid="logo-error">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Organization branding used by shared HTML reports. The server re-validates every field and the contrast rule. */
 function BrandingCard() {
   const { t } = usePrefs();
@@ -145,6 +207,7 @@ function BrandingCard() {
               </p>
             )}
           </div>
+          <LogoField />
           <div className="field">
             <label htmlFor="report_footer">{t("reportFooter")}</label>
             <input id="report_footer" name="report_footer" type="text" maxLength={200} defaultValue={org.report_footer} />

@@ -92,6 +92,48 @@ CREATE TABLE IF NOT EXISTS user_prefs (
   prefs_json TEXT NOT NULL,
   updated_at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS domains (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  hostname TEXT NOT NULL,
+  token TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','verified')),
+  method TEXT,
+  created_by TEXT,
+  created_at REAL NOT NULL,
+  verified_at REAL,
+  last_checked_at REAL,
+  last_result TEXT,
+  UNIQUE (org_id, hostname)
+);
+CREATE TABLE IF NOT EXISTS email_tokens (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  purpose TEXT NOT NULL CHECK (purpose IN ('verify','reset')),
+  created_at REAL NOT NULL,
+  expires_at REAL NOT NULL,
+  used_at REAL
+);
+CREATE TABLE IF NOT EXISTS invitations (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  email TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('admin','member')),
+  token_hash TEXT NOT NULL UNIQUE,
+  invited_by TEXT NOT NULL,
+  created_at REAL NOT NULL,
+  expires_at REAL NOT NULL,
+  accepted_at REAL,
+  revoked_at REAL
+);
+CREATE TABLE IF NOT EXISTS outbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  to_addr TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  created_at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS events (
   run_id TEXT NOT NULL,
   seq INTEGER NOT NULL,
@@ -153,6 +195,13 @@ class Database:
             self._conn.execute("ALTER TABLE findings ADD COLUMN msg TEXT")
         if "params_json" not in fcols:
             self._conn.execute("ALTER TABLE findings ADD COLUMN params_json TEXT")
+        ocols = {r[1] for r in self._conn.execute("PRAGMA table_info(orgs)")}
+        for col in ("logo_file", "logo_sha256"):
+            if col not in ocols:
+                self._conn.execute(f"ALTER TABLE orgs ADD COLUMN {col} TEXT")
+        ucols = {r[1] for r in self._conn.execute("PRAGMA table_info(users)")}
+        if "email_verified_at" not in ucols:
+            self._conn.execute("ALTER TABLE users ADD COLUMN email_verified_at REAL")
         self._conn.execute("CREATE INDEX IF NOT EXISTS runs_org_created ON runs(org_id, created_at)")
         self._conn.execute("CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)")
 
@@ -304,7 +353,8 @@ class Database:
     def session(self, token_hash: str) -> dict | None:
         """Resolve a session to its user, organization and current role (membership re-checked each time)."""
         row = self._exec(
-            "SELECT s.user_id, s.org_id, s.expires_at, u.email, u.display_name, m.role, o.name AS org_name"
+            "SELECT s.user_id, s.org_id, s.expires_at, u.email, u.display_name, u.email_verified_at, m.role,"
+            " o.name AS org_name"
             " FROM sessions s JOIN users u ON u.id=s.user_id"
             " JOIN memberships m ON m.user_id=s.user_id AND m.org_id=s.org_id"
             " JOIN orgs o ON o.id=s.org_id WHERE s.token_hash=?",
@@ -337,11 +387,202 @@ class Database:
         return d
 
     def update_org(self, org_id: str, **fields: Any) -> None:
-        allowed = {"name", "brand_accent", "report_footer", "white_label"}
+        allowed = {"name", "brand_accent", "report_footer", "white_label", "logo_file", "logo_sha256"}
         if not fields or set(fields) - allowed:
             raise ValueError("Unsupported organization fields.")
         cols = ", ".join(f"{k}=?" for k in fields)
         self._exec(f"UPDATE orgs SET {cols} WHERE id=?", (*fields.values(), org_id))
+
+    # users, email tokens, invitations, members
+    def get_user(self, user_id: str) -> dict | None:
+        row = self._exec("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+        return dict(row) if row else None
+
+    def create_user(self, *, email: str, password_hash: str, display_name: str, verified: bool) -> str:
+        user_id = uuid.uuid4().hex
+        now = time.time()
+        self._exec(
+            "INSERT INTO users (id,email,password_hash,display_name,created_at,email_verified_at) VALUES (?,?,?,?,?,?)",
+            (user_id, email, password_hash, display_name, now, now if verified else None),
+        )
+        return user_id
+
+    def mark_email_verified(self, user_id: str) -> None:
+        self._exec("UPDATE users SET email_verified_at=COALESCE(email_verified_at, ?) WHERE id=?", (time.time(), user_id))
+
+    def set_password(self, user_id: str, password_hash: str) -> None:
+        with self._lock:
+            self._conn.execute("UPDATE users SET password_hash=? WHERE id=?", (password_hash, user_id))
+            # A new password signs out every existing session.
+            self._conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+
+    def create_email_token(self, token_hash: str, user_id: str, purpose: str, ttl_s: float) -> None:
+        now = time.time()
+        with self._lock:
+            # One live token per user and purpose: a new email invalidates the previous link.
+            self._conn.execute("DELETE FROM email_tokens WHERE user_id=? AND purpose=? AND used_at IS NULL",
+                               (user_id, purpose))
+            self._conn.execute(
+                "INSERT INTO email_tokens (token_hash,user_id,purpose,created_at,expires_at) VALUES (?,?,?,?,?)",
+                (token_hash, user_id, purpose, now, now + ttl_s),
+            )
+
+    def consume_email_token(self, token_hash: str, purpose: str) -> str | None:
+        """Mark a valid token used and return its user id; None for unknown, used, expired or wrong purpose."""
+        now = time.time()
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE email_tokens SET used_at=? WHERE token_hash=? AND purpose=? AND used_at IS NULL"
+                " AND expires_at>=? RETURNING user_id",
+                (now, token_hash, purpose, now),
+            )
+            row = cur.fetchone()
+            return row[0] if row else None
+
+    def last_email_token_at(self, user_id: str, purpose: str) -> float | None:
+        row = self._exec("SELECT MAX(created_at) FROM email_tokens WHERE user_id=? AND purpose=?",
+                         (user_id, purpose)).fetchone()
+        return row[0] if row else None
+
+    def create_invitation(self, *, org_id: str, email: str, role: str, token_hash: str, invited_by: str,
+                          ttl_s: float) -> dict:
+        inv_id, now = uuid.uuid4().hex, time.time()
+        with self._lock:
+            # Re-inviting replaces any open invitation for the same address.
+            self._conn.execute(
+                "UPDATE invitations SET revoked_at=? WHERE org_id=? AND email=? AND accepted_at IS NULL"
+                " AND revoked_at IS NULL", (now, org_id, email))
+            self._conn.execute(
+                "INSERT INTO invitations (id,org_id,email,role,token_hash,invited_by,created_at,expires_at)"
+                " VALUES (?,?,?,?,?,?,?,?)", (inv_id, org_id, email, role, token_hash, invited_by, now, now + ttl_s))
+        return self.get_invitation(org_id, inv_id)  # type: ignore[return-value]
+
+    def get_invitation(self, org_id: str, inv_id: str) -> dict | None:
+        row = self._exec("SELECT * FROM invitations WHERE id=? AND org_id=?", (inv_id, org_id)).fetchone()
+        return dict(row) if row else None
+
+    def open_invitation(self, token_hash: str) -> dict | None:
+        row = self._exec(
+            "SELECT i.*, o.name AS org_name FROM invitations i JOIN orgs o ON o.id=i.org_id"
+            " WHERE i.token_hash=? AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>=?",
+            (token_hash, time.time())).fetchone()
+        return dict(row) if row else None
+
+    def list_invitations(self, org_id: str) -> list[dict]:
+        rows = self._exec(
+            "SELECT id,email,role,created_at,expires_at FROM invitations WHERE org_id=? AND accepted_at IS NULL"
+            " AND revoked_at IS NULL AND expires_at>=? ORDER BY created_at DESC", (org_id, time.time())).fetchall()
+        return [dict(r) for r in rows]
+
+    def revoke_invitation(self, org_id: str, inv_id: str) -> bool:
+        return self._exec(
+            "UPDATE invitations SET revoked_at=? WHERE id=? AND org_id=? AND accepted_at IS NULL AND revoked_at IS NULL",
+            (time.time(), inv_id, org_id)).rowcount > 0
+
+    def accept_invitation(self, inv: dict, user_id: str) -> None:
+        now = time.time()
+        with self._lock:
+            try:
+                self._conn.execute("BEGIN IMMEDIATE")
+                cur = self._conn.execute(
+                    "UPDATE invitations SET accepted_at=? WHERE id=? AND accepted_at IS NULL AND revoked_at IS NULL",
+                    (now, inv["id"]))
+                if cur.rowcount != 1:
+                    raise ValueError("invitation no longer open")
+                self._conn.execute(
+                    "INSERT INTO memberships (user_id,org_id,role,created_at) VALUES (?,?,?,?)"
+                    " ON CONFLICT(user_id,org_id) DO NOTHING", (user_id, inv["org_id"], inv["role"], now))
+                self._conn.execute("COMMIT")
+            except BaseException:
+                self._conn.execute("ROLLBACK")
+                raise
+
+    def members(self, org_id: str) -> list[dict]:
+        rows = self._exec(
+            "SELECT u.id AS user_id, u.email, u.display_name, m.role, m.created_at AS joined_at,"
+            " u.email_verified_at IS NOT NULL AS email_verified FROM memberships m JOIN users u ON u.id=m.user_id"
+            " WHERE m.org_id=? ORDER BY m.created_at", (org_id,)).fetchall()
+        return [dict(r) | {"email_verified": bool(r["email_verified"])} for r in rows]
+
+    def membership(self, user_id: str, org_id: str) -> dict | None:
+        row = self._exec("SELECT * FROM memberships WHERE user_id=? AND org_id=?", (user_id, org_id)).fetchone()
+        return dict(row) if row else None
+
+    def memberships_of(self, user_id: str) -> list[dict]:
+        rows = self._exec(
+            "SELECT m.org_id, m.role, o.name FROM memberships m JOIN orgs o ON o.id=m.org_id WHERE m.user_id=?"
+            " ORDER BY m.created_at", (user_id,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def count_owners(self, org_id: str) -> int:
+        return self._exec("SELECT COUNT(*) FROM memberships WHERE org_id=? AND role='owner'", (org_id,)).fetchone()[0]
+
+    def set_role(self, user_id: str, org_id: str, role: str) -> None:
+        self._exec("UPDATE memberships SET role=? WHERE user_id=? AND org_id=?", (role, user_id, org_id))
+
+    def remove_member(self, user_id: str, org_id: str) -> None:
+        with self._lock:
+            self._conn.execute("DELETE FROM memberships WHERE user_id=? AND org_id=?", (user_id, org_id))
+            self._conn.execute("DELETE FROM sessions WHERE user_id=? AND org_id=?", (user_id, org_id))
+
+    def create_org_for(self, user_id: str, name: str) -> str:
+        org_id, now = uuid.uuid4().hex, time.time()
+        with self._lock:
+            self._conn.execute("INSERT INTO orgs (id,name,created_at) VALUES (?,?,?)", (org_id, name, now))
+            self._conn.execute("INSERT INTO memberships (user_id,org_id,role,created_at) VALUES (?,?,?,?)",
+                               (user_id, org_id, "owner", now))
+        return org_id
+
+    # outbox (local/demo mail backend)
+    def store_mail(self, to: str, subject: str, body: str, kind: str) -> None:
+        self._exec("INSERT INTO outbox (to_addr,subject,body,kind,created_at) VALUES (?,?,?,?,?)",
+                   (to, subject, body, kind, time.time()))
+
+    def outbox(self, to: str | None = None, limit: int = 50) -> list[dict]:
+        if to:
+            rows = self._exec("SELECT * FROM outbox WHERE to_addr=? ORDER BY id DESC LIMIT ?", (to, limit))
+        else:
+            rows = self._exec("SELECT * FROM outbox ORDER BY id DESC LIMIT ?", (limit,))
+        return [dict(r) for r in rows.fetchall()]
+
+    # domains (always scoped by org_id)
+    def add_domain(self, org_id: str, hostname: str, token: str, created_by: str) -> dict:
+        domain_id = uuid.uuid4().hex
+        try:
+            self._exec(
+                "INSERT INTO domains (id,org_id,hostname,token,created_by,created_at) VALUES (?,?,?,?,?,?)",
+                (domain_id, org_id, hostname, token, created_by, time.time()),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("duplicate") from exc
+        return self.get_domain(org_id, domain_id)  # type: ignore[return-value]
+
+    def get_domain(self, org_id: str, domain_id: str) -> dict | None:
+        row = self._exec("SELECT * FROM domains WHERE id=? AND org_id=?", (domain_id, org_id)).fetchone()
+        return dict(row) if row else None
+
+    def list_domains(self, org_id: str) -> list[dict]:
+        rows = self._exec("SELECT * FROM domains WHERE org_id=? ORDER BY hostname", (org_id,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def verified_hostnames(self, org_id: str) -> list[str]:
+        rows = self._exec("SELECT hostname FROM domains WHERE org_id=? AND status='verified'", (org_id,))
+        return [r[0] for r in rows.fetchall()]
+
+    def record_domain_check(self, org_id: str, domain_id: str, ok: bool, method: str, detail: str) -> None:
+        now = time.time()
+        if ok:
+            self._exec(
+                "UPDATE domains SET status='verified', method=?, verified_at=?, last_checked_at=?, last_result=?"
+                " WHERE id=? AND org_id=?",
+                (method, now, now, detail, domain_id, org_id),
+            )
+        else:
+            self._exec("UPDATE domains SET last_checked_at=?, last_result=? WHERE id=? AND org_id=?",
+                       (now, detail, domain_id, org_id))
+
+    def delete_domain(self, org_id: str, domain_id: str) -> bool:
+        return self._exec("DELETE FROM domains WHERE id=? AND org_id=?", (domain_id, org_id)).rowcount > 0
 
     # steps
     def add_step(self, run_id: str, step: dict) -> None:

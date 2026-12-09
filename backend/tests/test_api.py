@@ -29,6 +29,10 @@ def test_ssrf_targets_rejected(settings):
 
 
 def test_budget_caps_enforced(settings):
+    # Budget validation is checked on a domain the organization owns (ownership is enforced first).
+    from dataclasses import replace
+
+    settings = replace(settings, require_domain_verification=False)
     r = client(settings).post("/api/runs", json=BODY | {"max_steps": 10_000})
     assert r.status_code == 400 and "max_steps" in r.json()["detail"]
 

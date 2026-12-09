@@ -17,7 +17,29 @@ export async function register(request: APIRequestContext, email: string, org: s
     data: { email, password: PASSWORD, display_name: name, org_name: org },
   });
   expect(r.status(), await r.text()).toBe(201);
-  return r.json();
+  const me = await r.json();
+  // Confirm the address through the real emailed link (local outbox).
+  const v = await request.post("/api/auth/verify-email", { headers: CSRF, data: { token: await mailedToken(request, email, "verify") } });
+  expect(v.status(), await v.text()).toBe(200);
+  return me;
+}
+
+/** The newest emailed link of a kind for an address, from the local outbox (enabled only for tests/demo). */
+export async function mailedLink(request: APIRequestContext, email: string, kind: "verify" | "reset" | "invite") {
+  let link: string | undefined;
+  await expect
+    .poll(async () => {
+      const r = await request.get(`/api/dev/outbox?to=${encodeURIComponent(email)}`);
+      const msgs = (await r.json()).messages as { kind: string; body: string }[];
+      link = msgs.find((m) => m.kind === kind)?.body.match(/https?:\/\/\S+token=\S+/)?.[0];
+      return link ?? "";
+    })
+    .not.toBe("");
+  return link!;
+}
+
+export async function mailedToken(request: APIRequestContext, email: string, kind: "verify" | "reset" | "invite") {
+  return decodeURIComponent(new URL(await mailedLink(request, email, kind)).searchParams.get("token")!);
 }
 
 /**

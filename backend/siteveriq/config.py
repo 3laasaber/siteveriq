@@ -83,6 +83,11 @@ class Settings:
     session_ttl_s: float
     cookie_secure: bool
     max_active_runs_per_org: int
+    require_domain_verification: bool
+    public_url: str
+    mail_backend: str
+    dev_outbox: bool
+    require_verified_email: bool
     ai: AISettings = field(repr=False)
 
 
@@ -121,5 +126,16 @@ def load_settings() -> Settings:
         # Set to true whenever the app is served over HTTPS (any non-local deployment).
         cookie_secure=os.environ.get("SITEVERIQ_COOKIE_SECURE", "false").strip().lower() in ("1", "true", "yes"),
         max_active_runs_per_org=_int("SITEVERIQ_MAX_ACTIVE_RUNS_PER_ORG", 3),
+        # Runs only against domains the organization has verified (approved local fixtures are exempt).
+        require_domain_verification=os.environ.get("SITEVERIQ_REQUIRE_DOMAIN_VERIFICATION", "true").strip().lower()
+        not in ("0", "false", "no"),
+        # Base URL used in emailed links (verification, reset, invitations).
+        public_url=os.environ.get("SITEVERIQ_PUBLIC_URL", "http://127.0.0.1:3000").strip().rstrip("/"),
+        mail_backend=os.environ.get("SITEVERIQ_MAIL_BACKEND", "outbox").strip().lower(),
+        # Exposes stored outbox mail through the API. Local, test and demo previews only.
+        dev_outbox=os.environ.get("SITEVERIQ_DEV_OUTBOX", "false").strip().lower() in ("1", "true", "yes"),
+        # Starting runs, adding domains and inviting people need a confirmed email address.
+        require_verified_email=os.environ.get("SITEVERIQ_REQUIRE_VERIFIED_EMAIL", "true").strip().lower()
+        not in ("0", "false", "no"),
         ai=ai,
     )

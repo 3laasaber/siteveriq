@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { api, type ApiConfig } from "@/lib/api";
+import Link from "next/link";
+import { ApiError, api, type ApiConfig } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 
 export default function NewRunPage() {
@@ -11,6 +12,7 @@ export default function NewRunPage() {
   const [config, setConfig] = useState<ApiConfig | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [needsDomain, setNeedsDomain] = useState(false);
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState({
     target_url: "",
@@ -33,6 +35,7 @@ export default function NewRunPage() {
     e.preventDefault();
     setBusy(true);
     setSubmitError(null);
+    setNeedsDomain(false);
     try {
       const run = await api.create({
         ...form,
@@ -41,6 +44,7 @@ export default function NewRunPage() {
       router.push(`/runs/${run.id}`);
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : String(err));
+      setNeedsDomain(err instanceof ApiError && err.code === "domain_not_verified");
       setBusy(false);
     }
   }
@@ -120,6 +124,14 @@ export default function NewRunPage() {
         {submitError && (
           <p className="alert" role="alert" data-testid="submit-error">
             {submitError}
+            {needsDomain && (
+              <>
+                {" "}
+                <Link href="/domains" data-testid="go-domains">
+                  {t("verifyFirst")}
+                </Link>
+              </>
+            )}
           </p>
         )}
         <div className="toolbar" style={{ marginBlockStart: 12 }}>

@@ -100,6 +100,13 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           </button>
         </form>
       )}
+      {!isRegister && (
+        <p className="auth-switch">
+          <Link href="/forgot-password" data-testid="forgot-link">
+            {t("forgotPassword")}
+          </Link>
+        </p>
+      )}
       <p className="auth-switch">
         {isRegister ? (
           <>

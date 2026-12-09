@@ -8,10 +8,13 @@ import ipaddress
 import re
 import sqlite3
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from pathlib import Path
 from datetime import datetime, timezone
 from typing import Literal
+from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -36,10 +39,15 @@ from .config import Settings, load_settings
 from .db import TERMINAL, Database
 from .orchestrator import RunContext
 from .prefs import DEFAULT_PREFS, PrefsError, validate_brand_accent, validate_prefs
+from . import domains as dom
+from . import images
+from .accounts_api import Deps, register_account_routes
+from .mailer import make_mailer
 from .scope import ScopeError, validate_target
 
 ARTIFACT_NAME = re.compile(r"^step-\d{3}\.jpg$")
 RUN_ID = re.compile(r"^[0-9a-f]{32}$")
+OBJ_ID = RUN_ID
 SESSION_COOKIE = "sv_session"
 CSRF_HEADER, CSRF_VALUE = "x-requested-with", "siteveriq"
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
@@ -76,6 +84,17 @@ class OrgUpdate(BaseModel):
     white_label: bool | None = None
 
 
+class DomainRequest(BaseModel):
+    domain: str = Field(max_length=300)
+
+
+class VerifyRequest(BaseModel):
+    method: Literal["dns", "http"]
+
+
+DOMAIN_CHECK_INTERVAL_S = 10.0
+
+
 @dataclass(frozen=True)
 class Principal:
     user_id: str
@@ -84,6 +103,7 @@ class Principal:
     email: str
     display_name: str
     org_name: str
+    email_verified: bool = True
 
     @property
     def is_admin(self) -> bool:
@@ -142,16 +162,19 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     settings = settings or load_settings()
     db = Database(settings.data_dir / "siteveriq.sqlite3")
     runner = Runner(settings, db, ai_client=ai_client)
+    mailer = make_mailer(settings.mail_backend, db)  # fails fast when SMTP is selected but not configured
     throttle = LoginThrottle(max_failures=10)  # per email
     ip_throttle = LoginThrottle(max_failures=50)  # per client address (shared NATs need headroom)
     app = FastAPI(title="SiteVeriq API", version=__version__)
     app.state.settings, app.state.db, app.state.runner, app.state.throttle = settings, db, runner, (throttle, ip_throttle)
+    # Verification checks are replaceable in tests (no real DNS in CI).
+    app.state.check_dns, app.state.check_http = dom.check_dns, dom.check_http
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PUT"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Content-Type", "X-Requested-With"],
     )
 
@@ -181,7 +204,28 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         s = db.session(token_hash(token)) if token and len(token) <= 128 else None
         if not s:
             raise HTTPException(401, "Sign in required.")
-        return Principal(s["user_id"], s["org_id"], s["role"], s["email"], s["display_name"], s["org_name"])
+        return Principal(s["user_id"], s["org_id"], s["role"], s["email"], s["display_name"], s["org_name"],
+                         s["email_verified_at"] is not None)
+
+    def optional_current(request: Request) -> Principal | None:
+        try:
+            return current(request)
+        except HTTPException:
+            return None
+
+    def verified(p: Principal = Depends(current)) -> Principal:
+        if settings.require_verified_email and not p.email_verified:
+            raise HTTPException(403, {"message": "Confirm your email address first. We sent you a link.",
+                                      "code": "email_not_verified"})
+        return p
+
+    def verified_admin(p: Principal = Depends(verified)) -> Principal:
+        return admin(p)
+
+    def clear_session(request: Request) -> None:
+        token = request.cookies.get(SESSION_COOKIE)
+        if token and len(token) <= 128:
+            db.delete_session(token_hash(token))
 
     def admin(p: Principal = Depends(current)) -> Principal:
         if not p.is_admin:
@@ -201,15 +245,29 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         resp.set_cookie(SESSION_COOKIE, token, max_age=int(settings.session_ttl_s), httponly=True,
                         secure=settings.cookie_secure, samesite="lax", path="/")
 
+    def me_for(user_id: str, org_id: str) -> dict:
+        user = db.get_user(user_id) or {}
+        m = db.membership(user_id, org_id) or {}
+        return me_payload(Principal(user_id, org_id, m.get("role", "member"), user.get("email", ""),
+                                    user.get("display_name", ""), "", user.get("email_verified_at") is not None))
+
     def me_payload(p: Principal) -> dict:
         org = db.get_org(p.org_id) or {}
         return {
-            "user": {"email": p.email, "display_name": p.display_name},
+            "user": {"email": p.email, "display_name": p.display_name, "email_verified": p.email_verified},
+            "orgs": [{"id": m["org_id"], "name": m["name"], "role": m["role"]} for m in db.memberships_of(p.user_id)],
             "org": {"id": p.org_id, "name": org.get("name", p.org_name), "role": p.role,
                     "brand_accent": org.get("brand_accent"), "report_footer": org.get("report_footer", ""),
-                    "white_label": org.get("white_label", False)},
+                    "white_label": org.get("white_label", False),
+                    "logo": (org.get("logo_sha256") or "")[:16] or None},
             "prefs": db.get_prefs(p.user_id),
         }
+
+    register_account_routes(app, Deps(
+        db=db, settings=settings, mailer=mailer, current=current, optional_current=optional_current, admin=admin,
+        verified_admin=verified_admin, set_session=set_session, clear_session=clear_session, me_for=me_for,
+        client_ip=_client_ip,
+    ))
 
     # ---------- public ----------
     @app.get("/api/health")
@@ -238,7 +296,11 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         except sqlite3.IntegrityError as exc:
             raise HTTPException(409, "An account with this email already exists. Sign in instead.") from exc
         set_session(response, ids["user_id"], ids["org_id"])
-        return me_payload(Principal(ids["user_id"], ids["org_id"], "owner", email, display, org_name))
+        try:
+            app.state.send_verification(ids["user_id"], email)
+        except HTTPException:
+            pass  # the account exists; the user can ask for another email from the app
+        return me_for(ids["user_id"], ids["org_id"])
 
     @app.post("/api/auth/login")
     def login(req: LoginRequest, request: Request, response: Response):
@@ -262,8 +324,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             raise HTTPException(401, "Email or password is incorrect.")
         throttle.success(keys[0])
         set_session(response, user["id"], membership["org_id"])
-        return me_payload(Principal(user["id"], membership["org_id"], membership["role"], user["email"],
-                                    user["display_name"], ""))
+        return me_for(user["id"], membership["org_id"])
 
     @app.post("/api/auth/logout")
     def logout(request: Request, response: Response):
@@ -318,7 +379,114 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             db.update_org(p.org_id, **fields)
         return me_payload(p)["org"]
 
+    # ---------- organization logo ----------
+    logo_dir = settings.data_dir / "logos"
+
+    def logo_path(org: dict) -> Path | None:
+        name = org.get("logo_file") or ""
+        # Stored names are generated here from the org id and the sniffed type; re-checked before use.
+        if not re.fullmatch(r"[0-9a-f]{32}\.(png|jpeg|webp)", name):
+            return None
+        path = logo_dir / name
+        return path if path.is_file() else None
+
+    @app.put("/api/org/logo")
+    async def upload_logo(request: Request, p: Principal = Depends(admin)):
+        data = bytearray()
+        async for chunk in request.stream():
+            data.extend(chunk)
+            if len(data) > images.MAX_BYTES:
+                raise HTTPException(413, f"The logo must be at most {images.MAX_BYTES // 1024} KB.")
+        try:
+            info = images.identify(bytes(data))
+        except images.ImageError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        logo_dir.mkdir(parents=True, exist_ok=True)
+        org = db.get_org(p.org_id) or {}
+        old = logo_path(org)
+        name = f"{p.org_id}.{info.kind}"
+        tmp = logo_dir / f".{name}.tmp"
+        tmp.write_bytes(bytes(data))
+        tmp.replace(logo_dir / name)
+        if old and old.name != name:
+            old.unlink(missing_ok=True)
+        db.update_org(p.org_id, logo_file=name, logo_sha256=hashlib.sha256(bytes(data)).hexdigest())
+        return me_payload(p)["org"] | {"logo_size": [info.width, info.height]}
+
+    @app.get("/api/org/logo")
+    def get_logo(p: Principal = Depends(current)):
+        org = db.get_org(p.org_id) or {}
+        path = logo_path(org)
+        if not path:
+            raise HTTPException(404, "No logo.")
+        kind = path.suffix[1:]
+        return FileResponse(path, media_type=f"image/{kind}", headers={
+            "Cache-Control": "private, max-age=3600", "Content-Disposition": "inline",
+            "Content-Security-Policy": "default-src 'none'; sandbox"})
+
+    @app.delete("/api/org/logo")
+    def delete_logo(p: Principal = Depends(admin)):
+        org = db.get_org(p.org_id) or {}
+        path = logo_path(org)
+        if path:
+            path.unlink(missing_ok=True)
+        db.update_org(p.org_id, logo_file=None, logo_sha256=None)
+        return me_payload(p)["org"]
+
     # ---------- runs (always scoped to the caller's organization) ----------
+    # ---------- domains (ownership verification) ----------
+    def domain_view(d: dict) -> dict:
+        out = {k: d[k] for k in ("id", "hostname", "status", "method", "created_at", "verified_at",
+                                 "last_checked_at", "last_result")}
+        out["instructions"] = dom.instructions(d["hostname"], d["token"], settings)
+        out["approved_local_fixture"] = dom.fixture_port(d["hostname"], settings) is not None
+        return out
+
+    def domain_for(domain_id: str, p: Principal) -> dict:
+        d = db.get_domain(p.org_id, domain_id) if OBJ_ID.match(domain_id) else None
+        if not d:
+            raise HTTPException(404, "Domain not found.")
+        return d
+
+    @app.get("/api/domains")
+    def list_domains(p: Principal = Depends(current)):
+        return {"domains": [domain_view(d) for d in db.list_domains(p.org_id)],
+                "required": settings.require_domain_verification}
+
+    @app.post("/api/domains", status_code=201)
+    def add_domain(req: DomainRequest, p: Principal = Depends(verified_admin)):
+        try:
+            host = dom.normalize_domain(req.domain, settings)
+        except dom.DomainError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if len(db.list_domains(p.org_id)) >= 50:
+            raise HTTPException(429, "Your organization has reached the domain limit.")
+        try:
+            d = db.add_domain(p.org_id, host, dom.new_token(), p.user_id)
+        except ValueError as exc:
+            raise HTTPException(409, f"{host} is already in your list.") from exc
+        return domain_view(d)
+
+    @app.post("/api/domains/{domain_id}/verify")
+    def verify_domain(domain_id: str, req: VerifyRequest, p: Principal = Depends(verified_admin)):
+        d = domain_for(domain_id, p)
+        if d["status"] == "verified":
+            return domain_view(d)
+        if d["last_checked_at"] and time.time() - d["last_checked_at"] < DOMAIN_CHECK_INTERVAL_S:
+            raise HTTPException(429, "Please wait a few seconds before checking again.")
+        if req.method == "dns":
+            result = app.state.check_dns(d["hostname"], d["token"])
+        else:
+            result = app.state.check_http(d["hostname"], d["token"], settings)
+        db.record_domain_check(p.org_id, domain_id, result.ok, req.method, result.detail)
+        return domain_view(domain_for(domain_id, p))
+
+    @app.delete("/api/domains/{domain_id}")
+    def delete_domain(domain_id: str, p: Principal = Depends(admin)):
+        domain_for(domain_id, p)
+        db.delete_domain(p.org_id, domain_id)
+        return {"deleted": True}
+
     @app.get("/api/config")
     def config(p: Principal = Depends(current)):
         ai = settings.ai
@@ -332,8 +500,12 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             "allowed_private_targets": settings.allowed_private_targets,
         }
 
+    def not_verified(host: str) -> dict:
+        return {"message": f"Verify that your organization owns {host} before testing it (Settings → Domains).",
+                "code": "domain_not_verified", "host": host}
+
     @app.post("/api/runs", status_code=201)
-    def create_run(req: RunRequest, p: Principal = Depends(current)):
+    def create_run(req: RunRequest, p: Principal = Depends(verified)):
         if not req.authorization_confirmed:
             raise HTTPException(400, "You must confirm you own or are authorized to test this website.")
         if req.planner == "ai" and not settings.ai.configured:
@@ -343,11 +515,19 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             raise HTTPException(429, "Your organization already has the maximum number of active runs.")
         if db.count_active() >= settings.max_concurrent_runs + settings.max_queued_runs:
             raise HTTPException(429, "Too many active runs. Try again later.")
+        # Ownership before any network work: an unverified hostname is never resolved or contacted.
+        host = (urlsplit(req.target_url.strip()).hostname or "").rstrip(".").lower()
+        must_verify = settings.require_domain_verification and dom.fixture_port(host, settings) is None
+        resolvable_name = bool(host) and not dom.is_ip(host) and not dom.is_local_name(host)
+        if must_verify and resolvable_name and not dom.covers(db.verified_hostnames(p.org_id), host):
+            raise HTTPException(403, not_verified(host))
         try:
             limits = BudgetLimits.validated(req.max_steps, req.max_seconds, req.max_ai_cost_usd, settings)
             target = validate_target(req.target_url, settings)
         except (BudgetError, ScopeError) as exc:
             raise HTTPException(400, str(exc)) from exc
+        if must_verify and not target.private_allowed and not dom.covers(db.verified_hostnames(p.org_id), target.host):
+            raise HTTPException(403, not_verified(target.host))  # e.g. a public IP literal: never verifiable
         if req.planner == "ai" and limits.max_ai_cost_usd <= 0:
             raise HTTPException(400, "AI planner needs max_ai_cost_usd > 0.")
         run_id = db.create_run(org_id=p.org_id, created_by=p.user_id, target_url=target.url, origin=target.origin,
@@ -484,6 +664,9 @@ def render_report(run: dict, findings: list[dict], steps: list[dict], artifacts:
         )
     brand = e(org.get("name") or "")
     footer = e(org.get("report_footer") or "")
+    sha = org.get("logo_sha256") or ""
+    logo = (f'<img src="/api/org/logo?v={sha[:16]}" alt="{e(org.get("name") or "")}" '
+            'style="max-height:48px;max-width:200px;display:block;margin-bottom:8px">') if re.fullmatch(r"[0-9a-f]{64}", sha) else ""
     generated = "" if org.get("white_label") else f'<p class="m">{e(t["generated"])} {e(__version__)}</p>'
     dir_ = "rtl" if lang == "ar" else "ltr"
     font = '"IBM Plex Sans Arabic", Tahoma, sans-serif' if lang == "ar" else "Inter, system-ui, sans-serif"
@@ -503,7 +686,7 @@ dl{{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px}} dt{{color:
 footer{{margin-top:32px;border-top:1px solid #d6dfd5;padding-top:12px}}
 @media print{{a{{color:inherit;text-decoration:none}}}}
 </style></head><body>
-<header><p class="m">{brand}</p><h1>{e(t["title"])}</h1></header>
+<header>{logo}<p class="m">{brand}</p><h1>{e(t["title"])}</h1></header>
 <dl><dt>{e(t["target"])}</dt><dd dir="ltr" class="m">{e(run["target_url"])}</dd>
 <dt>{e(t["status"])}</dt><dd>{e(run["status"])}</dd><dt>{e(t["started"])}</dt><dd dir="ltr">{e(when)}</dd></dl>
 <h2>{e(t["findings"])} ({len(findings)})</h2>

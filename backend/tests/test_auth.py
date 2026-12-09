@@ -131,5 +131,5 @@ def test_branding_validation(app):
     r = c.put("/api/org", json={"name": "Acme Labs", "brand_accent": "#7A1F5C", "white_label": True})
     assert r.status_code == 200 and r.json() | {"id": None} == {
         "id": None, "name": "Acme Labs", "role": "owner", "brand_accent": "#7a1f5c", "report_footer": "",
-        "white_label": True}
+        "white_label": True, "logo": None}
     assert c.put("/api/org", json={"clear_brand_accent": True}).json()["brand_accent"] is None

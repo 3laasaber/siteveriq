@@ -190,6 +190,41 @@ Not yet verified or not done:
 - Real-device Safari and mobile performance. The timings above are local headless Chromium on a fast machine, not
   field performance.
 
+## Milestone 2 — domains, team, email flows, logos (2026-12-09, local; branch `claude/m2-workspace-themes`, PR #7)
+Status: **implemented and tested locally, not accepted**. The owner approved separating milestones and asked
+for the full remaining scope. Details and the test for each control are in `docs/architecture.md`.
+
+- **Domain ownership:** verify with a DNS TXT record or a file at `/.well-known/siteveriq-verify.txt`. Runs only
+  reach verified domains and their subdomains. An unverified hostname is refused before it is resolved, and IP
+  literals can never be verified. The HTTP check follows the same SSRF rules as runs, with no redirects.
+- **Team:** invite by email (admin or member), revoke and re-invite, change roles, remove members, leave an
+  organization, belong to several organizations and switch between them, create a new organization.
+  - Owners manage everyone. Admins cannot touch owners.
+  - The last owner is protected.
+  - Removal ends that person's access at once.
+- **Email:** confirmation at sign-up (required before runs, domains and invitations), resend, password reset.
+  All links are single-use, expire, and are stored as hashes only.
+  - Mail is kept in a local outbox by default. SMTP works with any free relay and is configured only through
+    environment variables, so no credentials are in the repository.
+  - Sending through a real SMTP provider has **not** been tested; no account is configured.
+- **Logos:** PNG, JPEG or WebP, identified from the file bytes, with size and dimension limits; SVG is refused.
+  The logo appears in the app bar, in Settings and in shared reports.
+- **Bug found and fixed:**
+  - The database layer read query results after releasing its lock. Concurrent requests could then receive
+    another statement's rows; the browser suite showed this as an intermittent "Cannot reach the API" and a
+    `TypeError` in `Database.session`.
+  - Rows are now read inside the lock. `test_db_concurrency.py` fails 5 of 5 times against the old code and
+    passes with the fix.
+
+Verification (local):
+- `pytest` gives **152 passed**: new `test_domains.py`, `test_accounts.py`, `test_logo.py` and
+  `test_db_concurrency.py`, with cross-tenant checks for domains, members, invitations and logos.
+- `playwright` gives **24 passed**: new `domains.spec.ts` and `accounts.spec.ts` cover the UI flows and axe on
+  each new page, and the mobile overflow check now includes the Domains page.
+
+Not verified: DNS verification against public DNS (unit-tested with a fake resolver), real SMTP delivery, and
+real-device Safari or mobile performance.
+
 ## Required evidence per milestone
 - PR and commit links
 - Actual commands and test results, including failures

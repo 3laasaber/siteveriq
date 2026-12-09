@@ -40,6 +40,10 @@ export default defineConfig({
         SITEVERIQ_DATA_DIR: dataDir,
         SITEVERIQ_ALLOWED_PRIVATE_TARGETS: "127.0.0.1:8100",
         SITEVERIQ_AI_PROVIDER: "none",
+        // Emails stay in the local outbox, readable by the tests. Never enable on a real deployment.
+        SITEVERIQ_MAIL_BACKEND: "outbox",
+        SITEVERIQ_DEV_OUTBOX: "true",
+        SITEVERIQ_PUBLIC_URL: "http://127.0.0.1:3000",
       },
     },
     {

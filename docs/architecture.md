@@ -44,6 +44,15 @@ web (Next.js, :3000) --/api rewrite--> API (FastAPI, :8000) --JSON lines--> work
 | Organization branding (name, report accent, footer, white label) changeable by owners/admins only; the accent is re-validated when the report is rendered | `api.update_org`, `api.render_report` | `test_tenancy.py`, `test_api.py` |
 | Shared HTML report: every value escaped, no scripts allowed by its CSP, English or Arabic (RTL) | `api.render_report` | `test_api.py`, e2e `run.spec.ts` |
 | Finding text: checks store a message key and parameters; English and Arabic are rendered from one catalogue with placeholder parity tests | `messages.py` | `test_checks.py`, `test_e2e.py` |
+| Domain ownership: runs only against domains the organization verified (DNS TXT `_siteveriq.<domain>` or `/.well-known/siteveriq-verify.txt`); unverified hostnames are refused before any DNS lookup; a verified domain covers its subdomains; operator-approved local fixtures are exempt | `domains.py`, `api.create_run` | `test_domains.py`, e2e `domains.spec.ts` |
+| HTTP verification fetch uses the run SSRF rules, connects only to the validated address, follows no redirects, reads at most 512 bytes; checks are rate limited per domain | `domains.fetch_pinned` | `test_domains.py` |
+| Email tokens (verify 24 h, reset 1 h) and invitation tokens (7 days): 256-bit, stored as SHA-256 only, single use, one live token per purpose | `accounts_api.py`, `db.consume_email_token` | `test_accounts.py` |
+| Password reset answers the same whether or not the account exists; per-client throttling; a new password signs out every session | `accounts_api.request_reset/confirm_reset` | `test_accounts.py`, e2e `accounts.spec.ts` |
+| Starting runs, adding domains and inviting people need a confirmed email (`SITEVERIQ_REQUIRE_VERIFIED_EMAIL`) | `api.verified` | `test_accounts.py` |
+| Roles: owners manage everyone; admins manage admins and members but never owners and cannot grant ownership; the last owner cannot leave or be demoted; removal ends that member's sessions for the organization immediately | `accounts_api.can_change`, `db.remove_member` | `test_accounts.py`, e2e `accounts.spec.ts` |
+| Invitations are bound to the invited address: a signed-in user with another email is refused; an existing account must sign in first | `accounts_api.accept` | `test_accounts.py` |
+| Logos: PNG, JPEG or WebP identified by bytes (never by name or client type), at most 256 KB and 16–2048 px; SVG refused; served with nosniff and a sandbox CSP; admins only; per organization | `images.py`, `api.upload_logo` | `test_logo.py`, e2e `accounts.spec.ts` |
+| Mail: `outbox` (local, default) or `smtp` from environment only (free SMTP tiers work); the outbox API exists only with `SITEVERIQ_DEV_OUTBOX=true` (tests and demo, never production) | `mailer.py` | `test_accounts.py` |
 
 ## Determinism and evidence
 Findings are computed from observed status codes, DOM, console and network data. Fingerprints exclude
@@ -57,9 +66,9 @@ seeded defect and every seeded defect to be found.
 
 ## Known limits
 - Single-node: runs execute in API threads; no external queue. SQLite only.
-- One organization per user; no invitations or member management yet. Sign-up is open unless
-  `SITEVERIQ_ALLOW_SIGNUP=false`.
-- No password reset or email verification yet (no email is sent by the product).
+- Sign-up is open unless `SITEVERIQ_ALLOW_SIGNUP=false`. A user can belong to several organizations and switch.
+- Real email delivery needs an SMTP account configured by the operator; it is not exercised in CI.
+- DNS verification uses the server's resolver; it is unit-tested with a fake resolver, not against public DNS in CI.
 - Accessibility checks are an automated subset, not a WCAG audit.
 - Identical forms (same action and field names) are exercised once per run.
 - Worker RSS reported is the Python worker process only, not Chromium child processes.
