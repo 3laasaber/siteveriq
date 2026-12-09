@@ -148,6 +148,11 @@ export type Quote = {
   target_margin: number;
   minimum_price_usd: number;
   margin_ok: boolean;
+  worst_case_cost_usd: number;
+  margin_ok_worst_case: boolean;
+  cost_breakdown: { runs_usd: number; ai_budget_usd: number; email_usd: number; monitoring_usd: number; payment_fee_usd: number };
+  recurring_cost_per_30d_usd?: number;
+  covers_days_at_margin?: number | null;
 };
 export type Payment = {
   id: string;
@@ -156,6 +161,7 @@ export type Payment = {
   currency: string;
   provider: string;
   status: "open" | "paid" | "failed" | "refunded";
+  refunded_cents: number | null;
   created_at: number;
   completed_at: number | null;
   refunded_at: number | null;
@@ -164,10 +170,11 @@ export type Payment = {
 export type Domain = {
   id: string;
   hostname: string;
-  status: "pending" | "verified";
+  status: "pending" | "verified" | "expired";
   method: "dns" | "http" | null;
   created_at: number;
   verified_at: number | null;
+  proof_expires_at: number | null;
   last_checked_at: number | null;
   last_result: string | null;
   approved_local_fixture: boolean;

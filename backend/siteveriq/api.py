@@ -133,6 +133,14 @@ class Runner:
                 if self.db.cancel_requested(ctx.run_id):
                     self.db.update_run(ctx.run_id, status="cancelled", stop_reason="cancelled")
                     return
+                # Fail closed at dispatch: queued work whose ownership proof was removed or expired never starts.
+                reason = ctx.authorize() if ctx.authorize else None
+                if reason:
+                    self.db.add_event(ctx.run_id, "warning", "Run not started: ownership is no longer verified.",
+                                      {"reason": reason})
+                    self.db.update_run(ctx.run_id, status="cancelled", stop_reason="authorization_revoked",
+                                       finished_at=time.time())
+                    return
                 ctx.run()
             finally:
                 with self.lock:
@@ -144,6 +152,18 @@ class Runner:
                         pass
 
         self.pool.submit(job)
+
+    def revoke_unauthorized(self, org_id: str) -> list[str]:
+        """Stop this organization's running runs whose target is no longer verified (e.g. domain removed)."""
+        with self.lock:
+            ctxs = [c for c in self.active.values() if c.org_id == org_id and c.authorize is not None]
+        stopped = []
+        for c in ctxs:
+            reason = c.authorize()
+            if reason:
+                c.revoke(reason)
+                stopped.append(c.run_id)
+        return stopped
 
     def cancel(self, run_id: str) -> bool:
         ok = self.db.request_cancel(run_id)
@@ -175,7 +195,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     mailer = make_mailer(settings.mail_backend, db)
     billing = Billing(db, settings, CostRates.from_env())
     runner.on_finish = billing.after_run
-    charge_lock = threading.Lock()  # entitlement check and charge happen atomically  # fails fast when SMTP is selected but not configured
+    billing.recover_after_restart()
     throttle = LoginThrottle(max_failures=10)  # per email
     ip_throttle = LoginThrottle(max_failures=50)  # per client address (shared NATs need headroom)
     app = FastAPI(title="SiteVeriq API", version=__version__)
@@ -470,7 +490,9 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     # ---------- domains (ownership verification) ----------
     def domain_view(d: dict) -> dict:
         out = {k: d[k] for k in ("id", "hostname", "status", "method", "created_at", "verified_at",
-                                 "last_checked_at", "last_result")}
+                                 "last_checked_at", "last_result", "proof_expires_at")}
+        if d["status"] == "verified" and (d["proof_expires_at"] or 0) <= time.time():
+            out["status"] = "expired"  # the proof must be checked again before runs or monitors use it
         out["instructions"] = dom.instructions(d["hostname"], d["token"], settings)
         out["approved_local_fixture"] = dom.fixture_port(d["hostname"], settings) is not None
         return out
@@ -503,15 +525,16 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     @app.post("/api/domains/{domain_id}/verify")
     def verify_domain(domain_id: str, req: VerifyRequest, p: Principal = Depends(verified_admin)):
         d = domain_for(domain_id, p)
-        if d["status"] == "verified":
-            return domain_view(d)
+        # Verified domains can be re-checked: a pass renews the proof, a failure revokes it.
         if d["last_checked_at"] and time.time() - d["last_checked_at"] < DOMAIN_CHECK_INTERVAL_S:
             raise HTTPException(429, "Please wait a few seconds before checking again.")
         if req.method == "dns":
             result = app.state.check_dns(d["hostname"], d["token"])
         else:
             result = app.state.check_http(d["hostname"], d["token"], settings)
-        db.record_domain_check(p.org_id, domain_id, result.ok, req.method, result.detail)
+        db.record_domain_check(p.org_id, domain_id, result.ok, req.method, result.detail, settings.domain_proof_ttl_s)
+        if not result.ok:
+            runner.revoke_unauthorized(p.org_id)
         return domain_view(domain_for(domain_id, p))
 
     @app.delete("/api/domains/{domain_id}")
@@ -523,7 +546,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         for m in db.monitors_for_domain(p.org_id, d["hostname"]):
             if not dom.covers(remaining, m["domain"]):
                 db.delete_monitor(p.org_id, m["id"])
-        return {"deleted": True}
+        stopped = runner.revoke_unauthorized(p.org_id)
+        return {"deleted": True, "stopped_runs": stopped}
 
     @app.get("/api/config")
     def config(p: Principal = Depends(current)):
@@ -569,7 +593,9 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             raise HTTPException(403, not_verified(target.host))  # e.g. a public IP literal: never verifiable
         if req.planner == "ai" and limits.max_ai_cost_usd <= 0:
             raise HTTPException(400, "AI planner needs max_ai_cost_usd > 0.")
-        with charge_lock:
+        # Entitlement check and charge commit together (BEGIN IMMEDIATE): concurrent requests, in this process
+        # or another, cannot both spend the last run or the same AI budget.
+        with db.transaction():
             source = billing.reserve_run(p.org_id, limits.max_steps, limits.max_seconds, limits.max_ai_cost_usd)
             run_id = db.create_run(org_id=p.org_id, created_by=p.user_id, target_url=target.url,
                                    origin=target.origin, planner=req.planner, limits=limits)
@@ -577,7 +603,18 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         db.add_event(run_id, "info", "Run accepted", {
             "origin": target.origin, "resolved": list(target.addresses), "approved_local_fixture": target.private_allowed,
         })
-        runner.submit(RunContext(run_id, target, limits, req.planner, settings, db, ai_client=runner.ai_client))
+        ctx = RunContext(run_id, target, limits, req.planner, settings, db, ai_client=runner.ai_client)
+        ctx.org_id = p.org_id
+        if must_verify and not target.private_allowed:
+            org_id, run_host = p.org_id, target.host
+
+            def authorize() -> str | None:
+                if dom.covers(db.verified_hostnames(org_id), run_host):
+                    return None
+                return f"{run_host} is no longer verified for this organization (removed, re-check failed or expired)."
+
+            ctx.authorize = authorize
+        runner.submit(ctx)
         return db.get_run_for_org(run_id, p.org_id)
 
     @app.get("/api/overview")

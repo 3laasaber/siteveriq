@@ -230,6 +230,20 @@ def test_dev_outbox_is_off_unless_enabled(settings):
     assert r.status_code == 200 and r.json()["messages"][0]["kind"] == "verify"
 
 
+def test_preview_outbox_only_shows_its_demo_domains(settings):
+    """A preview restricts the inbox to synthetic demo addresses: other people's reset links stay hidden."""
+    app = create_app(replace(settings, dev_outbox=True, dev_outbox_domains=("demo.test",)))
+    tenant_client(app, "owner@demo.test", verify=False)
+    tenant_client(app, "victim@other.test", verify=False)
+    anon = TestClient(app, headers=CSRF)
+    assert anon.post("/api/auth/password-reset", json={"email": "victim@other.test"}).status_code == 202
+    assert app.state.db.outbox("victim@other.test")  # the mail exists...
+    for addr in ("victim@other.test", "VICTIM@other.test", "x@sub.demo.test", "x@demo.test.evil"):
+        assert anon.get("/api/dev/outbox", params={"to": addr}).status_code == 404, addr  # ...but is not shown
+    r = anon.get("/api/dev/outbox", params={"to": "Owner@Demo.test"})
+    assert r.status_code == 200 and [m["kind"] for m in r.json()["messages"]] == ["verify"]
+
+
 def test_smtp_requires_configuration(settings, monkeypatch):
     for k in ("SITEVERIQ_SMTP_HOST", "SITEVERIQ_MAIL_FROM", "SITEVERIQ_SMTP_USER", "SITEVERIQ_SMTP_PASSWORD"):
         monkeypatch.delenv(k, raising=False)

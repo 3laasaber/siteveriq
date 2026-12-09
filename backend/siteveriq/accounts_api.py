@@ -310,4 +310,9 @@ def register_account_routes(app: FastAPI, d: Deps) -> None:
             email = normalize_email(to)
         except AuthError as exc:
             raise HTTPException(400, str(exc)) from exc
+        # Previews restrict the inbox to their synthetic demo domains, so it never shows mail (and the
+        # reset or invitation tokens in it) for any other address.
+        allowed = settings.dev_outbox_domains
+        if allowed and email.rpartition("@")[2] not in allowed:
+            raise HTTPException(404, "Not found.")
         return {"messages": [{k: m[k] for k in ("subject", "body", "kind", "created_at")} for m in db.outbox(email)]}

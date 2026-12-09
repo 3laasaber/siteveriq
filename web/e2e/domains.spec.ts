@@ -15,6 +15,9 @@ test.beforeEach(async ({ page }) => {
   await resetPrefs(page);
 });
 
+// The API rate-limits checks of one domain (DOMAIN_CHECK_INTERVAL_S in api.py).
+const DOMAIN_CHECK_WAIT_MS = 10_500;
+
 test("an unverified domain cannot be tested; the form points to verification", async ({ page }) => {
   await page.goto("/runs/new");
   await page.getByLabel("Website URL").fill("https://unverified-shop-example.com/");
@@ -44,6 +47,7 @@ test("add a domain, see DNS and file instructions, and verify it over HTTP", asy
   await request.post(`${SHOP}/__fixture/verification`, { data: token! });
   await local.getByTestId("verify-http").click();
   await expect(local).toHaveAttribute("data-status", "verified");
+  await expect(local.getByTestId("domain-expiry")).toContainText("Proof valid until");
   await request.post(`${SHOP}/__fixture/verification`, { data: "" });
 
   // Arabic, right to left, still accessible.
@@ -54,4 +58,11 @@ test("add a domain, see DNS and file instructions, and verify it over HTTP", asy
 
   await pending.getByRole("button", { name: /إزالة/ }).click();
   await expect(pending).toHaveCount(0);
+  await page.getByTestId("lang-toggle").click();
+
+  // A re-check after the proof was taken down revokes the verification instead of keeping it.
+  await page.waitForTimeout(DOMAIN_CHECK_WAIT_MS);
+  await local.getByTestId("recheck-domain").click();
+  await expect(local).toHaveAttribute("data-status", "pending");
+  await expect(local.getByTestId("verify-http")).toBeVisible();
 });
