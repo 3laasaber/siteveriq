@@ -94,6 +94,14 @@ Monitoring observes; it never changes a customer's site or DNS, and it never pro
 | Intervals of 15 min to 1 day. Manual checks have a cooldown (`SITEVERIQ_MONITOR_COOLDOWN_S`, 60 s). The last 500 checks per monitor are kept. The scheduler is a single background thread (`SITEVERIQ_MONITOR_SCHEDULER`) | `monitoring_api` | `test_pause_interval_and_delete` |
 | Tenancy: every route is scoped to the caller's organization (404 otherwise); members can read; only owners and admins act | `monitoring_api` routes | `test_monitoring_is_tenant_scoped_and_role_gated` |
 
+## AI provider readiness
+| Control | Where | Verified by |
+|---|---|---|
+| The key comes only from `ANTHROPIC_API_KEY`, or from a secret file named by `ANTHROPIC_API_KEY_FILE` that must not be readable by other users. No route, form or log accepts or returns it, and the worker process never inherits it or the file path | `config.load_api_key`, `config.read_key_file`, `worker_client` | `test_key_from_environment_or_private_file`, `test_status_and_check_never_expose_the_key`, `test_worker_env.py` |
+| Status for owners and admins: provider, model, effort, key source (environment, file or none), prices, the per-run cap and the plan's AI budget, plus what is missing | `ai_status` routes, Settings → AI provider | `test_ai_routes_are_role_gated`, e2e `ai.spec.ts` |
+| Connection check (owners, once per 30 s): `models.retrieve`, which bills no tokens. Errors are mapped to: key rejected, no permission, model unavailable, rate limited, network | `ai_status.check_connection` | `test_connection_check_outcomes` (the real SDK over HTTP against a local stand-in for the API) |
+| Planner request: structured JSON output with the configured effort, untrusted site data framed as data, usage metered at list price and capped before each call | `planner.AnthropicPlanner` | `test_planner_through_the_real_sdk_sends_the_expected_request_and_meters_usage`, `test_planner.py` |
+
 ## Known limits
 - Single-node: runs execute in API threads; no external queue. SQLite only.
 - Sign-up is open unless `SITEVERIQ_ALLOW_SIGNUP=false`. A user can belong to several organizations and switch.
@@ -103,6 +111,8 @@ Monitoring observes; it never changes a customer's site or DNS, and it never pro
   run against Stripe's servers (no account is configured). Taxes, invoices and receipts are not implemented.
 - Monitoring runs in the API process (one scheduler thread, checks in sequence); a large number of monitors
   would need a separate worker. DNS observations are not exercised against public DNS in CI.
+- The AI provider has not been called with a real key (none is configured and spending needs owner approval).
+  The SDK is exercised over real HTTP against a local stand-in for the API.
 - Accessibility checks are an automated subset, not a WCAG audit.
 - Identical forms (same action and field names) are exercised once per run.
 - Worker RSS reported is the Python worker process only, not Chromium child processes.

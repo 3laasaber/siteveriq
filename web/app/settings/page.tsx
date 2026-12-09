@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { ApiError, api } from "@/lib/api";
+import { useEffect, useState, type FormEvent } from "react";
+import { ApiError, api, type AIStatus } from "@/lib/api";
+import { formatTime, formatUsd } from "../ui";
 import { useSession } from "@/lib/session";
 import { checkAccent } from "@/lib/contrast";
 import { DayNightSwitch } from "@/components/DayNightSwitch";
@@ -232,6 +233,105 @@ function BrandingCard() {
   );
 }
 
+function AICard() {
+  const { t, lang } = usePrefs();
+  const { me } = useSession();
+  const [s, setS] = useState<AIStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const isAdmin = me?.org.role === "owner" || me?.org.role === "admin";
+  useEffect(() => {
+    if (isAdmin) api.aiStatus().then(setS, () => setError(t("apiDown")));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin]);
+  if (!isAdmin) return null;
+  async function check() {
+    setBusy(true);
+    setError(null);
+    try {
+      setS(await api.aiCheck());
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : t("apiDown"));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="card span-12" style={{ ["--i" as string]: 6, gridColumn: "1 / -1" }} aria-labelledby="ai-h" data-testid="ai-card">
+      <div className="card-head">
+        <h2 id="ai-h">{t("ai.title")}</h2>
+        {s && (
+          <span className={`badge ${s.configured ? "ok" : "pending"}`} data-testid="ai-state">
+            {s.configured ? t("ai.ready") : t("ai.off")}
+          </span>
+        )}
+      </div>
+      <p className="help">{t("ai.keyNote")}</p>
+      {s && (
+        <dl className="monitor-facts">
+          <div>
+            <dt>{t("ai.provider")}</dt>
+            <dd dir="ltr">{s.provider}</dd>
+          </div>
+          <div>
+            <dt>{t("ai.model")}</dt>
+            <dd dir="ltr">{s.model}</dd>
+          </div>
+          <div>
+            <dt>{t("ai.effort")}</dt>
+            <dd dir="ltr">{s.effort}</dd>
+          </div>
+          <div>
+            <dt>{t("ai.keySource")}</dt>
+            <dd data-testid="ai-key-source">{t(`ai.key.${s.key_source}`)}</dd>
+          </div>
+          <div>
+            <dt>{t("ai.price")}</dt>
+            <dd>
+              {s.price_in_per_mtok === null ? "—" : `${formatUsd(s.price_in_per_mtok, lang)} / ${formatUsd(s.price_out_per_mtok ?? 0, lang)}`}
+            </dd>
+          </div>
+          <div>
+            <dt>{t("ai.runCap")}</dt>
+            <dd>{formatUsd(s.max_ai_cost_per_run_usd, lang)}</dd>
+          </div>
+          <div>
+            <dt>{t("ai.planBudget")}</dt>
+            <dd>
+              {formatUsd(s.plan_ai_left_usd, lang)} / {formatUsd(s.plan_ai_budget_usd, lang)}
+            </dd>
+          </div>
+        </dl>
+      )}
+      {s && s.missing.length > 0 && (
+        <div className="notice" data-testid="ai-missing">
+          <p style={{ margin: 0 }}>{t("ai.missing")}</p>
+          <ul dir="ltr">
+            {s.missing.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {s?.last_check && (
+        <p className={s.last_check.ok ? "notice" : "alert"} role="status" data-testid="ai-check-result">
+          {formatTime(s.last_check.at, lang)} — {t(`ai.reason.${s.last_check.reason}`)}
+        </p>
+      )}
+      {error && (
+        <p className="alert" role="alert">
+          {error}
+        </p>
+      )}
+      {me?.org.role === "owner" && (
+        <button type="button" className="button secondary" disabled={busy} onClick={check} data-testid="ai-check">
+          {busy ? t("pleaseWait") : t("ai.check")}
+        </button>
+      )}
+    </section>
+  );
+}
+
 export default function SettingsPage() {
   const { t, palette, appearance, motion, lang, set } = usePrefs();
   return (
@@ -307,6 +407,7 @@ export default function SettingsPage() {
         </section>
         <AccountCard />
         <BrandingCard />
+        <AICard />
       </div>
     </>
   );

@@ -238,6 +238,23 @@ export interface MonitorDetail {
   actions: Record<string, RecStatus[]>;
 }
 
+export interface AIStatus {
+  provider: string;
+  model: string;
+  effort: string;
+  efforts: string[];
+  configured: boolean;
+  missing: string[];
+  key_source: "environment" | "file" | "none";
+  price_in_per_mtok: number | null;
+  price_out_per_mtok: number | null;
+  max_output_tokens: number;
+  max_ai_cost_per_run_usd: number;
+  plan_ai_budget_usd: number;
+  plan_ai_left_usd: number;
+  last_check: { ok: boolean; reason: string; message: string; at: number; display_name?: string } | null;
+}
+
 export type RecAction = "approve" | "dismiss" | "reopen" | "rollback";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -337,6 +354,8 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ note: note || null }),
     }),
+  aiStatus: () => request<AIStatus>("/api/ai/status"),
+  aiCheck: () => request<AIStatus>("/api/ai/check", { method: "POST" }),
   overview: () => request<Overview>("/api/overview"),
   runs: () => request<{ runs: Run[] }>("/api/runs"),
   run: (id: string) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}`),

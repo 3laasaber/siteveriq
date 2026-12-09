@@ -16,6 +16,10 @@ const WIDTHS = [360, 390, 430] as const;
 
 async function settled(page: Page) {
   // Entrance animations fade content in; measure contrast on the final frame.
+  // Two frames first, so a style change made just before (e.g. an adopted accent) has started its transition.
+  await page.evaluate(
+    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
+  );
   await page.waitForFunction(() =>
     document.getAnimations().every((a) => a.playState !== "running"),
   );
