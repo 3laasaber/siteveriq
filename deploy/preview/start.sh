@@ -13,10 +13,15 @@ case "${SITEVERIQ_PUBLIC_URL}" in https://*) export SITEVERIQ_COOKIE_SECURE="${S
 # Preview-only settings: the demo shop is the one approved private target, mail stays in the demo inbox,
 # and nothing can be paid for (sandbox only; a live Stripe key is refused by the API anyway).
 export SITEVERIQ_ALLOWED_PRIVATE_TARGETS="127.0.0.1:8100"
+# Fixture-only: no run, monitor or domain check contacts anything but the demo shop; DNS lookups are off.
+export SITEVERIQ_FIXTURE_ONLY="true"
 export SITEVERIQ_MAIL_BACKEND="outbox"
 export SITEVERIQ_DEV_OUTBOX="true"
-export SITEVERIQ_AI_PROVIDER="${SITEVERIQ_AI_PROVIDER:-none}"
-unset STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET
+# The demo inbox shows only mail for the demo accounts' domain.
+export SITEVERIQ_DEV_OUTBOX_DOMAINS="demo.siteveriq.app"
+# No live credentials of any kind: no AI key (runs use the deterministic planner), no Stripe keys.
+export SITEVERIQ_AI_PROVIDER="none"
+unset ANTHROPIC_API_KEY ANTHROPIC_API_KEY_FILE STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET SITEVERIQ_SMTP_PASSWORD
 
 # The demo inbox shows every message the preview "sends". Never run it reachable by others without the gate.
 if [ -z "${SITEVERIQ_PREVIEW_PASSWORD:-}" ] && [ "${SITEVERIQ_PREVIEW_ALLOW_OPEN:-}" != "1" ]; then
@@ -27,8 +32,31 @@ fi
 cd /app/backend
 # The demo shop has seeded server errors on purpose; keep its logs quiet.
 python -m uvicorn demo_shop.app:create_app --factory --host 127.0.0.1 --port 8100 --log-level critical &
+# Seeding creates the demo accounts through the real sign-up API. It runs against a temporary API on a
+# loopback port while the web app (the only thing reachable from outside) is not started yet; that API is then
+# stopped and the served API starts with sign-up closed.
+SITEVERIQ_ALLOW_SIGNUP=true SITEVERIQ_MONITOR_SCHEDULER=false \
+  python -m uvicorn siteveriq.api:app_factory --factory --host 127.0.0.1 --port 8001 --log-level warning &
+SEED_API=$!
+python -m siteveriq.demo_seed --api http://127.0.0.1:8001 --shop http://127.0.0.1:8100 --data-dir "${SITEVERIQ_DATA_DIR}"
+kill "${SEED_API}"
+wait "${SEED_API}" 2>/dev/null || true
+
+export SITEVERIQ_ALLOW_SIGNUP="false"
 python -m uvicorn siteveriq.api:app_factory --factory --host 127.0.0.1 --port 8000 --log-level warning &
-python -m siteveriq.demo_seed --api http://127.0.0.1:8000 --shop http://127.0.0.1:8100 --data-dir "${SITEVERIQ_DATA_DIR}"
+python - <<'PY'
+import json, time, urllib.request
+for _ in range(120):
+    try:
+        h = json.load(urllib.request.urlopen("http://127.0.0.1:8000/api/health", timeout=2))
+        break
+    except OSError:
+        time.sleep(0.5)
+else:
+    raise SystemExit("API did not become healthy")
+assert h["fixture_only"] and not h["signup"] and not h["ai"], h
+print("API healthy:", h)
+PY
 if [ -f "${SITEVERIQ_DATA_DIR}/demo-credentials.txt" ]; then
   echo "Demo accounts (password generated on first start; also in ${SITEVERIQ_DATA_DIR}/demo-credentials.txt):"
   cat "${SITEVERIQ_DATA_DIR}/demo-credentials.txt"

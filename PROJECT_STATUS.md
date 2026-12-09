@@ -528,6 +528,23 @@ Verification (local):
 
 Not verified: running on real iPhone hardware or any public host (nothing is deployed).
 
+### Supervisor follow-up: fixture-only staging (comments on PR #7 and PR #9)
+Previous head `a2cafb9`: GitHub CI run 48345750299 succeeded.
+
+| Requested | What was done | Evidence |
+|---|---|---|
+| Fixture-only configuration, no external scans | `SITEVERIQ_FIXTURE_ONLY=true` (set by `start.sh`, not overridable). Every target except the approved demo shop is refused before any DNS lookup or connection, and that covers runs, monitors and HTTP domain checks. DNS verification answers 409 | `test_preview_mode.py` (4 tests; a resolver that fails the test if called). Container: `POST /api/runs` for `https://example.com/` gives 400 "only reaches its built-in demo shop", and a DNS verify gives 409 |
+| Sign-up closed | The demo accounts are created by a temporary API on a loopback port before the web app starts. That API is stopped, and the served API runs with `SITEVERIQ_ALLOW_SIGNUP=false` | Container: `POST /api/auth/register` gives **403** "Sign-up is closed"; the demo owner can still sign in (200) |
+| No live payment or AI credentials | `start.sh` forces `SITEVERIQ_AI_PROVIDER=none` and removes `ANTHROPIC_API_KEY`, `ANTHROPIC_API_KEY_FILE`, Stripe and SMTP secrets | The container was started with `ANTHROPIC_API_KEY` and `SITEVERIQ_AI_PROVIDER=anthropic` passed in; the API process environment has neither, and health reports `"ai": false` |
+| The outbox cannot expose other people's tokens | The demo inbox serves only `@demo.siteveriq.app` addresses (`SITEVERIQ_DEV_OUTBOX_DOMAINS`) | Container: a demo address returns its messages; `x@y.test` returns 404 |
+| Documented start-up and health checks | `start.sh` waits for `/api/health` and stops unless it reports `fixture_only: true, signup: false, ai: false`. Only then does the web app start. The Docker `HEALTHCHECK` polls the same endpoint. The README lists the checks to run before sharing a link | Container log: `API healthy: {... 'fixture_only': True, 'signup': False, 'ai': False}`; `docker inspect` gives `healthy`; every documented check was run and matched |
+| No deployment without approval | Nothing is deployed. The image was built and run only in this development container | — |
+
+Verification (local, after merging the M2–M5 review fixes):
+- `pytest` gives **237 passed**.
+- `playwright` gives **29 passed**. One run first failed because the preview container (host network) was holding
+  the API port, so the suite reused a sign-up-closed API. With the container stopped, all tests passed.
+
 ## Required evidence per milestone
 - PR and commit links
 - Actual commands and test results, including failures

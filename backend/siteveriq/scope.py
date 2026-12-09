@@ -123,6 +123,9 @@ def validate_target(url: str, settings: Settings, resolver=resolve) -> Target:
 
     host_key = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
     private_allowed = host_key in settings.allowed_private_targets
+    if getattr(settings, "fixture_only", False) and not private_allowed:
+        # Checked before any DNS lookup: a fixture-only preview makes no request beyond its demo shop.
+        raise ScopeError("This preview only reaches its built-in demo shop; other sites are not contacted.")
     if not private_allowed and port not in settings.allowed_ports:
         raise ScopeError(f"Port {port} is not allowed.")
     if host in ("localhost",) or host.endswith(".localhost") or host.endswith(".internal"):

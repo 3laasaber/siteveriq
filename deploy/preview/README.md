@@ -6,10 +6,11 @@ every feature from a phone or a computer. It is a preview, not production:
 | What | In the preview |
 |---|---|
 | Access | Every page, asset and API call sits behind a password gate (HTTP Basic). Pages are sent with `X-Robots-Tag: noindex`. The container **refuses to start** without `SITEVERIQ_PREVIEW_PASSWORD`. |
-| Target sites | Only the built-in demo shop (`127.0.0.1:8100` inside the container) can be tested or monitored. Other private addresses are refused; public sites still need verified ownership, as in the real product. |
-| Email | Nothing is sent. Confirmation, reset and invitation emails appear in the **Demo inbox** (`/inbox`), so their links can be opened on any device. |
+| Target sites | **Fixture-only** (`SITEVERIQ_FIXTURE_ONLY=true`). Only the built-in demo shop (`127.0.0.1:8100` inside the container) can be tested, monitored or verified. Every other site is refused before any DNS lookup or connection, and DNS verification is off, so nothing leaves the container. |
+| Sign-up | **Closed.** Demo accounts are created on first start by a temporary API on a loopback port, before the web app starts. The API that is served starts with `SITEVERIQ_ALLOW_SIGNUP=false`. New people join through invitations from the demo owner. |
+| Email | Nothing is sent, and SMTP settings are removed at start-up. Confirmation, reset and invitation emails appear in the **Demo inbox** (`/inbox`), so their links can be opened on any device. The inbox shows only mail for `@demo.siteveriq.app` addresses (`SITEVERIQ_DEV_OUTBOX_DOMAINS`). |
 | Payments | Sandbox only. Stripe keys are removed at start-up, and a live key is refused by the API anyway. No card is charged. |
-| AI | Off by default (`SITEVERIQ_AI_PROVIDER=none`). Runs use the deterministic planner. No AI key is in the image. |
+| AI | Off (`SITEVERIQ_AI_PROVIDER=none`, and any AI key variable is removed at start-up). Runs use the deterministic planner. No AI key is in the image. Turning AI on in a preview is a separate owner decision, because it spends money. |
 | Data | SQLite and run evidence in the `/data` volume. Demo accounts get a random password on first start (in `/data/demo-credentials.txt`, mode 0600, and in the start-up log). |
 
 ## Demo data (created through the real API on first start)
@@ -57,7 +58,6 @@ Safari will ask for the preview password, then sign in as usual. Add more allowe
 | `SITEVERIQ_CORS_ORIGINS` | the public URL | Extra origins allowed to make changes. |
 | `SITEVERIQ_DEMO_PASSWORD` | random | Fixed password for the demo accounts, instead of a generated one. |
 | `PORT` | `3000` | Port the web app listens on (the only port served outside the container). |
-| `SITEVERIQ_AI_PROVIDER`, `ANTHROPIC_API_KEY_FILE` | `none` | Optional AI planner. Mount the key as a file (chmod 600); never bake it into the image. |
 
 ## Hosting
 
@@ -65,10 +65,24 @@ Safari will ask for the preview password, then sign in as usual. Add more allowe
 runs real browser sessions. Hosts that run a Docker image with a persistent volume and HTTPS fit. Free tiers
 change often, so check the current limits before choosing one.
 
+Fixed by `start.sh`, not settable: fixture-only mode, closed sign-up, the outbox mailer, no AI provider and no
+Stripe or SMTP credentials.
+
+## Start-up and health checks
+
+`start.sh` starts the demo shop, seeds once (idempotent), starts the API, and refuses to go on unless
+`/api/health` reports `fixture_only: true`, `signup: false` and `ai: false`. Only then does the web app start. If
+any process exits, the container exits, so the platform restarts it. The Docker `HEALTHCHECK` polls the same
+endpoint every 30 s.
+
 ## Checks before sharing a link
 
 ```bash
 curl -s -o /dev/null -w '%{http_code}\n' "$URL/"                         # 401 (gate)
 curl -s -o /dev/null -w '%{http_code}\n' "$URL/api/health"               # 401 (gate covers the API)
-curl -s -u "preview:$PREVIEW_PASSWORD" "$URL/api/health"                 # {"status":"ok",...,"demo_inbox":true}
+curl -s -u "preview:$PREVIEW_PASSWORD" "$URL/api/health"
+#   {"status":"ok",...,"demo_inbox":true,"fixture_only":true,"signup":false,"ai":false}
+curl -s -u "preview:$PREVIEW_PASSWORD" -X POST "$URL/api/auth/register" \
+  -H 'content-type: application/json' -H "Origin: $URL" \
+  -d '{"email":"x@y.test","password":"a-long-password-1","display_name":"x","org_name":"x"}'   # 403 sign-up closed
 ```
