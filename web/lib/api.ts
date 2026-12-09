@@ -113,6 +113,59 @@ export class ApiError extends Error {
   }
 }
 
+export type Entitlement = {
+  plan: string;
+  status: "trialing" | "active" | "canceled" | "expired";
+  live: boolean;
+  period_start: number;
+  period_end: number;
+  runs_quota: number;
+  runs_used: number;
+  runs_left: number;
+  credit_runs_left: number;
+  ai_budget_usd: number;
+  ai_spent_usd: number;
+  ai_left_usd: number;
+  max_steps: number;
+  max_seconds: number;
+  monitoring_domains: number;
+};
+export type Quote = {
+  code: string;
+  kind: "plan" | "pack";
+  price_usd: number;
+  runs: number;
+  ai_budget_usd: number;
+  period_days: number;
+  max_steps: number;
+  max_seconds: number;
+  monitoring_domains: number;
+  estimated_cost_usd: number;
+  per_run_cost_usd: number;
+  cost_basis: "measured" | "worst_case";
+  measured_runs: number;
+  target_margin: number;
+  minimum_price_usd: number;
+  margin_ok: boolean;
+  worst_case_cost_usd: number;
+  margin_ok_worst_case: boolean;
+  cost_breakdown: { runs_usd: number; ai_budget_usd: number; email_usd: number; monitoring_usd: number; payment_fee_usd: number };
+  recurring_cost_per_30d_usd?: number;
+  covers_days_at_margin?: number | null;
+};
+export type Payment = {
+  id: string;
+  item: string;
+  amount_cents: number;
+  currency: string;
+  provider: string;
+  status: "open" | "paid" | "failed" | "refunded";
+  refunded_cents: number | null;
+  created_at: number;
+  completed_at: number | null;
+  refunded_at: number | null;
+};
+
 export type Domain = {
   id: string;
   hostname: string;
@@ -187,6 +240,18 @@ export const api = {
     request<{ org_name: string; email: string; role: string; account_exists: boolean }>("/api/invitations/lookup", { method: "POST", body: JSON.stringify({ token }) }),
   acceptInvite: (body: { token: string; display_name?: string; password?: string }) =>
     request<Me>("/api/invitations/accept", { method: "POST", body: JSON.stringify(body) }),
+  billing: () =>
+    request<{ entitlement: Entitlement; catalogue: Quote[]; payments: Payment[]; provider: string; test_mode: boolean }>("/api/billing"),
+  checkout: (item: string) =>
+    request<{ payment: Payment; checkout_url: string }>("/api/billing/checkout", { method: "POST", body: JSON.stringify({ item }) }),
+  payment: (id: string) => request<Payment>(`/api/billing/payments/${encodeURIComponent(id)}`),
+  sandboxComplete: (id: string, outcome: "succeed" | "decline") =>
+    request<{ payment: Payment; entitlement: Entitlement }>(`/api/billing/sandbox/${encodeURIComponent(id)}/complete`, {
+      method: "POST",
+      body: JSON.stringify({ outcome }),
+    }),
+  refund: (id: string) =>
+    request<{ payment: Payment; entitlement: Entitlement }>(`/api/billing/payments/${encodeURIComponent(id)}/refund`, { method: "POST" }),
   domains: () => request<{ domains: Domain[]; required: boolean }>("/api/domains"),
   addDomain: (domain: string) => request<Domain>("/api/domains", { method: "POST", body: JSON.stringify({ domain }) }),
   verifyDomain: (id: string, method: "dns" | "http") =>

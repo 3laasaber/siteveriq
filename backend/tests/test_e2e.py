@@ -60,7 +60,13 @@ def match_seeded(f):
 
 @pytest.fixture
 def api(fixture_settings):
-    return tenant_client(create_app(fixture_settings), "e2e@example.com"), fixture_settings
+    app = create_app(fixture_settings)
+    c = tenant_client(app, "e2e@example.com")
+    # These runs need 40 steps / 240 s to cover the whole shop: more than the trial allows.
+    # Put the organization on the Pro plan directly, as a paid test-mode subscription would.
+    org_id = c.get("/api/auth/me").json()["org"]["id"]
+    app.state.billing.grant_plan(org_id, "pro")
+    return c, fixture_settings
 
 
 def test_full_run_finds_every_seeded_defect_and_nothing_invented(api, shop_url):
@@ -168,7 +174,7 @@ def test_removing_the_domain_stops_a_running_run_mid_command(fixture_settings, s
         assert c.post(f"/api/domains/{d['id']}/verify", json={"method": "http"}).json()["status"] == "verified"
     finally:
         httpx.post(f"{shop_url}/__fixture/verification", content=b"")
-    run_id = start(c, shop_url + "/slow?s=60")
+    run_id = start(c, shop_url + "/slow?s=60", max_steps=5, max_seconds=120)  # within any plan's limits
     runner, db = app.state.runner, app.state.db
     org_id = db.get_run(run_id)["org_id"]
     with runner.lock:
