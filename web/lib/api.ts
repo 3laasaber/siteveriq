@@ -62,6 +62,7 @@ export type RunDetail = Run & { steps: Step[]; findings: Finding[]; events: RunE
 export type ApiConfig = {
   ai: { provider: string; model: string; configured: boolean; missing: string[] };
   limits: { max_steps: number; max_seconds: number; max_ai_cost_usd: number; max_active_runs_per_org?: number };
+  dev_outbox?: boolean;
 };
 
 export type ServerPrefs = {
@@ -361,6 +362,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ note: note || null }),
     }),
+  outbox: (to: string) =>
+    request<{ messages: { subject: string; body: string; kind: string; created_at: number }[] }>(
+      `/api/dev/outbox?to=${encodeURIComponent(to)}`,
+    ),
+  health: () => request<{ status: string; version: string; demo_inbox?: boolean }>("/api/health"),
   aiStatus: () => request<AIStatus>("/api/ai/status"),
   aiCheck: () => request<AIStatus>("/api/ai/check", { method: "POST" }),
   overview: () => request<Overview>("/api/overview"),

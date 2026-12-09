@@ -44,6 +44,19 @@ test("monitor a verified domain: hardening approval, verification by check, outa
     await expect(page.getByText("Your plan's limit is reached.")).toBeVisible();
     await axe(page, "monitoring list");
 
+    // The overview's Services card reports what is really connected (it appears once a run exists).
+    const run = await page.request.post("/api/runs", {
+      headers: CSRF,
+      data: { target_url: `${SHOP}/`, max_steps: 2, max_seconds: 60, authorization_confirmed: true },
+    });
+    expect(run.status(), await run.text()).toBe(201);
+    await page.goto("/");
+    await expect(page.getByTestId("svc-defense")).toHaveAttribute("data-ok", "true");
+    await expect(page.getByTestId("svc-defense")).toContainText("Passive checks on 1 of 1 allowed domains.");
+    await expect(page.getByTestId("svc-payments")).toContainText("Sandbox payments only.");
+    await expect(page.getByTestId("svc-ai")).toHaveAttribute("data-ok", "false");
+    await page.goto("/monitoring");
+
     await row.getByTestId("monitor-link").click();
     await expect(page).toHaveURL(/\/monitoring\/[0-9a-f]{32}$/);
     await expect(page.getByTestId("monitor-status")).toHaveAttribute("data-status", "up");

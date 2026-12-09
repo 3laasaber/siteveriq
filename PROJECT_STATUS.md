@@ -4,11 +4,13 @@ Last updated: 2026-12-09. Only measured, reproducible results are recorded here.
 | Milestone | State |
 |---|---|
 | 1 — Real adaptive QA vertical slice (#1) | Implemented in PR https://github.com/3laasaber/siteveriq/pull/6 (draft, awaiting owner review). CI green on GitHub at `c861961` (run 48267826413). |
-| 2 — Workspace, tenancy, themes (#2) | In progress: design revised after supervisor review (not yet accepted); auth, tenant isolation, org branding and white-label reports not started |
-| 3 — Cost engine, marketplace, sandbox payments (#3) | Not started |
-| 4 — Defensive monitoring, release gates (#4) | Not started |
+| 2 — Workspace, tenancy, themes (#2) | Implemented in PR #7 (draft): accounts, tenant isolation, domain verification, team, email flows, logos, themes. Final design approval pending owner hands-on review. |
+| 3 — Cost engine, marketplace, sandbox payments (#3) | Implemented in PR #8 (draft), sandbox only. See the `httpx` runtime-dependency fix below (in the preview branch). |
+| 4 — Defensive monitoring, release gates (#4) | Passive monitoring and shadow-mode recommendations in PR #9 (draft). Release gates still open. |
+| AI API readiness | PR #10 (draft): ready to connect, no key configured, nothing spent. |
+| Preview / staging package | Branch `claude/m6-preview-staging`: container verified locally. **Not deployed anywhere**; hosting needs owner approval. |
 
-No staging deployment, integrations, paid services or payments exist.
+No public deployment, live integrations, paid services or real payments exist.
 
 ## Milestone 1 — verified locally (2026-12-09)
 Environment: Linux container, Python 3.13, Node 22, Playwright 1.63 / Chromium 1243, 4 vCPU.
@@ -473,6 +475,75 @@ Verification (local):
   waiting two frames before checking that animations have settled.
 
 Not verified: a real call to the Anthropic API (no key; spending needs owner approval).
+
+## Preview / staging package (2026-12-09, local; branch `claude/m6-preview-staging`)
+Status: **built and verified locally; not deployed.** Hosting needs owner approval. Details are in
+`deploy/preview/README.md`.
+
+- **One container** (`deploy/preview/Dockerfile`) runs the web app, the API with its isolated browser worker, and
+  the synthetic demo shop. Only the web port is served outside the container.
+- **Password gate** (`web/proxy.ts`): HTTP Basic auth on every page, asset and `/api` call, compared in constant
+  time, with `noindex` headers. The container refuses to start without `SITEVERIQ_PREVIEW_PASSWORD` (exit 64).
+- **Demo data through the real API** (`siteveriq.demo_seed`, idempotent):
+  - three confirmed accounts (owner, admin, member) in one branded organization
+  - a domain verified over HTTP and one left pending
+  - one real heuristic run with evidence
+  - a sandbox purchase
+  - a monitor with an approved recommendation
+
+  Demo passwords are random per volume (file mode 0600) unless set.
+- **Demo inbox** (`/inbox`): the preview sends no email. Confirmation, reset and invite messages are shown in the
+  app, with links rewritten to the address in use so they work from a phone. Only served when the dev outbox is on
+  (preview and tests), otherwise 404.
+- **Preview-only limits:** the demo shop is the only private target allowed, Stripe keys are removed at start-up,
+  and AI is off by default.
+
+Bugs found by running the container:
+- **`httpx` was not a runtime dependency.** `billing_api` imports it, so a clean install (no dev extras) crashed on
+  start-up. This affects the M3 branch on its own. It is fixed here, and `tests/test_runtime_deps.py` now checks
+  every third-party import in `siteveriq/` against the declared runtime dependencies. Removing `httpx` again makes
+  that test fail.
+- **Overview "Services" card** still said payments and monitoring were "not connected". It now reads
+  `/api/billing` (sandbox or Stripe test mode) and `/api/monitors` (monitored count). Covered in
+  `monitoring.spec.ts`.
+- **Demo inbox email field** rendered 220 px tall: an `.inline-form input` rule leaked into nested fields. The
+  rule now targets direct children only. The new inbox e2e test checks the field height.
+
+Verification (local):
+- Container smoke test:
+  - with no credentials, `/` and `/api/health` return **401** with `WWW-Authenticate` and `X-Robots-Tag`
+  - with a wrong password, **401**
+  - with the right password, **200** and `{"status":"ok","demo_inbox":true}`
+  - signing in as the demo owner returns the seeded run, monitor, billing and domains
+- Playwright screenshots through the gate at 1366×900 and on iPhone 15 emulation (Chromium, not a real device) for
+  overview, runs, monitoring, domains, team, billing, settings and inbox: all **200**. The only console error is the
+  expected 401 from `/api/auth/me` before sign-in.
+- `pytest` gives **197 passed**, including the browser-marked suite. New tests:
+  - `test_demo_seed.py` seeds a real API and demo shop twice and checks every seeded object and idempotency
+  - `test_runtime_deps.py` covers the dependency guard
+- `playwright` gives **29 passed**. The new inbox test follows a real confirmation email from the banner to the
+  inbox and through its link. With the old CSS restored, the field-height assertion fails (220 px), so it catches
+  the regression. One earlier run failed only because the web app had not been rebuilt (`next start` serves the
+  last build). After `npm run build` it passed.
+
+Not verified: running on real iPhone hardware or any public host (nothing is deployed).
+
+### Supervisor follow-up: fixture-only staging (comments on PR #7 and PR #9)
+Previous head `a2cafb9`: GitHub CI run 48345750299 succeeded.
+
+| Requested | What was done | Evidence |
+|---|---|---|
+| Fixture-only configuration, no external scans | `SITEVERIQ_FIXTURE_ONLY=true` (set by `start.sh`, not overridable). Every target except the approved demo shop is refused before any DNS lookup or connection, and that covers runs, monitors and HTTP domain checks. DNS verification answers 409 | `test_preview_mode.py` (4 tests; a resolver that fails the test if called). Container: `POST /api/runs` for `https://example.com/` gives 400 "only reaches its built-in demo shop", and a DNS verify gives 409 |
+| Sign-up closed | The demo accounts are created by a temporary API on a loopback port before the web app starts. That API is stopped, and the served API runs with `SITEVERIQ_ALLOW_SIGNUP=false` | Container: `POST /api/auth/register` gives **403** "Sign-up is closed"; the demo owner can still sign in (200) |
+| No live payment or AI credentials | `start.sh` forces `SITEVERIQ_AI_PROVIDER=none` and removes `ANTHROPIC_API_KEY`, `ANTHROPIC_API_KEY_FILE`, Stripe and SMTP secrets | The container was started with `ANTHROPIC_API_KEY` and `SITEVERIQ_AI_PROVIDER=anthropic` passed in; the API process environment has neither, and health reports `"ai": false` |
+| The outbox cannot expose other people's tokens | The demo inbox serves only `@demo.siteveriq.app` addresses (`SITEVERIQ_DEV_OUTBOX_DOMAINS`) | Container: a demo address returns its messages; `x@y.test` returns 404 |
+| Documented start-up and health checks | `start.sh` waits for `/api/health` and stops unless it reports `fixture_only: true, signup: false, ai: false`. Only then does the web app start. The Docker `HEALTHCHECK` polls the same endpoint. The README lists the checks to run before sharing a link | Container log: `API healthy: {... 'fixture_only': True, 'signup': False, 'ai': False}`; `docker inspect` gives `healthy`; every documented check was run and matched |
+| No deployment without approval | Nothing is deployed. The image was built and run only in this development container | — |
+
+Verification (local, after merging the M2–M5 review fixes):
+- `pytest` gives **237 passed**.
+- `playwright` gives **29 passed**. One run first failed because the preview container (host network) was holding
+  the API port, so the suite reused a sign-up-closed API. With the container stopped, all tests passed.
 
 ## Required evidence per milestone
 - PR and commit links

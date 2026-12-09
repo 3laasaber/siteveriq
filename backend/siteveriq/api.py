@@ -324,7 +324,10 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     # ---------- public ----------
     @app.get("/api/health")
     def health():
-        return {"status": "ok", "version": __version__}
+        return {"status": "ok", "version": __version__,
+                "demo_inbox": settings.dev_outbox and settings.mail_backend == "outbox",
+                "fixture_only": settings.fixture_only, "signup": settings.allow_signup,
+                "ai": settings.ai.provider != "none"}
 
     @app.get("/api/auth/options")
     def auth_options():
@@ -527,6 +530,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         # Verified domains can be re-checked: a pass renews the proof, a failure revokes it.
         if d["last_checked_at"] and time.time() - d["last_checked_at"] < DOMAIN_CHECK_INTERVAL_S:
             raise HTTPException(429, "Please wait a few seconds before checking again.")
+        if req.method == "dns" and settings.fixture_only:
+            raise HTTPException(409, "DNS lookups are turned off in this preview. Use the HTTP file method.")
         if req.method == "dns":
             result = app.state.check_dns(d["hostname"], d["token"])
         else:
@@ -559,6 +564,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
                        "max_concurrent_runs": settings.max_concurrent_runs,
                        "max_active_runs_per_org": settings.max_active_runs_per_org},
             "allowed_private_targets": settings.allowed_private_targets,
+            "dev_outbox": settings.dev_outbox and settings.mail_backend == "outbox",
         }
 
     def not_verified(host: str) -> dict:
@@ -578,6 +584,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             raise HTTPException(429, "Too many active runs. Try again later.")
         # Ownership before any network work: an unverified hostname is never resolved or contacted.
         host = (urlsplit(req.target_url.strip()).hostname or "").rstrip(".").lower()
+        if settings.fixture_only and dom.fixture_port(host, settings) is None:
+            raise HTTPException(400, "This preview only reaches its built-in demo shop; other sites are not contacted.")
         must_verify = settings.require_domain_verification and dom.fixture_port(host, settings) is None
         resolvable_name = bool(host) and not dom.is_ip(host) and not dom.is_local_name(host)
         if must_verify and resolvable_name and not dom.covers(db.verified_hostnames(p.org_id), host):

@@ -7,12 +7,13 @@ import { api } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { DayNightSwitch } from "./DayNightSwitch";
+import { DemoInboxLink } from "./DemoInboxLink";
 import { Icon } from "./Icon";
 
 /** Signed-out pages: a signed-in visitor is sent on to the app. */
 const PUBLIC = new Set(["/login", "/register", "/forgot-password", "/reset-password"]);
 /** Pages opened from emailed links: they work signed in or out. */
-const OPEN = new Set(["/verify-email", "/invite"]);
+const OPEN = new Set(["/verify-email", "/invite", "/inbox"]);
 
 /** `primary` items stay in the phone bottom bar; the rest move into the "More" sheet there. */
 const NAV = [
@@ -199,6 +200,7 @@ function VerifyBanner() {
         </button>
       )}
       {state === "error" && <span>{msg}</span>}
+      <DemoInboxLink />
     </div>
   );
 }

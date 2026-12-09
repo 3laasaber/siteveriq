@@ -4,11 +4,13 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { ApiError, api } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
+import { DemoInboxLink } from "@/components/DemoInboxLink";
 
 export default function ForgotPasswordPage() {
   const { t } = usePrefs();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const [sentTo, setSentTo] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -18,6 +20,7 @@ export default function ForgotPasswordPage() {
     setError(null);
     try {
       await api.requestReset(email);
+      setSentTo(email);
       setDone(true);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t("apiDown"));
@@ -36,9 +39,10 @@ export default function ForgotPasswordPage() {
         </p>
       )}
       {done ? (
-        <p className="notice" role="status" data-testid="reset-sent">
-          {t("resetSent")}
-        </p>
+        <div className="notice" role="status" data-testid="reset-sent">
+          <p style={{ margin: 0 }}>{t("resetSent")}</p>
+          <DemoInboxLink to={sentTo} />
+        </div>
       ) : (
         <form className="auth-form" onSubmit={submit}>
           <div className="field">

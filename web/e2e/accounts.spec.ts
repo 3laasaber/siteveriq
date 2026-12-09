@@ -43,6 +43,25 @@ test("new accounts confirm their email through the emailed link", async ({ brows
   await ctx.close();
 });
 
+test("preview demo inbox: emails are readable in the app and their links work on this address", async ({ browser }) => {
+  const { ctx, page } = await anonymous(browser);
+  const email = uniqueEmail("inbox");
+  await signUp(page, email, "Inbox Org");
+  await page.getByTestId("verify-banner").getByTestId("demo-inbox-link").click();
+  await expect(page).toHaveURL(/\/inbox$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Demo inbox");
+  await expect(page.getByTestId("inbox-to")).toHaveValue(email);
+  const msg = page.locator('[data-testid="inbox-message"][data-kind="verify"]');
+  await expect(msg.first()).toBeVisible();
+  // The single-line field keeps its normal height on phones too.
+  expect((await page.getByTestId("inbox-to").boundingBox())!.height).toBeLessThan(80);
+  const link = msg.first().getByTestId("inbox-link").first();
+  expect(await link.getAttribute("href")).toMatch(new RegExp(`^${new URL(page.url()).origin}/verify-email\\?token=`));
+  await link.click();
+  await expect(page.getByTestId("verify-done")).toBeVisible();
+  await ctx.close();
+});
+
 test("forgotten password: reset by email, old sessions end, new password works", async ({ browser }) => {
   const { ctx, page } = await anonymous(browser);
   const email = uniqueEmail("reset");

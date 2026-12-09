@@ -22,9 +22,9 @@ function Kpi({ icon, label, value, testId }: { icon: string; label: string; valu
   );
 }
 
-function Service({ icon, name, state, note, ok }: { icon: string; name: string; state: string; note: string; ok: boolean }) {
+function Service({ icon, name, state, note, ok, testId }: { icon: string; name: string; state: string; note: string; ok: boolean; testId: string }) {
   return (
-    <li className="service">
+    <li className="service" data-testid={testId} data-ok={ok}>
       <span className="kpi-icon">
         <Icon name={icon} size={18} />
       </span>
@@ -42,6 +42,8 @@ export default function OverviewPage() {
   const { t, lang } = usePrefs();
   const [data, setData] = useState<Overview | null>(null);
   const [config, setConfig] = useState<ApiConfig | null>(null);
+  const [payProvider, setPayProvider] = useState<string | null>(null);
+  const [monitoring, setMonitoring] = useState<{ used: number; allowed: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -61,6 +63,9 @@ export default function OverviewPage() {
   useEffect(() => {
     load();
     api.config().then(setConfig).catch(() => setConfig(null));
+    // The Services card reports what the API says is connected, never a fixed label.
+    api.billing().then((b) => setPayProvider(b.provider)).catch(() => setPayProvider(null));
+    api.monitors().then((m) => setMonitoring({ used: m.used, allowed: m.allowed })).catch(() => setMonitoring(null));
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };
@@ -70,6 +75,8 @@ export default function OverviewPage() {
   const finished = data?.recent.filter((r) => !ACTIVE.has(r.status)) ?? [];
   const findingsTotal = data ? total(data.findings_by_severity) : 0;
   const aiOn = config?.ai.configured ?? false;
+  const payTest = payProvider === "sandbox" || payProvider === "stripe_test";
+  const monOn = (monitoring?.used ?? 0) > 0;
 
   return (
     <>
@@ -173,13 +180,32 @@ export default function OverviewPage() {
             <ul className="services">
               <Service
                 icon="sparkle"
+                testId="svc-ai"
                 name={t("svc.ai")}
                 ok={aiOn}
                 state={aiOn ? t("configured") : t("unavailable")}
                 note={aiOn ? t("svcAiOn") : t("svcAiOff")}
               />
-              <Service icon="card" name={t("svc.payments")} ok={false} state={t("unavailable")} note={t("svcPaymentsOff")} />
-              <Service icon="shield" name={t("svc.defense")} ok={false} state={t("unavailable")} note={t("svcDefenseOff")} />
+              <Service
+                icon="card"
+                testId="svc-payments"
+                name={t("svc.payments")}
+                ok={payTest}
+                state={payTest ? t("svcTestMode") : t("unavailable")}
+                note={payProvider === "sandbox" ? t("svcPaymentsSandbox") : payProvider === "stripe_test" ? t("svcPaymentsStripeTest") : t("svcPaymentsOff")}
+              />
+              <Service
+                icon="shield"
+                testId="svc-defense"
+                name={t("svc.defense")}
+                ok={monOn}
+                state={monOn ? t("svcActive") : t("svcIdle")}
+                note={
+                  monOn && monitoring
+                    ? t("svcDefenseOn").replace("{used}", formatNumber(monitoring.used, lang)).replace("{allowed}", formatNumber(monitoring.allowed, lang))
+                    : t("svcDefenseNone")
+                }
+              />
             </ul>
           </section>
 
