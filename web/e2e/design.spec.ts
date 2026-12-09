@@ -360,3 +360,31 @@ test("recording + measured performance: navigation and theme change", async ({
       path.join(OUT, "m2-navigation-and-theme.webm"),
     );
 });
+
+// Visual regression for the signature switch: SVG + CSS only (no text), so
+// baselines are stable across Linux hosts. Baselines live in
+// e2e/design.spec.ts-snapshots/; refresh with `npx playwright test --update-snapshots`.
+test("visual regression: glass day/night switch in light, dark and RTL dark", async ({
+  page,
+}) => {
+  const states = [
+    { name: "light-en", lang: "en", appearance: "light" },
+    { name: "dark-en", lang: "en", appearance: "dark" },
+    { name: "dark-ar", lang: "ar", appearance: "dark" },
+  ];
+  await page.goto("/settings");
+  for (const s of states) {
+    await setPrefs(page, {
+      lang: s.lang,
+      palette: "forest",
+      appearance: s.appearance,
+      motion: "reduce",
+    });
+    await page.reload();
+    await settled(page);
+    await expect(page.getByTestId("daynight")).toHaveScreenshot(
+      `daynight-${s.name}.png`,
+      { animations: "disabled", maxDiffPixelRatio: 0.01 },
+    );
+  }
+});

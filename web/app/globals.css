@@ -298,6 +298,7 @@ pre { overflow-x: auto; }
 .daynight[aria-checked="true"] .orb { transform: translateX(52px); }
 [dir="rtl"] .daynight[aria-checked="true"] .orb { transform: translateX(-52px); }
 [dir="rtl"] .daynight .scene { transform: scaleX(-1); } /* mirror the landscape so the orb starts away from the sun */
+.daynight .window { fill: #f7da93; }
 .daynight:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 
 /* ---------- motion ---------- */

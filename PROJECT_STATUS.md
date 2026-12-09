@@ -82,7 +82,7 @@ its own text colour. A glass day/night switch (role=switch, keyboard operable, s
 included. Short staggered entrances are disabled by `prefers-reduced-motion` or the in-app motion setting. There is no
 heavy blur. The defence card states "Not connected" and nothing is simulated.
 
-Command: `cd web && npm run build && npx playwright test` gives **13 passed** (9 design + 4 run-flow tests) against the
+Command: `cd web && npm run build && npx playwright test` gives **14 passed** (10 design + 4 run-flow tests, including pixel-comparison tests for the day/night switch in light, dark and RTL) against the
 real API, worker and synthetic fixture. Coverage:
 - axe WCAG 2.1 A/AA with zero violations on overview, run and settings for all 3 palettes x light/dark/OLED (27 page states)
 - preferences persist across reload; the switch works by keyboard
