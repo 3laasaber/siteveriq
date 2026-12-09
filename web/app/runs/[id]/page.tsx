@@ -68,7 +68,7 @@ export default function RunPage() {
   return (
     <>
       <p>
-        <Link href="/">{lang === "ar" ? "→" : "←"} {t("back")}</Link>
+        <Link href="/runs">{lang === "ar" ? "→" : "←"} {t("back")}</Link>
       </p>
       <h1>
         <span className="mono" dir="ltr">
@@ -84,7 +84,7 @@ export default function RunPage() {
         )}
         {active && <span className="help">{t("live")}</span>}
         {active && (
-          <button className="danger" onClick={cancel} disabled={cancelling || run.cancel_requested}>
+          <button className="button danger" onClick={cancel} disabled={cancelling || run.cancel_requested}>
             {cancelling ? t("cancelling") : t("cancel")}
           </button>
         )}
@@ -138,9 +138,9 @@ export default function RunPage() {
       {run.findings.length === 0 ? (
         <p>{t("noFindings")}</p>
       ) : (
-        <ul className="steps" data-testid="findings">
-          {run.findings.map((f) => (
-            <FindingCard key={f.fingerprint} f={f} runId={run.id} />
+        <ul className="list enter" data-testid="findings">
+          {run.findings.map((f, i) => (
+            <FindingCard key={f.fingerprint} f={f} runId={run.id} i={i} />
           ))}
         </ul>
       )}
@@ -161,7 +161,7 @@ export default function RunPage() {
       <h2>
         {t("steps")} ({formatNumber(run.steps.length, lang)} / {formatNumber(run.max_steps, lang)})
       </h2>
-      <ol className="steps" data-testid="steps">
+      <ol className="list" data-testid="steps">
         {run.steps.map((s) => (
           <StepCard key={s.idx} s={s} runId={run.id} />
         ))}
@@ -179,12 +179,12 @@ export default function RunPage() {
   );
 }
 
-function FindingCard({ f, runId }: { f: Finding; runId: string }) {
+function FindingCard({ f, runId, i }: { f: Finding; runId: string; i: number }) {
   const { t } = usePrefs();
   const ev = f.evidence as Record<string, unknown>;
   const shot = typeof ev.screenshot === "string" ? ev.screenshot : null;
   return (
-    <li className="card finding" data-kind={f.kind}>
+    <li className="card finding" data-kind={f.kind} style={{ ["--i" as string]: i }}>
       <header>
         <SeverityBadge severity={f.severity} />
         <h3>{f.title}</h3>

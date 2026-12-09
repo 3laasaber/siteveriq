@@ -126,6 +126,44 @@ class Database:
         rows = self._exec("SELECT * FROM runs ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
         return [_run(r) for r in rows]
 
+    def overview(self, limit: int = 12) -> dict:
+        """Aggregates computed from stored runs and findings only (no estimates)."""
+        runs = self.list_runs(limit)
+        ids = [r["id"] for r in runs]
+        per_run: dict[str, dict[str, int]] = {i: {"high": 0, "medium": 0, "low": 0, "info": 0} for i in ids}
+        if ids:
+            marks = ",".join("?" for _ in ids)
+            for run_id, sev, n in self._exec(
+                f"SELECT run_id, severity, COUNT(*) FROM findings WHERE run_id IN ({marks}) GROUP BY run_id, severity",
+                tuple(ids),
+            ).fetchall():
+                per_run[run_id][sev] = n
+        status_counts = {s: n for s, n in self._exec("SELECT status, COUNT(*) FROM runs GROUP BY status").fetchall()}
+        all_runs = self._exec("SELECT usage_json FROM runs").fetchall()
+        totals = {"runs": sum(status_counts.values()), "steps": 0, "browser_seconds": 0.0, "ai_cost_usd": 0.0,
+                  "ai_calls": 0, "links_checked": 0, "blocked_requests": 0}
+        for (u,) in all_runs:
+            usage = json.loads(u or "{}")
+            for k in ("steps", "browser_seconds", "ai_cost_usd", "ai_calls", "links_checked", "blocked_requests"):
+                v = usage.get(k)
+                if isinstance(v, (int, float)):
+                    totals[k] += v
+        totals["browser_seconds"] = round(totals["browser_seconds"], 3)
+        totals["ai_cost_usd"] = round(totals["ai_cost_usd"], 6)
+        sev_totals = {s: n for s, n in self._exec("SELECT severity, COUNT(*) FROM findings GROUP BY severity").fetchall()}
+        return {
+            "status_counts": status_counts,
+            "totals": totals,
+            "findings_by_severity": {k: sev_totals.get(k, 0) for k in ("high", "medium", "low", "info")},
+            "recent": [
+                {"id": r["id"], "target_url": r["target_url"], "status": r["status"], "planner": r["planner"],
+                 "created_at": r["created_at"], "stop_reason": r["stop_reason"],
+                 "steps": r["usage"].get("steps", 0), "ai_cost_usd": r["usage"].get("ai_cost_usd", 0.0),
+                 "findings": per_run[r["id"]]}
+                for r in runs
+            ],
+        }
+
     def count_active(self) -> int:
         return self._exec("SELECT COUNT(*) FROM runs WHERE status IN ('queued','running')").fetchone()[0]
 

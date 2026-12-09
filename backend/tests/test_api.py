@@ -60,3 +60,22 @@ def test_security_headers(settings):
     r = client(settings).get("/api/health")
     assert r.headers["x-content-type-options"] == "nosniff"
     assert r.headers["x-frame-options"] == "DENY"
+
+
+def test_overview_aggregates_only_stored_data(settings):
+    from siteveriq.budget import BudgetLimits
+
+    c = client(settings)
+    empty = c.get("/api/overview").json()
+    assert empty["totals"]["runs"] == 0 and empty["recent"] == []
+    assert empty["findings_by_severity"] == {"high": 0, "medium": 0, "low": 0, "info": 0}
+    db = c.app.state.db
+    rid = db.create_run(target_url="https://example.com/", origin="https://example.com", planner="heuristic",
+                        limits=BudgetLimits(5, 60, 0))
+    db.update_run(rid, status="completed", usage={"steps": 4, "browser_seconds": 2.5, "ai_cost_usd": 0.0})
+    db.upsert_finding(rid, {"fingerprint": "a", "kind": "k", "severity": "high", "title": "t", "detail": "d"})
+    db.upsert_finding(rid, {"fingerprint": "b", "kind": "k", "severity": "low", "title": "t", "detail": "d"})
+    o = c.get("/api/overview").json()
+    assert o["totals"]["runs"] == 1 and o["totals"]["steps"] == 4 and o["totals"]["browser_seconds"] == 2.5
+    assert o["findings_by_severity"]["high"] == 1 and o["recent"][0]["findings"]["low"] == 1
+    assert o["status_counts"] == {"completed": 1}

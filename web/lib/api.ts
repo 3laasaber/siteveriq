@@ -63,6 +63,14 @@ export type ApiConfig = {
   auth_required: boolean;
 };
 
+export type SeverityCounts = { high: number; medium: number; low: number; info: number };
+export type Overview = {
+  status_counts: Record<string, number>;
+  totals: { runs: number; steps: number; browser_seconds: number; ai_cost_usd: number; ai_calls: number; links_checked: number; blocked_requests: number };
+  findings_by_severity: SeverityCounts;
+  recent: { id: string; target_url: string; status: Run["status"]; planner: string; created_at: number; stop_reason: string | null; steps: number; ai_cost_usd: number; findings: SeverityCounts }[];
+};
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -87,6 +95,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   config: () => request<ApiConfig>("/api/config"),
+  overview: () => request<Overview>("/api/overview"),
   runs: () => request<{ runs: Run[] }>("/api/runs"),
   run: (id: string) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}`),
   create: (body: Record<string, unknown>) => request<Run>("/api/runs", { method: "POST", body: JSON.stringify(body) }),

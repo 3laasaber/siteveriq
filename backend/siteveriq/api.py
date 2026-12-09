@@ -149,6 +149,10 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         runner.submit(RunContext(run_id, target, limits, req.planner, settings, db, ai_client=runner.ai_client))
         return db.get_run(run_id)
 
+    @app.get("/api/overview", dependencies=[Depends(auth)])
+    def overview():
+        return db.overview()
+
     @app.get("/api/runs", dependencies=[Depends(auth)])
     def list_runs():
         return {"runs": db.list_runs()}

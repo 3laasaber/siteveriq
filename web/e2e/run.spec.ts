@@ -9,7 +9,7 @@ async function axe(page: Page) {
 }
 
 test("start a run from the UI, watch it live, and inspect real evidence", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/runs/new");
   await expect(page.getByTestId("ai-status")).toContainText("SITEVERIQ_AI_PROVIDER");
   await axe(page);
 
@@ -36,7 +36,7 @@ test("start a run from the UI, watch it live, and inspect real evidence", async 
   await axe(page);
 
   // Arabic + RTL, persisted across reload.
-  await page.getByTestId("lang-select").selectOption("ar");
+  await page.getByTestId("lang-toggle").click();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.locator("html")).toHaveAttribute("lang", "ar");
   await expect(page.getByText("الاستخدام المُقاس")).toBeVisible();
@@ -45,16 +45,15 @@ test("start a run from the UI, watch it live, and inspect real evidence", async 
   await page.screenshot({ path: "test-results/run-completed-ar.png", fullPage: false });
   await axe(page);
 
-  // Dark theme passes contrast checks too.
-  await page.getByTestId("theme-select").selectOption("dark");
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  // Dark appearance passes contrast checks too.
+  await page.getByTestId("daynight").click();
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "dark");
   await axe(page);
-  await page.getByTestId("lang-select").selectOption("en");
-  await page.getByTestId("theme-select").selectOption("system");
+  await page.evaluate(() => localStorage.clear());
 });
 
 test("blocked targets show the server's reason", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/runs/new");
   await page.getByLabel("Website URL").fill("http://169.254.169.254/latest/meta-data/");
   await page.getByLabel("I own this website or am authorized to test it.").check();
   await page.getByRole("button", { name: "Start run" }).click();
@@ -62,7 +61,7 @@ test("blocked targets show the server's reason", async ({ page }) => {
 });
 
 test("cancel a running run from the UI", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/runs/new");
   await page.getByLabel("Website URL").fill(SHOP + "slow?s=60");
   await page.getByLabel("I own this website or am authorized to test it.").check();
   await page.getByRole("button", { name: "Start run" }).click();
