@@ -21,5 +21,8 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "typescript": "^5.8"
+  },
+  "overrides": {
+    "playwright-core": "1.63.0"
   }
 }
