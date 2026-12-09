@@ -111,7 +111,11 @@ axe included, do not establish design quality; visual acceptance is for the owne
 - **Type and spacing:** a 1.2 type scale and a 4 px spacing grid, used consistently.
 - **Arabic numbers:** percentages and currency use `Intl` formatting in Arabic.
 
-### Verification (local)
+### Verification
+GitHub CI run 48276235323 at `c02dbfb` is green: backend passes, and web runs typecheck, build and **14 passed** UI
+tests, including the DejaVu Sans re-check and the switch pixel baselines.
+
+Local:
 `cd web && npm run build && npx playwright test` gives **14 passed** (10 design + 4 functional run-flow tests,
 unchanged):
 - axe WCAG 2.1 A/AA with zero violations across 3 palettes x light/dark/OLED on overview, run and settings
@@ -133,7 +137,6 @@ Evidence (all produced by the test suite from a real fixture run):
 - `docs/evidence/m2/before/`: the same views from `b386c96`.
 
 Not yet verified:
-- this revision on GitHub CI
 - visual regression for full pages (only the switch has pixel baselines)
 
 Not done yet in M2: authentication, tenant-isolated data and tests, server-side per-user preferences, org branding,
