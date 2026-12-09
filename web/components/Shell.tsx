@@ -2,18 +2,21 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { DayNightSwitch } from "./DayNightSwitch";
 import { DemoInboxLink } from "./DemoInboxLink";
 import { Icon } from "./Icon";
+import { IronEyeMark } from "./IronEyeMark";
 
 /** Signed-out pages: a signed-in visitor is sent on to the app. */
 const PUBLIC = new Set(["/login", "/register", "/forgot-password", "/reset-password"]);
 /** Pages opened from emailed links: they work signed in or out. */
 const OPEN = new Set(["/verify-email", "/invite", "/inbox"]);
+/** Pages with their own full layout (the public landing page). */
+const LANDING = new Set(["/welcome"]);
 
 /** `primary` items stay in the phone bottom bar; the rest move into the "More" sheet there. */
 const NAV = [
@@ -50,7 +53,7 @@ function pageHeading(pathname: string): { title: string; lead: string } {
   return { title: "appName", lead: "tagline" };
 }
 
-function LangToggle() {
+export function LangToggle() {
   const { t, lang, set } = usePrefs();
   return (
     <button
@@ -76,12 +79,12 @@ function PublicLayout({ children }: { children: ReactNode }) {
       </a>
       <div className="auth-shell">
         <header className="auth-top">
-          <span className="appbar-brand auth-brand">
+          <Link href="/welcome" className="appbar-brand auth-brand">
             <span className="brand-mark" aria-hidden="true">
-              SV
+              <IronEyeMark size={20} />
             </span>
             <span className="brand-name">{t("appName")}</span>
-          </span>
+          </Link>
           <div className="appbar-actions">
             <LangToggle />
             <DayNightSwitch />
@@ -214,17 +217,26 @@ export function Shell({ children }: { children: ReactNode }) {
   const isOpen = OPEN.has(pathname);
   const heading = pageHeading(pathname);
 
+  const isLanding = LANDING.has(pathname);
+  // Someone who had a session in this tab (and signed out, or whose session ended) goes to sign-in, not to the
+  // landing page.
+  const hadSession = useRef(false);
+  if (status === "authed") hadSession.current = true;
+
   useEffect(() => {
-    if (isOpen) return;
-    if (status === "anon" && !isPublic) {
+    if (isOpen || isLanding) return;
+    if (status === "anon" && pathname === "/" && !hadSession.current) {
+      router.replace("/welcome"); // signed-out visitors to the root see the product, not a sign-in form
+    } else if (status === "anon" && !isPublic) {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     } else if (status === "authed" && isPublic) {
       const next = new URLSearchParams(window.location.search).get("next");
       // Only same-site paths: never redirect to another origin after sign-in.
       router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
     }
-  }, [status, isPublic, isOpen, pathname, router]);
+  }, [status, isPublic, isOpen, isLanding, pathname, router]);
 
+  if (isLanding) return <>{children}</>;
   if (isPublic || isOpen) return <PublicLayout>{children}</PublicLayout>;
 
   return (
@@ -236,7 +248,8 @@ export function Shell({ children }: { children: ReactNode }) {
         <nav className="rail" aria-label={t("mainNav")}>
           <div className="rail-inner">
             <Link href="/" className="rail-brand">
-              SV<span className="visually-hidden"> {t("appName")}</span>
+              <IronEyeMark size={28} />
+              <span className="visually-hidden">{t("appName")}</span>
             </Link>
             {NAV.map((item) => (
               <Link
@@ -261,7 +274,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   <img className="brand-logo" src={api.logoUrl(me.org.logo)} alt="" data-testid="brand-logo" />
                 ) : (
                   <span className="brand-mark" aria-hidden="true">
-                    SV
+                    <IronEyeMark size={20} />
                   </span>
                 )}
                 <span className="brand-name">{me?.org.name ?? t("appName")}</span>

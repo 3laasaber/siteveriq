@@ -285,7 +285,7 @@ def test_recommendation_approval_verification_regression_and_rollback(mapp, shop
     due(mapp, d)
     d = c.get(f"/api/monitors/{d['monitor']['id']}").json()
     assert recs(d)["header:csp"]["status"] == "verified"
-    assert recs(d)["header:csp"]["events"][-1]["actor_name"] == "SiteVeriq"
+    assert recs(d)["header:csp"]["events"][-1]["actor_name"] == "IronEye"
     assert recs(d)["header:nosniff"]["status"] == "verified"  # fixed without approval: still confirmed by a check
     assert recs(d)["header:frame"]["status"] == "proposed"
 

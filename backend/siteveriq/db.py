@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from .messages import localized
+from .brand import actor_display
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
@@ -965,7 +966,7 @@ class Database:
     def recommendation_events(self, org_id: str, rec_id: str) -> list[dict]:
         rows = self._exec("SELECT action, from_status, to_status, actor_user_id, actor_name, note, at"
                           " FROM recommendation_events WHERE rec_id=? AND org_id=? ORDER BY id", (rec_id, org_id))
-        return [dict(r) for r in rows.fetchall()]
+        return [dict(r) | {"actor_name": actor_display(r["actor_name"], r["actor_user_id"])} for r in rows.fetchall()]
 
     def add_recommendation(self, org_id: str, mid: str, key: str, now: float) -> str:
         rid = uuid.uuid4().hex
@@ -973,7 +974,7 @@ class Database:
             self._exec("INSERT INTO recommendations (id,monitor_id,org_id,key,status,created_at,updated_at)"
                        " VALUES (?,?,?,?,'proposed',?,?)", (rid, mid, org_id, key, now, now))
             self._exec("INSERT INTO recommendation_events (rec_id,org_id,action,from_status,to_status,actor_name,at)"
-                       " VALUES (?,?,'proposed',NULL,'proposed','SiteVeriq',?)", (rid, org_id, now))
+                       " VALUES (?,?,'proposed',NULL,'proposed','system',?)", (rid, org_id, now))
         return rid
 
     def transition_recommendation(self, org_id: str, rec_id: str, from_status: str, to_status: str, action: str,

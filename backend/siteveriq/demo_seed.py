@@ -38,12 +38,20 @@ class Api:
         self.jar = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
         self.origin = origin
+        self.headers: dict[str, str] = {}  # e.g. the preview gate's Authorization
+
+    def raw(self, path: str) -> bytes:
+        req = urllib.request.Request(self.base + path, headers=self.headers)
+        with self.opener.open(req, timeout=60) as r:
+            return r.read()
 
     def call(self, method: str, path: str, body: dict | None = None, ok=(200, 201, 202, 204)) -> dict:
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(self.base + path, data=data, method=method)
         req.add_header("Content-Type", "application/json")
         req.add_header("X-Requested-With", "siteveriq")
+        for k, v in self.headers.items():
+            req.add_header(k, v)
         try:
             with self.opener.open(req, timeout=60) as r:
                 raw = r.read()

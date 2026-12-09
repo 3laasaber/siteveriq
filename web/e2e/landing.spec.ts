@@ -1,0 +1,103 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Browser, type Page } from "@playwright/test";
+import fs from "node:fs";
+import path from "node:path";
+
+/** The landing page's numbers must be the recorded run's numbers, not copy. */
+const snap = JSON.parse(fs.readFileSync(path.join(__dirname, "../public/demo/snapshot.json"), "utf8"));
+type SnapFinding = { kind: string; severity: string; step_idx: number; text: { en: { title: string } }; evidence: { screenshot?: string } };
+const findings = snap.findings as SnapFinding[];
+
+async function visitor(browser: Browser, opts: { width?: number; height?: number; motion?: "reduce" | "no-preference" } = {}) {
+  const ctx = await browser.newContext({
+    storageState: { cookies: [], origins: [] },
+    viewport: { width: opts.width ?? 1280, height: opts.height ?? 860 },
+    reducedMotion: opts.motion ?? "reduce",
+  });
+  return { ctx, page: await ctx.newPage() };
+}
+
+async function axe(page: Page, label: string) {
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+  const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(r.violations.map((v) => `${label} ${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
+}
+
+test("signed-out visitors to / see the landing page; its numbers come from the recorded run", async ({ browser }) => {
+  const { ctx, page } = await visitor(browser);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/welcome$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Prove every bug");
+  const caught = snap.defects.filter((d: { found: boolean }) => d.found).length;
+  await expect(page.getByTestId("demo-caught")).toHaveText(`${caught}/${snap.defects.length}`);
+  await expect(page.getByTestId("demo-provenance")).toContainText(snap.provenance.run_id.slice(0, 8));
+  await expect(page.getByTestId("demo-cost")).toHaveText(`$${snap.cost.run_usd.toFixed(4)}`);
+  await expect(page.getByTestId("timeline-step")).toHaveCount(snap.steps.length);
+  // Every exported screenshot exists and is served.
+  for (const name of new Set(findings.map((f) => f.evidence.screenshot).filter(Boolean))) {
+    expect((await page.request.get(`/demo/${name}`)).status()).toBe(200);
+  }
+  await axe(page, "landing light");
+  await ctx.close();
+});
+
+test("the demo timeline is keyboard operable and drives the evidence viewer", async ({ browser }) => {
+  const { ctx, page } = await visitor(browser);
+  await page.goto("/welcome");
+  const pressed = page.locator('[data-testid="timeline-step"][aria-pressed="true"]');
+  const viewer = page.getByTestId("evidence-viewer");
+  // Default: the first step with the most severe finding.
+  const first = findings.filter((f) => f.severity === "high").map((f) => f.step_idx).sort((a, b) => a - b)[0];
+  await expect(pressed).toHaveText(new RegExp(`^${first}\\b`));
+  await pressed.focus();
+  await page.keyboard.press("End");
+  await expect(pressed).toHaveText(new RegExp(`^${snap.steps.length}\\b`));
+  await expect(viewer).toContainText(`Step ${snap.steps.length}`);
+  await page.keyboard.press("Home");
+  await expect(pressed).toHaveText(/^1\b/);
+  await page.keyboard.press("ArrowRight");
+  await expect(pressed).toHaveText(/^2\b/);
+  // Selecting a caught defect jumps to the step that shows it.
+  const crash = findings.find((f) => f.kind === "form_submit_error")!;
+  await page.getByRole("button", { name: crash.text.en.title }).click();
+  await expect(pressed).toHaveText(new RegExp(`^${crash.step_idx}\\b`));
+  await expect(viewer).toContainText(crash.text.en.title);
+  await expect(viewer).toContainText("hash verified");
+  await ctx.close();
+});
+
+test("landing in Arabic and dark mode: RTL, axe, and no horizontal overflow on phones", async ({ browser }) => {
+  for (const [width, height] of [[360, 780], [390, 844], [430, 932]]) {
+    const { ctx, page } = await visitor(browser, { width, height });
+    await page.goto("/welcome");
+    await page.evaluate(() => localStorage.setItem("sv-prefs-v1", JSON.stringify({ lang: "ar", appearance: "dark" })));
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("شاهد موقعك");
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, `overflow at ${width}px`).toBeLessThanOrEqual(0);
+    if (width === 390) await axe(page, "landing ar dark");
+    await ctx.close();
+  }
+});
+
+test("motion: the lens turns by default, and nothing runs with reduced motion", async ({ browser }) => {
+  const moving = await visitor(browser, { motion: "no-preference" });
+  await moving.page.goto("/welcome");
+  expect(await moving.page.evaluate(() => document.getAnimations().some((a) => a.playState === "running"))).toBe(true);
+  await moving.ctx.close();
+
+  const still = await visitor(browser, { motion: "reduce" });
+  await still.page.goto("/welcome");
+  await still.page.waitForTimeout(300);
+  expect(await still.page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
+  await still.ctx.close();
+});
+
+test("signed in, the landing offers the command center", async ({ page }) => {
+  await page.goto("/welcome");
+  await expect(page.getByTestId("lp-open")).toBeVisible();
+  await page.getByTestId("lp-open").click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByTestId("nav-overview")).toBeVisible();
+});

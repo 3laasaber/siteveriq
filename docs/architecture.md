@@ -125,6 +125,22 @@ Monitoring observes; it never changes a customer's site or DNS, and it never pro
 - **Demo inbox:** `/inbox` reads `/api/dev/outbox`, which exists only when `SITEVERIQ_DEV_OUTBOX` is on with the
   outbox mail backend. Links are shown on the browser's own origin.
 
+## Brand and the landing demo
+- **Brand name.** `siteveriq.brand.BRAND` (`SITEVERIQ_BRAND_NAME`) and `web/lib/brand.ts`
+  (`NEXT_PUBLIC_BRAND_NAME`) supply the customer-facing name; the default is IronEye. Protocol identifiers keep
+  their original spelling so existing proofs, webhooks and stored preferences still work. System-authored
+  recommendation events store the actor `system`, and `brand.actor_display` renders it, and legacy rows, as the
+  current brand.
+- **Landing demo.** `/welcome` reads only `web/public/demo/snapshot.json` and its images. The file is produced by
+  `python -m siteveriq.demo_snapshot` from a finished run on a seeded instance. Screenshots are verified against
+  the SHA-256 recorded when they were taken, and seeded defects are matched to findings by `DEFECT_FINDINGS`. To
+  refresh it, start the preview (or the local stack), seed it, and run:
+
+      cd backend && python -m siteveriq.demo_snapshot --api http://127.0.0.1:3300 \
+          --password "$SITEVERIQ_DEMO_PASSWORD" --gate-password "$SITEVERIQ_PREVIEW_PASSWORD"
+
+  `tests/test_demo_snapshot.py` fails if a committed image no longer matches its hash.
+
 ## Known limits
 - Single-node: runs execute in API threads; no external queue. SQLite only.
 - Sign-up is open unless `SITEVERIQ_ALLOW_SIGNUP=false`. A user can belong to several organizations and switch.

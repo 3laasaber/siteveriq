@@ -53,6 +53,8 @@ export type Step = {
   url: string | null;
   status_code: number | null;
   screenshot: string | null;
+  /** SHA-256 of the screenshot, recorded when it was captured. */
+  screenshot_sha256?: string | null;
   duration_ms: number;
 };
 
@@ -67,7 +69,7 @@ export type ApiConfig = {
 
 export type ServerPrefs = {
   lang: "en" | "ar";
-  palette: "forest" | "standard" | "enterprise";
+  palette: "ironeye" | "forest" | "standard" | "enterprise";
   appearance: "system" | "light" | "dark" | "oled";
   accentLight: string | null;
   accentDark: string | null;
