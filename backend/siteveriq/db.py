@@ -7,6 +7,7 @@ import sqlite3
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -255,6 +256,9 @@ class Database:
         ucols = {r[1] for r in self._conn.execute("PRAGMA table_info(users)")}
         if "email_verified_at" not in ucols:
             self._conn.execute("ALTER TABLE users ADD COLUMN email_verified_at REAL")
+        pcols = {r[1] for r in self._conn.execute("PRAGMA table_info(payments)")}
+        if "refunded_cents" not in pcols:
+            self._conn.execute("ALTER TABLE payments ADD COLUMN refunded_cents INTEGER")
         dcols = {r[1] for r in self._conn.execute("PRAGMA table_info(domains)")}
         if "proof_expires_at" not in dcols:
             # Proofs recorded before expiry existed get the default 30 days from their verification.
@@ -262,6 +266,19 @@ class Database:
             self._conn.execute("UPDATE domains SET proof_expires_at=verified_at+2592000 WHERE status='verified'")
         self._conn.execute("CREATE INDEX IF NOT EXISTS runs_org_created ON runs(org_id, created_at)")
         self._conn.execute("CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)")
+
+    @contextmanager
+    def transaction(self):
+        """One atomic unit across statements: BEGIN IMMEDIATE takes SQLite's write lock up front, so a
+        check-then-write (quota, budget, webhook) cannot interleave with another thread or process."""
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                yield
+            except BaseException:
+                self._conn.execute("ROLLBACK")
+                raise
+            self._conn.execute("COMMIT")
 
     def _exec(self, sql: str, params: tuple = ()) -> "_Result":
         """Run a statement and read all of its rows while holding the lock.
@@ -677,6 +694,17 @@ class Database:
         """Webhook path only: the event names a payment; its org comes from our own record."""
         row = self._exec("SELECT * FROM payments WHERE id=?", (pid,)).fetchone()
         return dict(row) if row else None
+
+    def set_refunded_cents(self, pid: str, cents: int) -> None:
+        self._exec("UPDATE payments SET refunded_cents=? WHERE id=?", (cents, pid))
+
+    def set_webhook_result(self, event_id: str, result: str) -> None:
+        self._exec("UPDATE webhook_events SET result=? WHERE id=?", (result[:200], event_id))
+
+    def interrupted_unrefunded_charges(self) -> list[str]:
+        rows = self._exec("SELECT c.run_id FROM run_charges c JOIN runs r ON r.id=c.run_id WHERE c.refunded_at IS NULL"
+                          " AND r.status='failed' AND r.error='interrupted by API restart'").fetchall()
+        return [r[0] for r in rows]
 
     def set_payment_status(self, pid: str, frm: str, to: str) -> bool:
         col = {"paid": "completed_at", "failed": "completed_at", "refunded": "refunded_at"}[to]

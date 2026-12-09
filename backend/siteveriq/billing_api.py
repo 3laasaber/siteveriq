@@ -111,6 +111,43 @@ class Billing:
         raise HTTPException(402, {"message": "You have used every run in this period. Add runs or upgrade in Billing.",
                                   "code": "quota_exhausted"})
 
+    def unused_share(self, pay: dict, item: bl.Plan) -> float:
+        """Fraction of what a payment bought that is still unused (0..1)."""
+        if item.kind == "plan":
+            sub = self.db.subscription(pay["org_id"])
+            if not sub or sub.get("payment_id") != pay["id"]:
+                return 0.0
+            e = self.entitlement(pay["org_id"])
+            return e["runs_left"] / sub["runs_quota"] if e["live"] and sub["runs_quota"] else 0.0
+        if item.runs:
+            left = self.entitlement(pay["org_id"])["credit_runs_left"]
+            return min(item.runs, left) / item.runs
+        return 1.0  # monitoring slot: removed on refund (monitors beyond the limit stop)
+
+    def refundable_cents(self, pay: dict) -> int:
+        """Refunds cover only the unused part: consumed runs are not paid back."""
+        return int(pay["amount_cents"] * self.unused_share(pay, bl.CATALOGUE[pay["item"]]))
+
+    def claw_back(self, pay: dict, item: bl.Plan) -> None:
+        """Remove what a refunded payment granted, never more than is still unused (balances never go negative)."""
+        org = pay["org_id"]
+        sub = self.db.subscription(org)
+        if item.kind == "plan" and sub and sub.get("payment_id") == pay["id"]:
+            self.db.update_subscription(org, status="canceled", period_end=time.time())
+        if item.runs and item.kind == "pack":
+            unused = min(item.runs, self.entitlement(org)["credit_runs_left"])
+            if unused:
+                self.db.add_credit(org, "runs", -unused, f"refund {item.code} (unused part)", pay["id"])
+        if item.monitoring_domains and item.kind == "pack":
+            self.db.add_credit(org, "monitoring_domains", -item.monitoring_domains, f"refund {item.code}", pay["id"])
+
+    def recover_after_restart(self) -> int:
+        """Runs cut off by a process restart never finished their work: return their runs and AI reservations."""
+        n = 0
+        for run_id in self.db.interrupted_unrefunded_charges():
+            n += self.db.refund_charge(run_id, "interrupted by restart")
+        return n
+
     def after_run(self, run_id: str) -> None:
         """Refund runs that never did any work because of a fault or an early cancel."""
         run = self.db.get_run(run_id)
@@ -135,22 +172,51 @@ def register_billing_routes(app: FastAPI, d: BillingDeps, billing: Billing) -> N
 
     def payment_view(p: dict) -> dict:
         return {k: p[k] for k in ("id", "item", "amount_cents", "currency", "provider", "status", "created_at",
-                                  "completed_at", "refunded_at")}
+                                  "completed_at", "refunded_at", "refunded_cents")}
 
     # ---------- applying verified events ----------
     def apply_event(provider_name: str, event: dict) -> dict:
+        """Apply one verified event atomically: the idempotency record and every state change commit together,
+        so a crash mid-way leaves nothing applied and the provider's redelivery is processed in full."""
         event_id, kind, data = str(event.get("id", "")), str(event.get("type", "")), event.get("data") or {}
         if not event_id or len(event_id) > 100:
             raise HTTPException(400, "Event has no id.")
-        if not db.record_webhook_event(event_id, provider_name, kind, "processing"):
-            return {"duplicate": True}
+        with db.transaction():
+            if not db.record_webhook_event(event_id, provider_name, kind, "processing"):
+                return {"duplicate": True}
+            result = apply_once(kind, data)
+            db.set_webhook_result(event_id, json.dumps(result, sort_keys=True))
+        return result
+
+    def binding_problem(pay: dict, kind: str, data: dict) -> str | None:
+        """An event must match our own payment record: organization, item, currency and amount."""
+        if data.get("org_id") not in (None, pay["org_id"]):
+            return "organization mismatch"
+        if data.get("item") not in (None, pay["item"]):
+            return "item mismatch"
+        if kind in ("payment.succeeded", "payment.refunded"):
+            if str(data.get("currency", "")).lower() != pay["currency"]:
+                return "currency mismatch"
+            amount = data.get("amount_cents")
+            if not isinstance(amount, int) or isinstance(amount, bool):
+                return "amount missing"
+            if kind == "payment.succeeded" and amount != pay["amount_cents"]:
+                return "amount mismatch"
+            if kind == "payment.refunded" and not 0 <= amount <= pay["amount_cents"]:
+                return "refund amount out of range"
+        return None
+
+    def apply_once(kind: str, data: dict) -> dict:
         pay = db.payment_any_org(str(data.get("payment_id", "")))
         if not pay:
             return {"ignored": "unknown payment"}
+        problem = binding_problem(pay, kind, data)
+        if problem:
+            return {"ignored": problem}  # recorded with the event; nothing is granted or changed
         item = bl.CATALOGUE.get(pay["item"])
         if kind == "payment.succeeded":
             if not db.set_payment_status(pay["id"], "open", "paid"):
-                return {"ignored": "payment not open"}
+                return {"ignored": "payment not open"}  # e.g. a refund arrived first: nothing is granted
             if item.kind == "plan":
                 billing.grant_plan(pay["org_id"], item.code, pay["id"])
             else:
@@ -163,20 +229,24 @@ def register_billing_routes(app: FastAPI, d: BillingDeps, billing: Billing) -> N
         if kind == "payment.failed":
             return {"applied": "failed"} if db.set_payment_status(pay["id"], "open", "failed") else {"ignored": "not open"}
         if kind == "payment.refunded":
+            if db.set_payment_status(pay["id"], "open", "refunded"):
+                # Out of order: the refund arrived before the success. Nothing was granted, and the late
+                # success event will find the payment no longer open.
+                db.set_refunded_cents(pay["id"], data["amount_cents"])
+                return {"applied": "refunded_before_paid"}
             if not db.set_payment_status(pay["id"], "paid", "refunded"):
                 return {"ignored": "payment not paid"}
-            sub = db.subscription(pay["org_id"])
-            if item.kind == "plan" and sub and sub.get("payment_id") == pay["id"]:
-                db.update_subscription(pay["org_id"], status="canceled", period_end=time.time())
-            for c in db.credits_for_ref(pay["org_id"], pay["id"]):
-                if c["amount"] > 0:
-                    db.add_credit(pay["org_id"], c["kind"], -c["amount"], f"refund {item.code}", pay["id"])
+            db.set_refunded_cents(pay["id"], data["amount_cents"])
+            billing.claw_back(pay, item)
             return {"applied": "refunded"}
         return {"ignored": f"unhandled type {kind}"}
 
-    def emit_sandbox(kind: str, payment_id: str) -> dict:
+    def emit_sandbox(kind: str, payment_id: str, amount_cents: int | None = None) -> dict:
         """The sandbox provider signs its event and sends it through the same verification path."""
-        body = bl.event_body("evt_" + uuid.uuid4().hex, kind, {"payment_id": payment_id})
+        pay = db.payment_any_org(payment_id)
+        data = {"payment_id": payment_id, "org_id": pay["org_id"], "item": pay["item"], "currency": pay["currency"],
+                "amount_cents": pay["amount_cents"] if amount_cents is None else amount_cents}
+        body = bl.event_body("evt_" + uuid.uuid4().hex, kind, data)
         header = bl.sign(sandbox_secret(), body)
         return receive("sandbox", body, header)
 
@@ -201,11 +271,14 @@ def register_billing_routes(app: FastAPI, d: BillingDeps, billing: Billing) -> N
 
     def stripe_to_internal(event: dict) -> dict:
         obj = (event.get("data") or {}).get("object") or {}
-        pid = (obj.get("metadata") or {}).get("payment_id", "")
+        meta = obj.get("metadata") or {}
+        kind = event.get("type", "")
         mapping = {"checkout.session.completed": "payment.succeeded", "checkout.session.expired": "payment.failed",
                    "charge.refunded": "payment.refunded"}
-        return {"id": event.get("id"), "type": mapping.get(event.get("type", ""), event.get("type")),
-                "data": {"payment_id": pid}}
+        amount = obj.get("amount_refunded") if kind == "charge.refunded" else obj.get("amount_total")
+        return {"id": event.get("id"), "type": mapping.get(kind, kind),
+                "data": {"payment_id": meta.get("payment_id", ""), "org_id": meta.get("org_id"),
+                         "item": meta.get("item"), "currency": obj.get("currency"), "amount_cents": amount}}
 
     # ---------- routes ----------
     @app.get("/api/billing")
@@ -250,6 +323,7 @@ def register_billing_routes(app: FastAPI, d: BillingDeps, billing: Billing) -> N
         form = {
             "mode": "payment", "success_url": f"{settings.public_url}/billing?paid={pay['id']}",
             "cancel_url": f"{settings.public_url}/billing", "metadata[payment_id]": pay["id"],
+            "metadata[org_id]": pay["org_id"], "metadata[item]": pay["item"],
             "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": "usd",
             "line_items[0][price_data][unit_amount]": str(item.price_cents),
             "line_items[0][price_data][product_data][name]": f"SiteVeriq {item.code} (test mode)",
@@ -288,7 +362,10 @@ def register_billing_routes(app: FastAPI, d: BillingDeps, billing: Billing) -> N
             raise HTTPException(409, "Only paid payments can be refunded.")
         if pay["provider"] != "sandbox":
             raise HTTPException(409, "Refunds for this provider are made in its dashboard (test mode).")
-        result = emit_sandbox("payment.refunded", pid)
+        cents = billing.refundable_cents(pay)
+        if cents <= 0:
+            raise HTTPException(409, "Nothing is left to refund: everything this payment bought has been used.")
+        result = emit_sandbox("payment.refunded", pid, cents)
         return {"result": result, "payment": payment_view(own_payment(pid, p)), "entitlement": billing.entitlement(p.org_id)}
 
     @app.post("/api/billing/webhook/{provider_name}")

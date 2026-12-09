@@ -15,10 +15,16 @@ test.beforeEach(async ({ page }) => {
 
 test("trial, sandbox purchase, decline and refund — all in test mode", async ({ page }) => {
   await page.goto("/billing");
-  await expect(page.getByTestId("test-mode")).toContainText("No card is charged");
+  await expect(page.getByTestId("test-mode")).toContainText("It is not Stripe or any payment provider");
   await expect(page.getByTestId("plan-name")).toHaveText("Trial");
   await expect(page.getByTestId("offer-starter")).toContainText("$19.00");
   await expect(page.getByTestId("offer-starter").getByTestId("offer-cost")).toContainText("Estimated operating cost");
+  await expect(page.getByTestId("offer-pro").getByTestId("offer-worst-case")).toContainText("Worst case allowed by the limits");
+  await expect(page.getByTestId("offer-monitor_1").getByTestId("offer-covers")).toContainText("days of monitoring");
+  const breakdown = page.getByTestId("offer-pro").getByTestId("offer-breakdown");
+  await breakdown.getByText("Cost breakdown").click();
+  await expect(breakdown).toContainText("Card processing fee");
+  await expect(breakdown).toContainText("Monitoring checks");
   await axe(page, "billing");
 
   // A declined payment grants nothing.
@@ -39,10 +45,13 @@ test("trial, sandbox purchase, decline and refund — all in test mode", async (
   const paid = page.getByTestId("payment").filter({ has: page.getByRole("button", { name: "Refund (test)" }) });
   await expect(paid).toHaveAttribute("data-status", "paid");
 
-  // Owners can refund; the credits are withdrawn.
+  await expect(paid.getByTestId("payment-provider")).toHaveText("Internal sandbox (not Stripe)");
+
+  // Owners can refund the unused part; the credits are withdrawn.
   await paid.getByRole("button", { name: "Refund (test)" }).click();
   await expect(page.getByTestId("credit-runs")).toHaveText("0");
   await expect(page.getByTestId("payment").first()).toHaveAttribute("data-status", "refunded");
+  await expect(page.getByTestId("payment").first()).toContainText("refunded $9.00");
 
   await page.getByTestId("lang-toggle").click();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");

@@ -312,6 +312,59 @@ Verification (local):
 Not verified: Stripe test mode against Stripe's servers (no account), taxes and invoices (not implemented), and
 whether the cost rates match a real hosting bill.
 
+### Supervisor review follow-up (comment on PR #8)
+Previous head `d69c321`: CI run 48328626071, 2 of 2 jobs passed.
+
+- **Atomic reservations, org-wide AI budget.** The quota and AI-budget check and the charge commit in one
+  `BEGIN IMMEDIATE` transaction, replacing a lock that only worked within one process.
+  - Active runs count against the organization's AI budget at their reserved maximum, and finished runs at
+    their actual spend.
+  - With the check-to-charge window widened on purpose:
+    - 8 concurrent requests on a 2-run trial give exactly 2 runs
+    - 3 concurrent $4 AI reservations on a $10 budget give exactly 2
+    - without the transaction, both tests fail (mutation-checked)
+- **Payment binding.** Events must carry and match our record's organization, item, currency and amount.
+  Mismatched or unbound events change nothing.
+- **Out-of-order and duplicate events.**
+  - A refund that arrives before the success ends the payment, and nothing is granted.
+  - 8 concurrent deliveries (4 with the same event id, 4 with distinct ids) apply exactly once.
+- **Crash safety.** An event and its idempotency record commit together. A crash mid-way rolls back, and the
+  redelivery is applied. Without the transaction the test fails (mutation-checked).
+- **Refunds after use.**
+  - Only the unused part is refunded. The pro-rated amount is recorded: after using 10 of 25 credits, $5.40 of
+    $9.00.
+  - Used runs are never clawed back: balances never go negative, and the next pack is not reduced.
+  - A fully used payment cannot be refunded.
+- **Restart recovery.** Runs cut off by a restart are failed, and their run and AI reservation are returned at
+  start-up. Idempotent; the test fails without recovery (mutation-checked).
+- **Sandbox vs Stripe.** The notice and every payment row now say "Internal sandbox (not Stripe)". The Stripe test
+  adapter is still unexercised against Stripe (no account).
+- **Full cost model** (rates are assumptions in `SITEVERIQ_COST_*`, not bills). Quotes now include:
+  - browser time including start-up
+  - storage
+  - the AI budget, assumed fully spent
+  - email
+  - monitoring checks every 15 minutes
+  - card fees (2.9% + $0.30 assumed)
+
+  Each quote reports a margin check on the shown basis and on the worst case. At the default rates, every
+  catalogue item passes the 3× target in the worst case:
+
+  | Item | Price | Worst case |
+  |---|---|---|
+  | Starter | $19 | $1.39 |
+  | Pro | $79 | $18.27 |
+  | 25 runs | $9 | $0.88 |
+  | Monitoring for 1 domain | $5 | $0.59 for 30 days |
+
+  The one-time $5 monitoring pack covers only about **314 days** at the target margin, because its service is
+  ongoing. This is a pricing decision for the owner. The UI shows the breakdown and the worst case per offer.
+- **Tests:**
+  - `test_billing_integrity.py`: 13 new tests
+  - `test_billing.py`: 2 new cost tests
+  - `billing.spec.ts` checks the breakdown, the worst case, the sandbox label and the refunded amount
+  - full `pytest` gives 195 passed, including the browser suite; `playwright` gives 25 passed
+
 ## Required evidence per milestone
 - PR and commit links
 - Actual commands and test results, including failures

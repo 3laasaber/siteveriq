@@ -543,3 +543,9 @@ pre { overflow-x: auto; }
   background: var(--medium); color: var(--bg, #fff); font-weight: 800; font-size: var(--fs-xs); padding: 2px 40px; letter-spacing: .04em;
 }
 [dir="rtl"] .test-ribbon { transform: rotate(-35deg); }
+
+/* ---- Billing: cost breakdown ---- */
+.cost-details { font-size: 0.875rem; color: var(--muted); }
+.cost-details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.cost-details summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.plain-list { list-style: none; padding: 0; margin: 0 0 var(--s2); display: grid; gap: 4px; }

@@ -60,6 +60,13 @@ class CostRates:
     margin: float  # target price / operating cost
     trial_days: int
     trial_runs: int
+    worker_startup_s: float = 4.0  # browser launch per run, charged as browser time in the worst case
+    email_usd: float = 0.001  # per message on a paid relay (the free relay costs nothing until its limit)
+    emails_per_period: int = 30  # verification, reset, invitations and alerts per organization per period
+    monitor_check_usd: float = 0.00005  # one passive check: a GET, DNS lookups, storage of the result
+    checks_per_domain_30d: int = 2880  # every 15 minutes, the shortest interval
+    payment_fee_pct: float = 0.029  # card processing, typical published rate (an assumption, not a quote)
+    payment_fee_fixed_usd: float = 0.30
 
     @classmethod
     def from_env(cls) -> "CostRates":
@@ -72,6 +79,13 @@ class CostRates:
             margin=f("SITEVERIQ_PRICE_MARGIN", "3.0"),
             trial_days=int(os.environ.get("SITEVERIQ_TRIAL_DAYS", "14")),
             trial_runs=int(os.environ.get("SITEVERIQ_TRIAL_RUNS", "10")),
+            worker_startup_s=f("SITEVERIQ_COST_WORKER_STARTUP_S", "4"),
+            email_usd=f("SITEVERIQ_COST_EMAIL_USD", "0.001"),
+            emails_per_period=int(os.environ.get("SITEVERIQ_COST_EMAILS_PER_PERIOD", "30")),
+            monitor_check_usd=f("SITEVERIQ_COST_MONITOR_CHECK_USD", "0.00005"),
+            checks_per_domain_30d=int(os.environ.get("SITEVERIQ_COST_CHECKS_PER_DOMAIN_30D", "2880")),
+            payment_fee_pct=f("SITEVERIQ_COST_PAYMENT_FEE_PCT", "0.029"),
+            payment_fee_fixed_usd=f("SITEVERIQ_COST_PAYMENT_FEE_FIXED_USD", "0.30"),
         )
 
 
@@ -84,41 +98,64 @@ def run_cost(usage: dict, rates: CostRates) -> float:
 
 
 def worst_case_run_cost(max_seconds: int, max_ai_usd: float, rates: CostRates) -> float:
-    # Screenshots are bounded by steps; 5 MB is a generous ceiling per run.
-    return round(max_seconds * rates.browser_second_usd + 5 * rates.storage_mb_usd + max_ai_usd, 6)
+    # Every second of the time limit plus browser start-up; screenshots are bounded by steps, and 5 MB is a
+    # generous ceiling per run.
+    browser = (max_seconds + rates.worker_startup_s) * rates.browser_second_usd
+    return round(browser + 5 * rates.storage_mb_usd + max_ai_usd, 6)
+
+
+def _fixed_costs(plan: Plan, rates: CostRates) -> dict:
+    """Costs that do not depend on how runs behave: email, monitoring checks and card processing."""
+    days = plan.period_days or 30  # one-time packs: priced per 30 days of what they keep running
+    emails = rates.emails_per_period if plan.kind == "plan" else 2  # a pack sends a receipt and a notice
+    return {
+        "email_usd": round(emails * rates.email_usd, 6),
+        "monitoring_usd": round(plan.monitoring_domains * rates.checks_per_domain_30d * days / 30
+                                * rates.monitor_check_usd, 6),
+        "payment_fee_usd": round(plan.price_cents / 100 * rates.payment_fee_pct + rates.payment_fee_fixed_usd, 6),
+    }
 
 
 def quote(plan: Plan, measured_usages: list[dict], rates: CostRates) -> dict:
-    """Price check for one catalogue item: list price vs. the operating cost it implies."""
-    if plan.kind == "plan":
-        if len(measured_usages) >= MIN_MEASURED_RUNS:
-            per_run = sum(run_cost(u, rates) for u in measured_usages) / len(measured_usages)
-            basis = "measured"
-            # AI spend is bounded separately by the plan's AI budget.
-            per_run_non_ai = sum(run_cost({**u, "ai_cost_usd": 0}, rates) for u in measured_usages) / len(measured_usages)
-        else:
-            per_run_non_ai = worst_case_run_cost(plan.max_seconds, 0.0, rates)
-            per_run = per_run_non_ai
-            basis = "worst_case"
-        cost = per_run_non_ai * plan.runs + plan.ai_budget_usd
+    """Price check for one catalogue item: list price vs. the full operating cost it implies.
+
+    The cost covers browser time (including start-up), artifact storage, the AI budget (assumed fully
+    spent), email, monitoring checks at the shortest interval, and card processing. The margin is checked
+    both on the basis shown (measured runs when there are enough) and on the worst case the limits allow.
+    """
+    limits_seconds = plan.max_seconds or CATALOGUE["starter"].max_seconds
+    worst_per_run = worst_case_run_cost(limits_seconds, 0.0, rates)
+    if plan.kind == "plan" and len(measured_usages) >= MIN_MEASURED_RUNS:
+        per_run = sum(run_cost({**u, "ai_cost_usd": 0}, rates) for u in measured_usages) / len(measured_usages)
+        basis = "measured"
     else:
-        per_run = worst_case_run_cost(CATALOGUE["starter"].max_seconds, 0.0, rates)
-        basis = "worst_case"
-        cost = per_run * plan.runs + plan.ai_budget_usd + plan.monitoring_domains * 0.5
-    cost = round(cost, 4)
-    floor = round(cost * rates.margin, 2)
+        per_run, basis = worst_per_run, "worst_case"
+    fixed = _fixed_costs(plan, rates)
+
+    def total(per: float) -> float:
+        return round(per * plan.runs + plan.ai_budget_usd + sum(fixed.values()), 4)
+
+    cost, worst = total(per_run), total(worst_per_run)
     price = plan.price_cents / 100
-    return {
+    out = {
         "code": plan.code, "kind": plan.kind, "price_usd": price, "runs": plan.runs,
         "ai_budget_usd": plan.ai_budget_usd, "period_days": plan.period_days, "max_steps": plan.max_steps,
         "max_seconds": plan.max_seconds, "monitoring_domains": plan.monitoring_domains,
         "estimated_cost_usd": cost, "per_run_cost_usd": round(per_run, 5), "cost_basis": basis,
-        "measured_runs": len(measured_usages), "target_margin": rates.margin, "minimum_price_usd": floor,
-        "margin_ok": price >= floor,
+        "measured_runs": len(measured_usages), "target_margin": rates.margin,
+        "minimum_price_usd": round(cost * rates.margin, 2), "margin_ok": price >= round(cost * rates.margin, 2),
+        "worst_case_cost_usd": worst, "margin_ok_worst_case": price >= round(worst * rates.margin, 2),
+        "cost_breakdown": {"runs_usd": round(per_run * plan.runs, 6), "ai_budget_usd": plan.ai_budget_usd, **fixed},
     }
+    if plan.kind == "pack" and plan.monitoring_domains:
+        # A one-time price for an ongoing service: say how long it pays for itself at the target margin.
+        monthly = fixed["monitoring_usd"] + rates.email_usd
+        net = price - fixed["payment_fee_usd"]
+        out["recurring_cost_per_30d_usd"] = round(monthly, 6)
+        out["covers_days_at_margin"] = int(net / (monthly * rates.margin) * 30) if monthly else None
+    return out
 
 
-# ---------- signed payment events ----------
 def sign(secret: str, body: bytes, ts: int | None = None) -> str:
     ts = int(time.time()) if ts is None else ts
     mac = hmac.new(secret.encode(), f"{ts}.".encode() + body, hashlib.sha256).hexdigest()
