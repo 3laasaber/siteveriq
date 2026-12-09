@@ -11,10 +11,10 @@ import time
 import urllib.request
 
 import pytest
-from fastapi.testclient import TestClient
-
 from demo_shop.app import SEEDED_DEFECTS
 from siteveriq.api import create_app
+
+from .conftest import tenant_client
 
 pytestmark = pytest.mark.browser
 
@@ -60,7 +60,7 @@ def match_seeded(f):
 
 @pytest.fixture
 def api(fixture_settings):
-    return TestClient(create_app(fixture_settings)), fixture_settings
+    return tenant_client(create_app(fixture_settings), "e2e@example.com"), fixture_settings
 
 
 def test_full_run_finds_every_seeded_defect_and_nothing_invented(api, shop_url):
@@ -68,6 +68,8 @@ def test_full_run_finds_every_seeded_defect_and_nothing_invented(api, shop_url):
     d = wait(c, start(c, shop_url + "/"))
     assert d["status"] == "completed", d["error"]
     real = [f for f in d["findings"] if f["severity"] != "info"]
+    # Every finding carries English and Arabic text rendered from the same parameters.
+    assert all(f["text"]["ar"]["title"] and f["text"]["en"]["title"] == f["title"] for f in d["findings"])
     matched = {match_seeded(f) for f in real}
     assert matched == set(SEEDED_DEFECTS), [f["title"] for f in real if match_seeded(f) is None]
     assert None not in matched

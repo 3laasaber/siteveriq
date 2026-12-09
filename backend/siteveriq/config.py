@@ -78,8 +78,11 @@ class Settings:
     max_links_checked: int
     command_timeout_s: float
     worker_memory_mb: int
-    api_token: str | None
     cors_origins: list[str]
+    allow_signup: bool
+    session_ttl_s: float
+    cookie_secure: bool
+    max_active_runs_per_org: int
     ai: AISettings = field(repr=False)
 
 
@@ -112,7 +115,11 @@ def load_settings() -> Settings:
         max_links_checked=_int("SITEVERIQ_MAX_LINKS_CHECKED", 60),
         command_timeout_s=_float("SITEVERIQ_COMMAND_TIMEOUT_S", 30.0),
         worker_memory_mb=_int("SITEVERIQ_WORKER_MEMORY_MB", 0),
-        api_token=os.environ.get("SITEVERIQ_API_TOKEN") or None,
         cors_origins=_list("SITEVERIQ_CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"),
+        allow_signup=os.environ.get("SITEVERIQ_ALLOW_SIGNUP", "true").strip().lower() in ("1", "true", "yes"),
+        session_ttl_s=_float("SITEVERIQ_SESSION_TTL_HOURS", 12.0) * 3600,
+        # Set to true whenever the app is served over HTTPS (any non-local deployment).
+        cookie_secure=os.environ.get("SITEVERIQ_COOKIE_SECURE", "false").strip().lower() in ("1", "true", "yes"),
+        max_active_runs_per_org=_int("SITEVERIQ_MAX_ACTIVE_RUNS_PER_ORG", 3),
         ai=ai,
     )
