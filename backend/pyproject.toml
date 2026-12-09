@@ -10,6 +10,7 @@ dependencies = [
   "anthropic>=2.18,<3",
   "pydantic>=2.11,<3",
   "python-multipart>=0.0.20",
+  "dnspython>=2.7,<3",
 ]
 
 [project.optional-dependencies]

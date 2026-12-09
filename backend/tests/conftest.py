@@ -45,3 +45,41 @@ def settings(tmp_path, monkeypatch):
 def fixture_settings(settings, shop_url):
     hostport = shop_url.split("//")[1]
     return replace(settings, allowed_private_targets=[hostport])
+
+
+# ---------- signed-in API clients ----------
+from fastapi.testclient import TestClient  # noqa: E402
+
+CSRF = {"X-Requested-With": "siteveriq"}
+PASSWORD = "correct horse battery"
+
+
+def tenant_client(app, email: str, org: str = "Acme QA", name: str = "Test User", verify: bool = True) -> TestClient:
+    """A browser-like client (own cookie jar) signed up as a new user in a new organization.
+
+    By default the email address is confirmed through the real flow: the link is read from the outbox.
+    """
+    c = TestClient(app, headers=CSRF)
+    r = c.post("/api/auth/register", json={"email": email, "password": PASSWORD, "display_name": name,
+                                           "org_name": org})
+    assert r.status_code == 201, r.text
+    if verify:
+        r = c.post("/api/auth/verify-email", json={"token": mailed_token(app, email, "verify")})
+        assert r.status_code == 200, r.text
+    return c
+
+
+def mailed_token(app, email: str, kind: str) -> str:
+    """The token from the newest outbox message of this kind sent to `email`."""
+    import re
+
+    msgs = [m for m in app.state.db.outbox(email) if m["kind"] == kind]
+    assert msgs, f"no {kind} mail for {email}"
+    return re.search(r"token=([A-Za-z0-9_\-%]+)", msgs[0]["body"]).group(1)
+
+
+@pytest.fixture
+def app(settings):
+    from siteveriq.api import create_app
+
+    return create_app(settings)

@@ -4,7 +4,7 @@ Last updated: 2026-12-09. Only measured, reproducible results are recorded here.
 | Milestone | State |
 |---|---|
 | 1 — Real adaptive QA vertical slice (#1) | Implemented in PR https://github.com/3laasaber/siteveriq/pull/6 (draft, awaiting owner review). CI green on GitHub at `c861961` (run 48267826413). |
-| 2 — Workspace, tenancy, themes (#2) | Not started |
+| 2 — Workspace, tenancy, themes (#2) | In progress: design revised after supervisor review (not yet accepted); auth, tenant isolation, org branding and white-label reports not started |
 | 3 — Cost engine, marketplace, sandbox payments (#3) | Not started |
 | 4 — Defensive monitoring, release gates (#4) | Not started |
 
@@ -73,6 +73,200 @@ enterprise and custom themes; white-label reports. Supervisor review: current UI
 the approved premium mobile-first design (reference: draft PR #5). The deterministic planner must not be presented
 as autonomous AI; the AI planner stays unverified until a credentialed run on the synthetic fixture is measured.
 
+## Milestone 2 — design system, revised after design review (2026-12-09, local)
+Status: **not accepted**. The supervisor's design review of `b386c96` asked for changes (CI 48271203675 failed at
+360 px, and the dashboard read as a basic admin panel). The redesign below responds to that review. Passing tests,
+axe included, do not establish design quality; visual acceptance is for the owner and supervisor.
+
+### CI failure at 360 px: cause and fix
+- CI rendered `system-ui` with DejaVu Sans, which is wider than the font used locally (Inter). The finding text
+  `[address,country,email,fullname,phone]` is one unbreakable token. Its min-content width (321 px) pushed the
+  run-page finding cards to 351 px, 5 px past the 360 px viewport. This was reproduced locally on `b386c96` by
+  forcing DejaVu Sans; the test now names the offending elements: `li.card.finding [14..365 of 360]`.
+- Fixes:
+  - Fonts are bundled (Inter Variable and IBM Plex Sans Arabic, OFL, self-hosted via Fontsource), so local and CI
+    rendering match.
+  - The shell column is `minmax(0, 1fr)`.
+  - Finding, step and run-list text may wrap anywhere.
+  - The assertion was not loosened and nothing is hidden with `overflow: hidden`.
+- The overflow check now:
+  - waits for each page's real content (on `b386c96` it could run before the findings loaded);
+  - runs a second pass with DejaVu Sans forced, so it also covers wider fallback fonts.
+
+### What changed
+- **Header:** each page title, its short description and the global controls share one row; there is no detached
+  brand bar.
+- **Overview, desktop:** a compact KPI row with icons; the latest run with a primary "New run" action; and a severity
+  breakdown that labels each severity with its count and share. Below them sit earlier runs as an evidence list and
+  service status. AI planner, payments and defensive monitoring each say "Unavailable" with the reason; nothing is
+  simulated.
+- **Overview, mobile:** the action and latest status come first, then KPIs, severity and lists. The bottom nav sits on
+  a solid backdrop with safe-area padding, and content has bottom padding so nothing is covered.
+- **Trend chart:** rendered only when at least 3 runs have finished; otherwise the earlier-runs card says so.
+- **Day/night switch:** developed from PR #5's glass landscape. The sun sets behind the hills while a crescent moon
+  rises, clouds drift off and stars fade in, and the cottage windows light up. A pond reflects the sky, and the glass
+  orb has a specular highlight and a caustic. The orb moves with a spring easing. Motion uses transitions only, with no
+  loops, and is removed under reduced motion. The header control is compact (76x38); Settings has a large preview
+  (232x104).
+- **Type and spacing:** a 1.2 type scale and a 4 px spacing grid, used consistently.
+- **Arabic numbers:** percentages and currency use `Intl` formatting in Arabic.
+
+### Verification
+GitHub CI run 48276235323 at `c02dbfb` is green: backend passes, and web runs typecheck, build and **14 passed** UI
+tests, including the DejaVu Sans re-check and the switch pixel baselines.
+
+Local:
+`cd web && npm run build && npx playwright test` gives **14 passed** (10 design + 4 functional run-flow tests,
+unchanged):
+- axe WCAG 2.1 A/AA with zero violations across 3 palettes x light/dark/OLED on overview, run and settings
+- preferences persist across reloads, and the switch works by keyboard
+- accent contrast gating and reduced motion
+- no horizontal overflow at 360/390/430 px in EN and AR, with the bundled font and with DejaVu Sans
+- visual regression baselines for the compact switch and the Settings preview in light, dark and RTL dark
+  (`web/e2e/design.spec.ts-snapshots/`)
+
+Measured (`next start` production build, headless Chromium, 1280x800, local; `docs/evidence/m2/m2-performance.json`):
+- TTFB 4.1 ms, DOMContentLoaded 47 ms, load 78 ms
+- LCP 60 ms, CLS 0, 0 long tasks
+- client navigations (until the next page's data is visible): 67–104 ms
+- theme toggles: 41–54 ms
+
+Evidence (all produced by the test suite from a real fixture run):
+- `docs/evidence/m2/` (after): mobile 360/390/430 EN/AR, desktop 1440 in every palette and appearance, Arabic
+  overview, run and settings pages, and the recording `m2-navigation-and-theme.webm`.
+- `docs/evidence/m2/before/`: the same views from `b386c96`.
+
+Not yet verified:
+- visual regression for full pages (only the switch has pixel baselines)
+
+## Milestone 2 — accounts, tenant isolation, server-side preferences, branding, localized findings (2026-12-09, local)
+Status: **implemented and tested locally, not accepted**. This responds to the supervisor's request to put
+commercial workspace security ahead of further cosmetic work. Design-baseline acceptance (above) is unchanged.
+
+What exists now (all real, nothing simulated):
+- **Accounts:**
+  - Sign-up creates a user and a new organization (the user is its owner). Sign-in and sign-out, in English and
+    Arabic.
+  - Signed-out visitors are sent to sign-in, then back to the page they asked for (same-site paths only).
+  - Sign-up can be closed with `SITEVERIQ_ALLOW_SIGNUP=false`.
+- **Tenant isolation, server-side:**
+  - Runs, run detail, reports (JSON and HTML), screenshots, overview, run lists and cancellation all require a
+    session and are scoped to the caller's organization.
+  - A run from another organization answers 404, the same as an unknown id.
+  - Each organization has its own active-run cap.
+- **Preferences:** stored per user on the server and validated there, including the WCAG AA rule for custom
+  accents. They follow the user to a new browser. A change made just before a reload is not overwritten by the
+  older server copy.
+- **Organization branding:** owners and admins can set the name, report accent (contrast-checked on both client and
+  server), report footer and white label. Members cannot. A shareable HTML report has escaped content, a CSP that
+  allows no scripts, and English or Arabic (RTL).
+- **Localized findings:** checks store a message key and its parameters. English and Arabic text come from one
+  catalogue, and the run page and reports show the reader's language.
+
+Security controls and the tests that cover each are listed in `docs/architecture.md` ("Accounts and tenancy").
+
+Verification: GitHub CI run 48315604060 at `da7209b` is green (backend and web jobs). Locally on this branch:
+- **Backend:** `pytest` gives **94 passed**.
+  - `test_tenancy.py` discovers every run route from the app, so a new route without a cross-tenant test fails.
+    For each route it checks another tenant gets 404, that this is indistinguishable from an unknown id, scoped
+    lists and overview, cancel, anonymous 401, membership revocation and the per-org cap.
+  - `test_auth.py` covers hashing, cookie flags, hash-only token storage, expiry, logout revocation, forged cookies,
+    CSRF, the login throttle, and prefs and branding validation.
+  - Mutation check: removing the organization filter from the run lookup makes the tenancy tests fail.
+- **Web:** `npm run build && npx playwright test` gives **18 passed**. One account is signed up through the public
+  API by a setup project. The new `auth.spec.ts` checks:
+  - redirect and return, a generic and focused login error, sign-out revoking the session, and axe on sign-in
+    (EN and AR) and sign-up;
+  - a second organization cannot open, list, download, report on or cancel the first one's run, either in the UI
+    or through the API, and its overview is empty;
+  - preferences reach a fresh browser through the account, and owner branding saves.
+  - `run.spec.ts` now also checks that every finding title is Arabic in Arabic, and that the HTML report is RTL
+    and served with the strict CSP.
+
+Not yet verified or not done:
+- Invitations and member management (one organization per user), password reset, email verification, SSO.
+- Logo upload for branding.
+- Full-page visual baselines; only the switch has pixel baselines.
+- Real-device Safari and mobile performance. The timings above are local headless Chromium on a fast machine, not
+  field performance.
+
+## Milestone 2 — domains, team, email flows, logos (2026-12-09, local; branch `claude/m2-workspace-themes`, PR #7)
+Status: **implemented and tested locally, not accepted**. The owner approved separating milestones and asked
+for the full remaining scope. Details and the test for each control are in `docs/architecture.md`.
+
+- **Domain ownership:** verify with a DNS TXT record or a file at `/.well-known/siteveriq-verify.txt`. Runs only
+  reach the exact verified hostname (see the review follow-up below). An unverified hostname is refused before it
+  is resolved, and IP literals can never be verified. The HTTP check follows the same SSRF rules as runs, with no
+  redirects.
+- **Team:** invite by email (admin or member), revoke and re-invite, change roles, remove members, leave an
+  organization, belong to several organizations and switch between them, create a new organization.
+  - Owners manage everyone. Admins cannot touch owners.
+  - The last owner is protected.
+  - Removal ends that person's access at once.
+- **Email:** confirmation at sign-up (required before runs, domains and invitations), resend, password reset.
+  All links are single-use, expire, and are stored as hashes only.
+  - Mail is kept in a local outbox by default. SMTP works with any free relay and is configured only through
+    environment variables, so no credentials are in the repository.
+  - Sending through a real SMTP provider has **not** been tested; no account is configured.
+- **Logos:** PNG, JPEG or WebP, identified from the file bytes, with size and dimension limits; SVG is refused.
+  The logo appears in the app bar, in Settings and in shared reports.
+- **Bug found and fixed:**
+  - The database layer read query results after releasing its lock. Concurrent requests could then receive
+    another statement's rows; the browser suite showed this as an intermittent "Cannot reach the API" and a
+    `TypeError` in `Database.session`.
+  - Rows are now read inside the lock. `test_db_concurrency.py` fails 5 of 5 times against the old code and
+    passes with the fix.
+
+Verification (local):
+- `pytest` gives **152 passed**: new `test_domains.py`, `test_accounts.py`, `test_logo.py` and
+  `test_db_concurrency.py`, with cross-tenant checks for domains, members, invitations and logos.
+- `playwright` gives **24 passed**: new `domains.spec.ts` and `accounts.spec.ts` cover the UI flows and axe on
+  each new page, and the mobile overflow check now includes the Domains page.
+
+Not verified: DNS verification against public DNS (unit-tested with a fake resolver), real SMTP delivery, and
+real-device Safari or mobile performance.
+
+### Supervisor review follow-up (comments on PR #7)
+Previous head `ac70665`: CI run 48326030959, 2 of 2 jobs passed (backend, web).
+
+- **Exact hostname only.** A proof now covers exactly its canonical hostname (lowercase, IDNA, no trailing dot).
+  Subdomains, parents and look-alikes such as `example.com.evil.net` each need their own proof. The earlier text
+  in this file, which said subdomains were covered, matched the old code and was the discrepancy the review
+  flagged.
+- **Proof expiry and re-checks.** A proof is valid for `SITEVERIQ_DOMAIN_PROOF_TTL_DAYS` (default 30) and is
+  shown as "Verification expired" afterwards.
+  - Verified domains can be checked again. A pass renews the proof; a failure revokes it at once (fail closed,
+    even if the failure is transient).
+  - Proofs recorded before this change get 30 days from their verification time.
+- **Fail closed at dispatch and during the run.** Each run carries an authorization check, bound to the
+  organization and the exact host. It is evaluated:
+  - when the worker picks up a queued run, which never starts if the proof is gone
+  - before every step
+  - immediately when a domain is removed or a re-check fails, which kills the browser worker mid-command
+
+  The stop reason is `authorization_revoked`.
+- **Cross-organization replay.** Proofs are per organization: another organization's published DNS value or HTTP
+  body never verifies this one, and is never accepted for its runs.
+- **Outbox exposure.** The dev outbox is off unless `SITEVERIQ_DEV_OUTBOX=true` and mail stays in the local
+  outbox. A preview can also restrict it to its synthetic demo domains (`SITEVERIQ_DEV_OUTBOX_DOMAINS`). Mail for
+  any other address, including reset and invitation tokens, then returns 404.
+- **Tests:**
+  - `test_domains.py` (40 tests; full `pytest` 164 passed, `playwright` 24 passed):
+    - exact-host coverage, and canonical equivalence of URL, case and trailing-dot spellings
+    - expiry and renewal
+    - revocation by a failed re-check
+    - a queued run refused at dispatch after delete, expiry or a failed re-check, with the real runner and no
+      worker started
+    - cross-organization DNS and HTTP replay
+  - `test_e2e.py`: a running browser run, blocked in a slow navigation, is stopped within seconds when its domain
+    is removed, and the worker process is gone.
+  - `test_accounts.py`: the preview outbox hides a password-reset email for a non-demo address.
+  - `domains.spec.ts`: shows the expiry date, and a re-check after the fixture removed its proof turns the domain
+    back to pending.
+  - Mutation checks:
+    - removing the dispatch check fails the 3 queued-run tests
+    - removing the revocation on delete fails the running-run test
+
 ## Required evidence per milestone
 - PR and commit links
 - Actual commands and test results, including failures
@@ -84,8 +278,8 @@ as autonomous AI; the AI planner stays unverified until a credentialed run on th
 ## Release gates
 - [ ] Functional QA and deterministic evidence verified (local and CI on synthetic fixture: yes; owner review pending)
 - [ ] Budget reservation, enforcement, cancellation and refund tests (reservation/enforcement/cancel: local yes; refunds: M3)
-- [ ] Tenant isolation and SSRF/scope enforcement tests (SSRF/scope: local yes; tenancy: M2)
-- [ ] Arabic/English and accessible theme tests (UI EN/AR + light/dark axe: yes; full theme set: M2)
+- [ ] Tenant isolation and SSRF/scope enforcement tests (SSRF/scope: local yes; tenancy: API + UI cross-tenant tests pass locally and in CI run 48315604060; owner review pending)
+- [ ] Arabic/English and accessible theme tests (UI EN/AR + 3 palettes x light/dark/OLED axe + custom accent contrast: local yes)
 - [ ] Payment sandbox webhook/idempotency tests
 - [ ] Defensive monitoring shadow-mode and rollback tests
 - [ ] Privacy/terms, operational support and owner approval

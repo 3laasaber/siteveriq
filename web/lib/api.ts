@@ -32,6 +32,8 @@ export type Finding = {
   step_idx: number | null;
   evidence: Record<string, unknown>;
   occurrences: number;
+  /** Server-rendered text per language (same parameters, one catalogue). Absent for legacy findings. */
+  text?: Partial<Record<"en" | "ar", { title: string; detail: string }>>;
 };
 
 export type Step = {
@@ -59,34 +61,138 @@ export type RunDetail = Run & { steps: Step[]; findings: Finding[]; events: RunE
 
 export type ApiConfig = {
   ai: { provider: string; model: string; configured: boolean; missing: string[] };
-  limits: { max_steps: number; max_seconds: number; max_ai_cost_usd: number };
-  auth_required: boolean;
+  limits: { max_steps: number; max_seconds: number; max_ai_cost_usd: number; max_active_runs_per_org?: number };
+};
+
+export type ServerPrefs = {
+  lang: "en" | "ar";
+  palette: "forest" | "standard" | "enterprise";
+  appearance: "system" | "light" | "dark" | "oled";
+  accentLight: string | null;
+  accentDark: string | null;
+  motion: "system" | "reduce";
+};
+
+export type Org = {
+  id: string;
+  name: string;
+  role: "owner" | "admin" | "member";
+  brand_accent: string | null;
+  report_footer: string;
+  white_label: boolean;
+  logo: string | null;
+};
+
+export type Me = {
+  user: { email: string; display_name: string; email_verified: boolean };
+  org: Org;
+  orgs: { id: string; name: string; role: Org["role"] }[];
+  prefs: ServerPrefs | null;
+};
+export type Member = {
+  user_id: string;
+  email: string;
+  display_name: string;
+  role: Org["role"];
+  joined_at: number;
+  email_verified: boolean;
+};
+export type Invitation = { id: string; email: string; role: "admin" | "member"; created_at: number; expires_at: number; accept_url?: string };
+
+export type SeverityCounts = { high: number; medium: number; low: number; info: number };
+export type Overview = {
+  status_counts: Record<string, number>;
+  totals: { runs: number; steps: number; browser_seconds: number; ai_cost_usd: number; ai_calls: number; links_checked: number; blocked_requests: number };
+  findings_by_severity: SeverityCounts;
+  recent: { id: string; target_url: string; status: Run["status"]; planner: string; created_at: number; stop_reason: string | null; steps: number; ai_cost_usd: number; findings: SeverityCounts }[];
 };
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public code?: string) {
     super(message);
   }
 }
 
+export type Domain = {
+  id: string;
+  hostname: string;
+  status: "pending" | "verified" | "expired";
+  method: "dns" | "http" | null;
+  created_at: number;
+  verified_at: number | null;
+  proof_expires_at: number | null;
+  last_checked_at: number | null;
+  last_result: string | null;
+  approved_local_fixture: boolean;
+  instructions: { dns: { type: "TXT"; name: string; value: string }; http: { url: string; body: string } };
+};
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) }, cache: "no-store" });
+  const res = await fetch(path, {
+    ...init,
+    credentials: "same-origin",
+    // The API refuses state-changing requests without this header (CSRF defence in depth).
+    headers: { "Content-Type": "application/json", "X-Requested-With": "siteveriq", ...(init?.headers ?? {}) },
+    cache: "no-store",
+  });
   if (!res.ok) {
     let message = `HTTP ${res.status}`;
+    let code: string | undefined;
     try {
       const body = await res.json();
       const d = body.detail;
-      message = typeof d === "string" ? d : d?.message ? `${d.message} ${(d.missing ?? []).join("; ")}` : JSON.stringify(d);
+      message = typeof d === "string" ? d : d?.message ? `${d.message} ${(d.missing ?? []).join("; ")}`.trim() : JSON.stringify(d);
+      code = typeof d === "object" && d && typeof d.code === "string" ? d.code : undefined;
     } catch {
       /* keep status text */
     }
-    throw new ApiError(res.status, message);
+    throw new ApiError(res.status, message, code);
   }
   return res.json() as Promise<T>;
 }
 
 export const api = {
+  authOptions: () => request<{ signup: boolean }>("/api/auth/options"),
+  me: () => request<Me>("/api/auth/me"),
+  login: (email: string, password: string) =>
+    request<Me>("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
+  register: (body: { email: string; password: string; display_name: string; org_name: string }) =>
+    request<Me>("/api/auth/register", { method: "POST", body: JSON.stringify(body) }),
+  logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
+  savePrefs: (prefs: ServerPrefs) =>
+    request<{ prefs: ServerPrefs; stored: boolean }>("/api/me/prefs", { method: "PUT", body: JSON.stringify(prefs) }),
+  updateOrg: (body: Partial<Pick<Org, "name" | "brand_accent" | "report_footer" | "white_label">> & { clear_brand_accent?: boolean }) =>
+    request<Org>("/api/org", { method: "PUT", body: JSON.stringify(body) }),
+  uploadLogo: (file: Blob) =>
+    request<Org>("/api/org/logo", { method: "PUT", body: file, headers: { "Content-Type": "application/octet-stream" } }),
+  deleteLogo: () => request<Org>("/api/org/logo", { method: "DELETE" }),
+  logoUrl: (version: string) => `/api/org/logo?v=${encodeURIComponent(version)}`,
+  reportHtmlUrl: (id: string, lang: string) => `/api/runs/${encodeURIComponent(id)}/report.html?lang=${lang === "ar" ? "ar" : "en"}`,
   config: () => request<ApiConfig>("/api/config"),
+  verifyEmail: (token: string) => request<{ verified: boolean }>("/api/auth/verify-email", { method: "POST", body: JSON.stringify({ token }) }),
+  resendVerification: () => request<{ sent: boolean }>("/api/auth/resend-verification", { method: "POST" }),
+  requestReset: (email: string) => request<{ accepted: boolean }>("/api/auth/password-reset", { method: "POST", body: JSON.stringify({ email }) }),
+  confirmReset: (token: string, password: string) =>
+    request<{ reset: boolean }>("/api/auth/password-reset/confirm", { method: "POST", body: JSON.stringify({ token, password }) }),
+  switchOrg: (org_id: string) => request<Me>("/api/auth/switch-org", { method: "POST", body: JSON.stringify({ org_id }) }),
+  createOrg: (name: string) => request<Me>("/api/orgs", { method: "POST", body: JSON.stringify({ name }) }),
+  members: () => request<{ members: Member[]; invitations: Invitation[] }>("/api/org/members"),
+  invite: (email: string, role: "admin" | "member") =>
+    request<Invitation>("/api/org/invitations", { method: "POST", body: JSON.stringify({ email, role }) }),
+  revokeInvite: (id: string) => request<{ revoked: boolean }>(`/api/org/invitations/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  setRole: (userId: string, role: Org["role"]) =>
+    request<{ members: Member[] }>(`/api/org/members/${encodeURIComponent(userId)}`, { method: "PUT", body: JSON.stringify({ role }) }),
+  removeMember: (userId: string) => request<{ removed: boolean; left: boolean }>(`/api/org/members/${encodeURIComponent(userId)}`, { method: "DELETE" }),
+  lookupInvite: (token: string) =>
+    request<{ org_name: string; email: string; role: string; account_exists: boolean }>("/api/invitations/lookup", { method: "POST", body: JSON.stringify({ token }) }),
+  acceptInvite: (body: { token: string; display_name?: string; password?: string }) =>
+    request<Me>("/api/invitations/accept", { method: "POST", body: JSON.stringify(body) }),
+  domains: () => request<{ domains: Domain[]; required: boolean }>("/api/domains"),
+  addDomain: (domain: string) => request<Domain>("/api/domains", { method: "POST", body: JSON.stringify({ domain }) }),
+  verifyDomain: (id: string, method: "dns" | "http") =>
+    request<Domain>(`/api/domains/${encodeURIComponent(id)}/verify`, { method: "POST", body: JSON.stringify({ method }) }),
+  deleteDomain: (id: string) => request<{ deleted: boolean }>(`/api/domains/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  overview: () => request<Overview>("/api/overview"),
   runs: () => request<{ runs: Run[] }>("/api/runs"),
   run: (id: string) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}`),
   create: (body: Record<string, unknown>) => request<Run>("/api/runs", { method: "POST", body: JSON.stringify(body) }),

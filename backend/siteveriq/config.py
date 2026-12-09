@@ -78,9 +78,19 @@ class Settings:
     max_links_checked: int
     command_timeout_s: float
     worker_memory_mb: int
-    api_token: str | None
     cors_origins: list[str]
+    allow_signup: bool
+    session_ttl_s: float
+    cookie_secure: bool
+    max_active_runs_per_org: int
+    require_domain_verification: bool
+    public_url: str
+    mail_backend: str
+    dev_outbox: bool
+    require_verified_email: bool
     ai: AISettings = field(repr=False)
+    domain_proof_ttl_s: float = 30 * 86400.0
+    dev_outbox_domains: tuple[str, ...] = ()
 
 
 def load_settings() -> Settings:
@@ -112,7 +122,26 @@ def load_settings() -> Settings:
         max_links_checked=_int("SITEVERIQ_MAX_LINKS_CHECKED", 60),
         command_timeout_s=_float("SITEVERIQ_COMMAND_TIMEOUT_S", 30.0),
         worker_memory_mb=_int("SITEVERIQ_WORKER_MEMORY_MB", 0),
-        api_token=os.environ.get("SITEVERIQ_API_TOKEN") or None,
         cors_origins=_list("SITEVERIQ_CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"),
+        allow_signup=os.environ.get("SITEVERIQ_ALLOW_SIGNUP", "true").strip().lower() in ("1", "true", "yes"),
+        session_ttl_s=_float("SITEVERIQ_SESSION_TTL_HOURS", 12.0) * 3600,
+        # Set to true whenever the app is served over HTTPS (any non-local deployment).
+        cookie_secure=os.environ.get("SITEVERIQ_COOKIE_SECURE", "false").strip().lower() in ("1", "true", "yes"),
+        max_active_runs_per_org=_int("SITEVERIQ_MAX_ACTIVE_RUNS_PER_ORG", 3),
+        # Runs only against domains the organization has verified (approved local fixtures are exempt).
+        require_domain_verification=os.environ.get("SITEVERIQ_REQUIRE_DOMAIN_VERIFICATION", "true").strip().lower()
+        not in ("0", "false", "no"),
+        # Base URL used in emailed links (verification, reset, invitations).
+        public_url=os.environ.get("SITEVERIQ_PUBLIC_URL", "http://127.0.0.1:3000").strip().rstrip("/"),
+        mail_backend=os.environ.get("SITEVERIQ_MAIL_BACKEND", "outbox").strip().lower(),
+        # Exposes stored outbox mail through the API. Local, test and demo previews only.
+        dev_outbox=os.environ.get("SITEVERIQ_DEV_OUTBOX", "false").strip().lower() in ("1", "true", "yes"),
+        # Starting runs, adding domains and inviting people need a confirmed email address.
+        require_verified_email=os.environ.get("SITEVERIQ_REQUIRE_VERIFIED_EMAIL", "true").strip().lower()
+        not in ("0", "false", "no"),
+        # A verified domain stays verified this long; then the proof must be checked again.
+        domain_proof_ttl_s=_float("SITEVERIQ_DOMAIN_PROOF_TTL_DAYS", 30.0) * 86400,
+        # Preview deployments: the dev outbox only shows mail addressed to these domains (empty: any).
+        dev_outbox_domains=tuple(d.lower() for d in _list("SITEVERIQ_DEV_OUTBOX_DOMAINS", "")),
         ai=ai,
     )

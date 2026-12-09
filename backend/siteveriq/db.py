@@ -10,6 +10,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from .messages import localized
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
   id TEXT PRIMARY KEY,
@@ -56,6 +58,83 @@ CREATE TABLE IF NOT EXISTS findings (
   occurrences INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY (run_id, fingerprint)
 );
+CREATE TABLE IF NOT EXISTS orgs (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  brand_accent TEXT,
+  report_footer TEXT NOT NULL DEFAULT '',
+  white_label INTEGER NOT NULL DEFAULT 0,
+  created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS memberships (
+  user_id TEXT NOT NULL REFERENCES users(id),
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  role TEXT NOT NULL CHECK (role IN ('owner','admin','member')),
+  created_at REAL NOT NULL,
+  PRIMARY KEY (user_id, org_id)
+);
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  created_at REAL NOT NULL,
+  expires_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS user_prefs (
+  user_id TEXT PRIMARY KEY REFERENCES users(id),
+  prefs_json TEXT NOT NULL,
+  updated_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS domains (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  hostname TEXT NOT NULL,
+  token TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','verified')),
+  method TEXT,
+  created_by TEXT,
+  created_at REAL NOT NULL,
+  verified_at REAL,
+  last_checked_at REAL,
+  last_result TEXT,
+  proof_expires_at REAL,
+  UNIQUE (org_id, hostname)
+);
+CREATE TABLE IF NOT EXISTS email_tokens (
+  token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  purpose TEXT NOT NULL CHECK (purpose IN ('verify','reset')),
+  created_at REAL NOT NULL,
+  expires_at REAL NOT NULL,
+  used_at REAL
+);
+CREATE TABLE IF NOT EXISTS invitations (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES orgs(id),
+  email TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('admin','member')),
+  token_hash TEXT NOT NULL UNIQUE,
+  invited_by TEXT NOT NULL,
+  created_at REAL NOT NULL,
+  expires_at REAL NOT NULL,
+  accepted_at REAL,
+  revoked_at REAL
+);
+CREATE TABLE IF NOT EXISTS outbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  to_addr TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  created_at REAL NOT NULL
+);
 CREATE TABLE IF NOT EXISTS events (
   run_id TEXT NOT NULL,
   seq INTEGER NOT NULL,
@@ -70,6 +149,24 @@ CREATE TABLE IF NOT EXISTS events (
 TERMINAL = ("completed", "cancelled", "failed")
 
 
+class _Result:
+    """Rows of a finished statement (see Database._exec)."""
+
+    __slots__ = ("_rows", "rowcount", "lastrowid")
+
+    def __init__(self, rows: list, rowcount: int, lastrowid: int | None):
+        self._rows, self.rowcount, self.lastrowid = rows, rowcount, lastrowid
+
+    def fetchone(self):
+        return self._rows[0] if self._rows else None
+
+    def fetchall(self) -> list:
+        return self._rows
+
+    def __iter__(self):
+        return iter(self._rows)
+
+
 class Database:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -79,6 +176,7 @@ class Database:
         with self._lock:
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.executescript(SCHEMA)
+            self._migrate()
             # Runs interrupted by a process restart can never resume.
             self._conn.execute(
                 "UPDATE runs SET status='failed', stop_reason='error', error='interrupted by API restart',"
@@ -86,18 +184,54 @@ class Database:
                 (time.time(),),
             )
 
-    def _exec(self, sql: str, params: tuple = ()) -> sqlite3.Cursor:
+    def _migrate(self) -> None:
+        cols = {r[1] for r in self._conn.execute("PRAGMA table_info(runs)")}
+        # Runs created before tenancy have no owner and are therefore visible to nobody.
+        if "org_id" not in cols:
+            self._conn.execute("ALTER TABLE runs ADD COLUMN org_id TEXT")
+        if "created_by" not in cols:
+            self._conn.execute("ALTER TABLE runs ADD COLUMN created_by TEXT")
+        fcols = {r[1] for r in self._conn.execute("PRAGMA table_info(findings)")}
+        if "msg" not in fcols:
+            self._conn.execute("ALTER TABLE findings ADD COLUMN msg TEXT")
+        if "params_json" not in fcols:
+            self._conn.execute("ALTER TABLE findings ADD COLUMN params_json TEXT")
+        ocols = {r[1] for r in self._conn.execute("PRAGMA table_info(orgs)")}
+        for col in ("logo_file", "logo_sha256"):
+            if col not in ocols:
+                self._conn.execute(f"ALTER TABLE orgs ADD COLUMN {col} TEXT")
+        ucols = {r[1] for r in self._conn.execute("PRAGMA table_info(users)")}
+        if "email_verified_at" not in ucols:
+            self._conn.execute("ALTER TABLE users ADD COLUMN email_verified_at REAL")
+        dcols = {r[1] for r in self._conn.execute("PRAGMA table_info(domains)")}
+        if "proof_expires_at" not in dcols:
+            # Proofs recorded before expiry existed get the default 30 days from their verification.
+            self._conn.execute("ALTER TABLE domains ADD COLUMN proof_expires_at REAL")
+            self._conn.execute("UPDATE domains SET proof_expires_at=verified_at+2592000 WHERE status='verified'")
+        self._conn.execute("CREATE INDEX IF NOT EXISTS runs_org_created ON runs(org_id, created_at)")
+        self._conn.execute("CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)")
+
+    def _exec(self, sql: str, params: tuple = ()) -> "_Result":
+        """Run a statement and read all of its rows while holding the lock.
+
+        The connection is shared by request and run threads; a cursor read after the lock is released can
+        observe another thread's statement, so results are always materialized inside the lock.
+        """
         with self._lock:
-            return self._conn.execute(sql, params)
+            cur = self._conn.execute(sql, params)
+            return _Result(cur.fetchall(), cur.rowcount, cur.lastrowid)
 
     # runs
-    def create_run(self, *, target_url: str, origin: str, planner: str, limits) -> str:
+    def create_run(self, *, org_id: str, created_by: str, target_url: str, origin: str, planner: str,
+                   limits) -> str:
+        if not org_id:
+            raise ValueError("A run must belong to an organization.")
         run_id = uuid.uuid4().hex
         self._exec(
-            "INSERT INTO runs (id,target_url,origin,planner,status,max_steps,max_seconds,max_ai_cost_usd,created_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?)",
-            (run_id, target_url, origin, planner, "queued", limits.max_steps, limits.max_seconds,
-             limits.max_ai_cost_usd, time.time()),
+            "INSERT INTO runs (id,org_id,created_by,target_url,origin,planner,status,max_steps,max_seconds,"
+            "max_ai_cost_usd,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (run_id, org_id, created_by, target_url, origin, planner, "queued", limits.max_steps,
+             limits.max_seconds, limits.max_ai_cost_usd, time.time()),
         )
         return run_id
 
@@ -119,15 +253,346 @@ class Database:
         return bool(row and row[0])
 
     def get_run(self, run_id: str) -> dict | None:
+        """Internal (worker/orchestrator) lookup. HTTP handlers must use get_run_for_org."""
         row = self._exec("SELECT * FROM runs WHERE id=?", (run_id,)).fetchone()
         return _run(row) if row else None
 
-    def list_runs(self, limit: int = 50) -> list[dict]:
-        rows = self._exec("SELECT * FROM runs ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+    def get_run_for_org(self, run_id: str, org_id: str) -> dict | None:
+        row = self._exec("SELECT * FROM runs WHERE id=? AND org_id=?", (run_id, org_id)).fetchone()
+        return _run(row) if row else None
+
+    def list_runs(self, org_id: str, limit: int = 50) -> list[dict]:
+        rows = self._exec(
+            "SELECT * FROM runs WHERE org_id=? ORDER BY created_at DESC LIMIT ?", (org_id, limit)
+        ).fetchall()
         return [_run(r) for r in rows]
 
-    def count_active(self) -> int:
-        return self._exec("SELECT COUNT(*) FROM runs WHERE status IN ('queued','running')").fetchone()[0]
+    def overview(self, org_id: str, limit: int = 12) -> dict:
+        """Aggregates for one organization, computed from stored runs and findings only (no estimates)."""
+        runs = self.list_runs(org_id, limit)
+        ids = [r["id"] for r in runs]
+        per_run: dict[str, dict[str, int]] = {i: {"high": 0, "medium": 0, "low": 0, "info": 0} for i in ids}
+        if ids:
+            marks = ",".join("?" for _ in ids)
+            for run_id, sev, n in self._exec(
+                f"SELECT run_id, severity, COUNT(*) FROM findings WHERE run_id IN ({marks}) GROUP BY run_id, severity",
+                tuple(ids),
+            ).fetchall():
+                per_run[run_id][sev] = n
+        status_counts = {s: n for s, n in self._exec(
+            "SELECT status, COUNT(*) FROM runs WHERE org_id=? GROUP BY status", (org_id,)).fetchall()}
+        all_runs = self._exec("SELECT usage_json FROM runs WHERE org_id=?", (org_id,)).fetchall()
+        totals = {"runs": sum(status_counts.values()), "steps": 0, "browser_seconds": 0.0, "ai_cost_usd": 0.0,
+                  "ai_calls": 0, "links_checked": 0, "blocked_requests": 0}
+        for (u,) in all_runs:
+            usage = json.loads(u or "{}")
+            for k in ("steps", "browser_seconds", "ai_cost_usd", "ai_calls", "links_checked", "blocked_requests"):
+                v = usage.get(k)
+                if isinstance(v, (int, float)):
+                    totals[k] += v
+        totals["browser_seconds"] = round(totals["browser_seconds"], 3)
+        totals["ai_cost_usd"] = round(totals["ai_cost_usd"], 6)
+        sev_totals = {s: n for s, n in self._exec(
+            "SELECT f.severity, COUNT(*) FROM findings f JOIN runs r ON r.id=f.run_id WHERE r.org_id=?"
+            " GROUP BY f.severity", (org_id,)).fetchall()}
+        return {
+            "status_counts": status_counts,
+            "totals": totals,
+            "findings_by_severity": {k: sev_totals.get(k, 0) for k in ("high", "medium", "low", "info")},
+            "recent": [
+                {"id": r["id"], "target_url": r["target_url"], "status": r["status"], "planner": r["planner"],
+                 "created_at": r["created_at"], "stop_reason": r["stop_reason"],
+                 "steps": r["usage"].get("steps", 0), "ai_cost_usd": r["usage"].get("ai_cost_usd", 0.0),
+                 "findings": per_run[r["id"]]}
+                for r in runs
+            ],
+        }
+
+    def count_active(self, org_id: str | None = None) -> int:
+        if org_id is None:
+            return self._exec("SELECT COUNT(*) FROM runs WHERE status IN ('queued','running')").fetchone()[0]
+        return self._exec(
+            "SELECT COUNT(*) FROM runs WHERE org_id=? AND status IN ('queued','running')", (org_id,)
+        ).fetchone()[0]
+
+    # accounts, organizations, sessions
+    def create_account(self, *, email: str, password_hash: str, display_name: str, org_name: str) -> dict:
+        """Create a user, their organization and an owner membership in one transaction."""
+        now = time.time()
+        user_id, org_id = uuid.uuid4().hex, uuid.uuid4().hex
+        with self._lock:
+            try:
+                self._conn.execute("BEGIN IMMEDIATE")
+                self._conn.execute("INSERT INTO orgs (id,name,created_at) VALUES (?,?,?)", (org_id, org_name, now))
+                self._conn.execute(
+                    "INSERT INTO users (id,email,password_hash,display_name,created_at) VALUES (?,?,?,?,?)",
+                    (user_id, email, password_hash, display_name, now),
+                )
+                self._conn.execute(
+                    "INSERT INTO memberships (user_id,org_id,role,created_at) VALUES (?,?,?,?)",
+                    (user_id, org_id, "owner", now),
+                )
+                self._conn.execute("COMMIT")
+            except BaseException:
+                self._conn.execute("ROLLBACK")
+                raise
+        return {"user_id": user_id, "org_id": org_id}
+
+    def user_by_email(self, email: str) -> dict | None:
+        row = self._exec("SELECT * FROM users WHERE email=?", (email,)).fetchone()
+        return dict(row) if row else None
+
+    def primary_membership(self, user_id: str) -> dict | None:
+        row = self._exec(
+            "SELECT org_id, role FROM memberships WHERE user_id=? ORDER BY created_at LIMIT 1", (user_id,)
+        ).fetchone()
+        return dict(row) if row else None
+
+    def create_session(self, token_hash: str, user_id: str, org_id: str, ttl_s: float) -> None:
+        now = time.time()
+        self._exec("DELETE FROM sessions WHERE expires_at < ?", (now,))
+        self._exec(
+            "INSERT INTO sessions (token_hash,user_id,org_id,created_at,expires_at) VALUES (?,?,?,?,?)",
+            (token_hash, user_id, org_id, now, now + ttl_s),
+        )
+
+    def session(self, token_hash: str) -> dict | None:
+        """Resolve a session to its user, organization and current role (membership re-checked each time)."""
+        row = self._exec(
+            "SELECT s.user_id, s.org_id, s.expires_at, u.email, u.display_name, u.email_verified_at, m.role,"
+            " o.name AS org_name"
+            " FROM sessions s JOIN users u ON u.id=s.user_id"
+            " JOIN memberships m ON m.user_id=s.user_id AND m.org_id=s.org_id"
+            " JOIN orgs o ON o.id=s.org_id WHERE s.token_hash=?",
+            (token_hash,),
+        ).fetchone()
+        if not row or row["expires_at"] < time.time():
+            return None
+        return dict(row)
+
+    def delete_session(self, token_hash: str) -> None:
+        self._exec("DELETE FROM sessions WHERE token_hash=?", (token_hash,))
+
+    def get_prefs(self, user_id: str) -> dict | None:
+        row = self._exec("SELECT prefs_json FROM user_prefs WHERE user_id=?", (user_id,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def set_prefs(self, user_id: str, prefs: dict) -> None:
+        self._exec(
+            "INSERT INTO user_prefs (user_id,prefs_json,updated_at) VALUES (?,?,?)"
+            " ON CONFLICT(user_id) DO UPDATE SET prefs_json=excluded.prefs_json, updated_at=excluded.updated_at",
+            (user_id, json.dumps(prefs, sort_keys=True), time.time()),
+        )
+
+    def get_org(self, org_id: str) -> dict | None:
+        row = self._exec("SELECT * FROM orgs WHERE id=?", (org_id,)).fetchone()
+        if not row:
+            return None
+        d = dict(row)
+        d["white_label"] = bool(d["white_label"])
+        return d
+
+    def update_org(self, org_id: str, **fields: Any) -> None:
+        allowed = {"name", "brand_accent", "report_footer", "white_label", "logo_file", "logo_sha256"}
+        if not fields or set(fields) - allowed:
+            raise ValueError("Unsupported organization fields.")
+        cols = ", ".join(f"{k}=?" for k in fields)
+        self._exec(f"UPDATE orgs SET {cols} WHERE id=?", (*fields.values(), org_id))
+
+    # users, email tokens, invitations, members
+    def get_user(self, user_id: str) -> dict | None:
+        row = self._exec("SELECT * FROM users WHERE id=?", (user_id,)).fetchone()
+        return dict(row) if row else None
+
+    def create_user(self, *, email: str, password_hash: str, display_name: str, verified: bool) -> str:
+        user_id = uuid.uuid4().hex
+        now = time.time()
+        self._exec(
+            "INSERT INTO users (id,email,password_hash,display_name,created_at,email_verified_at) VALUES (?,?,?,?,?,?)",
+            (user_id, email, password_hash, display_name, now, now if verified else None),
+        )
+        return user_id
+
+    def mark_email_verified(self, user_id: str) -> None:
+        self._exec("UPDATE users SET email_verified_at=COALESCE(email_verified_at, ?) WHERE id=?", (time.time(), user_id))
+
+    def set_password(self, user_id: str, password_hash: str) -> None:
+        with self._lock:
+            self._conn.execute("UPDATE users SET password_hash=? WHERE id=?", (password_hash, user_id))
+            # A new password signs out every existing session.
+            self._conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+
+    def create_email_token(self, token_hash: str, user_id: str, purpose: str, ttl_s: float) -> None:
+        now = time.time()
+        with self._lock:
+            # One live token per user and purpose: a new email invalidates the previous link.
+            self._conn.execute("DELETE FROM email_tokens WHERE user_id=? AND purpose=? AND used_at IS NULL",
+                               (user_id, purpose))
+            self._conn.execute(
+                "INSERT INTO email_tokens (token_hash,user_id,purpose,created_at,expires_at) VALUES (?,?,?,?,?)",
+                (token_hash, user_id, purpose, now, now + ttl_s),
+            )
+
+    def consume_email_token(self, token_hash: str, purpose: str) -> str | None:
+        """Mark a valid token used and return its user id; None for unknown, used, expired or wrong purpose."""
+        now = time.time()
+        with self._lock:
+            cur = self._conn.execute(
+                "UPDATE email_tokens SET used_at=? WHERE token_hash=? AND purpose=? AND used_at IS NULL"
+                " AND expires_at>=? RETURNING user_id",
+                (now, token_hash, purpose, now),
+            )
+            row = cur.fetchone()
+            return row[0] if row else None
+
+    def last_email_token_at(self, user_id: str, purpose: str) -> float | None:
+        row = self._exec("SELECT MAX(created_at) FROM email_tokens WHERE user_id=? AND purpose=?",
+                         (user_id, purpose)).fetchone()
+        return row[0] if row else None
+
+    def create_invitation(self, *, org_id: str, email: str, role: str, token_hash: str, invited_by: str,
+                          ttl_s: float) -> dict:
+        inv_id, now = uuid.uuid4().hex, time.time()
+        with self._lock:
+            # Re-inviting replaces any open invitation for the same address.
+            self._conn.execute(
+                "UPDATE invitations SET revoked_at=? WHERE org_id=? AND email=? AND accepted_at IS NULL"
+                " AND revoked_at IS NULL", (now, org_id, email))
+            self._conn.execute(
+                "INSERT INTO invitations (id,org_id,email,role,token_hash,invited_by,created_at,expires_at)"
+                " VALUES (?,?,?,?,?,?,?,?)", (inv_id, org_id, email, role, token_hash, invited_by, now, now + ttl_s))
+        return self.get_invitation(org_id, inv_id)  # type: ignore[return-value]
+
+    def get_invitation(self, org_id: str, inv_id: str) -> dict | None:
+        row = self._exec("SELECT * FROM invitations WHERE id=? AND org_id=?", (inv_id, org_id)).fetchone()
+        return dict(row) if row else None
+
+    def open_invitation(self, token_hash: str) -> dict | None:
+        row = self._exec(
+            "SELECT i.*, o.name AS org_name FROM invitations i JOIN orgs o ON o.id=i.org_id"
+            " WHERE i.token_hash=? AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at>=?",
+            (token_hash, time.time())).fetchone()
+        return dict(row) if row else None
+
+    def list_invitations(self, org_id: str) -> list[dict]:
+        rows = self._exec(
+            "SELECT id,email,role,created_at,expires_at FROM invitations WHERE org_id=? AND accepted_at IS NULL"
+            " AND revoked_at IS NULL AND expires_at>=? ORDER BY created_at DESC", (org_id, time.time())).fetchall()
+        return [dict(r) for r in rows]
+
+    def revoke_invitation(self, org_id: str, inv_id: str) -> bool:
+        return self._exec(
+            "UPDATE invitations SET revoked_at=? WHERE id=? AND org_id=? AND accepted_at IS NULL AND revoked_at IS NULL",
+            (time.time(), inv_id, org_id)).rowcount > 0
+
+    def accept_invitation(self, inv: dict, user_id: str) -> None:
+        now = time.time()
+        with self._lock:
+            try:
+                self._conn.execute("BEGIN IMMEDIATE")
+                cur = self._conn.execute(
+                    "UPDATE invitations SET accepted_at=? WHERE id=? AND accepted_at IS NULL AND revoked_at IS NULL",
+                    (now, inv["id"]))
+                if cur.rowcount != 1:
+                    raise ValueError("invitation no longer open")
+                self._conn.execute(
+                    "INSERT INTO memberships (user_id,org_id,role,created_at) VALUES (?,?,?,?)"
+                    " ON CONFLICT(user_id,org_id) DO NOTHING", (user_id, inv["org_id"], inv["role"], now))
+                self._conn.execute("COMMIT")
+            except BaseException:
+                self._conn.execute("ROLLBACK")
+                raise
+
+    def members(self, org_id: str) -> list[dict]:
+        rows = self._exec(
+            "SELECT u.id AS user_id, u.email, u.display_name, m.role, m.created_at AS joined_at,"
+            " u.email_verified_at IS NOT NULL AS email_verified FROM memberships m JOIN users u ON u.id=m.user_id"
+            " WHERE m.org_id=? ORDER BY m.created_at", (org_id,)).fetchall()
+        return [dict(r) | {"email_verified": bool(r["email_verified"])} for r in rows]
+
+    def membership(self, user_id: str, org_id: str) -> dict | None:
+        row = self._exec("SELECT * FROM memberships WHERE user_id=? AND org_id=?", (user_id, org_id)).fetchone()
+        return dict(row) if row else None
+
+    def memberships_of(self, user_id: str) -> list[dict]:
+        rows = self._exec(
+            "SELECT m.org_id, m.role, o.name FROM memberships m JOIN orgs o ON o.id=m.org_id WHERE m.user_id=?"
+            " ORDER BY m.created_at", (user_id,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def count_owners(self, org_id: str) -> int:
+        return self._exec("SELECT COUNT(*) FROM memberships WHERE org_id=? AND role='owner'", (org_id,)).fetchone()[0]
+
+    def set_role(self, user_id: str, org_id: str, role: str) -> None:
+        self._exec("UPDATE memberships SET role=? WHERE user_id=? AND org_id=?", (role, user_id, org_id))
+
+    def remove_member(self, user_id: str, org_id: str) -> None:
+        with self._lock:
+            self._conn.execute("DELETE FROM memberships WHERE user_id=? AND org_id=?", (user_id, org_id))
+            self._conn.execute("DELETE FROM sessions WHERE user_id=? AND org_id=?", (user_id, org_id))
+
+    def create_org_for(self, user_id: str, name: str) -> str:
+        org_id, now = uuid.uuid4().hex, time.time()
+        with self._lock:
+            self._conn.execute("INSERT INTO orgs (id,name,created_at) VALUES (?,?,?)", (org_id, name, now))
+            self._conn.execute("INSERT INTO memberships (user_id,org_id,role,created_at) VALUES (?,?,?,?)",
+                               (user_id, org_id, "owner", now))
+        return org_id
+
+    # outbox (local/demo mail backend)
+    def store_mail(self, to: str, subject: str, body: str, kind: str) -> None:
+        self._exec("INSERT INTO outbox (to_addr,subject,body,kind,created_at) VALUES (?,?,?,?,?)",
+                   (to, subject, body, kind, time.time()))
+
+    def outbox(self, to: str | None = None, limit: int = 50) -> list[dict]:
+        if to:
+            rows = self._exec("SELECT * FROM outbox WHERE to_addr=? ORDER BY id DESC LIMIT ?", (to, limit))
+        else:
+            rows = self._exec("SELECT * FROM outbox ORDER BY id DESC LIMIT ?", (limit,))
+        return [dict(r) for r in rows.fetchall()]
+
+    # domains (always scoped by org_id)
+    def add_domain(self, org_id: str, hostname: str, token: str, created_by: str) -> dict:
+        domain_id = uuid.uuid4().hex
+        try:
+            self._exec(
+                "INSERT INTO domains (id,org_id,hostname,token,created_by,created_at) VALUES (?,?,?,?,?,?)",
+                (domain_id, org_id, hostname, token, created_by, time.time()),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError("duplicate") from exc
+        return self.get_domain(org_id, domain_id)  # type: ignore[return-value]
+
+    def get_domain(self, org_id: str, domain_id: str) -> dict | None:
+        row = self._exec("SELECT * FROM domains WHERE id=? AND org_id=?", (domain_id, org_id)).fetchone()
+        return dict(row) if row else None
+
+    def list_domains(self, org_id: str) -> list[dict]:
+        rows = self._exec("SELECT * FROM domains WHERE org_id=? ORDER BY hostname", (org_id,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def verified_hostnames(self, org_id: str, now: float | None = None) -> list[str]:
+        """Hostnames this organization has proven it controls and whose proof has not expired."""
+        rows = self._exec("SELECT hostname FROM domains WHERE org_id=? AND status='verified' AND proof_expires_at>?",
+                          (org_id, time.time() if now is None else now))
+        return [r[0] for r in rows.fetchall()]
+
+    def record_domain_check(self, org_id: str, domain_id: str, ok: bool, method: str, detail: str,
+                            ttl_s: float = 30 * 86400.0) -> None:
+        """A passing check (re)starts the proof's validity; a failing one revokes any earlier proof."""
+        now = time.time()
+        if ok:
+            self._exec(
+                "UPDATE domains SET status='verified', method=?, verified_at=?, last_checked_at=?, last_result=?,"
+                " proof_expires_at=? WHERE id=? AND org_id=?",
+                (method, now, now, detail, now + ttl_s, domain_id, org_id),
+            )
+        else:
+            self._exec("UPDATE domains SET status='pending', proof_expires_at=NULL, last_checked_at=?, last_result=?"
+                       " WHERE id=? AND org_id=?", (now, detail, domain_id, org_id))
+
+    def delete_domain(self, org_id: str, domain_id: str) -> bool:
+        return self._exec("DELETE FROM domains WHERE id=? AND org_id=?", (domain_id, org_id)).rowcount > 0
 
     # steps
     def add_step(self, run_id: str, step: dict) -> None:
@@ -161,10 +626,12 @@ class Database:
             if cur.rowcount:
                 return False
             self._conn.execute(
-                "INSERT INTO findings (run_id,fingerprint,kind,severity,title,detail,url,step_idx,evidence_json)"
-                " VALUES (?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO findings (run_id,fingerprint,kind,severity,title,detail,url,step_idx,evidence_json,"
+                "msg,params_json) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (run_id, f["fingerprint"], f["kind"], f["severity"], f["title"], f["detail"], f.get("url"),
-                 f.get("step_idx"), json.dumps(f.get("evidence", {}), sort_keys=True, ensure_ascii=False)),
+                 f.get("step_idx"), json.dumps(f.get("evidence", {}), sort_keys=True, ensure_ascii=False),
+                 f.get("msg"), json.dumps(f["params"], sort_keys=True, ensure_ascii=False) if f.get("params") is not None
+                 else None),
             )
             return True
 
@@ -178,6 +645,9 @@ class Database:
         for r in rows:
             d = dict(r)
             d["evidence"] = json.loads(d.pop("evidence_json"))
+            raw = d.pop("params_json", None)
+            d["params"] = json.loads(raw) if raw else None
+            d["text"] = localized(d)  # {"en": {title, detail}, "ar": {...}} when the finding has a message key
             out.append(d)
         return out
 

@@ -1,15 +1,28 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { resetPrefs } from "./helpers";
+
+// The suite shares one account, and preferences live on it: start every test from the defaults.
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await resetPrefs(page);
+});
 
 const SHOP = "http://127.0.0.1:8100/";
 
+async function settled(page: Page) {
+  // Entrance animations fade content in; measure contrast on the final frame.
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+}
+
 async function axe(page: Page) {
+  await settled(page);
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(result.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
 }
 
 test("start a run from the UI, watch it live, and inspect real evidence", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/runs/new");
   await expect(page.getByTestId("ai-status")).toContainText("SITEVERIQ_AI_PROVIDER");
   await axe(page);
 
@@ -36,25 +49,33 @@ test("start a run from the UI, watch it live, and inspect real evidence", async 
   await axe(page);
 
   // Arabic + RTL, persisted across reload.
-  await page.getByTestId("lang-select").selectOption("ar");
+  await page.getByTestId("lang-toggle").click();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.locator("html")).toHaveAttribute("lang", "ar");
   await expect(page.getByText("الاستخدام المُقاس")).toBeVisible();
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  // Findings are rendered in Arabic by the server's message catalogue, not left in English.
+  for (const h of await findings.locator("li.finding h3").allTextContents()) expect(h).toMatch(/[\u0600-\u06FF]/);
+  // The shareable HTML report follows the reader's language.
+  const reportHref = await page.getByTestId("open-report").getAttribute("href");
+  expect(reportHref).toContain("lang=ar");
+  const report = await page.request.get(reportHref!);
+  expect(report.status()).toBe(200);
+  expect(report.headers()["content-security-policy"]).toContain("default-src 'none'");
+  expect(await report.text()).toContain('dir="rtl"');
   await page.screenshot({ path: "test-results/run-completed-ar.png", fullPage: false });
   await axe(page);
 
-  // Dark theme passes contrast checks too.
-  await page.getByTestId("theme-select").selectOption("dark");
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  // Dark appearance passes contrast checks too.
+  await page.getByTestId("daynight").click();
+  await expect(page.locator("html")).toHaveAttribute("data-appearance", "dark");
   await axe(page);
-  await page.getByTestId("lang-select").selectOption("en");
-  await page.getByTestId("theme-select").selectOption("system");
+  await resetPrefs(page);
 });
 
 test("blocked targets show the server's reason", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/runs/new");
   await page.getByLabel("Website URL").fill("http://169.254.169.254/latest/meta-data/");
   await page.getByLabel("I own this website or am authorized to test it.").check();
   await page.getByRole("button", { name: "Start run" }).click();
@@ -62,7 +83,7 @@ test("blocked targets show the server's reason", async ({ page }) => {
 });
 
 test("cancel a running run from the UI", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/runs/new");
   await page.getByLabel("Website URL").fill(SHOP + "slow?s=60");
   await page.getByLabel("I own this website or am authorized to test it.").check();
   await page.getByRole("button", { name: "Start run" }).click();

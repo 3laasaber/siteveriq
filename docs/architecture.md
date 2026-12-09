@@ -29,7 +29,30 @@ web (Next.js, :3000) --/api rewrite--> API (FastAPI, :8000) --JSON lines--> work
 | AI spend: worst-case reservation before each call; no call if it does not fit; settled from reported usage | `budget.BudgetMeter`, `planner.AnthropicPlanner` | `test_planner.py`, `test_budget.py` |
 | AI may only choose listed candidate ids; page text is wrapped as untrusted data | `planner.AnthropicPlanner` | `test_planner.py` |
 | Worker gets a stripped environment (no API keys), own temp HOME, own process group, core dumps off, file size limit | `worker_client` | code review |
-| Artifact paths validated; run ids validated; optional bearer token; security headers | `api.py` | `test_api.py` |
+| Artifact paths validated; run ids validated; security headers | `api.py` | `test_api.py` |
+
+## Accounts and tenancy (Milestone 2)
+| Control | Where | Verified by |
+|---|---|---|
+| Every run, report, screenshot, overview and cancel route requires a session and is scoped to the caller's organization; another organization's run answers 404, exactly like an unknown id | `api.run_for`, `db.get_run_for_org`, `db.list_runs/overview(org_id)` | `test_tenancy.py` (routes discovered from the app, so a new run route without a test fails), e2e `auth.spec.ts` |
+| Passwords: scrypt (N=2^14, r=8, p=1), per-user salt; unknown emails still pay a hash check | `auth.py` | `test_auth.py` |
+| Sessions: 256-bit random token in an HttpOnly, SameSite=Lax cookie (Secure when `SITEVERIQ_COOKIE_SECURE`); only its SHA-256 is stored; expiry and logout revoke server-side; membership re-checked on each request | `auth.py`, `db.session` | `test_auth.py`, `test_tenancy.py` |
+| CSRF: unsafe `/api/` requests need `X-Requested-With: siteveriq`; a stated Origin must be one we serve; cross-site fetch metadata refused | `api.py` middleware | `test_auth.py` |
+| Login throttling: 10 failures per email and 50 per client per 15 min; one generic error message | `auth.LoginThrottle` | `test_auth.py` |
+| Per-organization active-run cap (checked before any DNS work) | `api.create_run` | `test_tenancy.py` |
+| Preferences stored per user and validated server-side, including the WCAG AA rule for custom accents | `prefs.validate_prefs` | `test_auth.py`, e2e `auth.spec.ts` |
+| Organization branding (name, report accent, footer, white label) changeable by owners/admins only; the accent is re-validated when the report is rendered | `api.update_org`, `api.render_report` | `test_tenancy.py`, `test_api.py` |
+| Shared HTML report: every value escaped, no scripts allowed by its CSP, English or Arabic (RTL) | `api.render_report` | `test_api.py`, e2e `run.spec.ts` |
+| Finding text: checks store a message key and parameters; English and Arabic are rendered from one catalogue with placeholder parity tests | `messages.py` | `test_checks.py`, `test_e2e.py` |
+| Domain ownership: runs only against domains the organization verified (DNS TXT `_siteveriq.<domain>` or `/.well-known/siteveriq-verify.txt`); unverified hostnames are refused before any DNS lookup; a proof covers exactly one canonical hostname, for one organization, for `SITEVERIQ_DOMAIN_PROOF_TTL_DAYS` (default 30); it is re-checked when a queued run is dispatched and before every step, and removing a domain or failing a re-check stops running work at once; operator-approved local fixtures are exempt | `domains.py`, `api.create_run` | `test_domains.py`, e2e `domains.spec.ts` |
+| HTTP verification fetch uses the run SSRF rules, connects only to the validated address, follows no redirects, reads at most 512 bytes; checks are rate limited per domain | `domains.fetch_pinned` | `test_domains.py` |
+| Email tokens (verify 24 h, reset 1 h) and invitation tokens (7 days): 256-bit, stored as SHA-256 only, single use, one live token per purpose | `accounts_api.py`, `db.consume_email_token` | `test_accounts.py` |
+| Password reset answers the same whether or not the account exists; per-client throttling; a new password signs out every session | `accounts_api.request_reset/confirm_reset` | `test_accounts.py`, e2e `accounts.spec.ts` |
+| Starting runs, adding domains and inviting people need a confirmed email (`SITEVERIQ_REQUIRE_VERIFIED_EMAIL`) | `api.verified` | `test_accounts.py` |
+| Roles: owners manage everyone; admins manage admins and members but never owners and cannot grant ownership; the last owner cannot leave or be demoted; removal ends that member's sessions for the organization immediately | `accounts_api.can_change`, `db.remove_member` | `test_accounts.py`, e2e `accounts.spec.ts` |
+| Invitations are bound to the invited address: a signed-in user with another email is refused; an existing account must sign in first | `accounts_api.accept` | `test_accounts.py` |
+| Logos: PNG, JPEG or WebP identified by bytes (never by name or client type), at most 256 KB and 16–2048 px; SVG refused; served with nosniff and a sandbox CSP; admins only; per organization | `images.py`, `api.upload_logo` | `test_logo.py`, e2e `accounts.spec.ts` |
+| Mail: `outbox` (local, default) or `smtp` from environment only (free SMTP tiers work); the outbox API exists only with `SITEVERIQ_DEV_OUTBOX=true` (tests and demo, never production) | `mailer.py` | `test_accounts.py` |
 
 ## Determinism and evidence
 Findings are computed from observed status codes, DOM, console and network data. Fingerprints exclude
@@ -41,10 +64,11 @@ findings; `test_results_are_deterministic` runs twice and compares fingerprints 
 `test_full_run_finds_every_seeded_defect_and_nothing_invented` requires every non-info finding to map to a
 seeded defect and every seeded defect to be found.
 
-## Known limits (Milestone 1)
+## Known limits
 - Single-node: runs execute in API threads; no external queue. SQLite only.
-- No user accounts or tenancy yet (Milestone 2); bind to localhost or set `SITEVERIQ_API_TOKEN`.
-- Finding titles/details are English; UI chrome is English/Arabic with RTL.
+- Sign-up is open unless `SITEVERIQ_ALLOW_SIGNUP=false`. A user can belong to several organizations and switch.
+- Real email delivery needs an SMTP account configured by the operator; it is not exercised in CI.
+- DNS verification uses the server's resolver; it is unit-tested with a fake resolver, not against public DNS in CI.
 - Accessibility checks are an automated subset, not a WCAG audit.
 - Identical forms (same action and field names) are exercised once per run.
 - Worker RSS reported is the Python worker process only, not Chromium child processes.

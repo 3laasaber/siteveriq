@@ -1,175 +1,196 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
-import { api, type ApiConfig, type Run } from "@/lib/api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { MIN_RUNS_FOR_TREND, RunsChart, SeverityBreakdown, SeverityChips, total } from "@/components/charts";
+import { Icon } from "@/components/Icon";
+import { ACTIVE, api, type ApiConfig, type Overview } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
-import { StatusBadge, formatTime } from "./ui";
+import { StatusBadge, formatNumber, formatTime, formatUsd } from "./ui";
 
-export default function Home() {
+function Kpi({ icon, label, value, testId }: { icon: string; label: string; value: string; testId?: string }) {
+  return (
+    <div className="kpi">
+      <span className="kpi-icon">
+        <Icon name={icon} size={18} />
+      </span>
+      <span className="kpi-label">{label}</span>
+      <span className="kpi-value" data-testid={testId}>
+        {value}
+      </span>
+    </div>
+  );
+}
+
+function Service({ icon, name, state, note, ok }: { icon: string; name: string; state: string; note: string; ok: boolean }) {
+  return (
+    <li className="service">
+      <span className="kpi-icon">
+        <Icon name={icon} size={18} />
+      </span>
+      <span className="service-text">
+        <span className="service-name">
+          {name} <span className={`pill ${ok ? "pill-ok" : "pill-off"}`}>{state}</span>
+        </span>
+        <span className="help">{note}</span>
+      </span>
+    </li>
+  );
+}
+
+export default function OverviewPage() {
   const { t, lang } = usePrefs();
-  const router = useRouter();
+  const [data, setData] = useState<Overview | null>(null);
   const [config, setConfig] = useState<ApiConfig | null>(null);
-  const [runs, setRuns] = useState<Run[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({
-    target_url: "",
-    planner: "heuristic" as "heuristic" | "ai",
-    max_steps: 30,
-    max_seconds: 180,
-    max_ai_cost_usd: 0.25,
-    authorization_confirmed: false,
-  });
+  const [error, setError] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => {
-    Promise.all([api.config(), api.runs()])
-      .then(([c, r]) => {
-        setConfig(c);
-        setRuns(r.runs);
-      })
-      .catch(() => setLoadError(t("apiDown")));
+  const load = useCallback(async () => {
+    try {
+      const o = await api.overview();
+      setData(o);
+      setError(null);
+      const active = (o.status_counts.running ?? 0) + (o.status_counts.queued ?? 0);
+      if (active) timer.current = setTimeout(load, 2500);
+    } catch {
+      setError(t("apiDown"));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setSubmitError(null);
-    try {
-      const run = await api.create({
-        ...form,
-        max_ai_cost_usd: form.planner === "ai" ? form.max_ai_cost_usd : 0,
-      });
-      router.push(`/runs/${run.id}`);
-    } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : String(err));
-      setBusy(false);
-    }
-  }
+  useEffect(() => {
+    load();
+    api.config().then(setConfig).catch(() => setConfig(null));
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, [load]);
 
-  const aiReady = config?.ai.configured ?? false;
+  const latest = data?.recent[0];
+  const finished = data?.recent.filter((r) => !ACTIVE.has(r.status)) ?? [];
+  const findingsTotal = data ? total(data.findings_by_severity) : 0;
+  const aiOn = config?.ai.configured ?? false;
 
   return (
     <>
-      <h1>{t("newRun")}</h1>
-      {loadError && (
+      {error && (
         <p className="alert" role="alert">
-          {loadError}
+          {error}
         </p>
       )}
-      <form className="card" onSubmit={submit} aria-describedby="limits-note">
-        <div className="form-grid">
-          <div className="field wide">
-            <label htmlFor="target_url">{t("targetUrl")}</label>
-            <input
-              id="target_url"
-              type="url"
-              required
-              dir="ltr"
-              inputMode="url"
-              placeholder="https://example.com/"
-              value={form.target_url}
-              onChange={(e) => setForm({ ...form, target_url: e.target.value })}
-              aria-describedby="target_help"
-            />
-            <p id="target_help" className="help">
-              {t("targetHelp")}
-            </p>
-          </div>
-          <div className="field">
-            <label htmlFor="planner">{t("planner")}</label>
-            <select
-              id="planner"
-              value={form.planner}
-              onChange={(e) => setForm({ ...form, planner: e.target.value === "ai" ? "ai" : "heuristic" })}
-              aria-describedby="ai_status"
-            >
-              <option value="heuristic">{t("plannerHeuristic")}</option>
-              <option value="ai" disabled={!aiReady}>
-                {t("plannerAi")}
-              </option>
-            </select>
-            <p id="ai_status" className="help" data-testid="ai-status">
-              {config && (aiReady ? `${t("aiReady")} (${config.ai.model})` : `${t("aiUnavailable")} ${config.ai.missing.join("; ")}`)}
-            </p>
-          </div>
-          <div className="field">
-            <label htmlFor="max_steps">{t("maxSteps")}</label>
-            <input id="max_steps" type="number" min={1} max={config?.limits.max_steps ?? 60} required
-              value={form.max_steps} onChange={(e) => setForm({ ...form, max_steps: Number(e.target.value) })} />
-          </div>
-          <div className="field">
-            <label htmlFor="max_seconds">{t("maxSeconds")}</label>
-            <input id="max_seconds" type="number" min={10} max={config?.limits.max_seconds ?? 600} required
-              value={form.max_seconds} onChange={(e) => setForm({ ...form, max_seconds: Number(e.target.value) })} />
-          </div>
-          <div className="field">
-            <label htmlFor="max_ai_cost_usd">{t("maxAiCost")}</label>
-            <input id="max_ai_cost_usd" type="number" min={0} step={0.01} max={config?.limits.max_ai_cost_usd ?? 1}
-              disabled={form.planner !== "ai"} value={form.max_ai_cost_usd}
-              onChange={(e) => setForm({ ...form, max_ai_cost_usd: Number(e.target.value) })} />
-          </div>
-          <div className="field wide">
-            <div className="check">
-              <input id="authorization_confirmed" type="checkbox" required checked={form.authorization_confirmed}
-                onChange={(e) => setForm({ ...form, authorization_confirmed: e.target.checked })} />
-              <label htmlFor="authorization_confirmed">{t("authorize")}</label>
+      {!data && !error && <p className="muted">{t("loading")}</p>}
+      {data && data.totals.runs === 0 && (
+        <section className="card spotlight empty-state">
+          <h2>{t("noData")}</h2>
+          <Link className="button" href="/runs/new">
+            <Icon name="play" size={18} />
+            {t("startFirst")}
+          </Link>
+        </section>
+      )}
+      {data && data.totals.runs > 0 && (
+        <div className="dash enter" data-testid="overview">
+          <section className="card spotlight area-latest" style={{ ["--i" as string]: 0 }} aria-labelledby="latest-h">
+            <div className="spotlight-head">
+              <h2 id="latest-h" className="eyebrow">
+                {t("latestRun")}
+              </h2>
+              <Link className="button" href="/runs/new">
+                <Icon name="play" size={18} />
+                {t("newRun")}
+              </Link>
             </div>
-          </div>
-        </div>
-        <p id="limits-note" className="help">
-          {t("limitsNote")}
-        </p>
-        {submitError && (
-          <p className="alert" role="alert" data-testid="submit-error">
-            {submitError}
-          </p>
-        )}
-        <div className="toolbar" style={{ marginBlockStart: 12 }}>
-          <button type="submit" disabled={busy}>
-            {busy ? t("starting") : t("start")}
-          </button>
-        </div>
-      </form>
+            {latest && (
+              <>
+                <Link href={`/runs/${latest.id}`} className="latest-target mono" dir="ltr">
+                  {latest.target_url}
+                </Link>
+                <div className="meta-row">
+                  <StatusBadge status={latest.status} />
+                  <span>{formatTime(latest.created_at, lang)}</span>
+                  <span>
+                    {formatNumber(latest.steps, lang)} {t("steps")}
+                  </span>
+                </div>
+                <SeverityChips counts={latest.findings} />
+              </>
+            )}
+          </section>
 
-      <h2>{t("recentRuns")}</h2>
-      {runs === null && !loadError ? (
-        <p>{t("loading")}</p>
-      ) : runs && runs.length === 0 ? (
-        <p>{t("noRuns")}</p>
-      ) : runs ? (
-        <div className="card" style={{ overflowX: "auto" }}>
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">{t("target")}</th>
-                <th scope="col">{t("status")}</th>
-                <th scope="col">{t("steps")}</th>
-                <th scope="col">{t("created")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {runs.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    <Link href={`/runs/${r.id}`} className="mono" dir="ltr">
-                      {r.target_url}
-                    </Link>
-                  </td>
-                  <td>
+          <section className="card kpis area-kpis" style={{ ["--i" as string]: 1 }} aria-label={t("totals")}>
+            <Kpi icon="runs" label={t("totalRuns")} value={formatNumber(data.totals.runs, lang)} testId="total-runs" />
+            <Kpi icon="steps" label={t("totalSteps")} value={formatNumber(data.totals.steps, lang)} />
+            <Kpi
+              icon="clock"
+              label={t("totalBrowser")}
+              value={`${formatNumber(Math.round(data.totals.browser_seconds), lang)} ${t("seconds")}`}
+            />
+            <Kpi icon="coin" label={t("totalAiCost")} value={formatUsd(data.totals.ai_cost_usd, lang)} />
+          </section>
+
+          <section className="card area-severity" style={{ ["--i" as string]: 2 }} aria-labelledby="sev-h">
+            <div className="card-head">
+              <h2 id="sev-h">{t("findingsBySeverity")}</h2>
+              <span className="card-figure">{formatNumber(findingsTotal, lang)}</span>
+            </div>
+            <SeverityBreakdown counts={data.findings_by_severity} />
+          </section>
+
+          <section className="card area-recent" style={{ ["--i" as string]: 3 }} aria-labelledby="recent-h">
+            <div className="card-head">
+              <h2 id="recent-h">{t("earlierRuns")}</h2>
+              <Link href="/runs" className="text-link">
+                {t("viewAll")}
+              </Link>
+            </div>
+            {data.recent.length < 2 && <p className="help">{t("noEarlierRuns")}</p>}
+            <ol className="runlist">
+              {data.recent.slice(1, 6).map((r) => (
+                <li key={r.id}>
+                  <Link href={`/runs/${r.id}`} className="runlist-target mono" dir="ltr">
+                    {r.target_url}
+                  </Link>
+                  <span className="runlist-meta">
                     <StatusBadge status={r.status} />
-                  </td>
-                  <td>{(r.usage.steps as number | undefined) ?? 0}</td>
-                  <td>{formatTime(r.created_at, lang)}</td>
-                </tr>
+                    <span>{formatTime(r.created_at, lang)}</span>
+                    <span>
+                      {formatNumber(r.steps, lang)} {t("steps")}
+                    </span>
+                  </span>
+                  <SeverityChips counts={r.findings} />
+                </li>
               ))}
-            </tbody>
-          </table>
+            </ol>
+            {finished.length < MIN_RUNS_FOR_TREND && (
+              <p className="help" data-testid="trend-pending">
+                {t("trendNeedsData")}
+              </p>
+            )}
+          </section>
+
+          <section className="card area-services" style={{ ["--i" as string]: 4 }} aria-labelledby="svc-h">
+            <h2 id="svc-h">{t("services")}</h2>
+            <ul className="services">
+              <Service
+                icon="sparkle"
+                name={t("svc.ai")}
+                ok={aiOn}
+                state={aiOn ? t("configured") : t("unavailable")}
+                note={aiOn ? t("svcAiOn") : t("svcAiOff")}
+              />
+              <Service icon="card" name={t("svc.payments")} ok={false} state={t("unavailable")} note={t("svcPaymentsOff")} />
+              <Service icon="shield" name={t("svc.defense")} ok={false} state={t("unavailable")} note={t("svcDefenseOff")} />
+            </ul>
+          </section>
+
+          {finished.length >= MIN_RUNS_FOR_TREND && (
+            <section className="card area-trend" style={{ ["--i" as string]: 5 }} aria-labelledby="trend-h">
+              <h2 id="trend-h">{t("trendTitle")}</h2>
+              <RunsChart runs={finished} />
+            </section>
+          )}
         </div>
-      ) : null}
+      )}
     </>
   );
 }
