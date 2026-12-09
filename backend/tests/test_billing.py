@@ -37,6 +37,29 @@ def test_quote_flags_prices_below_the_margin():
     assert bl.quote(bl.CATALOGUE["starter"], [{"browser_seconds": 300}] * 3, tight)["margin_ok"] is False
 
 
+def test_quote_includes_every_cost_component_and_a_worst_case_margin():
+    q = bl.quote(bl.CATALOGUE["pro"], [], RATES)
+    b = q["cost_breakdown"]
+    assert set(b) == {"runs_usd", "ai_budget_usd", "email_usd", "monitoring_usd", "payment_fee_usd"}
+    assert q["estimated_cost_usd"] == pytest.approx(sum(b.values()), abs=1e-4)
+    assert b["payment_fee_usd"] == pytest.approx(79 * 0.029 + 0.30)
+    assert b["monitoring_usd"] == pytest.approx(5 * 2880 * 0.00005)
+    assert b["runs_usd"] == pytest.approx(200 * ((600 + 4) * 0.0001 + 5 * 0.001))
+    assert q["worst_case_cost_usd"] == q["estimated_cost_usd"]
+    # At these test rates the worst case of Pro (26.42 x 3 = 79.26) is above its $79 price: flagged.
+    assert q["margin_ok_worst_case"] is False
+    # Cheap measured runs can pass the shown margin while the worst case fails; both are reported.
+    m = bl.quote(bl.CATALOGUE["pro"], [{"browser_seconds": 5}] * 3, RATES)
+    assert m["cost_basis"] == "measured" and m["margin_ok"] is True and m["margin_ok_worst_case"] is False
+
+
+def test_one_time_monitoring_pack_reports_how_long_it_pays_for_itself():
+    q = bl.quote(bl.CATALOGUE["monitor_1"], [], RATES)
+    monthly = 2880 * 0.00005 + 0.001
+    assert q["recurring_cost_per_30d_usd"] == pytest.approx(monthly)
+    assert q["covers_days_at_margin"] == int((5 - (5 * 0.029 + 0.30)) / (monthly * 3) * 30)
+
+
 # ---------- signatures ----------
 def test_signature_verification():
     body = b'{"id":"evt_1"}'
@@ -164,7 +187,9 @@ def test_webhooks_require_valid_signatures_and_are_idempotent(billing_app):
     a = tenant_client(app, "owner@a.test", "A Org")
     pid = a.post("/api/billing/checkout", json={"item": "runs_25"}).json()["payment"]["id"]
     anon = TestClient(app)  # webhooks come from the provider: no cookie, no CSRF header
-    body = bl.event_body("evt_fixed", "payment.succeeded", {"payment_id": pid})
+    pay = app.state.db.payment_any_org(pid)
+    bound = {"payment_id": pid, "org_id": pay["org_id"], "item": "runs_25", "currency": "usd", "amount_cents": 900}
+    body = bl.event_body("evt_fixed", "payment.succeeded", bound)
     bad = anon.post("/api/billing/webhook/sandbox", content=body, headers={"SiteVeriq-Signature": "t=1,v1=00"})
     assert bad.status_code == 400
     assert a.get("/api/billing").json()["entitlement"]["credit_runs_left"] == 0
@@ -174,7 +199,7 @@ def test_webhooks_require_valid_signatures_and_are_idempotent(billing_app):
     assert anon.post("/api/billing/webhook/sandbox", content=body, headers=hdr).json() == {"applied": "paid"}
     assert anon.post("/api/billing/webhook/sandbox", content=body, headers=hdr).json() == {"duplicate": True}
     # A different event for the same payment cannot grant twice either.
-    body2 = bl.event_body("evt_other", "payment.succeeded", {"payment_id": pid})
+    body2 = bl.event_body("evt_other", "payment.succeeded", bound)
     r = anon.post("/api/billing/webhook/sandbox", content=body2, headers={"SiteVeriq-Signature": bl.sign(secret, body2)})
     assert r.json() == {"ignored": "payment not open"}
     assert a.get("/api/billing").json()["entitlement"]["credit_runs_left"] == 25

@@ -194,7 +194,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     mailer = make_mailer(settings.mail_backend, db)
     billing = Billing(db, settings, CostRates.from_env())
     runner.on_finish = billing.after_run
-    charge_lock = threading.Lock()  # entitlement check and charge happen atomically  # fails fast when SMTP is selected but not configured
+    billing.recover_after_restart()
     throttle = LoginThrottle(max_failures=10)  # per email
     ip_throttle = LoginThrottle(max_failures=50)  # per client address (shared NATs need headroom)
     app = FastAPI(title="SiteVeriq API", version=__version__)
@@ -589,7 +589,9 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             raise HTTPException(403, not_verified(target.host))  # e.g. a public IP literal: never verifiable
         if req.planner == "ai" and limits.max_ai_cost_usd <= 0:
             raise HTTPException(400, "AI planner needs max_ai_cost_usd > 0.")
-        with charge_lock:
+        # Entitlement check and charge commit together (BEGIN IMMEDIATE): concurrent requests, in this process
+        # or another, cannot both spend the last run or the same AI budget.
+        with db.transaction():
             source = billing.reserve_run(p.org_id, limits.max_steps, limits.max_seconds, limits.max_ai_cost_usd)
             run_id = db.create_run(org_id=p.org_id, created_by=p.user_id, target_url=target.url,
                                    origin=target.origin, planner=req.planner, limits=limits)

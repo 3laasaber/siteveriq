@@ -103,7 +103,29 @@ function OfferCard({ q, canBuy, onBuy, i }: { q: Quote; canBuy: boolean; onBuy: 
         {t("costBasis")}: {formatUsd(q.estimated_cost_usd, lang)} ({t(`basis.${q.cost_basis}`)})
         <br />
         <span className={q.margin_ok ? "pill-ok" : "warn-text"}>{q.margin_ok ? t("marginOk") : t("marginLow")}</span>
+        <br />
+        <span className={q.margin_ok_worst_case ? "" : "warn-text"} data-testid="offer-worst-case">
+          {t("worstCase")}: {formatUsd(q.worst_case_cost_usd, lang)} ·{" "}
+          {q.margin_ok_worst_case ? t("marginOk") : t("marginLowWorst")}
+        </span>
+        {q.covers_days_at_margin != null && (
+          <>
+            <br />
+            <span data-testid="offer-covers">{t("coversDays").replace("{days}", formatNumber(q.covers_days_at_margin, lang))}</span>
+          </>
+        )}
       </p>
+      <details className="cost-details" data-testid="offer-breakdown">
+        <summary>{t("costBreakdown")}</summary>
+        <ul className="plain-list">
+          {(Object.keys(q.cost_breakdown) as (keyof Quote["cost_breakdown"])[]).map((k) => (
+            <li key={k}>
+              {t(`cost.${k}`)}: {formatUsd(q.cost_breakdown[k], lang)}
+            </li>
+          ))}
+        </ul>
+        <p className="help">{t("costAssumptions")}</p>
+      </details>
       {canBuy && (
         <button type="button" className="button" onClick={() => onBuy(q.code)} data-testid={`buy-${q.code}`}>
           {t("buy")}
@@ -117,7 +139,7 @@ export default function BillingPage() {
   const { t, lang } = usePrefs();
   const { me } = useSession();
   const router = useRouter();
-  const [data, setData] = useState<{ entitlement: Entitlement; catalogue: Quote[]; payments: Payment[] } | null>(null);
+  const [data, setData] = useState<{ entitlement: Entitlement; catalogue: Quote[]; payments: Payment[]; provider: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const role = me?.org.role;
   const isAdmin = role === "owner" || role === "admin";
@@ -147,7 +169,8 @@ export default function BillingPage() {
   return (
     <div className="bento enter">
       <p className="notice span-12 test-mode" style={{ ["--i" as string]: 0 }} data-testid="test-mode">
-        <strong>{t("testMode")}.</strong> {t("testModeNote")}
+        <strong>{t("testMode")}.</strong>{" "}
+        {data?.provider === "stripe_test" ? t("testModeStripe") : t("testModeNote")}
       </p>
       {error && (
         <p className="alert span-12" role="alert" data-testid="billing-error">
@@ -195,7 +218,14 @@ export default function BillingPage() {
                           {t(`plan.${p.item}`)} · {formatUsd(p.amount_cents / 100, lang)}
                         </strong>
                         <span className="help">
-                          {t(`payStatus.${p.status}`)} · {formatTime(p.created_at, lang)} · <span dir="ltr">{p.provider}</span>
+                          {t(`payStatus.${p.status}`)} · {formatTime(p.created_at, lang)} ·{" "}
+                          <span data-testid="payment-provider">{t(`provider.${p.provider}`)}</span>
+                          {p.refunded_cents != null && (
+                            <>
+                              {" "}
+                              · {t("refunded")} {formatUsd(p.refunded_cents / 100, lang)}
+                            </>
+                          )}
                         </span>
                       </div>
                       <div className="actions">

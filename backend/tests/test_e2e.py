@@ -174,7 +174,7 @@ def test_removing_the_domain_stops_a_running_run_mid_command(fixture_settings, s
         assert c.post(f"/api/domains/{d['id']}/verify", json={"method": "http"}).json()["status"] == "verified"
     finally:
         httpx.post(f"{shop_url}/__fixture/verification", content=b"")
-    run_id = start(c, shop_url + "/slow?s=60")
+    run_id = start(c, shop_url + "/slow?s=60", max_steps=5, max_seconds=120)  # within any plan's limits
     runner, db = app.state.runner, app.state.db
     org_id = db.get_run(run_id)["org_id"]
     with runner.lock:
