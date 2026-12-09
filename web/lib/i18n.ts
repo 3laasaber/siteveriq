@@ -424,6 +424,13 @@ const en = {
   "ai.reason.rate_limited": "Rate limited. Try again later.",
   "ai.reason.api_error": "The API returned an error.",
   "ai.reason.network": "The API could not be reached.",
+  "inbox.title": "Demo inbox",
+  "inbox.lead": "Email this preview would have sent. Preview only: real deployments send real email.",
+  "inbox.note": "This preview does not send real email. Confirmation, password reset and invitation messages are kept here so you can open their links on any device.",
+  "inbox.open": "Show messages",
+  "inbox.off": "The demo inbox is only available in preview deployments.",
+  "inbox.empty": "No messages for this address yet.",
+  "inbox.link": "Open the demo inbox",
 };
 
 export type Key = keyof typeof en;
@@ -852,6 +859,13 @@ const ar: Record<Key, string> = {
   "ai.reason.rate_limited": "تم تجاوز حد الطلبات. حاول لاحقًا.",
   "ai.reason.api_error": "أعادت الواجهة خطأ.",
   "ai.reason.network": "تعذّر الوصول إلى الواجهة.",
+  "inbox.title": "صندوق البريد التجريبي",
+  "inbox.lead": "الرسائل التي كانت ستُرسل من هذه النسخة. للمعاينة فقط: النسخ الحقيقية ترسل بريدًا حقيقيًا.",
+  "inbox.note": "هذه النسخة التجريبية لا ترسل بريدًا حقيقيًا. رسائل التأكيد واستعادة كلمة المرور والدعوات تُحفظ هنا لتفتح روابطها من أي جهاز.",
+  "inbox.open": "عرض الرسائل",
+  "inbox.off": "صندوق البريد التجريبي متاح فقط في نسخ المعاينة.",
+  "inbox.empty": "لا توجد رسائل لهذا العنوان بعد.",
+  "inbox.link": "افتح صندوق البريد التجريبي",
 };
 
 export const dictionaries: Record<Lang, Record<Key, string>> = { en, ar };

@@ -1,0 +1,12 @@
+**/node_modules
+**/.venv
+**/.next
+**/__pycache__
+**/*.egg-info
+**/.pytest_cache
+**/.siteveriq-data
+web/test-results
+web/playwright-report
+.git
+**/.env
+**/.env.*

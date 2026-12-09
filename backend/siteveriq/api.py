@@ -304,7 +304,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     # ---------- public ----------
     @app.get("/api/health")
     def health():
-        return {"status": "ok", "version": __version__}
+        return {"status": "ok", "version": __version__,
+                "demo_inbox": settings.dev_outbox and settings.mail_backend == "outbox"}
 
     @app.get("/api/auth/options")
     def auth_options():
@@ -535,6 +536,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
                        "max_concurrent_runs": settings.max_concurrent_runs,
                        "max_active_runs_per_org": settings.max_active_runs_per_org},
             "allowed_private_targets": settings.allowed_private_targets,
+            "dev_outbox": settings.dev_outbox and settings.mail_backend == "outbox",
         }
 
     def not_verified(host: str) -> dict:

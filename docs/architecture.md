@@ -102,6 +102,20 @@ Monitoring observes; it never changes a customer's site or DNS, and it never pro
 | Connection check (owners, once per 30 s): `models.retrieve`, which bills no tokens. Errors are mapped to: key rejected, no permission, model unavailable, rate limited, network | `ai_status.check_connection` | `test_connection_check_outcomes` (the real SDK over HTTP against a local stand-in for the API) |
 | Planner request: structured JSON output with the configured effort, untrusted site data framed as data, usage metered at list price and capped before each call | `planner.AnthropicPlanner` | `test_planner_through_the_real_sdk_sends_the_expected_request_and_meters_usage`, `test_planner.py` |
 
+## Preview / staging package
+`deploy/preview/` builds one container for hands-on review with synthetic data. It is not a production layout.
+
+- **Processes:** Next.js listens on `$PORT`. The API (`127.0.0.1:8000`) and the demo shop (`127.0.0.1:8100`) stay
+  inside the container, and the API starts its browser worker as usual.
+- **Gate:** `web/proxy.ts` (Next.js proxy) requires HTTP Basic credentials on every route, the `/api` rewrite
+  included, when `SITEVERIQ_PREVIEW_PASSWORD` is set. It does nothing when the variable is unset (development,
+  tests). `start.sh` refuses to start without it.
+- **Seed:** `python -m siteveriq.demo_seed` drives the public HTTP API, so demo data passes the same validation, CSRF
+  and tenancy checks as user actions. Emailed tokens are read from the dev outbox. It is recorded in
+  `demo-seeded.json` and is idempotent.
+- **Demo inbox:** `/inbox` reads `/api/dev/outbox`, which exists only when `SITEVERIQ_DEV_OUTBOX` is on with the
+  outbox mail backend. Links are shown on the browser's own origin.
+
 ## Known limits
 - Single-node: runs execute in API threads; no external queue. SQLite only.
 - Sign-up is open unless `SITEVERIQ_ALLOW_SIGNUP=false`. A user can belong to several organizations and switch.

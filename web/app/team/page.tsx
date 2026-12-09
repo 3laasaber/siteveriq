@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, api, type Invitation, type Member, type Org } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
+import { DemoInboxLink } from "@/components/DemoInboxLink";
 import { useSession } from "@/lib/session";
 import { formatTime } from "../ui";
 
@@ -173,6 +174,7 @@ export default function TeamPage() {
               <code className="share-link" dir="ltr" data-testid="invite-link">
                 {sent.accept_url}
               </code>
+              <DemoInboxLink to={sent.email} />
             </div>
           )}
           <h3 style={{ marginTop: 20 }}>{t("pendingInvites")}</h3>
