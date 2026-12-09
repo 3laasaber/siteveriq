@@ -24,6 +24,7 @@ const PATHS: Record<string, ReactNode> = {
   monitoring: <path d="M3 12h4l2.5-6 4 12 2.5-6H21" />,
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" strokeWidth={3} />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
   copy: <path d="M9 9h10v11H9zM5 15V4h10" />,
   report: <path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6" />,
 };

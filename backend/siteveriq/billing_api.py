@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from . import billing as bl
 from .config import Settings
+from .brand import BRAND
 
 
 class CheckoutRequest(BaseModel):
@@ -326,7 +327,7 @@ def register_billing_routes(app: FastAPI, d: BillingDeps, billing: Billing) -> N
             "metadata[org_id]": pay["org_id"], "metadata[item]": pay["item"],
             "line_items[0][quantity]": "1", "line_items[0][price_data][currency]": "usd",
             "line_items[0][price_data][unit_amount]": str(item.price_cents),
-            "line_items[0][price_data][product_data][name]": f"SiteVeriq {item.code} (test mode)",
+            "line_items[0][price_data][product_data][name]": f"{BRAND} {item.code} (test mode)",
         }
         r = httpx.post("https://api.stripe.com/v1/checkout/sessions", data=form, auth=(key, ""), timeout=15)
         if r.status_code >= 300:

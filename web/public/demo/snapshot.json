@@ -1,0 +1,769 @@
+{
+ "provenance": {
+  "exported_at": 1796843665,
+  "run_id": "703c41c87f7247299fec70adc056ea70",
+  "planner": "heuristic",
+  "target": "synthetic demo shop with seeded defects (no real site was tested)",
+  "created_at": 1796842934.9713917,
+  "finished_at": 1796842974.201815,
+  "note": "Recorded from a real run of the product; screenshots are verified against their recorded SHA-256."
+ },
+ "run": {
+  "status": "completed",
+  "stop_reason": "no_more_actions",
+  "max_steps": 30,
+  "max_seconds": 240,
+  "usage": {
+   "ai_calls": 0,
+   "ai_cost_usd": 0.0,
+   "ai_fallbacks": 0,
+   "ai_input_tokens": 0,
+   "ai_output_tokens": 0,
+   "artifact_bytes": 492295,
+   "blocked_requests": 27,
+   "browser_seconds": 39.213,
+   "elapsed_seconds": 39.226,
+   "links_checked": 12,
+   "pages_observed": 28,
+   "skipped": [
+    {
+     "reason": "destructive-looking link not followed",
+     "url": "http://127.0.0.1:8100/admin/delete-all"
+    }
+   ],
+   "steps": 28,
+   "worker_rss_kb": 70748
+  }
+ },
+ "cost": {
+  "run_usd": 0.001618,
+  "ai_usd": 0.0,
+  "rates": {
+   "browser_second_usd": 4e-05,
+   "storage_mb_usd": 0.0001
+  },
+  "basis": "operator cost assumptions applied to the run's measured browser time and storage"
+ },
+ "steps": [
+  {
+   "idx": 1,
+   "rationale": "Open the target URL.",
+   "url": "http://127.0.0.1:8100/",
+   "status_code": 200,
+   "duration_ms": 921,
+   "screenshot": "step-001.jpg",
+   "screenshot_sha256": "2ae4ad1b8ef40b25348de8c74cf8c09f5d4cd16daed8d8bc32ed94d9662fff7c",
+   "kind": "visit",
+   "new_findings": 3
+  },
+  {
+   "idx": 2,
+   "rationale": "Highest priority (80) untested action: form_valid.",
+   "url": "http://127.0.0.1:8100/cart",
+   "status_code": 200,
+   "duration_ms": 784,
+   "screenshot": "step-002.jpg",
+   "screenshot_sha256": "a3aaba57ea9f654b3622fd0bec2d39e0bc9ee8686b6a7f1820eb4170370e424d",
+   "kind": "form_valid",
+   "new_findings": 1
+  },
+  {
+   "idx": 3,
+   "rationale": "Highest priority (70) untested action: visit.",
+   "url": "http://127.0.0.1:8100/cart",
+   "status_code": 200,
+   "duration_ms": 574,
+   "screenshot": "step-003.jpg",
+   "screenshot_sha256": "a3aaba57ea9f654b3622fd0bec2d39e0bc9ee8686b6a7f1820eb4170370e424d",
+   "kind": "visit",
+   "new_findings": 0
+  },
+  {
+   "idx": 4,
+   "rationale": "Highest priority (70) untested action: visit.",
+   "url": "http://127.0.0.1:8100/checkout",
+   "status_code": 200,
+   "duration_ms": 590,
+   "screenshot": "step-004.jpg",
+   "screenshot_sha256": "da0212a7291581f07e77418aef92b288f98e3178f00f07f139febe4a4e413f56",
+   "kind": "visit",
+   "new_findings": 1
+  },
+  {
+   "idx": 5,
+   "rationale": "Highest priority (75) untested action: form_valid.",
+   "url": "http://127.0.0.1:8100/checkout",
+   "status_code": 200,
+   "duration_ms": 908,
+   "screenshot": "step-005.jpg",
+   "screenshot_sha256": "268119c325b3bbdc20932d270c050042c6e6895858719a84c441eca661b6cce2",
+   "kind": "form_valid",
+   "new_findings": 0
+  },
+  {
+   "idx": 6,
+   "rationale": "Highest priority (50) untested action: visit.",
+   "url": "http://127.0.0.1:8100/cart",
+   "status_code": 200,
+   "duration_ms": 568,
+   "screenshot": "step-006.jpg",
+   "screenshot_sha256": "325ce4f9433219a55d52058ff4e221901457e4aff45672b462b6d99e8df2ccca",
+   "kind": "visit",
+   "new_findings": 0
+  },
+  {
+   "idx": 7,
+   "rationale": "Highest priority (50) untested action: visit.",
+   "url": "http://127.0.0.1:8100/checkout",
+   "status_code": 200,
+   "duration_ms": 592,
+   "screenshot": "step-007.jpg",
+   "screenshot_sha256": "da0212a7291581f07e77418aef92b288f98e3178f00f07f139febe4a4e413f56",
+   "kind": "visit",
+   "new_findings": 0
+  },
+  {
+   "idx": 8,
+   "rationale": "Highest priority (72) untested action: form_i18n.",
+   "url": "http://127.0.0.1:8100/checkout",
+   "status_code": 500,
+   "duration_ms": 779,
+   "screenshot": "step-008.jpg",
+   "screenshot_sha256": "153f7c0babbfbeac7ada162c6d4dd63f7b147bdc14e7ebbe191a8a7f80577f8b",
+   "kind": "form_i18n",
+   "new_findings": 1
+  },
+  {
+   "idx": 9,
+   "rationale": "Highest priority (50) untested action: visit.",
+   "url": "http://127.0.0.1:8100/cart",
+   "status_code": 200,
+   "duration_ms": 570,
+   "screenshot": "step-009.jpg",
+   "screenshot_sha256": "325ce4f9433219a55d52058ff4e221901457e4aff45672b462b6d99e8df2ccca",
+   "kind": "visit",
+   "new_findings": 0
+  },
+  {
+   "idx": 10,
+   "rationale": "Highest priority (50) untested action: visit.",
+   "url": "http://127.0.0.1:8100/checkout",
+   "status_code": 200,
+   "duration_ms": 582,
+   "screenshot": "step-010.jpg",
+   "screenshot_sha256": "da0212a7291581f07e77418aef92b288f98e3178f00f07f139febe4a4e413f56",
+   "kind": "visit",
+   "new_findings": 0
+  },
+  {
+   "idx": 11,
+   "rationale": "Highest priority (68) untested action: form_missing.",
+   "url": "http://127.0.0.1:8100/checkout",
+   "status_code": 422,
+   "duration_ms": 887,
+   "screenshot": "step-011.jpg",
+   "screenshot_sha256": "dca706c86b615de2533be13ebf8aee0cba850e3f7782e196d7ce272dac5fadbf",
+   "kind": "form_missing",
+   "new_findings": 0
+  },
+  {
+   "idx": 12,
+   "rationale": "Highest priority (50) untested action: visit.",
+   "url": "http://127.0.0.1:8100/cart",
+   "status_code": 200,
+   "duration_ms": 575,
+   "screenshot": "step-012.jpg",
+   "screenshot_sha256": "325ce4f9433219a55d52058ff4e221901457e4aff45672b462b6d99e8df2ccca",
+   "kind": "visit",
+   "new_findings": 0
+  },
+  {
+   "idx": 13,
+   "rationale": "Highest priority (50) untested action: visit.",
+   "url": "http://127.0.0.1:8100/checkout",
+   "status_code": 200,
+   "duration_ms": 598,
+   "screenshot": "step-013.jpg",
+   "screenshot_sha256": "da0212a7291581f07e77418aef92b288f98e3178f00f07f139febe4a4e413f56",
+   "kind": "visit",
+   "new_findings": 0
+  },
+  {
+   "idx": 14,
+   "rationale": "Highest priority (68) untested action: form_missing.",
+   "url": "http://127.0.0.1:8100/checkout",
+   "status_code": 200,
+   "duration_ms": 805,
+   "screenshot": "step-014.jpg",
+   "screenshot_sha256": "268119c325b3bbdc20932d270c050042c6e6895858719a84c441eca661b6cce2",
+   "kind": "form_missing",
+   "new_findings": 1
+  },
+  {
+   "idx": 15,
+   "rationale": "Highest priority (50) untested action: visit.",
+   "url": "http://127.0.0.1:8100/cart",
+   "status_code": 200,
+   "duration_ms": 572,
+   "screenshot": "step-015.jpg",
+   "screenshot_sha256": "325ce4f9433219a55d52058ff4e221901457e4aff45672b462b6d99e8df2ccca",
+   "kind": "visit",
+   "new_findings": 0
+  },
+  {
+   "idx": 16,
+   "rationale": "Highest priority (50) untested action: visit.",
+   "url": "http://127.0.0.1:8100/checkout",
+   "status_code": 200,
+   "duration_ms": 583,
+   "screenshot": "step-016.jpg",
+   "screenshot_sha256": "da0212a7291581f07e77418aef92b288f98e3178f00f07f139febe4a4e413f56",
+   "kind": "visit",
+   "new_findings": 0
+  },
+  {
+   "idx": 17,
+   "rationale": "Highest priority (68) untested action: form_missing.",
+   "url": "http://127.0.0.1:8100/checkout",
+   "status_code": 422,
+   "duration_ms": 784,
+   "screenshot": "step-017.jpg",
+   "screenshot_sha256": "63bc2c8f0c032cae455124c940a0ba6c19836d85a1299a95ded3bc163ed036e2",
+   "kind": "form_missing",
+   "new_findings": 0
+  },
+  {
+   "idx": 18,
+   "rationale": "Highest priority (50) untested action: visit.",
+   "url": "http://127.0.0.1:8100/cart",
+   "status_code": 200,
+   "duration_ms": 579,
+   "screenshot": "step-018.jpg",
+   "screenshot_sha256": "325ce4f9433219a55d52058ff4e221901457e4aff45672b462b6d99e8df2ccca",
+   "kind": "visit",
+   "new_findings": 0
+  },
+  {
+   "idx": 19,
+   "rationale": "Highest priority (50) untested action: visit.",
+   "url": "http://127.0.0.1:8100/checkout",
+   "status_code": 200,
+   "duration_ms": 584,
+   "screenshot": "step-019.jpg",
+   "screenshot_sha256": "da0212a7291581f07e77418aef92b288f98e3178f00f07f139febe4a4e413f56",
+   "kind": "visit",
+   "new_findings": 0
+  },
+  {
+   "idx": 20,
+   "rationale": "Highest priority (40) untested action: visit.",
+   "url": "http://127.0.0.1:8100/about",
+   "status_code": 200,
+   "duration_ms": 584,
+   "screenshot": "step-020.jpg",
+   "screenshot_sha256": "1ad2d43def0ec58243abdcf51ead1ab5e0bc482621f247c90a0519ddcdf7ad23",
+   "kind": "visit",
+   "new_findings": 0
+  },
+  {
+   "idx": 21,
+   "rationale": "Highest priority (40) untested action: visit.",
+   "url": "http://127.0.0.1:8100/contact",
+   "status_code": 200,
+   "duration_ms": 588,
+   "screenshot": "step-021.jpg",
+   "screenshot_sha256": "c32cdee297f0680710871c7546f0ead036a15eb78b33a46d7f764d3d4a724108",
+   "kind": "visit",
+   "new_findings": 0
+  },
+  {
+   "idx": 22,
+   "rationale": "Highest priority (75) untested action: form_valid.",
+   "url": "http://127.0.0.1:8100/contact",
+   "status_code": 200,
+   "duration_ms": 765,
+   "screenshot": "step-022.jpg",
+   "screenshot_sha256": "cddfcd00bfed496a7d38e64ed5ee4183ce2a8dc831c9a66d1b1d7ac334e21b41",
+   "kind": "form_valid",
+   "new_findings": 0
+  },
+  {
+   "idx": 23,
+   "rationale": "Highest priority (40) untested action: visit.",
+   "url": "http://127.0.0.1:8100/product/1",
+   "status_code": 200,
+   "duration_ms": 582,
+   "screenshot": "step-023.jpg",
+   "screenshot_sha256": "39696c19868275ae8bd1cbec3e7127505e740438ca30eb9a7e195c0e638ea432",
+   "kind": "visit",
+   "new_findings": 0
+  },
+  {
+   "idx": 24,
+   "rationale": "Highest priority (40) untested action: visit.",
+   "url": "http://127.0.0.1:8100/product/2",
+   "status_code": 200,
+   "duration_ms": 566,
+   "screenshot": "step-024.jpg",
+   "screenshot_sha256": "16be0ad560f613f29f2e88cba57617817b3a9cc4c4c042b133d7cc9c12d7c8ef",
+   "kind": "visit",
+   "new_findings": 1
+  },
+  {
+   "idx": 25,
+   "rationale": "Highest priority (40) untested action: visit.",
+   "url": "http://127.0.0.1:8100/product/3",
+   "status_code": 200,
+   "duration_ms": 568,
+   "screenshot": "step-025.jpg",
+   "screenshot_sha256": "cb6f777c10b7ce178c70c7de2ed8952d7392c242ad0d7c96a8e6635443c7b775",
+   "kind": "visit",
+   "new_findings": 0
+  },
+  {
+   "idx": 26,
+   "rationale": "Highest priority (40) untested action: visit.",
+   "url": "http://127.0.0.1:8100/product/3",
+   "status_code": 302,
+   "duration_ms": 93,
+   "screenshot": "step-026.jpg",
+   "screenshot_sha256": "386047ba50f29d9a7c85638c85fcbc89a84b9ca69631da58a43102bb64816afe",
+   "kind": "visit",
+   "new_findings": 1
+  },
+  {
+   "idx": 27,
+   "rationale": "Highest priority (30) untested action: visit.",
+   "url": "http://127.0.0.1:8100/?lang=ar",
+   "status_code": 200,
+   "duration_ms": 628,
+   "screenshot": "step-027.jpg",
+   "screenshot_sha256": "699465724381827f7038fb2950f5bb0846b38c0afecb2c0d5bfd42222a0d5e3c",
+   "kind": "visit",
+   "new_findings": 0
+  },
+  {
+   "idx": 28,
+   "rationale": "Highest priority (30) untested action: visit.",
+   "url": "http://127.0.0.1:8100/?lang=en",
+   "status_code": 200,
+   "duration_ms": 588,
+   "screenshot": "step-028.jpg",
+   "screenshot_sha256": "2ae4ad1b8ef40b25348de8c74cf8c09f5d4cd16daed8d8bc32ed94d9662fff7c",
+   "kind": "visit",
+   "new_findings": 0
+  }
+ ],
+ "findings": [
+  {
+   "fingerprint": "577082e464addf96006eb341",
+   "kind": "business_logic_subtotal",
+   "severity": "high",
+   "url": "http://127.0.0.1:8100/cart",
+   "step_idx": 2,
+   "occurrences": 2,
+   "text": {
+    "en": {
+     "title": "Cart subtotal does not equal the sum of line totals",
+     "detail": "Sum of 1 line totals is 25.00, but 'Subtotal' shows 12.50."
+    },
+    "ar": {
+     "title": "المجموع الفرعي للسلة لا يساوي مجموع إجماليات الأسطر",
+     "detail": "مجموع 1 من إجماليات الأسطر هو 25.00، لكن 'Subtotal' يعرض 12.50."
+    }
+   },
+   "evidence": {
+    "actual": "12.50",
+    "expected": "25.00",
+    "line_totals": [
+     "25.00"
+    ],
+    "row": [
+     "Subtotal",
+     "12.50 USD"
+    ],
+    "screenshot": "step-002.jpg"
+   }
+  },
+  {
+   "fingerprint": "4a320f12297049e1fec0567a",
+   "kind": "form_required_not_enforced",
+   "severity": "high",
+   "url": "http://127.0.0.1:8100/checkout",
+   "step_idx": 14,
+   "occurrences": 1,
+   "text": {
+    "en": {
+     "title": "Required field 'Email *' is not enforced",
+     "detail": "The field is marked required but the form was accepted with it empty (HTTP 200, no error shown)."
+    },
+    "ar": {
+     "title": "الحقل الإلزامي 'Email *' غير مُطبَّق",
+     "detail": "الحقل مُعلَّم كإلزامي لكن النموذج قُبل وهو فارغ (HTTP 200، دون عرض أي خطأ)."
+    }
+   },
+   "evidence": {
+    "omitted_field": {
+     "label": "Email *",
+     "name": "email",
+     "selector": "#email"
+    },
+    "page_text_excerpt": "HomeCartAbout Contactالعربية Order confirmed Thank you. Order reference DEMO-0001. Shipping policy · Partner · Delete all data · Status page",
+    "page_title": "Order confirmed - SiteVeriq Demo Shop",
+    "screenshot": "step-014.jpg",
+    "status": 200
+   }
+  },
+  {
+   "fingerprint": "04f60ed25335d108500458cc",
+   "kind": "form_submit_error",
+   "severity": "high",
+   "url": "http://127.0.0.1:8100/checkout",
+   "step_idx": 8,
+   "occurrences": 1,
+   "text": {
+    "en": {
+     "title": "Form crashes on Arabic / non-ASCII input",
+     "detail": "Submitting post http://127.0.0.1:8100/checkout [address,country,email,fullname,phone] (i18n) returned HTTP 500."
+    },
+    "ar": {
+     "title": "النموذج ينهار عند إدخال نص عربي / غير ASCII",
+     "detail": "إرسال post http://127.0.0.1:8100/checkout [address,country,email,fullname,phone] ‏(i18n) أعاد HTTP 500."
+    }
+   },
+   "evidence": {
+    "screenshot": "step-008.jpg",
+    "status": 500,
+    "values_sent": {
+     "#address": "12 Test Street",
+     "#country": "EG",
+     "#email": "qa.buyer@example.test",
+     "#fullname": "ليلى حسن",
+     "body > main > form > p:nth-of-type(3) > input": "+15550100"
+    },
+    "variant": "i18n"
+   }
+  },
+  {
+   "fingerprint": "decec06c921e09f7642fa750",
+   "kind": "a11y_field_label",
+   "severity": "medium",
+   "url": "http://127.0.0.1:8100/checkout",
+   "step_idx": 4,
+   "occurrences": 6,
+   "text": {
+    "en": {
+     "title": "Form field has no accessible label",
+     "detail": "WCAG 1.3.1/4.1.2: field 'phone' has no label (placeholder 'Phone' is not a label)."
+    },
+    "ar": {
+     "title": "حقل نموذج بلا تسمية قابلة للوصول",
+     "detail": "WCAG 1.3.1/4.1.2: الحقل 'phone' بلا تسمية (النص التوضيحي 'Phone' ليس تسمية)."
+    }
+   },
+   "evidence": {
+    "name": "phone",
+    "screenshot": "step-004.jpg",
+    "selector": "body > main > form > p:nth-of-type(3) > input"
+   }
+  },
+  {
+   "fingerprint": "d3aa55a51c3055343193da56",
+   "kind": "a11y_img_alt",
+   "severity": "medium",
+   "url": "http://127.0.0.1:8100/",
+   "step_idx": 1,
+   "occurrences": 3,
+   "text": {
+    "en": {
+     "title": "Image has no alt attribute",
+     "detail": "WCAG 1.1.1: image /static/p3.svg has no alt text."
+    },
+    "ar": {
+     "title": "صورة بلا سمة alt",
+     "detail": "WCAG 1.1.1: الصورة /static/p3.svg بلا نص بديل."
+    }
+   },
+   "evidence": {
+    "screenshot": "step-001.jpg",
+    "selector": "body > main > div:nth-of-type(3) > img",
+    "src": "http://127.0.0.1:8100/static/p3.svg"
+   }
+  },
+  {
+   "fingerprint": "c085e0bbad367f097cd580d0",
+   "kind": "broken_link",
+   "severity": "medium",
+   "url": "http://127.0.0.1:8100/shipping",
+   "step_idx": null,
+   "occurrences": 1,
+   "text": {
+    "en": {
+     "title": "Broken link (HTTP 404)",
+     "detail": "Link to /shipping returns HTTP 404."
+    },
+    "ar": {
+     "title": "رابط معطّل (HTTP 404)",
+     "detail": "الرابط إلى /shipping يعيد HTTP 404."
+    }
+   },
+   "evidence": {
+    "found_on": "http://127.0.0.1:8100/",
+    "status": 404
+   }
+  },
+  {
+   "fingerprint": "c61044f08fc0f44cb5cf04e5",
+   "kind": "js_error",
+   "severity": "medium",
+   "url": "http://127.0.0.1:8100/product/2",
+   "step_idx": 24,
+   "occurrences": 1,
+   "text": {
+    "en": {
+     "title": "Uncaught JavaScript error",
+     "detail": "renderReviews is not defined"
+    },
+    "ar": {
+     "title": "خطأ JavaScript غير مُعالَج",
+     "detail": "renderReviews is not defined"
+    }
+   },
+   "evidence": {
+    "error": "renderReviews is not defined",
+    "screenshot": "step-024.jpg"
+   }
+  },
+  {
+   "fingerprint": "74591a9888c95bf93ea4ba4a",
+   "kind": "broken_resource",
+   "severity": "low",
+   "url": "http://127.0.0.1:8100/",
+   "step_idx": 1,
+   "occurrences": 26,
+   "text": {
+    "en": {
+     "title": "Resource failed with HTTP 404",
+     "detail": "image /static/logo.png returned HTTP 404 on /."
+    },
+    "ar": {
+     "title": "فشل تحميل مورد برمز HTTP 404",
+     "detail": "المورد image ‏/static/logo.png أعاد HTTP 404 في /."
+    }
+   },
+   "evidence": {
+    "resource": {
+     "resource_type": "image",
+     "status": 404,
+     "url": "http://127.0.0.1:8100/static/logo.png"
+    }
+   }
+  },
+  {
+   "fingerprint": "626fdfd2bc9e3120108c1d9d",
+   "kind": "egress_blocked",
+   "severity": "info",
+   "url": "http://127.0.0.1:8100/",
+   "step_idx": 1,
+   "occurrences": 26,
+   "text": {
+    "en": {
+     "title": "Out-of-scope request blocked",
+     "detail": "script request to tracker.example-cdn.test was blocked by scope enforcement (route)."
+    },
+    "ar": {
+     "title": "حُظر طلب خارج النطاق",
+     "detail": "حُظر طلب script إلى tracker.example-cdn.test بواسطة ضبط النطاق (route)."
+    }
+   },
+   "evidence": {
+    "page": "/",
+    "request": {
+     "layer": "route",
+     "resource_type": "script",
+     "url": "https://tracker.example-cdn.test/pixel.js"
+    }
+   }
+  },
+  {
+   "fingerprint": "70f2d12c21dd5cbf88b08d5c",
+   "kind": "egress_blocked",
+   "severity": "info",
+   "url": "http://127.0.0.1:8100/product/3",
+   "step_idx": 26,
+   "occurrences": 1,
+   "text": {
+    "en": {
+     "title": "Out-of-scope request blocked",
+     "detail": "document request to 169.254.169.254 was blocked by scope enforcement (dns_pin)."
+    },
+    "ar": {
+     "title": "حُظر طلب خارج النطاق",
+     "detail": "حُظر طلب document إلى 169.254.169.254 بواسطة ضبط النطاق (dns_pin)."
+    }
+   },
+   "evidence": {
+    "page": "/product/3",
+    "request": {
+     "layer": "dns_pin",
+     "resource_type": "document",
+     "url": "http://169.254.169.254/latest/meta-data/"
+    }
+   }
+  }
+ ],
+ "defects": [
+  {
+   "key": "cart_subtotal_ignores_quantity",
+   "description": "Cart subtotal sums unit prices and ignores quantities.",
+   "found": true,
+   "finding": "577082e464addf96006eb341"
+  },
+  {
+   "key": "checkout_500_non_ascii_name",
+   "description": "Checkout crashes (HTTP 500) when the name contains non-ASCII (e.g. Arabic) text.",
+   "found": true,
+   "finding": "04f60ed25335d108500458cc"
+  },
+  {
+   "key": "checkout_email_not_enforced",
+   "description": "Email is marked required (*) but an order without email is accepted.",
+   "found": true,
+   "finding": "4a320f12297049e1fec0567a"
+  },
+  {
+   "key": "broken_shipping_link",
+   "description": "Footer link /shipping returns 404.",
+   "found": true,
+   "finding": "c085e0bbad367f097cd580d0"
+  },
+  {
+   "key": "missing_image_alt",
+   "description": "One product image has no alt attribute.",
+   "found": true,
+   "finding": "d3aa55a51c3055343193da56"
+  },
+  {
+   "key": "phone_field_unlabelled",
+   "description": "Checkout phone field has only a placeholder, no label.",
+   "found": true,
+   "finding": "decec06c921e09f7642fa750"
+  },
+  {
+   "key": "product_js_error",
+   "description": "Product 2 page throws an uncaught JavaScript error.",
+   "found": true,
+   "finding": "c61044f08fc0f44cb5cf04e5"
+  },
+  {
+   "key": "missing_logo_asset",
+   "description": "Header logo /static/logo.png returns 404.",
+   "found": true,
+   "finding": "74591a9888c95bf93ea4ba4a"
+  }
+ ],
+ "monitor": {
+  "status": "up",
+  "latest": {
+   "at": 1796842974.3012536,
+   "issues": [
+    {
+     "key": "header:csp",
+     "params": {},
+     "severity": "warning"
+    },
+    {
+     "key": "header:nosniff",
+     "params": {},
+     "severity": "info"
+    },
+    {
+     "key": "header:frame",
+     "params": {},
+     "severity": "warning"
+    },
+    {
+     "key": "header:referrer",
+     "params": {},
+     "severity": "info"
+    }
+   ]
+  },
+  "recommendations": [
+   {
+    "key": "header:csp",
+    "status": "approved",
+    "proposal": {
+     "change": "Content-Security-Policy-Report-Only: default-src 'self'; frame-ancestors 'self'",
+     "rollback": "Remove the Content-Security-Policy-Report-Only header.",
+     "note": "Report-only first: browsers report violations but block nothing. Enforce only after reviewing reports."
+    },
+    "events": [
+     {
+      "action": "proposed",
+      "to_status": "proposed",
+      "note": null,
+      "at": 1796842974.3012536
+     },
+     {
+      "action": "approve",
+      "to_status": "approved",
+      "note": "Demo: start in report-only mode, review reports for a week.",
+      "at": 1796842974.3151522
+     }
+    ]
+   },
+   {
+    "key": "header:frame",
+    "status": "proposed",
+    "proposal": {
+     "change": "X-Frame-Options: SAMEORIGIN",
+     "rollback": "Remove the X-Frame-Options header.",
+     "note": "Prevents other sites from framing your pages (clickjacking). Use DENY if you never frame them yourself."
+    },
+    "events": [
+     {
+      "action": "proposed",
+      "to_status": "proposed",
+      "note": null,
+      "at": 1796842974.3012536
+     }
+    ]
+   },
+   {
+    "key": "header:nosniff",
+    "status": "proposed",
+    "proposal": {
+     "change": "X-Content-Type-Options: nosniff",
+     "rollback": "Remove the X-Content-Type-Options header.",
+     "note": "Stops browsers from guessing content types."
+    },
+    "events": [
+     {
+      "action": "proposed",
+      "to_status": "proposed",
+      "note": null,
+      "at": 1796842974.3012536
+     }
+    ]
+   },
+   {
+    "key": "header:referrer",
+    "status": "proposed",
+    "proposal": {
+     "change": "Referrer-Policy: strict-origin-when-cross-origin",
+     "rollback": "Remove the Referrer-Policy header.",
+     "note": "Stops full URLs, which may contain private data, from leaking to other sites."
+    },
+    "events": [
+     {
+      "action": "proposed",
+      "to_status": "proposed",
+      "note": null,
+      "at": 1796842974.3012536
+     }
+    ]
+   }
+  ]
+ }
+}

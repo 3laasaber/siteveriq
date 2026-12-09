@@ -48,6 +48,21 @@ test("start a run from the UI, watch it live, and inspect real evidence", async 
   await page.screenshot({ path: "test-results/run-completed-en.png", fullPage: false });
   await axe(page);
 
+  // Scan timeline: one bead per recorded step; the viewer opens on the worst finding and follows selection.
+  const beads = page.getByTestId("run-timeline").getByTestId("timeline-step");
+  await expect(beads).toHaveCount(await page.getByTestId("steps").locator("> li").count());
+  const viewer = page.getByTestId("run-timeline").getByTestId("evidence-viewer");
+  await expect(viewer.locator(".badge.sev-high")).toBeVisible();
+  const pressed = page.getByTestId("run-timeline").locator('[aria-pressed="true"]');
+  await pressed.focus();
+  await page.keyboard.press("Home");
+  await expect(pressed).toHaveText(/^1\b/);
+  await expect(viewer).toContainText("Step 1");
+  const shot = viewer.locator("img");
+  await expect(shot).toBeVisible();
+  expect(await shot.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(100);
+  await expect(viewer).toContainText("SHA-256");
+
   // Arabic + RTL, persisted across reload.
   await page.getByTestId("lang-toggle").click();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");

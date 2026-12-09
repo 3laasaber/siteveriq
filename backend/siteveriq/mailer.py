@@ -18,6 +18,7 @@ import ssl
 from dataclasses import dataclass
 from email.message import EmailMessage
 from typing import Protocol
+from .brand import BRAND
 
 
 class MailError(RuntimeError):
@@ -121,23 +122,23 @@ def make_mailer(backend: str, db) -> Mailer:
 # ---------- message templates (English + Arabic in one message) ----------
 def verify_mail(to: str, link: str) -> Mail:
     return Mail(to, "Confirm your email · تأكيد بريدك الإلكتروني", (
-        f"Confirm your email address for SiteVeriq:\n{link}\n\nThis link expires in 24 hours. "
+        f"Confirm your email address for {BRAND}:\n{link}\n\nThis link expires in 24 hours. "
         "If you did not create an account, ignore this message.\n\n"
-        f"أكّد بريدك الإلكتروني في SiteVeriq:\n{link}\n\nتنتهي صلاحية الرابط خلال 24 ساعة. "
+        f"أكّد بريدك الإلكتروني في {BRAND}:\n{link}\n\nتنتهي صلاحية الرابط خلال 24 ساعة. "
         "إذا لم تنشئ حسابًا، تجاهل هذه الرسالة.\n"), "verify")
 
 
 def reset_mail(to: str, link: str) -> Mail:
     return Mail(to, "Reset your password · إعادة تعيين كلمة المرور", (
-        f"Someone asked to reset the SiteVeriq password for this address:\n{link}\n\n"
+        f"Someone asked to reset the {BRAND} password for this address:\n{link}\n\n"
         "The link expires in 1 hour and works once. If it was not you, ignore this message; "
         "your password stays the same.\n\n"
-        f"طُلبت إعادة تعيين كلمة مرور SiteVeriq لهذا العنوان:\n{link}\n\n"
+        f"طُلبت إعادة تعيين كلمة مرور {BRAND} لهذا العنوان:\n{link}\n\n"
         "تنتهي صلاحية الرابط خلال ساعة ويعمل مرة واحدة. إن لم تكن أنت، تجاهل الرسالة؛ كلمة مرورك لن تتغير.\n"), "reset")
 
 
 def invite_mail(to: str, org_name: str, inviter: str, link: str) -> Mail:
-    return Mail(to, f"Join {org_name} on SiteVeriq · انضم إلى {org_name}", (
-        f"{inviter} invited you to the {org_name} workspace on SiteVeriq:\n{link}\n\n"
+    return Mail(to, f"Join {org_name} on {BRAND} · انضم إلى {org_name}", (
+        f"{inviter} invited you to the {org_name} workspace on {BRAND}:\n{link}\n\n"
         "The invitation expires in 7 days.\n\n"
-        f"دعاك {inviter} إلى مساحة عمل {org_name} في SiteVeriq:\n{link}\n\nتنتهي صلاحية الدعوة خلال 7 أيام.\n"), "invite")
+        f"دعاك {inviter} إلى مساحة عمل {org_name} في {BRAND}:\n{link}\n\nتنتهي صلاحية الدعوة خلال 7 أيام.\n"), "invite")

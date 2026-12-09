@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from .budget import BudgetMeter, token_cost_usd
 from .config import AISettings
 from .scope import Target, looks_destructive, normalize_url, same_origin
+from .brand import BRAND
 
 ARABIC_NAME = "ليلى حسن"
 SENSITIVE_FIELD = re.compile(r"pass(word)?|card|cc-|cvv|cvc|iban|ssn|otp|pin\b|secret|token", re.I)
@@ -93,8 +94,8 @@ def synthetic_value(field: dict, *, arabic: bool = False) -> str | bool | None:
     if "name" in hint:
         return ARABIC_NAME if arabic else "Layla Hassan"
     if field.get("tag") == "textarea" or "message" in hint or "comment" in hint:
-        return "رسالة اختبار من SiteVeriq" if arabic else "Synthetic QA message from SiteVeriq."
-    return "اختبار" if arabic else "SiteVeriq test"
+        return f"رسالة اختبار من {BRAND}" if arabic else f"Synthetic QA message from {BRAND}."
+    return "اختبار" if arabic else f"{BRAND} test"
 
 
 def _form_values(form: dict, *, arabic: bool = False, omit: str | None = None) -> dict:

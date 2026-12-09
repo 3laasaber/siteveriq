@@ -9,6 +9,7 @@ Last updated: 2026-12-09. Only measured, reproducible results are recorded here.
 | 4 — Defensive monitoring, release gates (#4) | Passive monitoring and shadow-mode recommendations in PR #9 (draft). Release gates still open. |
 | AI API readiness | PR #10 (draft): ready to connect, no key configured, nothing spent. |
 | Preview / staging package | Branch `claude/m6-preview-staging`: container verified locally. **Not deployed anywhere**; hosting needs owner approval. |
+| IronEye rebrand and redesign (#12) | Branch `claude/m7-ironeye` (stacked on the preview branch): brand, landing, live demo, scan timeline. Verified locally; final design approval is the owner's. |
 
 No public deployment, live integrations, paid services or real payments exist.
 
@@ -544,6 +545,58 @@ Verification (local, after merging the M2–M5 review fixes):
 - `pytest` gives **237 passed**.
 - `playwright` gives **29 passed**. One run first failed because the preview container (host network) was holding
   the API port, so the suite reused a sign-up-closed API. With the container stopped, all tests passed.
+
+## IronEye rebrand and redesign (2026-12-09, local; branch `claude/m7-ironeye`, issue #12)
+Status: **implemented and verified locally; not deployed.** Visual approval is the owner's, after hands-on review.
+Evidence: `docs/evidence/ironeye/README.md`.
+
+What changed:
+- **Name.** Customer-facing text uses IronEye: UI in English and Arabic, page titles and metadata, email, report
+  footers, the sandbox product name and the preview gate realm. The name comes from `SITEVERIQ_BRAND_NAME` (API)
+  and `NEXT_PUBLIC_BRAND_NAME` (web).
+  - Kept for compatibility: repository and package names, deployment identifiers, the `SiteVeriq-Signature`
+    webhook header, the `_siteveriq` TXT record, `siteveriq-verify=` tokens, `/.well-known/siteveriq-verify.txt`,
+    User-Agents and the `sv-prefs-v1` storage key. Existing domain proofs and webhooks keep working.
+  - System recommendations are now stored with the actor `system` and shown under the current brand. Rows written
+    before the change, as "SiteVeriq", are shown the same way.
+- **Identity.** An original eye-in-shield mark (`IronEyeMark`, `app/icon.svg`) and a new default palette,
+  `ironeye`, in light, dark and OLED. The existing palettes and custom accents are unchanged.
+- **Landing (`/welcome`).** Signed-out visitors to `/` are sent here. Signing out still goes to the sign-in page.
+  - The lens is CSS 3D with layered SVG (no WebGL library). It stops with reduced motion.
+  - A scroll story built on IntersectionObserver; content is fully visible without JavaScript.
+- **Live demo from a real run.** `python -m siteveriq.demo_snapshot` exports a finished run of the seeded demo shop:
+  - findings, steps and measured cost
+  - screenshots, each checked against the SHA-256 recorded at capture
+  - for every seeded defect, the finding that caught it, or "missed"
+
+  The committed snapshot caught 8 of 8 defects in 28 steps and 39 s, with a run cost of $0.001618 at the operator's
+  cost assumptions and no AI spend.
+- **Command center.** The run page has a scan timeline: one bead per browser step, coloured by its worst finding.
+  It is keyboard operable and RTL-aware, and drives an evidence viewer (screenshot, HTTP status, duration, SHA-256,
+  findings at that step).
+
+Bugs found while verifying:
+- The signed-out redirect sent people who had just signed out to the landing. Fixed: only a fresh visit goes there.
+- A generic `.dot` class in the new timeline hollowed the overview's severity dots. Renamed to `.tl-dot`; seen in
+  the screenshots before the fix and corrected in `after/`.
+- Chapter images overflowed at 360 px. Fixed; `landing.spec.ts` checks for overflow at 360, 390 and 430 px.
+
+Verification (local):
+- `pytest` gives **243 passed**. New: `test_brand.py`, and `test_demo_snapshot.py` (a defect that no finding shows
+  is exported as missed; the committed images still match their hashes; every seeded defect has a rule).
+  `test_tenancy.py` now expects the new default palette.
+- `playwright` gives **34 passed**. New: `landing.spec.ts` (5 tests: axe in light English and dark Arabic, phone
+  overflow, reduced motion, keyboard timeline, signed-in entry). `run.spec.ts` drives the run-page timeline, and
+  `design.spec.ts` adds the IronEye palette to the axe matrix.
+- Screenshots before and after at 360, 390, 430 and 1440 px (Arabic at 390 and 1440), two recordings, and
+  throttled LCP, CLS and JS sizes. Shared JS grew by about 6–16 KB; LCP changes are within noise and are not
+  claimed as a speed-up.
+
+Not verified:
+- Real iPhone hardware or Safari (Chromium only).
+- Any public host (nothing is deployed).
+- The Bataa reference site could not be reached: the proxy answered 403 and DNS gave ENOTFOUND. It was not
+  inspected, and no comparison with it is claimed.
 
 ## Required evidence per milestone
 - PR and commit links
