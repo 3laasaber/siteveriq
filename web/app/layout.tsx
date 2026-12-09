@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Shell } from "@/components/Shell";
 import { PrefsProvider, prefsBootScript } from "@/lib/prefs";
+import { SessionProvider } from "@/lib/session";
 // Self-hosted, OFL-licensed fonts (no third-party font requests at runtime).
 import "@fontsource-variable/inter/wght.css";
 import "@fontsource/ibm-plex-sans-arabic/arabic-400.css";
@@ -29,7 +30,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body>
         <PrefsProvider>
           {/* The shell persists across navigations; only page content re-enters. */}
-          <Shell>{children}</Shell>
+          <SessionProvider>
+            <Shell>{children}</Shell>
+          </SessionProvider>
         </PrefsProvider>
       </body>
     </html>

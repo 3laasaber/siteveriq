@@ -1,5 +1,6 @@
 import { defineConfig } from "@playwright/test";
 import path from "node:path";
+import { AUTH_FILE } from "./e2e/helpers";
 
 const backend = path.resolve(__dirname, "../backend");
 const python = process.env.SITEVERIQ_PYTHON ?? path.join(backend, ".venv/bin/python");
@@ -12,6 +13,17 @@ export default defineConfig({
   workers: 1,
   reporter: [["list"]],
   use: { baseURL: "http://127.0.0.1:3000", trace: "off", screenshot: "only-on-failure" },
+  // Keep snapshot names independent of the project name.
+  snapshotPathTemplate: "{testDir}/{testFilePath}-snapshots/{arg}-{platform}{ext}",
+  projects: [
+    { name: "setup", testMatch: /auth\.setup\.ts/ },
+    {
+      name: "chromium",
+      testMatch: /.*\.spec\.ts/,
+      dependencies: ["setup"],
+      use: { storageState: AUTH_FILE },
+    },
+  ],
   webServer: [
     {
       command: `${python} -m uvicorn demo_shop.app:app --host 127.0.0.1 --port 8100 --log-level warning`,

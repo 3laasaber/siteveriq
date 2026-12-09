@@ -432,3 +432,37 @@ pre { overflow-x: auto; }
 [data-motion="reduce"] *, [data-motion="reduce"] *::before, [data-motion="reduce"] *::after {
   animation: none !important; transition: none !important; scroll-behavior: auto !important;
 }
+
+/* ---- Sign-in / sign-up ---- */
+.auth-shell { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr; }
+.auth-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) var(--s4); }
+.auth-brand { display: inline-flex; align-items: center; gap: var(--s2); font-weight: 750; }
+.auth-main { display: grid; place-items: start center; padding: var(--s4) var(--s3) var(--s6, 48px); }
+.auth-card { width: min(100%, 440px); margin-top: clamp(8px, 6vh, 64px); }
+.auth-card h1 { font-size: var(--fs-xl, 1.6rem); margin: 0 0 6px; }
+.auth-form { display: grid; gap: 14px; margin-top: 18px; }
+.auth-form .button { width: 100%; justify-content: center; }
+.auth-switch { margin: 18px 0 0; color: var(--muted); }
+.auth-switch a { color: var(--accent); font-weight: 650; }
+.notice { border-inline-start: 4px solid var(--accent); padding: 10px 14px; background: var(--surface-2); border-radius: var(--radius-sm); margin: 12px 0; }
+.alert:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---- Account controls in the app bar ---- */
+.org-chip {
+  display: inline-flex; align-items: center; max-width: 18ch; min-height: 36px; padding: 0 12px;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface);
+  font-size: var(--fs-sm, 0.86rem); font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.icon-button {
+  display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--text);
+  cursor: pointer; transition: border-color .2s ease, background-color .2s ease;
+}
+.icon-button:hover { border-color: var(--accent); }
+.icon-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.account-list { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 12px 0 16px; }
+.account-list dt { color: var(--muted); }
+.account-list dd { margin: 0; overflow-wrap: anywhere; }
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.check input { width: 20px; height: 20px; }
+@media (max-width: 760px) { .org-chip { display: none; } }

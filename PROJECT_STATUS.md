@@ -139,8 +139,57 @@ Evidence (all produced by the test suite from a real fixture run):
 Not yet verified:
 - visual regression for full pages (only the switch has pixel baselines)
 
-Not done yet in M2: authentication, tenant-isolated data and tests, server-side per-user preferences, org branding,
-white-label reports, localized finding text. Preferences are stored in the browser only.
+## Milestone 2 — accounts, tenant isolation, server-side preferences, branding, localized findings (2026-12-09, local)
+Status: **implemented and tested locally, not accepted**. This responds to the supervisor's request to put
+commercial workspace security ahead of further cosmetic work. Design-baseline acceptance (above) is unchanged.
+
+What exists now (all real, nothing simulated):
+- **Accounts:**
+  - Sign-up creates a user and a new organization (the user is its owner). Sign-in and sign-out, in English and
+    Arabic.
+  - Signed-out visitors are sent to sign-in, then back to the page they asked for (same-site paths only).
+  - Sign-up can be closed with `SITEVERIQ_ALLOW_SIGNUP=false`.
+- **Tenant isolation, server-side:**
+  - Runs, run detail, reports (JSON and HTML), screenshots, overview, run lists and cancellation all require a
+    session and are scoped to the caller's organization.
+  - A run from another organization answers 404, the same as an unknown id.
+  - Each organization has its own active-run cap.
+- **Preferences:** stored per user on the server and validated there, including the WCAG AA rule for custom
+  accents. They follow the user to a new browser. A change made just before a reload is not overwritten by the
+  older server copy.
+- **Organization branding:** owners and admins can set the name, report accent (contrast-checked on both client and
+  server), report footer and white label. Members cannot. A shareable HTML report has escaped content, a CSP that
+  allows no scripts, and English or Arabic (RTL).
+- **Localized findings:** checks store a message key and its parameters. English and Arabic text come from one
+  catalogue, and the run page and reports show the reader's language.
+
+Security controls and the tests that cover each are listed in `docs/architecture.md` ("Accounts and tenancy").
+
+Verification (local, this branch):
+- **Backend:** `pytest` gives **94 passed**.
+  - `test_tenancy.py` discovers every run route from the app, so a new route without a cross-tenant test fails.
+    For each route it checks another tenant gets 404, that this is indistinguishable from an unknown id, scoped
+    lists and overview, cancel, anonymous 401, membership revocation and the per-org cap.
+  - `test_auth.py` covers hashing, cookie flags, hash-only token storage, expiry, logout revocation, forged cookies,
+    CSRF, the login throttle, and prefs and branding validation.
+  - Mutation check: removing the organization filter from the run lookup makes the tenancy tests fail.
+- **Web:** `npm run build && npx playwright test` gives **18 passed**. One account is signed up through the public
+  API by a setup project. The new `auth.spec.ts` checks:
+  - redirect and return, a generic and focused login error, sign-out revoking the session, and axe on sign-in
+    (EN and AR) and sign-up;
+  - a second organization cannot open, list, download, report on or cancel the first one's run, either in the UI
+    or through the API, and its overview is empty;
+  - preferences reach a fresh browser through the account, and owner branding saves.
+  - `run.spec.ts` now also checks that every finding title is Arabic in Arabic, and that the HTML report is RTL
+    and served with the strict CSP.
+
+Not yet verified or not done:
+- Invitations and member management (one organization per user), password reset, email verification, SSO.
+- Logo upload for branding.
+- CI for this commit (pending at the time of writing).
+- Full-page visual baselines; only the switch has pixel baselines.
+- Real-device Safari and mobile performance. The timings above are local headless Chromium on a fast machine, not
+  field performance.
 
 ## Required evidence per milestone
 - PR and commit links
@@ -153,7 +202,7 @@ white-label reports, localized finding text. Preferences are stored in the brows
 ## Release gates
 - [ ] Functional QA and deterministic evidence verified (local and CI on synthetic fixture: yes; owner review pending)
 - [ ] Budget reservation, enforcement, cancellation and refund tests (reservation/enforcement/cancel: local yes; refunds: M3)
-- [ ] Tenant isolation and SSRF/scope enforcement tests (SSRF/scope: local yes; tenancy: M2)
+- [ ] Tenant isolation and SSRF/scope enforcement tests (SSRF/scope: local yes; tenancy: local yes, API + UI cross-tenant tests; CI and owner review pending)
 - [ ] Arabic/English and accessible theme tests (UI EN/AR + 3 palettes x light/dark/OLED axe + custom accent contrast: local yes)
 - [ ] Payment sandbox webhook/idempotency tests
 - [ ] Defensive monitoring shadow-mode and rollback tests

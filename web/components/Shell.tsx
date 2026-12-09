@@ -1,11 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, type ReactNode } from "react";
 import { usePrefs } from "@/lib/prefs";
+import { useSession } from "@/lib/session";
 import { DayNightSwitch } from "./DayNightSwitch";
 import { Icon } from "./Icon";
+
+const PUBLIC = new Set(["/login", "/register"]);
 
 const NAV = [
   { href: "/", key: "overview" },
@@ -26,14 +29,75 @@ function pageHeading(pathname: string): { title: string; lead: string } {
   if (pathname === "/runs") return { title: "recentRuns", lead: "runsLead" };
   if (pathname === "/runs/new") return { title: "newRun", lead: "newRunLead" };
   if (pathname.startsWith("/runs/")) return { title: "runDetail", lead: "runDetailLead" };
-  if (pathname === "/settings") return { title: "settings", lead: "savedLocally" };
+  if (pathname === "/settings") return { title: "settings", lead: "settingsLead" };
   return { title: "appName", lead: "tagline" };
+}
+
+function LangToggle() {
+  const { t, lang, set } = usePrefs();
+  return (
+    <button
+      type="button"
+      className="lang-toggle"
+      lang={lang === "ar" ? "en" : "ar"}
+      onClick={() => set({ lang: lang === "ar" ? "en" : "ar" })}
+      data-testid="lang-toggle"
+    >
+      {lang === "ar" ? "EN" : "ع"}
+      <span className="visually-hidden"> — {t("switchLanguage")}</span>
+    </button>
+  );
+}
+
+/** Sign-in and sign-up: same tokens and controls, no navigation. */
+function PublicLayout({ children }: { children: ReactNode }) {
+  const { t } = usePrefs();
+  return (
+    <>
+      <a className="skip" href="#main">
+        {t("skip")}
+      </a>
+      <div className="auth-shell">
+        <header className="auth-top">
+          <span className="appbar-brand auth-brand">
+            <span className="brand-mark" aria-hidden="true">
+              SV
+            </span>
+            <span className="brand-name">{t("appName")}</span>
+          </span>
+          <div className="appbar-actions">
+            <LangToggle />
+            <DayNightSwitch />
+          </div>
+        </header>
+        <main id="main" tabIndex={-1} className="auth-main">
+          {children}
+        </main>
+      </div>
+    </>
+  );
 }
 
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const { t, lang, set } = usePrefs();
+  const router = useRouter();
+  const { t } = usePrefs();
+  const { status, me, signOut, refresh } = useSession();
+  const isPublic = PUBLIC.has(pathname);
   const heading = pageHeading(pathname);
+
+  useEffect(() => {
+    if (status === "anon" && !isPublic) {
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    } else if (status === "authed" && isPublic) {
+      const next = new URLSearchParams(window.location.search).get("next");
+      // Only same-site paths: never redirect to another origin after sign-in.
+      router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+    }
+  }, [status, isPublic, pathname, router]);
+
+  if (isPublic) return <PublicLayout>{children}</PublicLayout>;
+
   return (
     <>
       <a className="skip" href="#main">
@@ -66,27 +130,51 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span className="brand-mark" aria-hidden="true">
                   SV
                 </span>
-                <span className="brand-name">{t("appName")}</span>
+                <span className="brand-name">{me?.org.name ?? t("appName")}</span>
               </Link>
               <h1>{t(heading.title)}</h1>
               <p className="lead">{t(heading.lead)}</p>
             </div>
             <div className="appbar-actions">
-              <button
-                type="button"
-                className="lang-toggle"
-                lang={lang === "ar" ? "en" : "ar"}
-                onClick={() => set({ lang: lang === "ar" ? "en" : "ar" })}
-                data-testid="lang-toggle"
-              >
-                {lang === "ar" ? "EN" : "ع"}
-                <span className="visually-hidden"> — {t("switchLanguage")}</span>
-              </button>
+              {me && (
+                <span className="org-chip" data-testid="org-name" title={me.user.email}>
+                  {me.org.name}
+                </span>
+              )}
+              <LangToggle />
               <DayNightSwitch />
+              {me && (
+                <button
+                  type="button"
+                  className="icon-button"
+                  onClick={async () => {
+                    await signOut();
+                    router.replace("/login");
+                  }}
+                  aria-label={t("signOut")}
+                  title={t("signOut")}
+                  data-testid="sign-out"
+                >
+                  <Icon name="signOut" size={18} />
+                </button>
+              )}
             </div>
           </header>
           <main id="main" tabIndex={-1} className="page">
-            {children}
+            {status === "authed" ? (
+              children
+            ) : status === "error" ? (
+              <div className="alert" role="alert">
+                <p>{t("apiDown")}</p>
+                <button type="button" className="button secondary" onClick={() => refresh()}>
+                  {t("retry")}
+                </button>
+              </div>
+            ) : (
+              <p className="muted" aria-live="polite">
+                {t("loading")}
+              </p>
+            )}
           </main>
         </div>
       </div>

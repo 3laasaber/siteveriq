@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
+import { AUTH_FILE, completedFixtureRun, resetPrefs, setPrefs } from "./helpers";
 
 // Evidence (screenshots, videos, performance JSON) is written here.
 const OUT =
@@ -34,13 +35,6 @@ async function axe(page: Page, label: string) {
           .join(" | ")}`,
     ),
   ).toEqual([]);
-}
-
-async function setPrefs(page: Page, prefs: Record<string, unknown>) {
-  await page.evaluate(
-    (p) => localStorage.setItem("sv-prefs-v1", JSON.stringify(p)),
-    prefs,
-  );
 }
 
 async function noHorizontalOverflow(page: Page, label = "") {
@@ -76,25 +70,15 @@ async function noOverflowWithWideFont(page: Page, label: string) {
 
 let runId = "";
 
+// The suite shares one account, and preferences live on it: start every test from the defaults.
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await resetPrefs(page);
+});
+
 test.beforeAll(async ({ request }) => {
-  // Real data for the dashboard: one completed run on the synthetic fixture.
-  const r = await request.post("/api/runs", {
-    data: {
-      target_url: "http://127.0.0.1:8100/",
-      max_steps: 30,
-      max_seconds: 180,
-      authorization_confirmed: true,
-    },
-  });
-  expect(r.status()).toBe(201);
-  runId = (await r.json()).id;
-  for (let i = 0; i < 240; i++) {
-    const d = await (await request.get(`/api/runs/${runId}`)).json();
-    if (d.status === "completed") return;
-    expect(["queued", "running"]).toContain(d.status);
-    await new Promise((res) => setTimeout(res, 500));
-  }
-  throw new Error("fixture run did not complete");
+  // Real data for the dashboard: one completed run on the synthetic fixture, in the signed-in workspace.
+  runId = await completedFixtureRun(request);
 });
 
 test("every palette × appearance passes axe on overview, run evidence and settings", async ({
@@ -125,7 +109,7 @@ test("theme choice persists across reloads and navigations; switch works by keyb
   page,
 }) => {
   await page.goto("/settings");
-  await page.evaluate(() => localStorage.clear());
+  await resetPrefs(page);
   await page.reload();
   await page.getByRole("radio", { name: "Enterprise" }).check();
   await page.getByTestId("appearance-oled").check();
@@ -192,7 +176,7 @@ test("custom accents are applied only when they meet WCAG AA", async ({
     ),
   ).toBe("#7a1f5c");
   await axe(page, "custom accent");
-  await page.evaluate(() => localStorage.clear());
+  await resetPrefs(page);
 });
 
 test("reduced motion: system setting and in-app override disable animation", async ({
@@ -257,7 +241,7 @@ for (const width of WIDTHS) {
       }
     }
     await axe(page, `mobile ${width}`);
-    await page.evaluate(() => localStorage.clear());
+    await resetPrefs(page);
   });
 }
 
@@ -291,13 +275,14 @@ test("desktop screenshots in every palette, EN and AR", async ({ page }) => {
       path: path.join(OUT, `m2-desktop-ar-forest-light-${name}.png`),
     });
   }
-  await page.evaluate(() => localStorage.clear());
+  await resetPrefs(page);
 });
 
 test("recording + measured performance: navigation and theme change", async ({
   browser,
 }) => {
   const ctx = await browser.newContext({
+    storageState: AUTH_FILE,
     viewport: { width: 1280, height: 800 },
     recordVideo: { dir: OUT, size: { width: 1280, height: 800 } },
   });

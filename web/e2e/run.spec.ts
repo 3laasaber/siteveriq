@@ -1,5 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { resetPrefs } from "./helpers";
+
+// The suite shares one account, and preferences live on it: start every test from the defaults.
+test.beforeEach(async ({ page }) => {
+  await page.goto("/");
+  await resetPrefs(page);
+});
 
 const SHOP = "http://127.0.0.1:8100/";
 
@@ -48,6 +55,15 @@ test("start a run from the UI, watch it live, and inspect real evidence", async 
   await expect(page.getByText("الاستخدام المُقاس")).toBeVisible();
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  // Findings are rendered in Arabic by the server's message catalogue, not left in English.
+  for (const h of await findings.locator("li.finding h3").allTextContents()) expect(h).toMatch(/[\u0600-\u06FF]/);
+  // The shareable HTML report follows the reader's language.
+  const reportHref = await page.getByTestId("open-report").getAttribute("href");
+  expect(reportHref).toContain("lang=ar");
+  const report = await page.request.get(reportHref!);
+  expect(report.status()).toBe(200);
+  expect(report.headers()["content-security-policy"]).toContain("default-src 'none'");
+  expect(await report.text()).toContain('dir="rtl"');
   await page.screenshot({ path: "test-results/run-completed-ar.png", fullPage: false });
   await axe(page);
 
@@ -55,7 +71,7 @@ test("start a run from the UI, watch it live, and inspect real evidence", async 
   await page.getByTestId("daynight").click();
   await expect(page.locator("html")).toHaveAttribute("data-appearance", "dark");
   await axe(page);
-  await page.evaluate(() => localStorage.clear());
+  await resetPrefs(page);
 });
 
 test("blocked targets show the server's reason", async ({ page }) => {
