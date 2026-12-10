@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MIN_RUNS_FOR_TREND, RunsChart, SeverityBreakdown, SeverityChips, total } from "@/components/charts";
 import { Icon } from "@/components/Icon";
-import { ACTIVE, api, type ApiConfig, type Overview } from "@/lib/api";
+import { ACTIVE, api, type ApiConfig, type Overview, type RunDetail } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { StatusBadge, formatNumber, formatTime, formatUsd } from "./ui";
 
@@ -35,6 +35,63 @@ function Service({ icon, name, state, note, ok, testId }: { icon: string; name: 
         <span className="help">{note}</span>
       </span>
     </li>
+  );
+}
+
+/** The latest run as a strip of steps: one segment per step, sized by its duration, red where it found something. */
+function ScanStrip({ runId, active }: { runId: string; active: boolean }) {
+  const { t, lang } = usePrefs();
+  const [run, setRun] = useState<RunDetail | null>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let alive = true;
+    const load = () =>
+      api
+        .run(runId)
+        .then((r) => {
+          if (!alive) return;
+          setRun(r);
+          if (ACTIVE.has(r.status)) timer = setTimeout(load, 2000);
+        })
+        .catch(() => undefined);
+    load();
+    return () => {
+      alive = false;
+      if (timer) clearTimeout(timer);
+    };
+  }, [runId, active]);
+  if (!run) return null;
+  const total = run.steps.reduce((a, s) => a + (s.duration_ms || 0), 0) || 1;
+  return (
+    <section className="card area-strip" aria-labelledby="strip-h" data-testid="scan-strip">
+      <div className="card-head">
+        <h2 id="strip-h">{t("ov.timeline")}</h2>
+        <span className="help">
+          {formatNumber(run.steps.length, lang)} / {formatNumber(run.max_steps, lang)} {t("steps")}
+        </span>
+      </div>
+      <ol className="strip" aria-label={t("ov.timeline")}>
+        {run.steps.map((s) => (
+          <li
+            key={s.idx}
+            style={{ flexGrow: Math.max(1, Math.round(((s.duration_ms || 0) / total) * 100)) }}
+            data-found={s.outcome.new_findings > 0 || undefined}
+            title={`${t("step")} ${s.idx} · ${s.outcome.kind} · ${s.duration_ms} ms`}
+          >
+            <span className="visually-hidden">
+              {t("step")} {s.idx}: {s.outcome.kind}
+              {s.outcome.new_findings > 0 ? `, +${s.outcome.new_findings} ${t("tl.newFindings")}` : ""}
+            </span>
+          </li>
+        ))}
+        {ACTIVE.has(run.status) &&
+          Array.from({ length: Math.max(0, run.max_steps - run.steps.length) }, (_, i) => <li key={`p${i}`} className="pending" aria-hidden="true" />)}
+      </ol>
+      <p className="strip-legend help">
+        <span><i className="dot dot-high" aria-hidden="true" /> {t("tl.newFindings")}</span>
+        <Link href={`/runs/${run.id}`} className="text-link">{t("ev.title")}</Link>
+      </p>
+    </section>
   );
 }
 
@@ -142,6 +199,8 @@ export default function OverviewPage() {
             </div>
             <SeverityBreakdown counts={data.findings_by_severity} />
           </section>
+
+          {latest && <ScanStrip runId={latest.id} active={ACTIVE.has(latest.status)} />}
 
           <section className="card area-recent" style={{ ["--i" as string]: 3 }} aria-labelledby="recent-h">
             <div className="card-head">

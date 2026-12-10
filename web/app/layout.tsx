@@ -5,6 +5,7 @@ import { PrefsProvider, prefsBootScript } from "@/lib/prefs";
 import { SessionProvider } from "@/lib/session";
 // Self-hosted, OFL-licensed fonts (no third-party font requests at runtime).
 import "@fontsource-variable/inter/wght.css";
+import "@fontsource-variable/jetbrains-mono/wght.css";
 import "@fontsource/ibm-plex-sans-arabic/arabic-400.css";
 import "@fontsource/ibm-plex-sans-arabic/arabic-600.css";
 import "@fontsource/ibm-plex-sans-arabic/arabic-700.css";
@@ -23,7 +24,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" dir="ltr" data-palette="forest" suppressHydrationWarning>
+    <html lang="en" dir="ltr" data-palette="iron" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: prefsBootScript }} />
       </head>

@@ -1,4 +1,4 @@
-# SiteVeriq architecture (Milestone 1 vertical slice)
+# IronEye architecture (formerly SiteVeriq) (Milestone 1 vertical slice)
 
 ```
 web (Next.js, :3000) --/api rewrite--> API (FastAPI, :8000) --JSON lines--> worker process (Playwright/Chromium)
@@ -115,6 +115,17 @@ Monitoring observes; it never changes a customer's site or DNS, and it never pro
   `demo-seeded.json` and is idempotent.
 - **Demo inbox:** `/inbox` reads `/api/dev/outbox`, which exists only when `SITEVERIQ_DEV_OUTBOX` is on with the
   outbox mail backend. Links are shown on the browser's own origin.
+
+## IronEye experience (public landing, live demo, session probe)
+- `/welcome` is the public landing; a signed-out visit to `/` goes there. `GET /api/auth/session` answers 200
+  with `{"me": null}` when signed out, so the landing makes no failing request (no 401 noise in the console).
+- **Live demo:** `GET /api/showcase` exists only when `SITEVERIQ_SHOWCASE=true` (preview/local stacks; off in
+  `.env.example` and `deploy/api`). It reads the run recorded in `demo-seeded.json`, so it is always a real fixture
+  run, never invented numbers. It returns a whitelist only: no emails, organization, IDs of other tenants, prices
+  or tokens. `GET /api/showcase/artifacts/{name}` serves a screenshot only if it is a step of that run *and* its
+  SHA-256 still matches the recorded hash (`tests/test_showcase.py`).
+- **Command palette** (Ctrl/⌘K), **evidence viewer** (arrow keys follow the reading direction, focus trapped and
+  restored), and the run **timeline** live in `web/components/`; covered by `web/e2e/ironeye.spec.ts`.
 
 ## Known limits
 - Single-node: runs execute in API threads; no external queue. SQLite only.

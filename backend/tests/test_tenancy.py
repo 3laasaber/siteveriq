@@ -117,7 +117,7 @@ def test_anonymous_requests_get_401_everywhere(app, two_tenants):
 def test_prefs_are_per_user(app, two_tenants):
     a, b = two_tenants
     assert a.put("/api/me/prefs", json={"lang": "ar", "palette": "enterprise"}).status_code == 200
-    assert b.get("/api/me/prefs").json() == {"prefs": {"lang": "en", "palette": "forest", "appearance": "system",
+    assert b.get("/api/me/prefs").json() == {"prefs": {"lang": "en", "palette": "iron", "appearance": "system",
                                                        "accentLight": None, "accentDark": None, "motion": "system"},
                                              "stored": False}
     assert a.get("/api/me/prefs").json()["prefs"]["lang"] == "ar"

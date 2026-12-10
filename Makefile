@@ -1,4 +1,4 @@
-.PHONY: setup test test-unit test-browser test-web dev-api dev-shop dev-web
+.PHONY: setup test test-unit test-browser test-web dev-api dev-shop dev-web local-stack
 
 setup:
 	cd backend && python3 -m venv .venv && .venv/bin/pip install -e ".[dev]" && .venv/bin/python -m playwright install chromium
@@ -23,3 +23,6 @@ dev-api:
 
 dev-web:
 	cd web && npm run dev
+
+local-stack:
+	scripts/local-stack.sh start

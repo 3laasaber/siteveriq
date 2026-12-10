@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { resetPrefs } from "./helpers";
+import { resetPrefs, SHOP_ORIGIN } from "./helpers";
 
 // The suite shares one account, and preferences live on it: start every test from the defaults.
 test.beforeEach(async ({ page }) => {
@@ -8,11 +8,11 @@ test.beforeEach(async ({ page }) => {
   await resetPrefs(page);
 });
 
-const SHOP = "http://127.0.0.1:8100/";
+const SHOP = `${SHOP_ORIGIN}/`;
 
 async function settled(page: Page) {
   // Entrance animations fade content in; measure contrast on the final frame.
-  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity));
 }
 
 async function axe(page: Page) {

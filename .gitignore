@@ -10,6 +10,7 @@ __pycache__/
 # Node / Next.js
 node_modules/
 .next/
+.next-e2e/
 out/
 next-env.d.ts
 web/test-results/
@@ -20,3 +21,4 @@ web/playwright-report/
 !.env.example
 *.tsbuildinfo
 .ms-playwright/
+.local-stack/

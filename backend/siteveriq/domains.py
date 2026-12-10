@@ -158,7 +158,7 @@ def fetch_pinned(url: str, settings: Settings, timeout: float = 8.0) -> tuple[in
             conn = http.client.HTTPConnection(target.host, target.port, timeout=timeout)
         conn.sock = sock
         path = urlsplit(target.url).path or "/"
-        conn.request("GET", path, headers={"User-Agent": "SiteVeriq-Verification/1", "Accept": "text/plain"})
+        conn.request("GET", path, headers={"User-Agent": "IronEye-Verification/1", "Accept": "text/plain"})
         resp = conn.getresponse()
         body = resp.read(MAX_BODY + 1)
         return resp.status, body

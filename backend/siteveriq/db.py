@@ -929,7 +929,7 @@ class Database:
             self._exec("INSERT INTO recommendations (id,monitor_id,org_id,key,status,created_at,updated_at)"
                        " VALUES (?,?,?,?,'proposed',?,?)", (rid, mid, org_id, key, now, now))
             self._exec("INSERT INTO recommendation_events (rec_id,org_id,action,from_status,to_status,actor_name,at)"
-                       " VALUES (?,?,'proposed',NULL,'proposed','SiteVeriq',?)", (rid, org_id, now))
+                       " VALUES (?,?,'proposed',NULL,'proposed','IronEye',?)", (rid, org_id, now))
         return rid
 
     def transition_recommendation(self, org_id: str, rec_id: str, from_status: str, to_status: str, action: str,

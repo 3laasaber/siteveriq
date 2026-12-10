@@ -1,0 +1,1122 @@
+[
+  {
+    "page": "welcome",
+    "url": "/welcome",
+    "tag": "360-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-en-dark-welcome.png"
+  },
+  {
+    "page": "login",
+    "url": "/login",
+    "tag": "360-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-en-dark-login.png"
+  },
+  {
+    "page": "register",
+    "url": "/register",
+    "tag": "360-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-en-dark-register.png"
+  },
+  {
+    "page": "overview",
+    "url": "/",
+    "tag": "360-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-en-dark-overview.png"
+  },
+  {
+    "page": "runs",
+    "url": "/runs",
+    "tag": "360-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-en-dark-runs.png"
+  },
+  {
+    "page": "run",
+    "url": "/runs/ccbd0ffebeef466a88fe5a8e940fd1f6",
+    "tag": "360-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-en-dark-run.png"
+  },
+  {
+    "page": "new-run",
+    "url": "/runs/new",
+    "tag": "360-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-en-dark-new-run.png"
+  },
+  {
+    "page": "monitoring",
+    "url": "/monitoring",
+    "tag": "360-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-en-dark-monitoring.png"
+  },
+  {
+    "page": "monitor",
+    "url": "/monitoring/ab66f40c09f441518c3b9af3a265f9fd",
+    "tag": "360-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-en-dark-monitor.png"
+  },
+  {
+    "page": "domains",
+    "url": "/domains",
+    "tag": "360-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-en-dark-domains.png"
+  },
+  {
+    "page": "team",
+    "url": "/team",
+    "tag": "360-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-en-dark-team.png"
+  },
+  {
+    "page": "billing",
+    "url": "/billing",
+    "tag": "360-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-en-dark-billing.png"
+  },
+  {
+    "page": "settings",
+    "url": "/settings",
+    "tag": "360-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-en-dark-settings.png"
+  },
+  {
+    "page": "inbox",
+    "url": "/inbox",
+    "tag": "360-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-en-dark-inbox.png"
+  },
+  {
+    "page": "welcome",
+    "url": "/welcome",
+    "tag": "360-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-ar-light-welcome.png"
+  },
+  {
+    "page": "login",
+    "url": "/login",
+    "tag": "360-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-ar-light-login.png"
+  },
+  {
+    "page": "register",
+    "url": "/register",
+    "tag": "360-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-ar-light-register.png"
+  },
+  {
+    "page": "overview",
+    "url": "/",
+    "tag": "360-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-ar-light-overview.png"
+  },
+  {
+    "page": "runs",
+    "url": "/runs",
+    "tag": "360-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-ar-light-runs.png"
+  },
+  {
+    "page": "run",
+    "url": "/runs/ccbd0ffebeef466a88fe5a8e940fd1f6",
+    "tag": "360-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-ar-light-run.png"
+  },
+  {
+    "page": "new-run",
+    "url": "/runs/new",
+    "tag": "360-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-ar-light-new-run.png"
+  },
+  {
+    "page": "monitoring",
+    "url": "/monitoring",
+    "tag": "360-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-ar-light-monitoring.png"
+  },
+  {
+    "page": "monitor",
+    "url": "/monitoring/ab66f40c09f441518c3b9af3a265f9fd",
+    "tag": "360-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-ar-light-monitor.png"
+  },
+  {
+    "page": "domains",
+    "url": "/domains",
+    "tag": "360-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-ar-light-domains.png"
+  },
+  {
+    "page": "team",
+    "url": "/team",
+    "tag": "360-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-ar-light-team.png"
+  },
+  {
+    "page": "billing",
+    "url": "/billing",
+    "tag": "360-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-ar-light-billing.png"
+  },
+  {
+    "page": "settings",
+    "url": "/settings",
+    "tag": "360-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-ar-light-settings.png"
+  },
+  {
+    "page": "inbox",
+    "url": "/inbox",
+    "tag": "360-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "360-ar-light-inbox.png"
+  },
+  {
+    "page": "welcome",
+    "url": "/welcome",
+    "tag": "390-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-en-dark-welcome.png"
+  },
+  {
+    "page": "login",
+    "url": "/login",
+    "tag": "390-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-en-dark-login.png"
+  },
+  {
+    "page": "register",
+    "url": "/register",
+    "tag": "390-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-en-dark-register.png"
+  },
+  {
+    "page": "overview",
+    "url": "/",
+    "tag": "390-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-en-dark-overview.png"
+  },
+  {
+    "page": "runs",
+    "url": "/runs",
+    "tag": "390-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-en-dark-runs.png"
+  },
+  {
+    "page": "run",
+    "url": "/runs/ccbd0ffebeef466a88fe5a8e940fd1f6",
+    "tag": "390-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-en-dark-run.png"
+  },
+  {
+    "page": "new-run",
+    "url": "/runs/new",
+    "tag": "390-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-en-dark-new-run.png"
+  },
+  {
+    "page": "monitoring",
+    "url": "/monitoring",
+    "tag": "390-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-en-dark-monitoring.png"
+  },
+  {
+    "page": "monitor",
+    "url": "/monitoring/ab66f40c09f441518c3b9af3a265f9fd",
+    "tag": "390-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-en-dark-monitor.png"
+  },
+  {
+    "page": "domains",
+    "url": "/domains",
+    "tag": "390-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-en-dark-domains.png"
+  },
+  {
+    "page": "team",
+    "url": "/team",
+    "tag": "390-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-en-dark-team.png"
+  },
+  {
+    "page": "billing",
+    "url": "/billing",
+    "tag": "390-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-en-dark-billing.png"
+  },
+  {
+    "page": "settings",
+    "url": "/settings",
+    "tag": "390-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-en-dark-settings.png"
+  },
+  {
+    "page": "inbox",
+    "url": "/inbox",
+    "tag": "390-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-en-dark-inbox.png"
+  },
+  {
+    "page": "welcome",
+    "url": "/welcome",
+    "tag": "390-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-ar-light-welcome.png"
+  },
+  {
+    "page": "login",
+    "url": "/login",
+    "tag": "390-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-ar-light-login.png"
+  },
+  {
+    "page": "register",
+    "url": "/register",
+    "tag": "390-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-ar-light-register.png"
+  },
+  {
+    "page": "overview",
+    "url": "/",
+    "tag": "390-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-ar-light-overview.png"
+  },
+  {
+    "page": "runs",
+    "url": "/runs",
+    "tag": "390-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-ar-light-runs.png"
+  },
+  {
+    "page": "run",
+    "url": "/runs/ccbd0ffebeef466a88fe5a8e940fd1f6",
+    "tag": "390-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-ar-light-run.png"
+  },
+  {
+    "page": "new-run",
+    "url": "/runs/new",
+    "tag": "390-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-ar-light-new-run.png"
+  },
+  {
+    "page": "monitoring",
+    "url": "/monitoring",
+    "tag": "390-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-ar-light-monitoring.png"
+  },
+  {
+    "page": "monitor",
+    "url": "/monitoring/ab66f40c09f441518c3b9af3a265f9fd",
+    "tag": "390-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-ar-light-monitor.png"
+  },
+  {
+    "page": "domains",
+    "url": "/domains",
+    "tag": "390-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-ar-light-domains.png"
+  },
+  {
+    "page": "team",
+    "url": "/team",
+    "tag": "390-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-ar-light-team.png"
+  },
+  {
+    "page": "billing",
+    "url": "/billing",
+    "tag": "390-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-ar-light-billing.png"
+  },
+  {
+    "page": "settings",
+    "url": "/settings",
+    "tag": "390-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-ar-light-settings.png"
+  },
+  {
+    "page": "inbox",
+    "url": "/inbox",
+    "tag": "390-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "390-ar-light-inbox.png"
+  },
+  {
+    "page": "welcome",
+    "url": "/welcome",
+    "tag": "1024-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-en-dark-welcome.png"
+  },
+  {
+    "page": "login",
+    "url": "/login",
+    "tag": "1024-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-en-dark-login.png"
+  },
+  {
+    "page": "register",
+    "url": "/register",
+    "tag": "1024-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-en-dark-register.png"
+  },
+  {
+    "page": "overview",
+    "url": "/",
+    "tag": "1024-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-en-dark-overview.png"
+  },
+  {
+    "page": "runs",
+    "url": "/runs",
+    "tag": "1024-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-en-dark-runs.png"
+  },
+  {
+    "page": "run",
+    "url": "/runs/ccbd0ffebeef466a88fe5a8e940fd1f6",
+    "tag": "1024-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-en-dark-run.png"
+  },
+  {
+    "page": "new-run",
+    "url": "/runs/new",
+    "tag": "1024-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-en-dark-new-run.png"
+  },
+  {
+    "page": "monitoring",
+    "url": "/monitoring",
+    "tag": "1024-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-en-dark-monitoring.png"
+  },
+  {
+    "page": "monitor",
+    "url": "/monitoring/ab66f40c09f441518c3b9af3a265f9fd",
+    "tag": "1024-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-en-dark-monitor.png"
+  },
+  {
+    "page": "domains",
+    "url": "/domains",
+    "tag": "1024-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-en-dark-domains.png"
+  },
+  {
+    "page": "team",
+    "url": "/team",
+    "tag": "1024-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-en-dark-team.png"
+  },
+  {
+    "page": "billing",
+    "url": "/billing",
+    "tag": "1024-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-en-dark-billing.png"
+  },
+  {
+    "page": "settings",
+    "url": "/settings",
+    "tag": "1024-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-en-dark-settings.png"
+  },
+  {
+    "page": "inbox",
+    "url": "/inbox",
+    "tag": "1024-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-en-dark-inbox.png"
+  },
+  {
+    "page": "welcome",
+    "url": "/welcome",
+    "tag": "1024-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-ar-light-welcome.png"
+  },
+  {
+    "page": "login",
+    "url": "/login",
+    "tag": "1024-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-ar-light-login.png"
+  },
+  {
+    "page": "register",
+    "url": "/register",
+    "tag": "1024-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-ar-light-register.png"
+  },
+  {
+    "page": "overview",
+    "url": "/",
+    "tag": "1024-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-ar-light-overview.png"
+  },
+  {
+    "page": "runs",
+    "url": "/runs",
+    "tag": "1024-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-ar-light-runs.png"
+  },
+  {
+    "page": "run",
+    "url": "/runs/ccbd0ffebeef466a88fe5a8e940fd1f6",
+    "tag": "1024-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-ar-light-run.png"
+  },
+  {
+    "page": "new-run",
+    "url": "/runs/new",
+    "tag": "1024-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-ar-light-new-run.png"
+  },
+  {
+    "page": "monitoring",
+    "url": "/monitoring",
+    "tag": "1024-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-ar-light-monitoring.png"
+  },
+  {
+    "page": "monitor",
+    "url": "/monitoring/ab66f40c09f441518c3b9af3a265f9fd",
+    "tag": "1024-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-ar-light-monitor.png"
+  },
+  {
+    "page": "domains",
+    "url": "/domains",
+    "tag": "1024-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-ar-light-domains.png"
+  },
+  {
+    "page": "team",
+    "url": "/team",
+    "tag": "1024-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-ar-light-team.png"
+  },
+  {
+    "page": "billing",
+    "url": "/billing",
+    "tag": "1024-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-ar-light-billing.png"
+  },
+  {
+    "page": "settings",
+    "url": "/settings",
+    "tag": "1024-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-ar-light-settings.png"
+  },
+  {
+    "page": "inbox",
+    "url": "/inbox",
+    "tag": "1024-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1024-ar-light-inbox.png"
+  },
+  {
+    "page": "welcome",
+    "url": "/welcome",
+    "tag": "1440-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-en-dark-welcome.png"
+  },
+  {
+    "page": "login",
+    "url": "/login",
+    "tag": "1440-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-en-dark-login.png"
+  },
+  {
+    "page": "register",
+    "url": "/register",
+    "tag": "1440-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-en-dark-register.png"
+  },
+  {
+    "page": "overview",
+    "url": "/",
+    "tag": "1440-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-en-dark-overview.png"
+  },
+  {
+    "page": "runs",
+    "url": "/runs",
+    "tag": "1440-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-en-dark-runs.png"
+  },
+  {
+    "page": "run",
+    "url": "/runs/ccbd0ffebeef466a88fe5a8e940fd1f6",
+    "tag": "1440-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-en-dark-run.png"
+  },
+  {
+    "page": "new-run",
+    "url": "/runs/new",
+    "tag": "1440-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-en-dark-new-run.png"
+  },
+  {
+    "page": "monitoring",
+    "url": "/monitoring",
+    "tag": "1440-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-en-dark-monitoring.png"
+  },
+  {
+    "page": "monitor",
+    "url": "/monitoring/ab66f40c09f441518c3b9af3a265f9fd",
+    "tag": "1440-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-en-dark-monitor.png"
+  },
+  {
+    "page": "domains",
+    "url": "/domains",
+    "tag": "1440-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-en-dark-domains.png"
+  },
+  {
+    "page": "team",
+    "url": "/team",
+    "tag": "1440-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-en-dark-team.png"
+  },
+  {
+    "page": "billing",
+    "url": "/billing",
+    "tag": "1440-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-en-dark-billing.png"
+  },
+  {
+    "page": "settings",
+    "url": "/settings",
+    "tag": "1440-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-en-dark-settings.png"
+  },
+  {
+    "page": "inbox",
+    "url": "/inbox",
+    "tag": "1440-en-dark",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-en-dark-inbox.png"
+  },
+  {
+    "page": "welcome",
+    "url": "/welcome",
+    "tag": "1440-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-ar-light-welcome.png"
+  },
+  {
+    "page": "login",
+    "url": "/login",
+    "tag": "1440-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-ar-light-login.png"
+  },
+  {
+    "page": "register",
+    "url": "/register",
+    "tag": "1440-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-ar-light-register.png"
+  },
+  {
+    "page": "overview",
+    "url": "/",
+    "tag": "1440-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-ar-light-overview.png"
+  },
+  {
+    "page": "runs",
+    "url": "/runs",
+    "tag": "1440-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-ar-light-runs.png"
+  },
+  {
+    "page": "run",
+    "url": "/runs/ccbd0ffebeef466a88fe5a8e940fd1f6",
+    "tag": "1440-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-ar-light-run.png"
+  },
+  {
+    "page": "new-run",
+    "url": "/runs/new",
+    "tag": "1440-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-ar-light-new-run.png"
+  },
+  {
+    "page": "monitoring",
+    "url": "/monitoring",
+    "tag": "1440-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-ar-light-monitoring.png"
+  },
+  {
+    "page": "monitor",
+    "url": "/monitoring/ab66f40c09f441518c3b9af3a265f9fd",
+    "tag": "1440-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-ar-light-monitor.png"
+  },
+  {
+    "page": "domains",
+    "url": "/domains",
+    "tag": "1440-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-ar-light-domains.png"
+  },
+  {
+    "page": "team",
+    "url": "/team",
+    "tag": "1440-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-ar-light-team.png"
+  },
+  {
+    "page": "billing",
+    "url": "/billing",
+    "tag": "1440-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-ar-light-billing.png"
+  },
+  {
+    "page": "settings",
+    "url": "/settings",
+    "tag": "1440-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-ar-light-settings.png"
+  },
+  {
+    "page": "inbox",
+    "url": "/inbox",
+    "tag": "1440-ar-light",
+    "status": 200,
+    "overflowPx": 0,
+    "consoleErrors": [],
+    "failed": [],
+    "file": "1440-ar-light-inbox.png"
+  }
+]

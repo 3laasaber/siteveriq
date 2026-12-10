@@ -48,7 +48,7 @@ def test_seed_creates_real_demo_data_once(api_server, shop_url, monkeypatch):
 
     # Sign in as the owner with the generated password and look at what was created.
     owner = demo_seed.Api(base)
-    owner.call("POST", "/api/auth/login", {"email": "owner@demo.siteveriq.app", "password": pw})
+    owner.call("POST", "/api/auth/login", {"email": "owner@demo.ironeye.test", "password": pw})
     members = owner.call("GET", "/api/org/members")["members"]
     assert sorted(m["role"] for m in members) == ["admin", "member", "owner"]
     assert all(m["email_verified"] for m in members)

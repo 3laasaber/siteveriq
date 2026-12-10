@@ -8,9 +8,9 @@ What a check does, and nothing more:
 * ordinary DNS lookups of the domain's public records (A, AAAA, NS, MX, SPF, DMARC).
 
 No ports are scanned, no paths are guessed and nothing is sent that a normal visitor would not send.
-Findings become alerts. Some also become *recommendations* in shadow mode: SiteVeriq proposes an exact
+Findings become alerts. Some also become *recommendations* in shadow mode: IronEye proposes an exact
 change and its rollback, records who approved or rolled it back, and later checks confirm whether the
-site now behaves as proposed. SiteVeriq never changes a customer's site or DNS itself.
+site now behaves as proposed. IronEye never changes a customer's site or DNS itself.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from .config import Settings
 from .domains import fixture_port
 from .scope import ScopeError, validate_target
 
-USER_AGENT = "SiteVeriq-Monitor/1 (passive check of an owner-verified domain)"
+USER_AGENT = "IronEye-Monitor/1 (passive check of an owner-verified domain)"
 MAX_BODY = 64 * 1024
 TIMEOUT_S = 10.0
 SLOW_MS = 3000

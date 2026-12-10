@@ -16,6 +16,8 @@ export SITEVERIQ_ALLOWED_PRIVATE_TARGETS="127.0.0.1:8100"
 export SITEVERIQ_MAIL_BACKEND="outbox"
 export SITEVERIQ_DEV_OUTBOX="true"
 export SITEVERIQ_AI_PROVIDER="${SITEVERIQ_AI_PROVIDER:-none}"
+# The landing page's live demo shows the seeded synthetic run (read-only, behind the same gate).
+export SITEVERIQ_SHOWCASE="${SITEVERIQ_SHOWCASE:-true}"
 unset STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET
 
 # The demo inbox shows every message the preview "sends". Never run it reachable by others without the gate.
@@ -36,7 +38,7 @@ fi
 
 cd /app/web
 node node_modules/next/dist/bin/next start -H 0.0.0.0 -p "${PORT}" &
-echo "SiteVeriq preview on port ${PORT} (public URL: ${SITEVERIQ_PUBLIC_URL})"
+echo "IronEye preview on port ${PORT} (public URL: ${SITEVERIQ_PUBLIC_URL})"
 # If any process exits, stop the container so the platform restarts it.
 wait -n
 exit 1

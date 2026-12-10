@@ -93,8 +93,8 @@ def synthetic_value(field: dict, *, arabic: bool = False) -> str | bool | None:
     if "name" in hint:
         return ARABIC_NAME if arabic else "Layla Hassan"
     if field.get("tag") == "textarea" or "message" in hint or "comment" in hint:
-        return "رسالة اختبار من SiteVeriq" if arabic else "Synthetic QA message from SiteVeriq."
-    return "اختبار" if arabic else "SiteVeriq test"
+        return "رسالة اختبار من IronEye" if arabic else "Synthetic QA message from IronEye."
+    return "اختبار" if arabic else "IronEye test"
 
 
 def _form_values(form: dict, *, arabic: bool = False, omit: str | None = None) -> dict:

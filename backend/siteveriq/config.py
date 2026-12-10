@@ -148,6 +148,8 @@ class Settings:
     monitor_scheduler: bool = True
     # Minimum seconds between manual "check now" requests for one monitor.
     monitor_cooldown_s: float = 60.0
+    # Public read-only live demo of the seeded synthetic run (landing page). Preview and local stacks only.
+    showcase: bool = False
 
 
 def load_settings() -> Settings:
@@ -203,4 +205,5 @@ def load_settings() -> Settings:
         monitor_cooldown_s=_float("SITEVERIQ_MONITOR_COOLDOWN_S", 60.0),
         monitor_scheduler=os.environ.get("SITEVERIQ_MONITOR_SCHEDULER", "true").strip().lower()
         not in ("0", "false", "no"),
+        showcase=os.environ.get("SITEVERIQ_SHOWCASE", "false").strip().lower() in ("1", "true", "yes"),
     )

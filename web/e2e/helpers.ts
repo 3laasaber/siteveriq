@@ -6,6 +6,8 @@ export const AUTH_FILE = path.join(__dirname, "../test-results/.auth/user.json")
 /** Unsafe API calls must carry this header (CSRF defence; see backend api.py). */
 export const CSRF = { "X-Requested-With": "siteveriq" };
 export const PASSWORD = "correct horse battery";
+/** The synthetic demo shop (the only private target the e2e API allows). */
+export const SHOP_ORIGIN = `http://127.0.0.1:${process.env.SITEVERIQ_E2E_SHOP_PORT ?? "8100"}`;
 
 export function uniqueEmail(tag: string) {
   return `${tag}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.test`;
@@ -66,7 +68,7 @@ export async function resetPrefs(page: Page) {
 export async function completedFixtureRun(request: APIRequestContext) {
   const r = await request.post("/api/runs", {
     headers: CSRF,
-    data: { target_url: "http://127.0.0.1:8100/", max_steps: 30, max_seconds: 180, authorization_confirmed: true },
+    data: { target_url: `${SHOP_ORIGIN}/`, max_steps: 30, max_seconds: 180, authorization_confirmed: true },
   });
   expect(r.status(), await r.text()).toBe(201);
   const runId: string = (await r.json()).id;

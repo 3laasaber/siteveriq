@@ -2,7 +2,13 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, api, type Me } from "./api";
-import { usePrefs } from "./prefs";
+import { sanitize, usePrefs, type PrefsState } from "./prefs";
+
+/** The saved form of preferences: the same keys in the same order, so equal choices compare equal. */
+function serialize(p: PrefsState): string {
+  const { lang, palette, appearance, accentLight, accentDark, motion } = p;
+  return JSON.stringify({ lang, palette, appearance, accentLight, accentDark, motion });
+}
 
 export type SessionStatus = "loading" | "anon" | "authed" | "error";
 
@@ -46,6 +52,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   // Server preferences win when a session starts; afterwards local changes are saved back.
   const synced = useRef<string | null>(null);
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
 
   /**
    * Adopt a session. On an explicit sign-in the account's preferences win. On a page load, a change made on
@@ -61,7 +69,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         synced.current = "";
       } else if (m.prefs) {
         prefs.set(m.prefs);
-        synced.current = JSON.stringify(m.prefs);
+        // Compare in the saved form: a partial or differently ordered server copy is not a local change to send back
+        // (sending it would overwrite a newer choice made on another device).
+        synced.current = serialize(sanitize({ ...prefsRef.current, ...m.prefs }));
       } else {
         synced.current = "";
       }
@@ -73,7 +83,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      adopt(await api.me(), false);
+      const { me: m } = await api.session();
+      if (m) {
+        adopt(m, false);
+      } else {
+        setMe(null);
+        setStatus("anon");
+      }
     } catch (err) {
       setMe(null);
       setStatus(err instanceof ApiError && err.status === 401 ? "anon" : "error");
@@ -85,14 +101,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   // Save preference changes for signed-in users (debounced; skips echoes of what the server sent).
-  const current = JSON.stringify({
-    lang: prefs.lang,
-    palette: prefs.palette,
-    appearance: prefs.appearance,
-    accentLight: prefs.accentLight,
-    accentDark: prefs.accentDark,
-    motion: prefs.motion,
-  });
+  const current = serialize(prefs);
+  // The newest local value: a save that finishes after a newer change must not mark that change as saved.
+  const latest = useRef(current);
+  latest.current = current;
   useEffect(() => {
     if (status !== "authed" || synced.current === null || synced.current === current) return;
     markPending();
@@ -101,7 +113,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         .savePrefs(JSON.parse(current))
         .then(() => {
           synced.current = current;
-          clearPending();
+          if (latest.current === current) clearPending();
         })
         .catch(() => {
           /* stays saved on this device; retried on the next change */

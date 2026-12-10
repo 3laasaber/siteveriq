@@ -7,15 +7,20 @@ import { useSession } from "@/lib/session";
 import { checkAccent } from "@/lib/contrast";
 import { DayNightSwitch } from "@/components/DayNightSwitch";
 import { usePrefs, type Motion } from "@/lib/prefs";
-import { APPEARANCES, PALETTES, SURFACES, type Appearance, type Palette } from "@/lib/themes";
+import { APPEARANCES, DEFAULT_ACCENTS, PALETTES, SURFACES, type Appearance, type Palette } from "@/lib/themes";
 
-const PALETTE_SWATCH: Record<Palette, string> = { forest: "#1f5c45", standard: "#2446c7", enterprise: "#0b4a8b" };
+const PALETTE_SWATCH: Record<Palette, string> = { iron: "#086a7e", forest: "#1f5c45", standard: "#2446c7", enterprise: "#0b4a8b" };
 
 function AccentField({ which }: { which: "accentLight" | "accentDark" }) {
   const prefs = usePrefs();
   const { t, palette } = prefs;
   const current = prefs[which];
-  const [draft, setDraft] = useState(current ?? (which === "accentLight" ? "#1f5c45" : "#8fe0b4"));
+  const fallback = DEFAULT_ACCENTS[palette][which === "accentLight" ? "light" : "dark"];
+  const [draft, setDraft] = useState(current ?? fallback);
+  // Follow the palette while no custom accent is saved, so the field never shows another palette's colour.
+  useEffect(() => {
+    if (!current) setDraft(fallback);
+  }, [current, fallback]);
   const surfaces = which === "accentLight" ? [SURFACES[palette].light] : [SURFACES[palette].dark, SURFACES[palette].oled];
   const checks = surfaces.map((s) => checkAccent(draft, s));
   const ok = checks.every((c) => c.ok);
@@ -39,12 +44,15 @@ function AccentField({ which }: { which: "accentLight" | "accentDark" }) {
           data-testid={`${which}-input`}
         />
         <code dir="ltr">{draft}</code>
-        <button type="button" className="button secondary" onClick={() => prefs.set({ [which]: null })}>
+        <button type="button" className="button secondary" onClick={() => {
+            prefs.set({ [which]: null });
+            setDraft(fallback);
+          }}>
           {t("resetAccent")}
         </button>
       </div>
       <p id={`${id}-status`} className="help" role="status" data-testid={`${which}-status`} data-ok={ok}>
-        {ok ? t("accentApplied") : t("accentRejected")} — {t("contrast")}{" "}
+        {!current && ok ? t("accentDefault") : ok ? t("accentApplied") : t("accentRejected")} — {t("contrast")}{" "}
         {checks.map((c) => `${c.onSurface.toFixed(2)}:1 / ${c.onAccent.toFixed(2)}:1`).join(" · ")}
       </p>
     </div>
@@ -143,7 +151,7 @@ function BrandingCard() {
   const { me, refresh } = useSession();
   const org = me?.org;
   const canEdit = org?.role === "owner" || org?.role === "admin";
-  const [accent, setAccent] = useState<string>(org?.brand_accent ?? "#1f5c45");
+  const [accent, setAccent] = useState<string>(org?.brand_accent ?? DEFAULT_ACCENTS.iron.light);
   const [useAccent, setUseAccent] = useState<boolean>(!!org?.brand_accent);
   const [status, setStatus] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);

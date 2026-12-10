@@ -7,7 +7,7 @@ Lifecycles:
   DNS change opens, and when the site recovers.
 * **Recommendations** (hardening headers, version disclosure, SPF/DMARC) are shadow-mode proposals: a person
   approves, dismisses or rolls them back, every change is recorded with who and when, and only a later check
-  can mark one *verified*. SiteVeriq never applies a change to the customer's site.
+  can mark one *verified*. IronEye never applies a change to the customer's site.
 """
 
 from __future__ import annotations
@@ -49,8 +49,8 @@ def monitor_mail(to: str, domain: str, kind: str, link: str, detail: str = "") -
         "recovered": (f"{domain} is back", f"{domain} عاد للعمل"),
     }
     en, ar = subjects.get(kind, (f"{domain}: monitoring alert", f"{domain}: تنبيه مراقبة"))
-    body = (f"{en}.\n{detail}\nDetails: {link}\n\nSiteVeriq only observes this site; it changes nothing.\n\n"
-            f"{ar}.\nالتفاصيل: {link}\n\nSiteVeriq يراقب الموقع فقط ولا يغيّر فيه شيئًا.\n")
+    body = (f"{en}.\n{detail}\nDetails: {link}\n\nIronEye only observes this site; it changes nothing.\n\n"
+            f"{ar}.\nالتفاصيل: {link}\n\nIronEye يراقب الموقع فقط ولا يغيّر فيه شيئًا.\n")
     return Mail(to, f"{en} · {ar}", body, "monitor")
 
 
@@ -133,12 +133,12 @@ class Monitoring:
             st = rec["status"]
             if key not in present and st in ("proposed", "approved"):
                 note = "A check no longer sees the problem." if st == "approved" else \
-                    "A check no longer sees the problem (changed outside SiteVeriq)."
-                self.db.transition_recommendation(org_id, rec["id"], st, "verified", "verified", None, "SiteVeriq",
+                    "A check no longer sees the problem (changed outside IronEye)."
+                self.db.transition_recommendation(org_id, rec["id"], st, "verified", "verified", None, "IronEye",
                                                   note, now)
             elif key in present and st == "verified":
                 self.db.transition_recommendation(org_id, rec["id"], "verified", "proposed", "regressed", None,
-                                                  "SiteVeriq", "A check sees the problem again.", now)
+                                                  "IronEye", "A check sees the problem again.", now)
 
     def _notify(self, m: dict, kind: str, detail: str = "") -> None:
         link = f"{self.settings.public_url}/monitoring/{m['id']}"

@@ -9,6 +9,7 @@ Last updated: 2026-12-09. Only measured, reproducible results are recorded here.
 | 4 — Defensive monitoring, release gates (#4) | Passive monitoring and shadow-mode recommendations in PR #9 (draft). Release gates still open. |
 | AI API readiness | PR #10 (draft): ready to connect, no key configured, nothing spent. |
 | Preview / staging package | Branch `claude/m6-preview-staging`: container verified locally. **Not deployed anywhere**; hosting needs owner approval. |
+| IronEye rebrand + redesign (#12) | Branch `claude/ironeye-rebrand` (stacked on the preview branch), draft PR for review. Verified locally; **not deployed**. |
 
 No public deployment, live integrations, paid services or real payments exist.
 
@@ -410,6 +411,91 @@ Verification (local):
   last build). After `npm run build` it passed.
 
 Not verified: running on real iPhone hardware or any public host (nothing is deployed).
+
+## IronEye rebrand and redesign (2026-12-09, local; branch `claude/ironeye-rebrand`, Issue #12)
+Environment: Ubuntu 22.04, Docker 29, Node 22.23, Python 3.13 (uv venv), Playwright 1.63 / Chromium.
+
+**Local access:** `scripts/local-stack.sh start`, then **http://localhost:3000** (API :8010, demo shop :8100). The
+demo sign-in is in `.local-stack/data/demo-credentials.txt`. Port 8000 on this machine belongs to an unrelated
+service, so the local stack and e2e runs use other ports (`SITEVERIQ_E2E_API_PORT`, `_WEB_PORT`, `_SHOP_PORT`).
+
+### What changed
+- **Identity.** IronEye name, an original shield-and-aperture eye mark (`BrandMark.tsx`, `app/icon.svg`) and the
+  tagline "Every flaw, seen. Every finding, proven." in EN and AR. Every customer-facing string is renamed: UI,
+  emails, reports, the demo shop, Stripe product name and user agents.
+  - Kept for compatibility: the repository name, the `siteveriq` package, `SITEVERIQ_*` settings, cookie
+    `sv_session`, storage keys `sv-prefs-*`, DNS/file verification names (`_siteveriq.`, `siteveriq-verify`),
+    the `SiteVeriq-Signature` webhook header and the `siteveriq.report.v1` schema.
+  - The demo seed domain is now `demo.ironeye.test`. Reseeding needs a fresh data directory.
+- **Iron palette** (the new default; Forest, Standard and Enterprise remain), in light, dark and OLED. The same
+  surfaces are used in `prefs.py`, `themes.ts` and `globals.css`, so the server and the browser check custom
+  accents identically.
+- **Public landing** `/welcome` (a signed-out visit to `/` goes there):
+  - cinematic hero with a lightweight SVG "iris" that tilts with the pointer (no WebGL, no tilt under reduced
+    motion), a scroll story, defensive-monitoring and safety sections, and a trial CTA from the real billing
+    settings
+  - **live demo** of the recorded synthetic run: real findings, a step timeline with replay, screenshots
+    hash-checked against the run record, and AI cost. It is served by the opt-in, whitelisted `/api/showcase`.
+    With no recorded demo, it says so instead of inventing data.
+- **Command center:**
+  - grouped sidebar at 1180 px and above, icon rail at 761–1179 px, phone bar with a More sheet at 760 px and below
+  - command palette (Ctrl/⌘K) with keyboard navigation and actions
+  - latest-scan step strip on the overview
+  - run page with a summary hero, findings beside a sticky step timeline (durations, thumbnails) and a keyboard
+    **evidence viewer** (arrow keys follow the reading direction, focus trapped and restored)
+- **Design pass (second local session):**
+  - obsidian, graphite and electric-cyan Iron values (light accent `#086a7e`, dark accent `#38d9ef`, dark surface
+    `#0d1117`)
+  - radii 16/12/8, an 8 px spacing grid, JetBrains Mono for URLs and data
+  - flush sidebar with a signal bar, one divided KPI strip, a hairline usage table and split-screen sign-in
+  - the custom-accent pickers now start from the active palette's accent (they showed Forest colours before)
+- **Deployment prepared, not executed:** `web/vercel.json`, `web/.env.example`, `deploy/api/Dockerfile`
+  (API plus isolated browser worker) and `docs/deployment.md` (environment matrix, Anthropic secret-file key with
+  zero spend by default, approval checklist).
+
+### Bugs found and fixed
+| Found by | Bug | Fix |
+|---|---|---|
+| Baseline screenshot sweep (before redesign) | Arabic sign-in/sign-up overflowed by 31 px at 360 px; Team by 2 px | Auth grid `minmax(0,1fr)`; Team added to the mobile overflow test |
+| e2e | Signing out raced the new "signed-out `/` → `/welcome`" redirect | Explicit sign-out always lands on `/login` |
+| e2e (pre-existing race) | A preference save already in flight cleared the "unsaved change" flag of a newer choice; on a quick reload, the old server value won | The flag is cleared only if the saved value is still the latest |
+| e2e | Phone app-bar brand link had no accessible name | `aria-label` (organization + Overview) |
+| Visual inspection | Overlapping hero cards on phones, wrapped Arabic sign-in button, bidi-scrambled AI cost, stretched badges | Layout fixes, `nowrap`, `<bdi>` |
+| e2e | Test settle-helpers waited forever on the auth page's infinite decorative animation | Helpers ignore infinite animations (reduced motion still stops it) |
+
+### Verification
+| Check | Result |
+|---|---|
+| `cd backend && pytest -q` | **202 passed** (adds `tests/test_showcase.py`: off by default, no private data, hash-checked and scoped artifacts, a tampered file is refused, signed-out session probe) |
+| `cd web && npm run typecheck && npm run build` | passed |
+| `cd web && npx playwright test` (all specs, axe WCAG 2.1 A/AA) | **38 passed in 5.0 min** (isolated ports 3200/8011/8101; previously 29) |
+| New `e2e/ironeye.spec.ts` | Landing EN/AR, light/dark, with axe; live-demo figures equal the API's stored run; replay; showcase leaks no emails and serves no other files; honest fallback; no overflow at 360/390/430 in EN/AR (also with DejaVu Sans); reduced motion; command palette; evidence viewer EN/AR; overview strip |
+| Screenshot sweep (`web/scripts/capture.mjs`), after | 112 screenshots at 360/390/1024/1440 in EN-dark and AR-light: 0 overflow, 0 console errors, 0 failed responses. Axe: 0 violations on 11 pages × 4 themes |
+| Split topology | `deploy/api` container plus a separately built web app: signed-out redirect, sign-up through the rewrite, httpOnly cookie on the web origin, no `ANTHROPIC*`/`STRIPE*` in the container |
+
+Evidence: `docs/evidence/ironeye/before/` and `after/` hold a curated 24 screenshots each, covering welcome,
+login, overview, run, monitoring and settings at 360/1440 in EN-dark and AR-light. The full 112-shot sets are kept
+locally in `.local-stack/evidence-full/` (not committed, for repository size). The baseline image at the earlier
+data seed still shows the old demo email domain.
+
+### Comparison with Bataa.app (honest)
+- Bataa.app was viewed at 1440 and 390 px for reference only. No assets, copy or layout were copied, and its
+  screenshots are not committed.
+- Measured over the internet, Bataa.app had TTFB 0.42–0.60 s, LCP 1.34–1.58 s, CLS 0, about 1.4 MB over 15–17
+  requests. IronEye's numbers are from localhost, so **they are not comparable**, and no superiority claim is made.
+- What can be stated factually: IronEye's landing shows a live demo built from a real recorded run with verifiable
+  evidence, works in RTL Arabic, and passes the axe and overflow checks above.
+- A fair comparison needs both deployed on equal hosting and independent review.
+
+### Known issues / not done
+- Not deployed: Vercel, the API host, SMTP and the Anthropic key all await owner approval (`docs/deployment.md`).
+- Behind Vercel rewrites, the per-IP login throttle groups users by Vercel egress IP (the per-email throttle still
+  applies).
+- On `/runs/new` at 1024 px, the AI-planner help text wraps into a narrow column.
+- No video walkthrough was recorded beyond the Playwright navigation recording `ie-navigation-and-theme.webm`
+  (in `web/test-results/evidence/`, not committed).
+- The landing has no WebGL/3D scene. It uses a progressive SVG with pointer tilt, chosen for weight and reduced
+  motion.
 
 ## Required evidence per milestone
 - PR and commit links

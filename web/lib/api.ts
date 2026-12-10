@@ -285,6 +285,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   authOptions: () => request<{ signup: boolean }>("/api/auth/options"),
   me: () => request<Me>("/api/auth/me"),
+  /** Same as me(), but 200 with `null` when signed out (no 401 noise on public pages). */
+  session: () => request<{ me: Me | null }>("/api/auth/session"),
+  /** Public live demo of the seeded synthetic run (preview deployments only; 404 elsewhere). */
+  showcase: () => request<Showcase>("/api/showcase"),
+  showcaseArtifactUrl: (name: string) => `/api/showcase/artifacts/${encodeURIComponent(name)}`,
   login: (email: string, password: string) =>
     request<Me>("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
   register: (body: { email: string; password: string; display_name: string; org_name: string }) =>
@@ -372,3 +377,53 @@ export const api = {
 };
 
 export const ACTIVE = new Set(["queued", "running"]);
+
+/** Public live demo payload (see backend/siteveriq/showcase.py): one seeded synthetic run, read-only. */
+export type Showcase = {
+  source: "synthetic-demo-shop";
+  run: {
+    target: string;
+    status: Run["status"];
+    stop_reason: string | null;
+    planner: string;
+    created_at: number;
+    started_at: number | null;
+    finished_at: number | null;
+    max_steps: number;
+    max_seconds: number;
+    max_ai_cost_usd: number;
+    usage: Partial<Record<string, number>>;
+  };
+  steps: {
+    idx: number;
+    kind: string | null;
+    title: string | null;
+    ok: boolean | null;
+    new_findings: number;
+    passed_checks: number;
+    path: string | null;
+    status_code: number | null;
+    duration_ms: number | null;
+    planner: string | null;
+    screenshot: string | null;
+    sha256: string | null;
+  }[];
+  findings: {
+    severity: Finding["severity"];
+    kind: string;
+    occurrences: number;
+    step_idx: number | null;
+    path: string | null;
+    text: Partial<Record<"en" | "ar", { title: string; detail: string }>>;
+    evidence: Record<string, string | number>;
+  }[];
+  evidence: { screenshots: number; intact: number };
+  monitor: null | {
+    status: string;
+    last_check_at: number | null;
+    interval_min: number;
+    checks: { at: number; status: string; response_ms: number | null }[];
+    recommendations: { key: string; status: string; change: string | null; rollback: string | null }[];
+  };
+  trial: { runs: number; days: number };
+};

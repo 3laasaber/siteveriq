@@ -1,7 +1,7 @@
 """Synthetic demo shop: a local fixture with deliberately seeded, documented defects.
 
 Synthetic data only. Never deploy publicly. The seeded defects (SEEDED_DEFECTS)
-are the ground truth used by tests to verify that SiteVeriq finds real
+are the ground truth used by tests to verify that IronEye finds real
 problems through real browser interaction, and does not invent others.
 """
 
@@ -33,18 +33,18 @@ PRODUCTS = {
 
 T = {
     "en": {"home": "Home", "cart": "Cart", "about": "About", "contact": "Contact", "checkout": "Checkout",
-           "add": "Add to cart", "qty": "Quantity", "shop": "SiteVeriq Demo Shop", "switch": "العربية",
+           "add": "Add to cart", "qty": "Quantity", "shop": "IronEye Demo Shop", "switch": "العربية",
            "shipping": "Shipping policy", "price": "Unit price", "line": "Line total", "product": "Product",
            "subtotal": "Subtotal", "empty": "Your cart is empty."},
     "ar": {"home": "الرئيسية", "cart": "السلة", "about": "من نحن", "contact": "اتصل بنا", "checkout": "الدفع",
-           "add": "أضف إلى السلة", "qty": "الكمية", "shop": "متجر SiteVeriq التجريبي", "switch": "English",
+           "add": "أضف إلى السلة", "qty": "الكمية", "shop": "متجر IronEye التجريبي", "switch": "English",
            "shipping": "سياسة الشحن", "price": "سعر الوحدة", "line": "الإجمالي", "product": "المنتج",
            "subtotal": "المجموع الفرعي", "empty": "سلتك فارغة."},
 }
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="SiteVeriq demo shop (synthetic fixture)", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(title="IronEye demo shop (synthetic fixture)", docs_url=None, redoc_url=None, openapi_url=None)
     carts: dict[str, dict[int, int]] = {}
     hits: list[str] = []
     total = [0]  # requests ever received (the hits list keeps only the last 2000)
@@ -85,7 +85,7 @@ nav a{{margin-inline-end:12px}} table{{border-collapse:collapse}} td,th{{border:
 .card{{border:1px solid #ddd;padding:12px;margin:8px 0;border-radius:8px}} .error{{color:#a00}}</style>
 <script src="https://tracker.example-cdn.test/pixel.js" async></script>
 </head><body>
-<header><img src="/static/logo.png" alt="SiteVeriq demo logo" width="40" height="40">
+<header><img src="/static/logo.png" alt="IronEye demo logo" width="40" height="40">
 <nav><a href="/">{t['home']}</a><a href="/cart">{t['cart']}</a><a href="/about">{t['about']}</a>
 <a href="/contact">{t['contact']}</a><a href="/?lang={other}">{t['switch']}</a></nav></header>
 <main>{body}</main>
@@ -185,7 +185,7 @@ nav a{{margin-inline-end:12px}} table{{border-collapse:collapse}} td,th{{border:
 
     @app.get("/about", response_class=HTMLResponse)
     def about(request: Request):
-        return page(request, "About", "<h1>About</h1><p>A synthetic shop used to verify SiteVeriq.</p>")
+        return page(request, "About", "<h1>About</h1><p>A synthetic shop used to verify IronEye.</p>")
 
     @app.get("/contact", response_class=HTMLResponse)
     def contact(request: Request):

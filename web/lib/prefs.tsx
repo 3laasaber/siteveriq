@@ -18,7 +18,7 @@ export type PrefsState = {
 
 export const DEFAULT_PREFS: PrefsState = {
   lang: "en",
-  palette: "forest",
+  palette: "iron",
   appearance: "system",
   accentLight: null,
   accentDark: null,
@@ -124,4 +124,4 @@ export function usePrefs(): Prefs {
 
 // Runs before first paint: language, direction, palette and appearance never flash.
 // Custom accents are re-validated by applyPrefs after hydration.
-export const prefsBootScript = `(function(){try{var p=JSON.parse(localStorage.getItem('${STORAGE_KEY}')||'{}')||{};var h=document.documentElement;var l=p.lang==='ar'?'ar':'en';h.lang=l;h.dir=l==='ar'?'rtl':'ltr';var pal=['forest','standard','enterprise'].indexOf(p.palette)>=0?p.palette:'forest';h.dataset.palette=pal;var a=p.appearance;if(a!=='light'&&a!=='dark'&&a!=='oled'){a=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}h.dataset.appearance=a;h.dataset.motion=p.motion==='reduce'?'reduce':'system';}catch(e){}})();`;
+export const prefsBootScript = `(function(){try{var p=JSON.parse(localStorage.getItem('${STORAGE_KEY}')||'{}')||{};var h=document.documentElement;var l=p.lang==='ar'?'ar':'en';h.lang=l;h.dir=l==='ar'?'rtl':'ltr';var pal=['iron','forest','standard','enterprise'].indexOf(p.palette)>=0?p.palette:'iron';h.dataset.palette=pal;var a=p.appearance;if(a!=='light'&&a!=='dark'&&a!=='oled'){a=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}h.dataset.appearance=a;h.dataset.motion=p.motion==='reduce'?'reduce':'system';}catch(e){}})();`;

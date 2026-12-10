@@ -1,4 +1,6 @@
-# SiteVeriq
+# IronEye
+*Every flaw, seen. Every finding, proven.* (formerly SiteVeriq; the repository name, the `siteveriq` package, `SITEVERIQ_*` settings and on-the-wire identifiers are unchanged for compatibility)
+
 Understand. Test. Defend. Evolve.
 
 Commercial SaaS for evidence-based website quality, adaptive functional QA, accessibility, performance, business logic and authorized defensive monitoring. Arabic/English with RTL. No claims of operational functionality until verified.
@@ -28,6 +30,16 @@ make dev-api          # API on http://127.0.0.1:8000 (allows only the fixture as
 make dev-web          # UI on http://127.0.0.1:3000
 make test             # unit + real-browser E2E + UI E2E (axe accessibility scans)
 ```
+
+One command for the whole stack, with seeded synthetic demo data and the landing page's live demo:
+
+```bash
+scripts/local-stack.sh start    # web http://localhost:3000, API :8010, demo shop :8100; data in .local-stack/
+scripts/local-stack.sh status   # REBUILD=1 forces a fresh web build; stop with: scripts/local-stack.sh stop
+```
+
+The demo sign-in is in `.local-stack/data/demo-credentials.txt`. Deployment (Vercel web + separate API/worker
+container, prepared, not deployed): `docs/deployment.md`.
 
 The AI planner is optional and off by default. To enable it set `SITEVERIQ_AI_PROVIDER=anthropic` and
 `ANTHROPIC_API_KEY`; `/api/config` and the UI state exactly what is missing. Hard limits (steps, time,

@@ -1,4 +1,4 @@
-# SiteVeriq preview image: the API, the browser worker, the web app and the synthetic demo shop in one container,
+# IronEye (formerly SiteVeriq) preview image: the API, the browser worker, the web app and the synthetic demo shop in one container,
 # seeded with demo data on first start. For previews only: see deploy/preview/README.md.
 # Build from the repository root:  docker build -f deploy/preview/Dockerfile -t siteveriq-preview .
 

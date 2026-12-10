@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
+import { BrandLockup, BrandMark } from "./BrandMark";
+import { CommandPalette } from "./CommandPalette";
 import { DayNightSwitch } from "./DayNightSwitch";
 import { DemoInboxLink } from "./DemoInboxLink";
 import { Icon } from "./Icon";
@@ -14,17 +16,22 @@ import { Icon } from "./Icon";
 const PUBLIC = new Set(["/login", "/register", "/forgot-password", "/reset-password"]);
 /** Pages opened from emailed links: they work signed in or out. */
 const OPEN = new Set(["/verify-email", "/invite", "/inbox"]);
+/** The public home page brings its own header and footer. */
+const LANDING = "/welcome";
 
-/** `primary` items stay in the phone bottom bar; the rest move into the "More" sheet there. */
+/**
+ * `primary` items stay in the phone bottom bar; the rest move into the "More" sheet there.
+ * `group` labels the sections of the wide sidebar (Operate, Defend, Workspace).
+ */
 const NAV = [
-  { href: "/", key: "overview", primary: true },
-  { href: "/runs", key: "runs", primary: true },
-  { href: "/runs/new", key: "newRun", primary: true },
-  { href: "/monitoring", key: "monitoring", primary: true },
-  { href: "/domains", key: "domains", primary: false },
-  { href: "/team", key: "team", primary: false },
-  { href: "/billing", key: "billing", primary: false },
-  { href: "/settings", key: "settings", primary: false },
+  { href: "/", key: "overview", primary: true, group: "operate" },
+  { href: "/runs", key: "runs", primary: true, group: "operate" },
+  { href: "/runs/new", key: "newRun", primary: true, group: "operate" },
+  { href: "/monitoring", key: "monitoring", primary: true, group: "defend" },
+  { href: "/domains", key: "domains", primary: false, group: "defend" },
+  { href: "/team", key: "team", primary: false, group: "workspace" },
+  { href: "/billing", key: "billing", primary: false, group: "workspace" },
+  { href: "/settings", key: "settings", primary: false, group: "workspace" },
 ];
 
 function isActive(pathname: string, href: string): boolean {
@@ -76,12 +83,9 @@ function PublicLayout({ children }: { children: ReactNode }) {
       </a>
       <div className="auth-shell">
         <header className="auth-top">
-          <span className="appbar-brand auth-brand">
-            <span className="brand-mark" aria-hidden="true">
-              SV
-            </span>
-            <span className="brand-name">{t("appName")}</span>
-          </span>
+          <Link href={LANDING} className="auth-brand" aria-label={t("land.nav.label")}>
+            <BrandLockup size={30} />
+          </Link>
           <div className="appbar-actions">
             <LangToggle />
             <DayNightSwitch />
@@ -90,6 +94,35 @@ function PublicLayout({ children }: { children: ReactNode }) {
         <main id="main" tabIndex={-1} className="auth-main">
           {children}
         </main>
+        <aside className="auth-aside" aria-label={t("land.facts.label")}>
+          <svg className="auth-reticle" viewBox="0 0 400 400" aria-hidden="true" focusable="false">
+            <circle cx="200" cy="200" r="190" />
+            <circle cx="200" cy="200" r="140" />
+            <circle cx="200" cy="200" r="90" className="r-accent" />
+            <circle cx="200" cy="200" r="28" className="r-core" />
+            <path d="M200 0v70M200 330v70M0 200h70M330 200h70" />
+            <path d="M200 110a90 90 0 0 1 90 90" className="r-sweep" />
+          </svg>
+          <div className="auth-aside-inner">
+            <p className="auth-aside-title">{t("auth.asideTitle")}</p>
+            <p className="auth-aside-lead">{t("auth.asideLead")}</p>
+            <ul className="auth-facts">
+              {(
+                [
+                  ["browser", "scan"],
+                  ["hash", "hash"],
+                  ["scope", "lock"],
+                  ["budget", "gauge"],
+                ] as const
+              ).map(([k, icon]) => (
+                <li key={k}>
+                  <Icon name={icon} size={18} />
+                  <span>{t(`land.facts.${k}`)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </aside>
       </div>
     </>
   );
@@ -213,10 +246,19 @@ export function Shell({ children }: { children: ReactNode }) {
   const isPublic = PUBLIC.has(pathname);
   const isOpen = OPEN.has(pathname);
   const heading = pageHeading(pathname);
+  // An explicit sign-out goes to the sign-in page, not to the home page a signed-out visit to "/" gets.
+  const signingOut = useRef(false);
 
   useEffect(() => {
-    if (isOpen) return;
-    if (status === "anon" && !isPublic) {
+    if (isOpen || pathname === LANDING) return;
+    if (status === "anon" && signingOut.current) {
+      if (pathname === "/login") signingOut.current = false;
+      return;
+    }
+    if (status === "anon" && pathname === "/") {
+      // Signed-out visitors to the root see the product's home page rather than a bare sign-in form.
+      router.replace(LANDING);
+    } else if (status === "anon" && !isPublic) {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     } else if (status === "authed" && isPublic) {
       const next = new URLSearchParams(window.location.search).get("next");
@@ -225,6 +267,7 @@ export function Shell({ children }: { children: ReactNode }) {
     }
   }, [status, isPublic, isOpen, pathname, router]);
 
+  if (pathname === LANDING) return <>{children}</>;
   if (isPublic || isOpen) return <PublicLayout>{children}</PublicLayout>;
 
   return (
@@ -236,33 +279,47 @@ export function Shell({ children }: { children: ReactNode }) {
         <nav className="rail" aria-label={t("mainNav")}>
           <div className="rail-inner">
             <Link href="/" className="rail-brand">
-              SV<span className="visually-hidden"> {t("appName")}</span>
+              <BrandMark size={34} />
+              <span className="rail-word" dir="ltr" lang="en" aria-hidden="true">
+                Iron<span>Eye</span>
+              </span>
+              <span className="visually-hidden">{t("appName")} — {t("commandCenter")}</span>
             </Link>
-            {NAV.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`nav-link${item.primary ? "" : " nav-secondary"}`}
-                aria-current={isActive(pathname, item.href) ? "page" : undefined}
-                data-testid={`nav-${item.key}`}
-              >
-                <Icon name={item.key} size={22} />
-                <span className="nav-label">{t(item.key)}</span>
-              </Link>
+            {NAV.map((item, i) => (
+              <span key={item.href} className="nav-item">
+                {(i === 0 || NAV[i - 1].group !== item.group) && (
+                  <span className="nav-group" aria-hidden="true">
+                    {t(`nav.group.${item.group}`)}
+                  </span>
+                )}
+                <Link
+                  href={item.href}
+                  className={`nav-link${item.primary ? "" : " nav-secondary"}`}
+                  aria-current={isActive(pathname, item.href) ? "page" : undefined}
+                  data-testid={`nav-${item.key}`}
+                >
+                  <Icon name={item.key} size={22} />
+                  <span className="nav-label">{t(item.key)}</span>
+                </Link>
+              </span>
             ))}
             <MoreMenu pathname={pathname} />
+            {me && (
+              <div className="rail-foot">
+                <span className="rail-org">{me.org.name}</span>
+                <span className="rail-user">{me.user.email}</span>
+              </div>
+            )}
           </div>
         </nav>
         <div className="content">
           <header className="appbar">
             <div className="appbar-title">
-              <Link href="/" className="appbar-brand">
+              <Link href="/" className="appbar-brand" aria-label={`${me?.org.name ?? t("appName")} — ${t("overview")}`}>
                 {me?.org.logo ? (
                   <img className="brand-logo" src={api.logoUrl(me.org.logo)} alt="" data-testid="brand-logo" />
                 ) : (
-                  <span className="brand-mark" aria-hidden="true">
-                    SV
-                  </span>
+                  <BrandMark size={28} />
                 )}
                 <span className="brand-name">{me?.org.name ?? t("appName")}</span>
               </Link>
@@ -270,6 +327,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <p className="lead">{t(heading.lead)}</p>
             </div>
             <div className="appbar-actions">
+              <CommandPalette nav={NAV} />
               {me && <OrgSwitcher />}
               <LangToggle />
               <DayNightSwitch />
@@ -278,6 +336,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   type="button"
                   className="icon-button"
                   onClick={async () => {
+                    signingOut.current = true;
                     await signOut();
                     router.replace("/login");
                   }}

@@ -28,7 +28,7 @@ import urllib.request
 from pathlib import Path
 
 ORG = "Demo Store Co"
-DOMAIN_SUFFIX = "demo.siteveriq.app"
+DOMAIN_SUFFIX = "demo.ironeye.test"
 PEOPLE = [("owner", "Dana Owner", None), ("admin", "Adam Admin", "admin"), ("member", "Mona Member", "member")]
 
 

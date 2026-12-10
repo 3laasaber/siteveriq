@@ -10,6 +10,8 @@ const securityHeaders = [
 ];
 
 const config: NextConfig = {
+  // A separate output directory lets the test suite build and serve without touching a running local stack.
+  distDir: process.env.SITEVERIQ_NEXT_DIST ?? ".next",
   poweredByHeader: false,
   reactStrictMode: true,
   // The browser talks only to this origin; the API base URL stays server-side.

@@ -15,7 +15,7 @@ every feature from a phone or a computer. It is a preview, not production:
 ## Demo data (created through the real API on first start)
 
 * Organization **Demo Store Co** with a custom brand colour, and three accounts with confirmed emails:
-  `owner@demo.siteveriq.app`, `admin@demo.siteveriq.app` (admin) and `member@demo.siteveriq.app` (member).
+  `owner@demo.ironeye.test`, `admin@demo.ironeye.test` (admin) and `member@demo.ironeye.test` (member).
 * The demo shop domain verified over HTTP, plus `shop.example.com` left pending (shows the DNS/HTTP instructions).
 * One real heuristic run against the demo shop, with real evidence (step screenshots with recorded hashes, findings, network and console events).
 * A sandbox purchase of 25 extra runs, which can be refunded in Billing.

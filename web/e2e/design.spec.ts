@@ -10,7 +10,7 @@ const OUT =
   path.join(__dirname, "../test-results/evidence");
 fs.mkdirSync(OUT, { recursive: true });
 
-const PALETTES = ["forest", "standard", "enterprise"] as const;
+const PALETTES = ["iron", "forest", "standard", "enterprise"] as const;
 const APPEARANCES = ["light", "dark", "oled"] as const;
 const WIDTHS = [360, 390, 430] as const;
 
@@ -21,7 +21,7 @@ async function settled(page: Page) {
     () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
   );
   await page.waitForFunction(() =>
-    document.getAnimations().every((a) => a.playState !== "running"),
+    document.getAnimations().every((a) => a.playState !== "running" || a.effect?.getTiming().iterations === Infinity),
   );
 }
 
@@ -215,7 +215,7 @@ for (const width of WIDTHS) {
     for (const lang of ["en", "ar"] as const) {
       for (const appearance of ["light", "dark"] as const) {
         await page.goto("/");
-        await setPrefs(page, { lang, palette: "forest", appearance });
+        await setPrefs(page, { lang, palette: "iron", appearance });
         for (const [name, url, ready] of [
           ["overview", "/", "[data-testid=overview]"],
           ["run", `/runs/${runId}`, "li.finding"],
@@ -223,6 +223,7 @@ for (const width of WIDTHS) {
           ["domains", "/domains", "[data-testid=add-domain]"],
           ["billing", "/billing", "[data-testid=plan-name]"],
           ["monitoring", "/monitoring", "[data-testid=passive-note]"],
+          ["team", "/team", "[data-testid=members]"],
         ] as const) {
           await page.goto(url);
           // Check layout only once the page's data-driven content has rendered.
@@ -240,7 +241,7 @@ for (const width of WIDTHS) {
             await page.screenshot({
               path: path.join(
                 OUT,
-                `m2-${width}-${lang}-${appearance}-${name}.png`,
+                `ie-${width}-${lang}-${appearance}-${name}.png`,
               ),
             });
           }
@@ -265,12 +266,12 @@ test("desktop screenshots in every palette, EN and AR", async ({ page }) => {
       await page.screenshot({
         path: path.join(
           OUT,
-          `m2-desktop-en-${palette}-${appearance}-overview.png`,
+          `ie-desktop-en-${palette}-${appearance}-overview.png`,
         ),
       });
     }
   }
-  await setPrefs(page, { lang: "ar", palette: "forest", appearance: "light" });
+  await setPrefs(page, { lang: "ar", palette: "iron", appearance: "light" });
   for (const [name, url] of [
     ["overview", "/"],
     ["run", `/runs/${runId}`],
@@ -279,7 +280,7 @@ test("desktop screenshots in every palette, EN and AR", async ({ page }) => {
     await page.goto(url);
     await settled(page);
     await page.screenshot({
-      path: path.join(OUT, `m2-desktop-ar-forest-light-${name}.png`),
+      path: path.join(OUT, `ie-desktop-ar-iron-light-${name}.png`),
     });
   }
   await resetPrefs(page);
@@ -367,7 +368,7 @@ test("recording + measured performance: navigation and theme change", async ({
     theme_toggle_ms: themeTimes,
   };
   fs.writeFileSync(
-    path.join(OUT, "m2-performance.json"),
+    path.join(OUT, "ie-performance.json"),
     JSON.stringify(report, null, 2),
   );
   expect((perf as { cls: number }).cls).toBeLessThan(0.1);
@@ -376,7 +377,7 @@ test("recording + measured performance: navigation and theme change", async ({
   if (video)
     fs.renameSync(
       await video.path(),
-      path.join(OUT, "m2-navigation-and-theme.webm"),
+      path.join(OUT, "ie-navigation-and-theme.webm"),
     );
 });
 
