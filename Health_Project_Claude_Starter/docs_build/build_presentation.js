@@ -1,391 +1,473 @@
-// Builds Presentation.pptx (8 editable 16:9 slides) from metrics.json and the figures folder.
-// Usage (from this folder):  npm install && node build_presentation.js
+// Builds Presentation.pptx: an editable 16:9 deck (8 slides, speaker notes on each).
+// Every number comes from metrics.json and every picture from figures/ (run make_deck_art.js first).
+// Usage (from this folder):  node make_deck_art.js && node build_presentation.js
 const fs = require("fs");
 const path = require("path");
 const pptxgen = require("pptxgenjs");
-const React = require("react");
-const ReactDOMServer = require("react-dom/server");
-const sharp = require("sharp");
-const md = require("react-icons/md");
 
 const ROOT = path.resolve(__dirname, "..");
 const OUT = path.join(ROOT, "Presentation.pptx");
+const ART = path.join(ROOT, "figures", "deck");
 const M = JSON.parse(fs.readFileSync(path.join(ROOT, "metrics.json"), "utf8"));
 const D = M.diabetes, K = M.kidney;
-const dm = D.metrics, km = K.metrics;
+const dm = D.metrics, km = K.metrics, dd = D.dataset, kd = K.dataset;
 
+// The official PPTX skill's apply_theme.js writes THEME's colours into the saved deck.
+function findApplyTheme() {
+  const candidates = [];
+  if (process.env.PPTX_SKILL_DIR) candidates.push(path.join(process.env.PPTX_SKILL_DIR, "scripts", "apply_theme.js"));
+  const synced = "/root/.claude/skills/synced";
+  if (fs.existsSync(synced)) for (const d of fs.readdirSync(synced)) candidates.push(path.join(synced, d, "pptx", "scripts", "apply_theme.js"));
+  const found = candidates.find((c) => fs.existsSync(c));
+  if (!found) throw new Error("apply_theme.js from the PPTX skill not found; set PPTX_SKILL_DIR to the skill folder");
+  return found;
+}
+
+// ------------------------------------------------------------------ theme
 const THEME = {
-  name: "Clinical Navy",
+  name: "Clinical Editorial",
   headFontFace: "Cambria",
   bodyFontFace: "Calibri",
   colors: {
-    dk1: "14263F", lt1: "FFFFFF", dk2: "1F3A5F", lt2: "F3F6F9",
-    accent1: "159A9C", accent2: "2E5C9A", accent3: "0E7C7E", accent4: "A2402E",
-    accent5: "C9D3DF", accent6: "5B6B80", hlink: "0E7C7E", folHlink: "2E5C9A",
+    dk1: "0B1B2E", lt1: "FFFFFF", dk2: "13294A", lt2: "F3F5F4",
+    accent1: "14A3A1", accent2: "0E7C7E", accent3: "7FD6D3", accent4: "C9D3DF",
+    accent5: "56657A", accent6: "B4483A", hlink: "0E7C7E", folHlink: "13294A",
   },
 };
 const HEX = THEME.colors;
-const LIGHT_TEAL = "7FD6D3";   // readable teal on navy
+const RULE_DARK = "2B4468";        // hairlines on navy
+const RULE_LIGHT = "D5DCE3";       // hairlines on off-white
+const ERR_CELL = "1D3557";         // confusion-matrix error cells
+const DIAB_ON_DARK = "8DB4F0";     // diabetes series colour on navy
 
 const f3 = (v) => v.toFixed(3);
-const pct = (v, d = 1) => (v * 100).toFixed(d) + "%";
+const pct1 = (v) => (v * 100).toFixed(1) + "%";
 const LABELS = {
-  polydipsia_Yes: "Polydipsia", polyuria_Yes: "Polyuria", gender_Male: "Gender: male",
-  genital_thrush_Yes: "Genital thrush", partial_paresis_Yes: "Partial paresis",
-  irritability_Yes: "Irritability", itching_Yes: "Itching", sudden_weight_loss_Yes: "Sudden weight loss",
-  hemo: "Haemoglobin", sg: "Specific gravity", rbcc: "Red blood cell count", htn_yes: "Hypertension",
-  bp: "Blood pressure", bgr: "Blood glucose", bu: "Blood urea",
+  polydipsia_Yes: "Polydipsia (thirst)", polyuria_Yes: "Polyuria (urination)", gender_Male: "Gender: male",
+  genital_thrush_Yes: "Genital thrush", partial_paresis_Yes: "Partial paresis", irritability_Yes: "Irritability",
 };
-const label = (f) => LABELS[f] || f;
-
-async function icon(Comp, color, size = 256) {
-  const svg = ReactDOMServer.renderToStaticMarkup(React.createElement(Comp, { color: "#" + color, size }));
-  const buf = await sharp(Buffer.from(svg)).png().toBuffer();
-  return "image/png;base64," + buf.toString("base64");
-}
-
-function findApplyTheme() {
-  const candidates = [process.env.PPTX_SKILL_DIR && path.join(process.env.PPTX_SKILL_DIR, "scripts/apply_theme.js")];
-  const synced = "/root/.claude/skills/synced";
-  if (fs.existsSync(synced)) {
-    for (const d of fs.readdirSync(synced)) candidates.push(path.join(synced, d, "pptx/scripts/apply_theme.js"));
-  }
-  return candidates.find((p) => p && fs.existsSync(p));
-}
 
 (async () => {
   const pres = new pptxgen();
-  pres.layout = "LAYOUT_WIDE"; // 13.333 x 7.5 in
+  pres.layout = "LAYOUT_WIDE";            // 13.333 x 7.5 in
+  pres.theme = { headFontFace: THEME.headFontFace, bodyFontFace: THEME.bodyFontFace };
   pres.title = "Predicting diabetes and chronic kidney disease with machine learning";
   pres.subject = "University machine learning project";
-  pres.theme = { headFontFace: THEME.headFontFace, bodyFontFace: THEME.bodyFontFace };
+  pres.author = "Project team";
   const C = pres.SchemeColor;
-  const W = 13.333;
-
-  // ---------------------------------------------------------------- layouts
-  pres.defineSlideMaster({
-    title: "TITLE_DARK",
-    background: { color: HEX.dk1 },
-    objects: [
-      { placeholder: { options: { name: "title", type: "title", x: 0.7, y: 1.2, w: 6.4, h: 2.35, fontSize: 38,
-        bold: true, color: C.background1, valign: "bottom", align: "left", margin: 0 }, text: "Title" } },
-      { placeholder: { options: { name: "body", type: "body", x: 0.7, y: 3.75, w: 6.2, h: 1.0, fontSize: 17,
-        color: C.accent5, valign: "top", align: "left", margin: 0 }, text: "Subtitle" } },
-    ],
-  });
-  pres.defineSlideMaster({
-    title: "CONTENT",
-    background: { color: HEX.lt1 },
-    margin: [0.4, 0.6, 0.6, 0.6],
-    objects: [
-      { placeholder: { options: { name: "title", type: "title", x: 0.6, y: 0.38, w: 12.1, h: 0.85, fontSize: 34,
-        bold: true, color: C.text1, valign: "middle", align: "left", margin: 0 }, text: "Title" } },
-      { text: { text: "Diabetes and CKD prediction", options: { x: 0.6, y: 6.98, w: 6, h: 0.3, fontSize: 10,
-        color: C.accent6, margin: 0 } } },
-    ],
-    slideNumber: { x: 12.2, y: 6.98, w: 0.5, h: 0.3, fontSize: 10, color: HEX.accent6, align: "right" },
-  });
-  pres.defineSlideMaster({
-    title: "CONTENT_DARK",
-    background: { color: HEX.dk1 },
-    objects: [
-      { placeholder: { options: { name: "title", type: "title", x: 0.6, y: 0.38, w: 12.1, h: 0.85, fontSize: 34,
-        bold: true, color: C.background1, valign: "middle", align: "left", margin: 0 }, text: "Title" } },
-      { text: { text: "Diabetes and CKD prediction", options: { x: 0.6, y: 6.98, w: 6, h: 0.3, fontSize: 10,
-        color: C.accent5, margin: 0 } } },
-    ],
-    slideNumber: { x: 12.2, y: 6.98, w: 0.5, h: 0.3, fontSize: 10, color: HEX.accent5, align: "right" },
-  });
-
   const chartText = { catAxisLabelFontFace: "+mn-lt", valAxisLabelFontFace: "+mn-lt", dataLabelFontFace: "+mn-lt",
     titleFontFace: "+mn-lt", legendFontFace: "+mn-lt" };
-  const tb = (o) => Object.assign({ isTextBox: true, margin: 0, color: C.text1, valign: "top" }, o);
+
+  // ---------------------------------------------------------------- layouts
+  const kicker = (color) => ({ placeholder: { options: { name: "kicker", type: "body", x: 0.7, y: 0.45, w: 8.8, h: 0.36,
+    fontSize: 14, bold: true, color, margin: 0, valign: "top", align: "left" }, text: "" } });
+  const title = (color, w, h = 0.95) => ({ placeholder: { options: { name: "title", type: "title", x: 0.7, y: 0.84, w, h,
+    fontSize: 32, bold: false, color, margin: 0, valign: "top", align: "left" }, text: "" } });
+  const number = (color) => ({ x: 12.25, y: 6.98, w: 0.6, h: 0.3, fontSize: 11, color, align: "right" });
+
+  pres.defineSlideMaster({ title: "TITLE_DARK", background: { color: HEX.dk1 }, objects: [
+    kicker(C.accent3),
+    { placeholder: { options: { name: "title", type: "title", x: 0.7, y: 1.2, w: 6.5, h: 2.25, fontSize: 40,
+      color: C.background2, margin: 0, valign: "top", align: "left" }, text: "" } },
+    { placeholder: { options: { name: "body", type: "body", x: 0.7, y: 3.6, w: 5.8, h: 0.95, fontSize: 17,
+      color: C.accent4, margin: 0, valign: "top", align: "left" }, text: "" } },
+  ] });
+  pres.defineSlideMaster({ title: "DARK", background: { color: HEX.dk1 },
+    objects: [kicker(C.accent3), title(C.background2, 9.2)], slideNumber: number(C.accent4) });
+  pres.defineSlideMaster({ title: "LIGHT", background: { color: HEX.lt2 },
+    objects: [kicker(C.accent2), title(C.text1, 11.9)], slideNumber: number(C.accent5) });
+  pres.defineSlideMaster({ title: "LIGHT_SPLIT", background: { color: HEX.lt2 },
+    objects: [kicker(C.accent2), title(C.text1, 7.0, 1.3)], slideNumber: number(C.accent4) });
+
+  // ---------------------------------------------------------------- helpers
+  const tb = (o) => Object.assign({ isTextBox: true, margin: 0, valign: "top", color: C.text1, fontSize: 14 }, o);
+  const line = (s, x1, y1, x2, y2, opts, name) => s.addShape(pres.shapes.LINE, {
+    x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1),
+    flipV: (x2 - x1) * (y2 - y1) < 0, line: opts, objectName: name });
+  const img = (s, file, o) => s.addImage(Object.assign({ path: path.join(ART, file) }, o));
+  const add = (masterName, sectionTitle) => pres.addSlide({ masterName, sectionTitle });
 
   // ============================================================ 1. Title
   pres.addSection({ title: "Introduction" });
-  let s = pres.addSlide({ masterName: "TITLE_DARK", sectionTitle: "Introduction" });
-  s.addText("Predicting diabetes and chronic kidney disease with machine learning", { placeholder: "title" });
-  s.addText("Logistic Regression for diabetes, a Decision Tree for chronic kidney disease, and a Streamlit app that serves both models",
+  let s = add("TITLE_DARK", "Introduction");
+  img(s, "hero_sphere.png", { x: 6.45, y: -0.2, w: 7.9, h: 7.9, altText: "Illustration: a sphere of data points crossed by a heartbeat trace", objectName: "Hero illustration" });
+  s.addText("University machine learning project", { placeholder: "kicker" });
+  s.addText("Predicting diabetes and chronic kidney disease from routine clinical data", { placeholder: "title" });
+  s.addText("Logistic Regression and a Decision Tree, trained on two public UCI datasets and served through a Streamlit app",
     { placeholder: "body" });
-  s.addText("Team members", tb({ x: 0.7, y: 5.15, w: 6.2, h: 0.3, fontSize: 13, bold: true, color: LIGHT_TEAL, objectName: "Team label" }));
+  const tag = (x, y, value, label, name) => {
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w: 2.75, h: 0.62, rectRadius: 0.31, fill: { color: C.text1 },
+      line: { color: C.accent3, width: 1 }, objectName: name + " frame" });
+    s.addText([{ text: value, options: { bold: true, fontSize: 18, color: C.background2 } },
+      { text: "  " + label, options: { fontSize: 12, color: C.accent4 } }],
+    tb({ x: x + 0.25, y, w: 2.4, h: 0.62, valign: "middle", objectName: name }));
+  };
+  tag(9.95, 1.15, f3(dm.roc_auc), "AUC, diabetes model", "Tag diabetes AUC");
+  tag(10.15, 5.6, pct1(km.recall).replace(".0", ""), "recall, kidney model", "Tag kidney recall");
+  s.addText("Presented by", tb({ x: 0.7, y: 5.12, w: 5.8, h: 0.3, fontSize: 12, bold: true, color: C.accent3, objectName: "Team label" }));
   s.addText("[Student name 1]     [Student name 2]     [Student name 3]",
-    tb({ x: 0.7, y: 5.5, w: 6.2, h: 0.4, fontSize: 16, color: C.background1, objectName: "Team names (edit)" }));
-  s.addText("[Course name and code]   ·   Supervisor: [name]   ·   [Date]",
-    tb({ x: 0.7, y: 6.0, w: 6.2, h: 0.35, fontSize: 13, color: C.accent5, objectName: "Course details (edit)" }));
-  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 7.55, y: 1.55, w: 5.25, h: 3.0, rectRadius: 0.08,
-    fill: { color: C.background1 }, line: { type: "none" }, objectName: "Screenshot frame" });
-  s.addImage({ path: path.join(ROOT, "figures/app_diabetes.png"), x: 7.65, y: 1.65, w: 5.05, h: 2.736,
-    altText: "Screenshot of the Streamlit app showing a Positive prediction from the diabetes model", objectName: "App screenshot" });
-  s.addText("The Streamlit app returning a diabetes prediction", tb({ x: 7.55, y: 4.7, w: 5.25, h: 0.3,
-    fontSize: 11, color: C.accent5, objectName: "Screenshot caption" }));
+    tb({ x: 0.7, y: 5.45, w: 5.8, h: 0.36, fontSize: 16, color: C.background2, objectName: "Team names (edit)" }));
+  s.addText("[Course name and code]     Supervisor: [name]     [Date]",
+    tb({ x: 0.7, y: 5.88, w: 5.8, h: 0.32, fontSize: 13, color: C.accent4, objectName: "Course details (edit)" }));
+  s.addText("For educational use; not a medical diagnosis.",
+    tb({ x: 0.7, y: 6.85, w: 5.8, h: 0.3, fontSize: 11, color: C.accent4, objectName: "Disclaimer" }));
   s.addNotes(
-    "Good morning. Our project builds two machine learning models for early disease prediction: a Logistic Regression " +
-    "model for diabetes and a Decision Tree for chronic kidney disease. Both models are trained on public UCI datasets " +
-    "and can be used through a Streamlit web app, shown on the right. We will cover the problem, our data, the " +
-    "preprocessing, the two algorithms, the results and what we would do next.");
+    "Good morning. Our project asks whether simple machine learning models can flag diabetes and chronic kidney disease " +
+    "from information that is already collected in routine care. We trained a Logistic Regression model for diabetes and " +
+    "a Decision Tree for chronic kidney disease on two public datasets, and we built a Streamlit app that serves both. " +
+    `As a preview, the diabetes model reaches an AUC of ${f3(dm.roc_auc)} and the kidney model finds every kidney case in ` +
+    "its test set. We will go through the problem, our objectives, the data, the preprocessing, the two algorithms, the " +
+    "results, and finally our conclusions and future work.");
 
   // ============================================================ 2. Problem definition
   pres.addSection({ title: "Problem" });
-  s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Problem" });
-  s.addText("Problem definition", { placeholder: "title" });
-  s.addText("Diabetes and chronic kidney disease (CKD) can develop for years with mild or no symptoms. When they are " +
-    "found late, treatment is harder and complications are more likely.",
-    tb({ x: 0.6, y: 1.6, w: 5.4, h: 1.4, fontSize: 17, objectName: "Context" }));
-  s.addText("The task", tb({ x: 0.6, y: 3.25, w: 5.4, h: 0.4, fontSize: 20, bold: true, fontFace: THEME.headFontFace }));
-  s.addText([
-    { text: "Two separate binary classification problems, one for each disease.", options: { bullet: true, breakLine: true } },
-    { text: "Inputs are routine symptoms, examination findings and laboratory values.", options: { bullet: true, breakLine: true } },
-    { text: "Each model predicts the positive or negative class for records it has not seen.", options: { bullet: true } },
-  ], tb({ x: 0.6, y: 3.75, w: 5.4, h: 2.4, fontSize: 16, paraSpaceAfter: 10, objectName: "Task bullets" }));
-
-  const flow = (y, name, inputText, model, output, color) => {
-    s.addText(name, tb({ x: 6.6, y, w: 6.1, h: 0.35, fontSize: 16, bold: true, color }));
-    const by = y + 0.45, bh = 1.45;
-    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 6.6, y: by, w: 2.45, h: bh, rectRadius: 0.1,
-      fill: { color: C.background2 }, line: { color: HEX.accent5, width: 0.75 } });
-    s.addText(inputText, tb({ x: 6.75, y: by, w: 2.15, h: bh, fontSize: 14, valign: "middle" }));
-    s.addShape(pres.shapes.RIGHT_ARROW, { x: 9.12, y: by + bh / 2 - 0.14, w: 0.3, h: 0.28, fill: { color: C.accent6 }, line: { type: "none" } });
-    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 9.5, y: by, w: 1.75, h: bh, rectRadius: 0.1,
-      fill: { color: C.text1 }, line: { type: "none" } });
-    s.addText(model, tb({ x: 9.6, y: by, w: 1.55, h: bh, fontSize: 15, bold: true, color: C.background1, align: "center", valign: "middle" }));
-    s.addShape(pres.shapes.RIGHT_ARROW, { x: 11.32, y: by + bh / 2 - 0.14, w: 0.3, h: 0.28, fill: { color: C.accent6 }, line: { type: "none" } });
-    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 11.7, y: by, w: 1.03, h: bh, rectRadius: 0.1,
-      fill: { color: C.background1 }, line: { color, width: 1.5 } });
-    s.addText(output, tb({ x: 11.72, y: by, w: 0.99, h: bh, fontSize: 14, bold: true, color, align: "center", valign: "middle" }));
+  s = add("LIGHT_SPLIT", "Problem");
+  s.addShape(pres.shapes.RECTANGLE, { x: 8.25, y: 0, w: 5.083, h: 7.5, fill: { color: C.text1 }, line: { type: "none" }, objectName: "Illustration panel" });
+  s.addText("Problem definition", { placeholder: "kicker" });
+  s.addText("Two diseases that stay quiet until damage is done", { placeholder: "title" });
+  s.addText("Early type 2 diabetes and chronic kidney disease often cause mild or no symptoms, so many cases are found " +
+    "late. We treat each one as a binary classification task: from one person's record, a model predicts whether the " +
+    "disease is present.", tb({ x: 0.7, y: 2.4, w: 6.9, h: 1.35, fontSize: 16, color: C.text1, lineSpacingMultiple: 1.1, objectName: "Problem statement" }));
+  // error-cost comparison: two typographic columns split by a hairline
+  s.addText("False negative", tb({ x: 0.7, y: 4.1, w: 3.2, h: 0.45, fontFace: "Cambria", fontSize: 22, color: C.accent6, objectName: "FN heading" }));
+  s.addText("A sick person is told they are healthy, so care may be delayed.",
+    tb({ x: 0.7, y: 4.6, w: 3.1, h: 0.8, fontSize: 15, color: C.text1, objectName: "FN text" }));
+  line(s, 4.15, 4.15, 4.15, 5.4, { color: RULE_LIGHT, width: 1 }, "Divider");
+  s.addText("False positive", tb({ x: 4.45, y: 4.1, w: 3.2, h: 0.45, fontFace: "Cambria", fontSize: 22, color: C.text2, objectName: "FP heading" }));
+  s.addText("A healthy person is flagged and needs one more test.",
+    tb({ x: 4.45, y: 4.6, w: 3.1, h: 0.8, fontSize: 15, color: C.text1, objectName: "FP text" }));
+  s.addText("A missed case costs more than a false alarm, so recall, the share of real cases found, is our main metric.",
+    tb({ x: 0.7, y: 5.85, w: 6.9, h: 0.75, fontFace: "Cambria", italic: true, fontSize: 18, color: C.accent2, objectName: "Key metric statement" }));
+  img(s, "drop_on_dark.png", { x: 8.85, y: 0.95, w: 1.85, h: 2.405, altText: "Line illustration of a blood drop with a glucose ring", objectName: "Diabetes illustration" });
+  img(s, "kidney_on_dark.png", { x: 10.95, y: 0.9, w: 2.0, h: 2.5, altText: "Line illustration of a kidney", objectName: "Kidney illustration" });
+  const panelCaption = (x, name, inputs, output, objName) => {
+    s.addText(name, tb({ x, y: 3.85, w: 2.0, h: 0.62, fontSize: 16, bold: true, color: C.background2, objectName: objName + " name" }));
+    s.addText(inputs, tb({ x, y: 4.5, w: 2.0, h: 1.25, fontSize: 13, color: C.accent4, objectName: objName + " inputs" }));
+    s.addText(output, tb({ x, y: 5.85, w: 2.0, h: 0.62, fontFace: "Cambria", fontSize: 16, color: C.accent3, objectName: objName + " output" }));
   };
-  flow(1.55, "Diabetes", "Age, gender and 14 yes/no symptoms", "Logistic Regression", "Positive or Negative", C.accent2);
-  flow(3.75, "Chronic kidney disease", "Age, blood pressure, 7 urine tests, 9 blood tests, 6 history items",
-    "Decision Tree", "CKD or Not CKD", C.accent3);
-  s.addText("Data: UCI Machine Learning Repository, datasets 529 and 336", tb({ x: 6.6, y: 6.05, w: 6.1, h: 0.3,
-    fontSize: 11, color: C.accent6 }));
+  panelCaption(8.75, "Diabetes", "16 inputs: age, gender and 14 yes/no symptoms from a questionnaire", "Positive or Negative", "Diabetes");
+  panelCaption(10.95, "Chronic kidney disease", "24 inputs: blood and urine tests, blood pressure and medical history", "ckd or notckd", "Kidney");
   s.addNotes(
-    "Both diseases are common and often silent in the early stages. We treat each one as a separate binary " +
-    "classification problem. For diabetes the inputs are age, gender and fourteen yes or no symptoms, and the output is " +
-    "Positive or Negative. For kidney disease the inputs are 24 clinical measurements, and the output is CKD or not CKD. " +
-    "What matters is how well each model does on records it did not see during training.");
+    "Both diseases are common and both can progress for years with few clear symptoms, so cases are often found late. " +
+    "We frame each one as a binary classification problem. For diabetes, the model sees age, gender and fourteen yes or " +
+    "no symptoms and predicts Positive or Negative. For kidney disease, it sees twenty-four measurements and predicts ckd " +
+    "or notckd. The two kinds of error are not equal. A false negative means a sick person is told they are fine, which " +
+    "can delay care. A false positive only means one more test. That is why we pay most attention to recall, while still " +
+    "reporting precision so that false alarms stay visible.");
 
   // ============================================================ 3. Objectives
-  s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Problem" });
-  s.addText("Objectives", { placeholder: "title" });
+  pres.addSection({ title: "Objectives" });
+  s = add("DARK", "Objectives");
+  s.addText("Objectives", { placeholder: "kicker" });
+  s.addText("Can routine records show who needs a closer look?", { placeholder: "title" });
+  s.addText("Our aim is an honest, working prototype: two simple models whose decisions we can explain, checked on " +
+    "records they have never seen.", tb({ x: 0.7, y: 2.05, w: 8.6, h: 0.85, fontSize: 17, color: C.accent4, objectName: "Aim" }));
+  s.addShape(pres.shapes.LINE, { x: 0.7, y: 4.2, w: 9.3, h: 0, line: { color: C.accent3, width: 1.25, endArrowType: "triangle" }, objectName: "Timeline" });
+  const PH_H = 5.1, PH_W = PH_H * 780 / 1688;
+  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 10.24, y: 1.4, w: PH_W + 0.22, h: PH_H + 0.22, rectRadius: 0.28,
+    fill: { color: ERR_CELL }, line: { color: RULE_DARK, width: 1 }, objectName: "Phone frame" });
+  s.addImage({ path: path.join(ROOT, "screenshots", "09_mobile.png"), x: 10.35, y: 1.51, w: PH_W, h: PH_H,
+    altText: "Screenshot of the Streamlit app on a phone-sized screen", objectName: "Mobile app screenshot" });
   const objectives = [
-    [md.MdStorage, "Prepare the data reproducibly", "Clean labels and missing values, remove duplicate records and fix the split seed so every run gives the same result."],
-    [md.MdAccountTree, "Train one model per disease", "Logistic Regression for diabetes and a Decision Tree for chronic kidney disease, as assigned."],
-    [md.MdInsights, "Evaluate on held-out data", "Report accuracy, precision, recall, F1-score, ROC AUC and the confusion matrix on a 20% test split."],
-    [md.MdDashboard, "Build a simple interface", "A Streamlit app where a user enters values and sees each model's positive or negative output."],
+    ["Reproduce", "Rebuild the team notebook as clean, repeatable Python scripts and confirm its results."],
+    ["Evaluate", "Train Logistic Regression for diabetes and a Decision Tree for kidney disease; test both on held-out data."],
+    ["Deliver", "Serve both saved models in a Streamlit app with input checks and clear, plain-language results."],
   ];
-  for (let i = 0; i < 4; i++) {
-    const [Ic, head, body] = objectives[i];
-    const x = i % 2 === 0 ? 0.6 : 6.85, y = i < 2 ? 1.75 : 4.3;
-    s.addShape(pres.shapes.OVAL, { x, y, w: 0.8, h: 0.8, fill: { color: i % 2 === 0 ? C.accent2 : C.accent3 }, line: { type: "none" },
-      objectName: `Objective ${i + 1} circle` });
-    s.addImage({ data: await icon(Ic, "FFFFFF"), x: x + 0.18, y: y + 0.18, w: 0.44, h: 0.44, objectName: `Objective ${i + 1} icon` });
-    s.addText(head, tb({ x: x + 1.05, y: y - 0.02, w: 4.75, h: 0.45, fontSize: 20, bold: true, fontFace: THEME.headFontFace }));
-    s.addText(body, tb({ x: x + 1.05, y: y + 0.5, w: 4.75, h: 1.3, fontSize: 16, color: C.text2 }));
-  }
+  objectives.forEach(([verb, text], i) => {
+    const x = 0.7 + i * 2.95;
+    s.addText(verb, tb({ x, y: 3.35, w: 2.7, h: 0.6, fontFace: "Cambria", fontSize: 28, color: C.background2, objectName: `Objective ${i + 1} verb` }));
+    s.addShape(pres.shapes.OVAL, { x, y: 4.07, w: 0.26, h: 0.26, fill: { color: C.accent3 }, line: { type: "none" }, objectName: `Objective ${i + 1} node` });
+    s.addText(text, tb({ x, y: 4.6, w: 2.6, h: 1.7, fontSize: 16, color: C.accent4, objectName: `Objective ${i + 1} text` }));
+  });
+  s.addText("Scope: an educational project, not a clinically validated tool.",
+    tb({ x: 0.7, y: 6.55, w: 8, h: 0.3, fontSize: 12, color: C.accent4, objectName: "Scope note" }));
   s.addNotes(
-    "We set four objectives. First, prepare both datasets in a way that anyone can reproduce. Second, train the " +
-    "assigned model for each disease. Third, evaluate each model honestly on a test set it never saw. Fourth, wrap the " +
-    "saved models in a small web interface so that a user can try them.");
+    "Our question is simple: can routine records show who needs a closer look? We set three objectives. First, " +
+    "reproduce the team's notebook as clean Python scripts and confirm that we get the same numbers. Second, train the " +
+    "two assigned models, Logistic Regression for diabetes and a Decision Tree for kidney disease, and test them on data " +
+    "they never saw during training. Third, deliver both models in a Streamlit app that checks its inputs and explains " +
+    "the result in plain language. The scope is educational; we are not building a clinical tool.");
 
   // ============================================================ 4. Datasets
-  pres.addSection({ title: "Data and method" });
-  s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Data and method" });
-  s.addText("Datasets", { placeholder: "title" });
-  const dsCol = (x, name, sub, color, stats) => {
-    s.addText(name, tb({ x, y: 1.55, w: 3.8, h: 0.4, fontSize: 20, bold: true, fontFace: THEME.headFontFace, color }));
-    s.addText(sub, tb({ x, y: 1.97, w: 3.8, h: 0.3, fontSize: 12, color: C.accent6 }));
-    stats.forEach(([num, text], i) => {
-      const y = 2.55 + i * 1.3;
-      s.addText(num, tb({ x, y, w: 1.45, h: 1.05, fontSize: 34, bold: true, fontFace: THEME.headFontFace, color, valign: "middle" }));
-      s.addText(text, tb({ x: x + 1.5, y, w: 2.3, h: 1.05, fontSize: 14, valign: "middle", color: C.text2 }));
+  pres.addSection({ title: "Data" });
+  s = add("LIGHT", "Data");
+  s.addText("Datasets", { placeholder: "kicker" });
+  s.addText("Two public datasets, two different cleaning problems", { placeholder: "title" });
+  const missPct = kd.missing_values / (kd.raw_rows * kd.n_features);
+  const rbcPct = kd.missing_by_feature.rbc / kd.raw_rows;
+  const dsColumn = (x, o) => {
+    s.addText(o.name, tb({ x, y: 1.95, w: 5.7, h: 0.38, fontSize: 18, bold: true, color: C.text1, objectName: o.key + " name" }));
+    s.addText(o.source, tb({ x, y: 2.33, w: 5.7, h: 0.3, fontSize: 13, color: C.accent5, objectName: o.key + " source" }));
+    s.addText(o.big, tb({ x, y: 2.68, w: 1.75, h: 1.0, fontFace: "Cambria", fontSize: 60, color: C.accent2, objectName: o.key + " record count" }));
+    s.addText(o.bigLabel, tb({ x: x + 1.85, y: 2.95, w: 3.7, h: 0.68, fontSize: 14, color: C.text1, objectName: o.key + " record label" }));
+    img(s, o.portrait, { x, y: 3.95, w: o.pw, h: o.ph, altText: o.alt, objectName: o.key + " portrait" });
+    const fx = x + o.pw + 0.35;
+    let y = 3.95;
+    o.facts.forEach(([k, v], i) => {
+      s.addText(k, tb({ x: fx, y, w: 2.6, h: 0.27, fontSize: 12, bold: true, color: C.accent5, objectName: `${o.key} fact ${i + 1} label` }));
+      s.addText(v, tb({ x: fx, y: y + 0.27, w: 2.6, h: 0.5, fontSize: 14, color: C.text1, objectName: `${o.key} fact ${i + 1}` }));
+      y += 0.82;
+    });
+    o.legend.forEach(([label, color, hollow], i) => {
+      const ly = 6.25 - (o.legend.length - 1 - i) * 0.3;
+      s.addShape(pres.shapes.OVAL, { x: fx, y: ly + 0.04, w: 0.15, h: 0.15, fill: hollow ? { type: "none" } : { color },
+        line: hollow ? { color, width: 1.25 } : { type: "none" }, objectName: `${o.key} legend ${i + 1} key` });
+      s.addText(label, tb({ x: fx + 0.25, y: ly, w: 2.4, h: 0.25, fontSize: 12, color: C.text1, objectName: `${o.key} legend ${i + 1}` }));
     });
   };
-  const kMissPct = K.dataset.missing_values / (K.dataset.raw_rows * K.dataset.n_features);
-  const rbcPct = K.dataset.missing_by_feature.rbc / K.dataset.raw_rows;
-  dsCol(0.6, "Diabetes", "Early Stage Diabetes Risk Prediction (id 529)", C.accent2, [
-    [String(D.dataset.rows_after_dedup), `unique records used (${D.dataset.raw_rows} in the file, ${D.dataset.duplicate_rows} exact duplicates)`],
-    [String(D.dataset.n_features), "inputs: age, gender and 14 yes/no symptoms"],
-    [String(D.dataset.missing_values), "missing values"],
-  ]);
-  dsCol(4.65, "Chronic kidney disease", "Chronic Kidney Disease (id 336)", C.accent3, [
-    [String(K.dataset.rows_after_dedup), "records, no duplicates"],
-    [String(K.dataset.n_features), "inputs: 14 numeric and 10 categorical"],
-    [K.dataset.missing_values.toLocaleString("en-US"), `missing values (${pct(kMissPct)} of cells; ${pct(rbcPct, 0)} for red blood cells)`],
-  ]);
-  const dPos = D.dataset.class_counts_clean.Positive, dNeg = D.dataset.class_counts_clean.Negative;
-  const kPos = K.dataset.class_counts_raw.ckd, kNeg = K.dataset.class_counts_raw.notckd;
-  s.addChart(pres.charts.BAR, [
-    { name: "Positive / CKD", labels: ["Diabetes", "Kidney"], values: [dPos, kPos] },
-    { name: "Negative / Not CKD", labels: ["Diabetes", "Kidney"], values: [dNeg, kNeg] },
-  ], Object.assign({
-    x: 8.85, y: 1.5, w: 3.9, h: 4.4, barDir: "col", barGrouping: "stacked", barGapWidthPct: 70,
-    chartColors: [HEX.accent2, HEX.accent6], showValue: true, dataLabelPosition: "ctr", dataLabelFontSize: 12,
-    dataLabelColor: "FFFFFF", showLegend: true, legendPos: "b", legendFontSize: 12, legendColor: HEX.dk1,
-    showTitle: true, title: "Class balance of records used", titleFontSize: 14, titleColor: HEX.dk1,
-    catAxisLabelColor: HEX.dk1, catAxisLabelFontSize: 13, valAxisHidden: true,
-    valGridLine: { style: "none" }, catGridLine: { style: "none" }, objectName: "Class balance chart",
-  }, chartText));
-  s.addText(`Diabetes ${pct(dPos / (dPos + dNeg), 0)} positive; kidney ${pct(kPos / (kPos + kNeg), 1)} CKD.`,
-    tb({ x: 8.85, y: 5.95, w: 3.9, h: 0.3, fontSize: 11, color: C.accent6, align: "center" }));
-  s.addText("Source: UCI Machine Learning Repository (CC BY 4.0). Counts computed by train_models.py.",
-    tb({ x: 0.6, y: 6.45, w: 8, h: 0.3, fontSize: 11, color: C.accent6 }));
+  const PW = 3.25, PH = PW * 628 / 808;
+  dsColumn(0.7, { key: "Diabetes", name: "Early Stage Diabetes Risk Prediction",
+    source: `UCI id ${dd.uci_id}; hospital questionnaire, Sylhet, Bangladesh`, big: String(dd.rows_after_dedup),
+    bigLabel: `records used, after removing ${dd.duplicate_rows} exact duplicates from ${dd.raw_rows}`,
+    portrait: "portrait_diabetes.png", pw: PW, ph: PH,
+    alt: `Dot grid of ${dd.raw_rows} records: ${dd.class_counts_clean.Positive} positive, ${dd.class_counts_clean.Negative} negative and ${dd.duplicate_rows} duplicates`,
+    facts: [["Features", `${dd.n_features}: age and 15 yes/no answers`], ["Missing values", "None"]],
+    legend: [[`Positive (${dd.class_counts_clean.Positive})`, HEX.accent2], [`Negative (${dd.class_counts_clean.Negative})`, HEX.dk1],
+      [`Duplicate, removed (${dd.duplicate_rows})`, HEX.accent4, true]] });
+  dsColumn(7.05, { key: "Kidney", name: "Chronic Kidney Disease",
+    source: `UCI id ${kd.uci_id}; hospital records, India`, big: String(kd.raw_rows),
+    bigLabel: `records, with ${kd.missing_values.toLocaleString("en-US")} values missing (${pct1(missPct)} of all cells)`,
+    portrait: "portrait_kidney.png", pw: PH, ph: PH,
+    alt: `Dot grid of ${kd.raw_rows} records: ${kd.class_counts_raw.ckd} ckd and ${kd.class_counts_raw.notckd} notckd`,
+    facts: [["Features", `${kd.n_features}: 14 numeric, 10 categorical`],
+      ["Most incomplete feature", `Red blood cells, ${Math.round(rbcPct * 100)}% missing`]],
+    legend: [[`ckd (${kd.class_counts_raw.ckd})`, HEX.accent2], [`notckd (${kd.class_counts_raw.notckd})`, HEX.dk1]] });
+  s.addText("One dot is one record.  Source: UCI Machine Learning Repository, datasets 529 and 336 (CC BY 4.0).",
+    tb({ x: 0.7, y: 6.85, w: 10, h: 0.3, fontSize: 11, color: C.accent5, objectName: "Source note" }));
   s.addNotes(
-    `The diabetes file has ${D.dataset.raw_rows} rows, but ${D.dataset.duplicate_rows} are exact copies, so only ` +
-    `${D.dataset.rows_after_dedup} unique records remain. It has no missing values. The kidney file has 400 records ` +
-    `and 24 inputs, but ${K.dataset.missing_values} values are missing, about one cell in ten. Both datasets have more ` +
-    "positive than negative cases, which is why we use a stratified split and report recall and precision as well as accuracy.");
+    `Both datasets come from the UCI Machine Learning Repository. The diabetes file has ${dd.raw_rows} questionnaire ` +
+    `records, but ${dd.duplicate_rows} of them are exact copies of another row, shown here as empty circles. Keeping them ` +
+    "would let the same person appear in both the training and the test set, so we removed them and kept " +
+    `${dd.rows_after_dedup} unique records. The kidney file has ${kd.raw_rows} records and no duplicates, but ` +
+    `${kd.missing_values.toLocaleString("en-US")} values are missing, about one cell in ten; red blood cells is missing for ` +
+    `${Math.round(rbcPct * 100)} percent of patients. Both datasets are imbalanced, with more positive than negative cases.`);
 
   // ============================================================ 5. Preprocessing
-  s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Data and method" });
-  s.addText("Data preprocessing", { placeholder: "title" });
-  const steps = [
-    ["Clean values", "Trim text, turn '?' into missing, fix labels such as 'ckd\\t'."],
-    ["Remove duplicates", `${D.dataset.duplicate_rows} repeated diabetes rows dropped; kidney had none.`],
-    ["Split 80 / 20", `Stratified, random_state = 11: ${dm.n_train}/${dm.n_test} and ${km.n_train}/${km.n_test} records.`],
-    ["Fit the pipeline", "Imputation, one-hot encoding and age scaling, learned from training data only."],
-    ["Save and reuse", "The whole pipeline is saved with joblib and loaded by the app."],
-  ];
-  const stepW = 2.3, gap = 0.15;
-  s.addShape(pres.shapes.LINE, { x: 0.6 + 0.3, y: 1.92, w: 4 * (stepW + gap), h: 0, line: { color: HEX.accent5, width: 1.5 },
-    objectName: "Process line" });
-  steps.forEach(([head, body], i) => {
-    const x = 0.6 + i * (stepW + gap);
-    s.addShape(pres.shapes.OVAL, { x, y: 1.62, w: 0.6, h: 0.6, fill: { color: i === 3 ? C.accent3 : C.text1 }, line: { color: C.background1, width: 2 } });
-    s.addText(String(i + 1), tb({ x, y: 1.62, w: 0.6, h: 0.6, fontSize: 16, bold: true, color: C.background1, align: "center", valign: "middle" }));
-    s.addText(head, tb({ x, y: 2.4, w: stepW, h: 0.4, fontSize: 17, bold: true }));
-    s.addText(body, tb({ x, y: 2.85, w: stepW - 0.1, h: 1.45, fontSize: 14, color: C.text2 }));
+  pres.addSection({ title: "Preprocessing" });
+  s = add("DARK", "Preprocessing");
+  s.addText("Data preprocessing", { placeholder: "kicker" });
+  s.addText("One pipeline, fitted on training data only", { placeholder: "title" });
+  const X0 = 2.35, CW = 1.72, LANE1 = 2.95, LANE2 = 4.25, LANE_H = 1.2;
+  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: X0 + 3 * CW - 0.1, y: 1.95, w: 3 * CW + 0.08, h: 3.62, rectRadius: 0.12,
+    fill: { color: C.accent1, transparency: 86 }, line: { type: "none" }, objectName: "Training-only band" });
+  const stages = ["Load", "Clean", "Split", "Impute", "Encode, scale", "Fit model"];
+  stages.forEach((name, i) => {
+    const x = X0 + i * CW;
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y: 2.15, w: 1.5, h: 0.48, rectRadius: 0.24,
+      fill: { color: C.text1 }, line: { color: C.accent3, width: 1.25 }, objectName: `Stage ${i + 1} node` });
+    s.addText(name, tb({ x, y: 2.15, w: 1.5, h: 0.48, fontSize: 14, bold: true, color: C.background2, align: "center", valign: "middle", objectName: `Stage ${i + 1} label` }));
+    if (i < stages.length - 1) s.addShape(pres.shapes.LINE, { x: x + 1.54, y: 2.39, w: CW - 1.58, h: 0,
+      line: { color: C.accent3, width: 1.25, endArrowType: "triangle" }, objectName: `Stage ${i + 1} arrow` });
   });
-  // two pipeline summaries
-  const pipe = (x, title, color, lines) => {
-    s.addText(title, tb({ x, y: 4.45, w: 3.0, h: 0.35, fontSize: 15, bold: true, color }));
-    s.addText(lines.map((t, i) => ({ text: t, options: { bullet: true, breakLine: i < lines.length - 1 } })),
-      tb({ x, y: 4.85, w: 3.0, h: 1.5, fontSize: 14, color: C.text2, paraSpaceAfter: 4 }));
-  };
-  pipe(0.6, "Diabetes pipeline", C.accent2, ["Age: median imputation, standard scaling", "15 categories: most frequent, one-hot"]);
-  pipe(3.75, "Kidney pipeline", C.accent3, ["14 numeric: median imputation", "10 categorical: most frequent, one-hot"]);
-  const nb = K.notebook_protocol;
-  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 7.0, y: 4.4, w: 5.73, h: 2.05, rectRadius: 0.1,
-    fill: { color: C.background2 }, line: { type: "none" }, objectName: "Method change box" });
-  s.addText("Change from the notebook", tb({ x: 7.25, y: 4.55, w: 5.3, h: 0.35, fontSize: 16, bold: true }));
-  s.addText(`The notebook filled missing kidney values using all 400 rows before splitting, so test rows influenced ` +
-    `the training data. The pipeline now learns these values from the training split only. On this split the ` +
-    `result did not change: accuracy ${nb.accuracy.toFixed(4)} under both procedures.`,
-    tb({ x: 7.25, y: 4.95, w: 5.3, h: 1.4, fontSize: 14, color: C.text2 }));
+  const END = X0 + 6 * CW - 0.1;
+  line(s, 0.7, LANE1 - 0.08, END, LANE1 - 0.08, { color: RULE_DARK, width: 0.75 }, "Lane rule top");
+  line(s, 0.7, LANE2 - 0.08, X0 + 2 * CW - 0.12, LANE2 - 0.08, { color: RULE_DARK, width: 0.75 }, "Lane rule middle a");
+  line(s, X0 + 3 * CW - 0.1, LANE2 - 0.08, END, LANE2 - 0.08, { color: RULE_DARK, width: 0.75 }, "Lane rule middle b");
+  line(s, 0.7, LANE2 + LANE_H, END, LANE2 + LANE_H, { color: RULE_DARK, width: 0.75 }, "Lane rule bottom");
+  s.addText("Diabetes", tb({ x: 0.7, y: LANE1 + 0.05, w: 1.5, h: 0.4, fontSize: 16, bold: true, color: DIAB_ON_DARK, objectName: "Lane diabetes" }));
+  s.addText("Kidney", tb({ x: 0.7, y: LANE2 + 0.05, w: 1.5, h: 0.4, fontSize: 16, bold: true, color: C.accent3, objectName: "Lane kidney" }));
+  const cells = [
+    [`${dd.raw_rows} rows from UCI (id ${dd.uci_id})`, `${kd.raw_rows} rows from UCI (id ${kd.uci_id})`],
+    [`Drop ${dd.duplicate_rows} exact duplicate rows`, "Strip stray tabs; mark '?' as missing"],
+    null,
+    ["Not needed: no gaps", "Median for numbers, most frequent for categories"],
+    ["One-hot answers; standardise age", "One-hot yes/no fields"],
+    ["Logistic Regression", "Decision Tree, max depth 5"],
+  ];
+  cells.forEach((pair, i) => {
+    const x = X0 + i * CW;
+    if (!pair) {
+      s.addText(`80% train, 20% test; stratified, random_state ${M.split.random_state}`,
+        tb({ x, y: LANE1 + 0.05, w: 1.55, h: LANE2 + LANE_H - LANE1 - 0.15, fontSize: 14, color: C.background2, valign: "middle", objectName: "Split cell" }));
+      return;
+    }
+    pair.forEach((t, j) => s.addText(t, tb({ x, y: (j ? LANE2 : LANE1) + 0.05, w: 1.58, h: LANE_H - 0.15, fontSize: 14,
+      color: C.accent4, objectName: `Cell ${stages[i]} ${j ? "kidney" : "diabetes"}` })));
+  });
+  s.addText("Learned from the training split only, then applied unchanged to the test split and to app inputs",
+    tb({ x: X0 + 3 * CW - 0.1, y: 5.68, w: 3 * CW + 0.1, h: 0.55, fontSize: 13, color: C.accent3, objectName: "Band label" }));
+  s.addText("The original notebook imputed missing values before splitting. Moving imputation inside the pipeline removes " +
+    "this leak; the kidney test results did not change.",
+    tb({ x: 0.7, y: 6.45, w: 10.9, h: 0.5, fontSize: 12, color: C.accent4, objectName: "Leakage note" }));
   s.addNotes(
-    "Preprocessing follows the original notebook. We trim text and convert markers such as question marks into missing " +
-    "values, which also fixes a few kidney labels that had a tab character. We remove duplicate diabetes rows before " +
-    "splitting so the same record cannot appear in both sets. All imputation, encoding and scaling sit inside a scikit-learn " +
-    "pipeline that is fitted on the training data only. That is the one change from the notebook, and on this split it " +
-    "did not change the kidney results.");
+    "This diagram shows our preprocessing as one scikit-learn pipeline. Both datasets are loaded from UCI and cleaned: " +
+    "for diabetes we drop the duplicate rows, and for kidney disease we strip stray tab characters and turn question " +
+    "marks into missing values. We then split each dataset into eighty percent training and twenty percent test data, " +
+    "stratified so that both parts keep the same class balance. Everything in the shaded area, imputation, one-hot " +
+    "encoding, scaling and the model itself, is learned only from the training split. The original notebook imputed " +
+    "before splitting, which leaks a little test information; fixing this did not change the kidney results.");
 
   // ============================================================ 6. Algorithms
-  s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Data and method" });
-  s.addText("Machine learning algorithms", { placeholder: "title" });
-  const algoCol = (x, name, color, colorHex, desc, settings, items, chartTitle, fmt) => {
-    s.addText(name, tb({ x, y: 1.5, w: 5.85, h: 0.45, fontSize: 22, bold: true, fontFace: THEME.headFontFace, color }));
-    s.addText(desc, tb({ x, y: 2.0, w: 5.85, h: 0.85, fontSize: 15, color: C.text2 }));
-    s.addText(settings, tb({ x, y: 2.9, w: 5.85, h: 0.35, fontSize: 13, color: C.accent6 }));
-    s.addChart(pres.charts.BAR, [{ name: chartTitle, labels: items.map((d) => label(d.feature)), values: items.map((d) => +d.value.toFixed(3)) }],
-      Object.assign({ x, y: 3.35, w: 5.85, h: 3.3, barDir: "bar", chartColors: [colorHex], barGapWidthPct: 45,
-        showValue: true, dataLabelFormatCode: fmt, dataLabelFontSize: 11, dataLabelColor: HEX.dk1, dataLabelPosition: "outEnd",
-        catAxisOrientation: "maxMin", catAxisLabelColor: HEX.dk1, catAxisLabelFontSize: 12, catAxisLabelPos: "low",
-        valAxisHidden: true, valGridLine: { style: "none" },
-        catGridLine: { style: "none" }, showLegend: false, showTitle: true, title: chartTitle, titleFontSize: 13,
-        titleColor: HEX.dk1, objectName: chartTitle }, chartText));
+  pres.addSection({ title: "Algorithms" });
+  s = add("LIGHT", "Algorithms");
+  s.addText("Machine learning algorithms", { placeholder: "kicker" });
+  s.addText("Two interpretable models, one for each disease", { placeholder: "title" });
+  // Logistic Regression: real coefficients
+  s.addText("Logistic Regression", tb({ x: 0.7, y: 1.95, w: 5.3, h: 0.45, fontFace: "Cambria", fontSize: 24, color: C.text1, objectName: "LR heading" }));
+  s.addText("Adds up weighted answers and turns the total into a probability. Used for the diabetes data.",
+    tb({ x: 0.7, y: 2.45, w: 5.2, h: 0.6, fontSize: 14, color: C.accent5, objectName: "LR description" }));
+  const coefs = D.importance.items.slice(0, 6);
+  s.addChart(pres.charts.BAR, [{ name: "Coefficient", labels: coefs.map((c) => LABELS[c.feature] || c.feature),
+    values: coefs.map((c) => +c.value.toFixed(2)) }], Object.assign({
+    x: 0.6, y: 3.15, w: 5.4, h: 3.3, barDir: "bar", catAxisOrientation: "maxMin", barGapWidthPct: 55,
+    chartColors: [HEX.accent2], invertedColors: [HEX.dk2],
+    showValue: true, dataLabelPosition: "outEnd", dataLabelFormatCode: "0.00", dataLabelFontSize: 12, dataLabelColor: HEX.dk1,
+    catAxisLabelColor: HEX.dk1, catAxisLabelFontSize: 12, catAxisLineShow: false, catAxisLabelPos: "low",
+    valAxisHidden: true, valAxisMinVal: -2, valAxisMaxVal: 3, valGridLine: { style: "none" }, catGridLine: { style: "none" },
+    showLegend: false, showTitle: true, title: "Largest coefficients (change in log-odds)", titleFontSize: 12, titleColor: HEX.accent5,
+    objectName: "LR coefficient chart",
+  }, chartText));
+  s.addText("Positive values raise the predicted risk; being male lowers it in this dataset.",
+    tb({ x: 0.7, y: 6.5, w: 5.3, h: 0.3, fontSize: 12, color: C.accent5, objectName: "LR caption" }));
+  // Decision Tree: the trained tree's top two levels
+  s.addText("Decision Tree", tb({ x: 6.6, y: 1.95, w: 6.0, h: 0.45, fontFace: "Cambria", fontSize: 24, color: C.text1, objectName: "DT heading" }));
+  s.addText(`Asks a short series of threshold questions. Used for the kidney data; limited to depth ${K.model.params.max_depth}, it grew to depth ${K.model.tree_depth} with ${K.model.n_leaves} leaves.`,
+    tb({ x: 6.6, y: 2.45, w: 6.0, h: 0.6, fontSize: 14, color: C.accent5, objectName: "DT description" }));
+  const node = (cx, y, w, h, head, sub, fill, color, subColor, name) => {
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: cx - w / 2, y, w, h, rectRadius: 0.1, fill: { color: fill }, line: { type: "none" }, objectName: name + " box" });
+    s.addText([{ text: head, options: { bold: true, fontSize: 14, color, breakLine: true } },
+      { text: sub, options: { fontSize: 11, color: subColor } }],
+    tb({ x: cx - w / 2, y, w, h, align: "center", valign: "middle", objectName: name }));
   };
-  algoCol(0.6, "Logistic Regression · diabetes", C.accent2, HEX.accent2,
-    "Combines the inputs in a weighted sum and converts it to a probability of the Positive class. A probability of 0.5 or more gives Positive.",
-    "max_iter = 1000, default L2 penalty (C = 1.0), age standardised",
-    D.importance.items.slice(0, 6), "Largest coefficients (log-odds)", "0.00");
-  algoCol(6.88, "Decision Tree · kidney disease", C.accent3, HEX.accent1,
-    "Asks a sequence of yes/no questions about the inputs. Each split is chosen to make the groups as pure as possible (Gini impurity).",
-    `criterion = gini, max_depth = 5 (fitted depth ${K.model.tree_depth}, ${K.model.n_leaves} leaves), random_state = 11`,
-    K.importance.items.slice(0, 5), "Feature importance (Gini)", "0.00");
+  const elbow = (px, py, cx, cy, label, name) => {
+    const my = (py + cy) / 2;
+    const o = () => ({ color: HEX.accent5, width: 1 });
+    line(s, px, py, px, my, o(), name + " a"); line(s, Math.min(px, cx), my, Math.max(px, cx), my, o(), name + " b");
+    line(s, cx, my, cx, cy, o(), name + " c");
+    s.addText(label, tb({ x: (px + cx) / 2 - 0.3, y: my - 0.27, w: 0.6, h: 0.24, fontSize: 11, color: C.accent5, align: "center", objectName: name + " label" }));
+  };
+  const thr = K.model.root_split.threshold;
+  node(9.6, 3.2, 2.6, 0.66, `Haemoglobin ≤ ${thr.toFixed(2)}`, "320 training records", C.text1, C.background2, C.accent4, "Root node");
+  node(7.95, 4.35, 2.45, 0.66, "Red cell count ≤ 5.1", "187 records", C.text2, C.background2, C.accent4, "Node left");
+  node(11.25, 4.35, 2.45, 0.66, "Specific gravity ≤ 1.017", "133 records", C.text2, C.background2, C.accent4, "Node right");
+  elbow(9.6, 3.86, 7.95, 4.35, "yes", "Edge root-left"); elbow(9.6, 3.86, 11.25, 4.35, "no", "Edge root-right");
+  const leaves = [[7.2, "CKD", "180 of 181", true], [8.7, "Not CKD", "5 of 6", false], [10.5, "CKD", "16 of 16", true], [12.0, "Not CKD", "114 of 117", false]];
+  leaves.forEach(([cx, head, sub, ckd], i) => {
+    node(cx, 5.45, 1.4, 0.7, head, sub, ckd ? C.accent2 : C.accent4, ckd ? C.background1 : C.text1, ckd ? C.background1 : C.text1, `Leaf ${i + 1}`);
+    elbow(i < 2 ? 7.95 : 11.25, 5.01, cx, 5.45, i % 2 ? "no" : "yes", `Edge leaf ${i + 1}`);
+  });
+  s.addText(`Top two levels of the trained tree; each lower box shows the majority class of its branch. Haemoglobin alone ` +
+    `carries ${Math.round(K.importance.items[0].value * 100)}% of the feature importance.`,
+    tb({ x: 6.6, y: 6.33, w: 6.1, h: 0.5, fontSize: 12, color: C.accent5, objectName: "DT caption" }));
   s.addNotes(
-    "Logistic Regression learns one weight per input. Positive weights push towards diabetes. Excessive thirst and " +
-    "frequent urination have the largest positive weights, which agrees with the classic symptoms. The Decision Tree " +
-    `splits the kidney data with yes or no questions. We limited it to depth five; it used only depth ${K.model.tree_depth} ` +
-    "and eight leaves. Haemoglobin carries about seventy percent of the tree's importance, followed by urine specific gravity.");
+    "We used two models that are easy to explain. Logistic Regression, on the left, gives each answer a weight and " +
+    "turns the weighted sum into a probability. The chart shows its largest weights: excessive thirst and frequent " +
+    "urination push the prediction towards diabetes most strongly, while being male lowers it in this dataset. On the " +
+    "right is the top of our trained Decision Tree for kidney disease. Its first question is whether haemoglobin is at " +
+    `or below ${thr.toFixed(2)}. Almost every record with low haemoglobin and a normal red cell count is kidney disease. ` +
+    "We limited the depth to five to reduce overfitting; the tree actually needed only four levels.");
 
   // ============================================================ 7. Results
   pres.addSection({ title: "Results" });
-  s = pres.addSlide({ masterName: "CONTENT", sectionTitle: "Results" });
-  s.addText("Results and comparison", { placeholder: "title" });
-  const mk = ["accuracy", "precision", "recall", "f1", "roc_auc"];
-  const ml = ["Accuracy", "Precision", "Recall", "F1-score", "ROC AUC"];
-  s.addChart(pres.charts.BAR, [
-    { name: "Diabetes · Logistic Regression", labels: ml, values: mk.map((k) => +dm[k].toFixed(3)) },
-    { name: "Kidney · Decision Tree", labels: ml, values: mk.map((k) => +km[k].toFixed(3)) },
-  ], Object.assign({
-    x: 0.6, y: 1.45, w: 7.75, h: 4.75, barDir: "col", barGrouping: "clustered", barGapWidthPct: 60, barOverlapPct: -8,
-    chartColors: [HEX.accent2, HEX.accent1], showValue: true, dataLabelFormatCode: "0.000", dataLabelFontSize: 10,
-    dataLabelColor: HEX.dk1, dataLabelPosition: "outEnd", valAxisMinVal: 0.8, valAxisMaxVal: 1.0, valAxisMajorUnit: 0.05,
-    valAxisLabelFormatCode: "0.00", valAxisLabelColor: HEX.accent6, valAxisLabelFontSize: 11, catAxisLabelColor: HEX.dk1,
-    catAxisLabelFontSize: 13, valGridLine: { color: "E3E8EF", size: 0.5 }, catGridLine: { style: "none" },
-    showLegend: true, legendPos: "t", legendFontSize: 12, legendColor: HEX.dk1, objectName: "Metric comparison chart",
-  }, chartText));
-  s.addText("Each model is scored on its own 20% test split. The y-axis starts at 0.80.",
-    tb({ x: 0.6, y: 6.25, w: 7.75, h: 0.3, fontSize: 11, color: C.accent6 }));
-  const cmBlock = (y, name, color, m, posName) => {
-    const cm = m.confusion_matrix;
-    s.addShape(pres.shapes.RECTANGLE, { x: 8.85, y: y + 0.08, w: 0.2, h: 0.2, fill: { color }, line: { type: "none" } });
-    s.addText(name, tb({ x: 9.15, y, w: 3.6, h: 0.35, fontSize: 15, bold: true }));
-    s.addText(`${cm.tp + cm.tn} / ${m.n_test}`, tb({ x: 8.85, y: y + 0.42, w: 3.9, h: 0.65, fontSize: 32, bold: true,
-      fontFace: THEME.headFontFace, color }));
-    s.addText(`correct test predictions. Found ${cm.tp} of ${cm.tp + cm.fn} ${posName}; ${cm.fp} false alarms among ${cm.tn + cm.fp} negatives.`,
-      tb({ x: 8.85, y: y + 1.1, w: 3.9, h: 0.75, fontSize: 14, color: C.text2 }));
+  s = add("DARK", "Results");
+  s.addText("Results and comparison", { placeholder: "kicker" });
+  s.addText("Both models find almost every positive case", { placeholder: "title" });
+  const resultColumn = (x, o) => {
+    const m = o.m, cm = m.confusion_matrix;
+    s.addText(o.label, tb({ x, y: 1.95, w: 3.75, h: 0.32, fontSize: 15, bold: true, color: o.color, objectName: o.key + " label" }));
+    s.addText(pct1(m.accuracy), tb({ x, y: 2.22, w: 3.75, h: 0.95, fontFace: "Cambria", fontSize: 60, color: C.background2, objectName: o.key + " accuracy" }));
+    s.addText(`accuracy (${f3(m.accuracy)}) on ${m.n_test} unseen records`,
+      tb({ x, y: 3.17, w: 3.75, h: 0.3, fontSize: 13, color: C.accent4, objectName: o.key + " accuracy caption" }));
+    [["Precision", m.precision], ["Recall", m.recall], ["F1", m.f1], ["AUC", m.roc_auc]].forEach(([k, v], i) => {
+      const mx = x + i * 0.93;
+      s.addText(f3(v), tb({ x: mx, y: 3.65, w: 0.9, h: 0.36, fontSize: 18, bold: true, color: k === "Recall" ? C.accent3 : C.background2, objectName: `${o.key} ${k} value` }));
+      s.addText(k, tb({ x: mx, y: 4.0, w: 0.9, h: 0.26, fontSize: 11, color: C.accent4, objectName: `${o.key} ${k} label` }));
+    });
+    // confusion matrix
+    const gx = x + 1.05, gy = 4.95, cs = 0.76;
+    o.classes.forEach((c, i) => {
+      s.addText(`Predicted\n${c}`, tb({ x: gx + i * cs, y: 4.5, w: cs, h: 0.42, fontSize: 10, color: C.accent4, align: "center", valign: "bottom", objectName: `${o.key} col ${i + 1}` }));
+      s.addText(`Actual\n${c}`, tb({ x, y: gy + i * cs, w: 0.95, h: cs, fontSize: 10, color: C.accent4, align: "right", valign: "middle", objectName: `${o.key} row ${i + 1}` }));
+    });
+    const cellsCM = [[cm.tn, 0, 0, C.accent2, C.background1], [cm.fp, 0, 1, ERR_CELL, C.background2],
+      [cm.fn, 1, 0, ERR_CELL, C.background2], [cm.tp, 1, 1, C.accent1, C.text1]];
+    cellsCM.forEach(([v, r, c, fill, color]) => {
+      s.addShape(pres.shapes.RECTANGLE, { x: gx + c * cs + 0.02, y: gy + r * cs + 0.02, w: cs - 0.04, h: cs - 0.04,
+        fill: { color: fill }, line: { type: "none" }, objectName: `${o.key} cell r${r + 1}c${c + 1}` });
+      s.addText(String(v), tb({ x: gx + c * cs, y: gy + r * cs, w: cs, h: cs, fontSize: 20, bold: true, color, align: "center", valign: "middle", objectName: `${o.key} count r${r + 1}c${c + 1}` }));
+    });
+    const ax = gx + 2 * cs + 0.15;
+    s.addText(`${cm.fp} false alarm${cm.fp === 1 ? "" : "s"}`, tb({ x: ax, y: gy + 0.2, w: 1.0, h: 0.4, fontSize: 12, color: C.accent4, objectName: o.key + " FP note" }));
+    s.addText(`${cm.fn} missed case${cm.fn === 1 ? "" : "s"}`, tb({ x: ax, y: gy + cs + 0.2, w: 1.0, h: 0.4, fontSize: 12, bold: true, color: C.accent3, objectName: o.key + " FN note" }));
   };
-  cmBlock(1.5, "Diabetes", C.accent2, dm, "positive cases");
-  cmBlock(3.4, "Kidney disease", C.accent3, km, "CKD cases");
-  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 8.85, y: 5.3, w: 3.88, h: 1.25, rectRadius: 0.1,
-    fill: { color: C.background2 }, line: { type: "none" } });
-  s.addText("The datasets differ, so these bars describe each model on its own task. They do not show that one algorithm is better.",
-    tb({ x: 9.0, y: 5.3, w: 3.6, h: 1.25, fontSize: 13, valign: "middle", color: C.text1 }));
+  resultColumn(0.7, { key: "Diabetes", label: "Diabetes, Logistic Regression", color: DIAB_ON_DARK, m: dm, classes: ["negative", "positive"] });
+  resultColumn(8.95, { key: "Kidney", label: "Kidney disease, Decision Tree", color: C.accent3, m: km, classes: ["not CKD", "CKD"] });
+  // ROC curves drawn from the stored test-set points
+  const PX = 5.45, PY = 2.45, PS = 2.95;
+  s.addText("ROC curves, test sets", tb({ x: 4.85, y: 1.95, w: 3.7, h: 0.32, fontSize: 15, bold: true, color: C.background2, align: "center", objectName: "ROC title" }));
+  line(s, PX, PY + PS / 2, PX + PS, PY + PS / 2, { color: RULE_DARK, width: 0.75 }, "ROC grid h");
+  line(s, PX + PS / 2, PY, PX + PS / 2, PY + PS, { color: RULE_DARK, width: 0.75 }, "ROC grid v");
+  line(s, PX, PY, PX, PY + PS, { color: C.accent4, width: 1 }, "ROC y axis");
+  line(s, PX, PY + PS, PX + PS, PY + PS, { color: C.accent4, width: 1 }, "ROC x axis");
+  line(s, PX, PY + PS, PX + PS, PY, { color: C.accent5, width: 1, dashType: "dash" }, "ROC chance line");
+  [0, 0.5, 1].forEach((t) => {
+    s.addText(String(t), tb({ x: PX + t * PS - 0.25, y: PY + PS + 0.06, w: 0.5, h: 0.24, fontSize: 11, color: C.accent4, align: "center", objectName: `ROC x tick ${t}` }));
+    s.addText(String(t), tb({ x: PX - 0.42, y: PY + (1 - t) * PS - 0.12, w: 0.34, h: 0.24, fontSize: 11, color: C.accent4, align: "right", objectName: `ROC y tick ${t}` }));
+  });
+  s.addText("False positive rate", tb({ x: PX, y: PY + PS + 0.32, w: PS, h: 0.26, fontSize: 11, color: C.accent4, align: "center", objectName: "ROC x title" }));
+  s.addText("True positive rate", tb({ x: PX - 1.95, y: PY + PS / 2 - 0.13, w: 2.6, h: 0.26, fontSize: 11, color: C.accent4, align: "center", rotate: 270, objectName: "ROC y title" }));
+  const curve = (roc, color, name) => s.addShape(pres.shapes.CUSTOM_GEOMETRY, { x: PX, y: PY, w: PS, h: PS,
+    points: roc.fpr.map((f, i) => ({ x: f * PS, y: (1 - roc.tpr[i]) * PS })),
+    line: { color, width: 2.5 }, fill: { type: "none" }, objectName: name });
+  curve(km.roc_curve, HEX.accent3, "ROC kidney");
+  curve(dm.roc_curve, DIAB_ON_DARK, "ROC diabetes");
+  s.addText([{ text: `Diabetes, AUC ${f3(dm.roc_auc)}`, options: { color: DIAB_ON_DARK, breakLine: true } },
+    { text: `Kidney, AUC ${f3(km.roc_auc)}`, options: { color: C.accent3 } }],
+  tb({ x: PX + 1.25, y: PY + PS - 0.78, w: 1.65, h: 0.6, fontSize: 12, bold: true, objectName: "ROC legend" }));
+  s.addText(`Five-fold cross-validation accuracy on the training data: ${f3(dm.cv_mean)} ± ${f3(dm.cv_std)} (diabetes) and ` +
+    `${f3(km.cv_mean)} ± ${f3(km.cv_std)} (kidney). With only ${dm.n_test} and ${km.n_test} test records, one record moves ` +
+    `accuracy by ${(100 / dm.n_test).toFixed(1)} and ${(100 / km.n_test).toFixed(1)} points.`,
+  tb({ x: 0.7, y: 6.62, w: 11.2, h: 0.5, fontSize: 12, color: C.accent4, objectName: "Results note" }));
   s.addNotes(
-    `On the diabetes test set of ${dm.n_test} records, Logistic Regression scored ${f3(dm.accuracy)} accuracy and ` +
-    `${f3(dm.recall)} recall: it missed one positive case and gave three false alarms. Its ROC AUC was ${f3(dm.roc_auc)}. ` +
-    `On the kidney test set of ${km.n_test} records, the tree scored ${f3(km.accuracy)} accuracy and found every CKD case, ` +
-    `but flagged three healthy people. Its AUC is lower, ${f3(km.roc_auc)}, because a small tree gives only a few distinct ` +
-    "probabilities. The bars sit side by side, but the datasets are different, so this is not a contest between algorithms. " +
-    "The test sets are small, so one record moves accuracy by one to two points.");
+    `On unseen test data, the diabetes model is ${pct1(dm.accuracy)} accurate and the kidney model ${pct1(km.accuracy)}. ` +
+    `More important for screening is recall: the diabetes model found ${dm.confusion_matrix.tp} of ` +
+    `${dm.confusion_matrix.tp + dm.confusion_matrix.fn} positive cases and missed only one, and the kidney model found all ` +
+    `${km.confusion_matrix.tp} kidney cases. Each model raised three false alarms. In the middle, the ROC curves show ` +
+    `how well each model ranks patients: an AUC of ${f3(dm.roc_auc)} for diabetes and ${f3(km.roc_auc)} for kidney. The ` +
+    "kidney curve has a single corner because the tree only outputs probabilities of zero or one. The test sets are " +
+    "small, so we also report cross-validation, which gives a lower but more stable estimate for diabetes.");
 
   // ============================================================ 8. Conclusion
-  s = pres.addSlide({ masterName: "CONTENT_DARK", sectionTitle: "Results" });
-  s.addText("Conclusion and future work", { placeholder: "title" });
-  const findings = [
-    [f3(dm.accuracy), `Diabetes accuracy with Logistic Regression; recall ${f3(dm.recall)} on ${dm.n_test} test records, matching the notebook.`],
-    [f3(km.accuracy), `CKD accuracy with the Decision Tree; all ${km.confusion_matrix.tp} CKD cases found among ${km.n_test} test records.`],
-    ["2", "saved pipelines served by one Streamlit app that shows each model's positive or negative output."],
-  ];
-  findings.forEach(([num, text], i) => {
-    const y = 1.6 + i * 1.45;
-    s.addText(num, tb({ x: 0.6, y, w: 1.75, h: 1.15, fontSize: 34, bold: true, fontFace: THEME.headFontFace, color: LIGHT_TEAL, valign: "middle" }));
-    s.addText(text, tb({ x: 2.45, y, w: 4.0, h: 1.15, fontSize: 15, color: C.background1, valign: "middle" }));
-  });
-  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: 7.0, y: 1.55, w: 5.73, h: 4.55, rectRadius: 0.12,
-    fill: { color: C.text2 }, line: { type: "none" }, objectName: "Future work panel" });
-  s.addText("Future work", tb({ x: 7.35, y: 1.8, w: 5.1, h: 0.45, fontSize: 20, bold: true, fontFace: THEME.headFontFace, color: C.background1 }));
-  s.addText([
-    { text: "Test both models on larger, external datasets before any clinical use.", options: { bullet: true, breakLine: true } },
-    { text: "Use repeated cross-validation and confidence intervals instead of one split.", options: { bullet: true, breakLine: true } },
-    { text: "Tune hyperparameters and compare several algorithms on the same dataset.", options: { bullet: true, breakLine: true } },
-    { text: "Show which inputs drove each individual prediction.", options: { bullet: true } },
-  ], tb({ x: 7.35, y: 2.4, w: 5.1, h: 3.5, fontSize: 16, color: C.background1, paraSpaceAfter: 12 }));
-  s.addText("For educational use; not a medical diagnosis.", tb({ x: 0.6, y: 6.3, w: 6, h: 0.35, fontSize: 13, color: C.accent5 }));
+  pres.addSection({ title: "Conclusion" });
+  s = add("DARK", "Conclusion");
+  s.addText("Conclusion and future work", { placeholder: "kicker" });
+  s.addText("A working prototype, not yet a clinical tool", { placeholder: "title" });
+  const list = (items) => items.map((t, i) => ({ text: t, options: { bullet: { indent: 16 }, breakLine: i < items.length - 1, paraSpaceAfter: 8 } }));
+  s.addText("What we found", tb({ x: 0.7, y: 1.95, w: 5.2, h: 0.38, fontSize: 18, bold: true, color: C.accent3, objectName: "Findings heading" }));
+  s.addText(list([
+    `Both models found nearly every positive test case: recall ${f3(dm.recall)} for diabetes and ${f3(km.recall)} for kidney disease.`,
+    "A few routine features carry most of the signal: thirst and frequent urination for diabetes, haemoglobin for kidney disease.",
+    "The Streamlit app runs both saved models with input checks and plain-language results.",
+  ]), tb({ x: 0.7, y: 2.4, w: 5.2, h: 2.2, fontSize: 15, color: C.background2, objectName: "Findings" }));
+  s.addText("What we would do next", tb({ x: 0.7, y: 4.7, w: 5.2, h: 0.38, fontSize: 18, bold: true, color: C.accent3, objectName: "Future heading" }));
+  s.addText(list([
+    "Validate on larger, external patient data",
+    "Calibrate probabilities and tune the decision threshold",
+    "Compare with ensemble models such as random forests",
+  ]), tb({ x: 0.7, y: 5.15, w: 5.2, h: 1.3, fontSize: 15, color: C.background2, objectName: "Future work" }));
+  s.addText("For educational use; not a medical diagnosis.",
+    tb({ x: 0.7, y: 6.85, w: 5.2, h: 0.3, fontSize: 11, color: C.accent4, objectName: "Disclaimer" }));
+  const shot = (file, x, y, w, ratio, alt, name) => {
+    const h = w / ratio;
+    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x: x - 0.06, y: y - 0.06, w: w + 0.12, h: h + 0.12, rectRadius: 0.06,
+      fill: { color: C.background1 }, line: { type: "none" },
+      shadow: { type: "outer", color: "000000", opacity: 0.45, blur: 18, offset: 6, angle: 90 }, objectName: name + " frame" });
+    s.addImage({ path: path.join(ROOT, "figures", file), x, y, w, h, altText: alt, objectName: name });
+  };
+  shot("app_kidney.png", 7.4, 1.95, 5.3, 2040 / 1180, "Screenshot of the Streamlit app showing a CKD prediction from the kidney model", "Kidney app screenshot");
+  shot("app_diabetes.png", 6.35, 3.5, 5.0, 2880 / 1560, "Screenshot of the Streamlit app showing a Positive prediction from the diabetes model", "Diabetes app screenshot");
+  s.addText("Our Streamlit app: a kidney result (back) and a diabetes result (front)",
+    tb({ x: 6.35, y: 6.42, w: 6.3, h: 0.3, fontSize: 11, color: C.accent4, objectName: "Screenshot caption" }));
   s.addNotes(
-    "To conclude: both models reproduce the notebook results and perform well on their test sets, and the app makes them " +
-    "easy to try. The results come from small, single-source datasets, so they show that the method works, not that the " +
-    "models are ready for patients. Next we would test on external data, use repeated cross-validation, tune and compare " +
-    "models on the same dataset, and add per-prediction explanations. Thank you; we are happy to take questions.");
+    "To conclude, both models do what a screening aid should do first: they find nearly all positive cases, with recall " +
+    `of ${f3(dm.recall)} for diabetes and ${f3(km.recall)} for kidney disease. A few routine features carry most of the ` +
+    "signal, which makes the models easy to explain. Our Streamlit app, shown on the right, lets a user enter a record " +
+    "and see the prediction and its probability. This is still a prototype. The datasets are small and come from single " +
+    "hospitals, so the next steps are external validation, probability calibration and a comparison with stronger " +
+    "models such as random forests. Thank you; we are happy to take questions.");
 
   await pres.writeFile({ fileName: OUT });
-  const applyPath = findApplyTheme();
-  if (applyPath) {
-    const { applyTheme } = require(applyPath);
-    await applyTheme(OUT, THEME);
-    console.log("theme applied");
-  } else {
-    console.warn("apply_theme.js not found: theme colours fall back to the Office palette");
-  }
+  const { applyTheme } = require(findApplyTheme());
+  await applyTheme(OUT, THEME);
   console.log("wrote", OUT);
 })().catch((e) => { console.error(e); process.exit(1); });

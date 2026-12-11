@@ -33,7 +33,7 @@ def expected_numbers():
 
 
 def test_files_present():
-    for name in ["Report.pdf", "Report.docx", "Presentation.pptx", "metrics.json",
+    for name in ["Report.pdf", "Report.docx", "Presentation.pptx", "Presentation.pdf", "metrics.json",
                  "models/diabetes_model.joblib", "models/kidney_model.joblib",
                  "datasets/diabetes_raw.csv", "datasets/kidney_raw.csv"]:
         assert (ROOT / name).exists(), name
@@ -45,6 +45,12 @@ def test_presentation_has_eight_slides():
         notes = [n for n in z.namelist() if re.fullmatch(r"ppt/notesSlides/notesSlide\d+\.xml", n)]
     assert len(slides) == 8
     assert len(notes) == 8
+    assert len(PdfReader(str(ROOT / "Presentation.pdf")).pages) == 8
+
+
+def test_presentation_keeps_editable_team_fields():
+    text = xml_text(ROOT / "Presentation.pptx", "ppt/slides/slide1.xml")
+    assert "[Student name 1]" in text and "Supervisor: [name]" in text
 
 
 @pytest.mark.parametrize("kind", ["pdf", "docx", "pptx"])

@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "Health_Prediction_Project.zip"
 INCLUDE = ["README.md", "requirements.txt", "Untitled34.ipynb", "fetch_data.py", "preprocessing.py",
            "train_models.py", "make_figures.py", "health_model.py", "app.py", "metrics.json",
-           "Report.pdf", "Report.docx", "Presentation.pptx", ".streamlit/config.toml",
+           "Report.pdf", "Report.docx", "Presentation.pptx", "Presentation.pdf", ".streamlit/config.toml",
            "docs_build/build_docs.py", "docs_build/build_report.js", "docs_build/build_presentation.js",
            "docs_build/package.json", "docs_build/package-lock.json"]
 FOLDERS = ["datasets", "models", "figures", "screenshots", "tests"]

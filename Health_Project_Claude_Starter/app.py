@@ -5,6 +5,7 @@ Run with:  streamlit run app.py
 from __future__ import annotations
 
 import html
+from decimal import ROUND_HALF_UP, Decimal
 
 import altair as alt
 import pandas as pd
@@ -24,6 +25,12 @@ GRID = "#E3E8EF"
 COLORS = {"diabetes": BLUE, "kidney": TEAL}
 DISEASE_NAMES = {"diabetes": "Diabetes", "kidney": "Chronic kidney disease"}
 EDU_NOTE = "For educational use; not a medical diagnosis."
+
+
+def pct(value: float, digits: int = 1) -> str:
+    """Percentage rounded half up from the decimal value (0.9625 -> 96.3%), matching the slides and report."""
+    scaled = Decimal(repr(value)) * 100
+    return f"{scaled.quantize(Decimal(1).scaleb(-digits), rounding=ROUND_HALF_UP)}%"
 
 st.markdown(
     """
@@ -289,12 +296,12 @@ def page_predict(disease_: str) -> None:
         st.title("Diabetes prediction")
         lede = (f"Logistic Regression trained on the UCI Early Stage Diabetes Risk Prediction data "
                 f"({info['dataset']['rows_after_dedup']} unique records, 16 inputs). "
-                f"Test accuracy {m['accuracy']:.1%}, recall {m['recall']:.1%} on {m['n_test']} held-out records.")
+                f"Test accuracy {pct(m['accuracy'])}, recall {pct(m['recall'])} on {m['n_test']} held-out records.")
     else:
         st.title("Chronic kidney disease prediction")
         lede = (f"Decision Tree (maximum depth 5) trained on the UCI Chronic Kidney Disease data "
                 f"({info['dataset']['raw_rows']} records, 24 inputs). "
-                f"Test accuracy {m['accuracy']:.1%}, recall {m['recall']:.1%} on {m['n_test']} held-out records.")
+                f"Test accuracy {pct(m['accuracy'])}, recall {pct(m['recall'])} on {m['n_test']} held-out records.")
     st.markdown(f'<p class="lede">{lede}</p>', unsafe_allow_html=True)
     example_buttons(disease_)
 

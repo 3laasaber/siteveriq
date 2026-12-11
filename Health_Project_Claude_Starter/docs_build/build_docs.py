@@ -1,4 +1,4 @@
-"""Build Report.docx, Report.pdf and Presentation.pptx from metrics.json and figures/.
+"""Build Report.docx, Report.pdf, Presentation.pptx and Presentation.pdf from metrics.json and figures/.
 
 Run from the project root after train_models.py and make_figures.py:
     python docs_build/build_docs.py
@@ -33,12 +33,12 @@ def soffice_cmd() -> list[str]:
     return [shutil.which("soffice") or shutil.which("libreoffice") or "soffice"]
 
 
-def to_pdf(docx: Path, outdir: Path) -> Path:
-    subprocess.run(soffice_cmd() + ["--headless", "--convert-to", "pdf", "--outdir", str(outdir), str(docx)],
+def to_pdf(doc: Path, outdir: Path) -> Path:
+    subprocess.run(soffice_cmd() + ["--headless", "--convert-to", "pdf", "--outdir", str(outdir), str(doc)],
                    check=True, capture_output=True)
-    pdf = outdir / (docx.stem + ".pdf")
+    pdf = outdir / (doc.stem + ".pdf")
     if not pdf.exists():
-        sys.exit(f"PDF conversion failed for {docx}")
+        sys.exit(f"PDF conversion failed for {doc}")
     return pdf
 
 
@@ -74,7 +74,12 @@ def build_report() -> None:
 
 
 def build_presentation() -> None:
+    subprocess.run(["node", str(HERE / "make_deck_art.js")], check=True, env=ENV)
     subprocess.run(["node", str(HERE / "build_presentation.js")], check=True, env=ENV)
+    with tempfile.TemporaryDirectory() as tmp:
+        pdf = to_pdf(ROOT / "Presentation.pptx", Path(tmp))
+        shutil.copy(pdf, ROOT / "Presentation.pdf")
+        print("Presentation.pdf:", len(PdfReader(str(pdf)).pages), "slides")
 
 
 if __name__ == "__main__":

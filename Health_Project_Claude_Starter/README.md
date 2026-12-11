@@ -35,11 +35,12 @@ Both procedures give the same results on this split.
 | `preprocessing.py` | Cleaning rules, feature schema and the preprocessing pipelines |
 | `train_models.py` | Trains, evaluates and saves both pipelines to `models/`, and writes `metrics.json` |
 | `make_figures.py` | Builds the charts in `figures/` from `metrics.json`, and crops the app screenshots |
+| `figures/deck/` | Illustrations drawn in code for the slides (`docs_build/make_deck_art.js`); the dataset dot grids use the real record counts |
 | `health_model.py` | Model loading, input validation and prediction, used by the app and the tests |
 | `app.py` | Streamlit app: prediction pages, model evaluation and data notes |
 | `tests/` | 38 pytest checks: data shapes, notebook reproduction, both prediction paths, invalid input, missing model files, the running app, and consistency of the documents |
 | `Report.pdf`, `Report.docx` | 12-page A4 academic report (the DOCX is the editable source) |
-| `Presentation.pptx` | 8 editable 16:9 slides with native charts and speaker notes |
+| `Presentation.pptx`, `Presentation.pdf` | 8 editable 16:9 slides with speaker notes, built from `metrics.json`: confusion matrices, ROC curves, the trained tree and the real coefficients are drawn as editable shapes and charts. The PDF is a rendered copy. |
 | `screenshots/` | Screenshots of the running app, taken with Playwright |
 | `docs_build/` | Scripts that generate the report and the slides |
 
@@ -59,7 +60,7 @@ Rebuild the figures and documents (needs Node.js 18+ and LibreOffice):
 ```bash
 python make_figures.py
 (cd docs_build && npm install)
-python docs_build/build_docs.py   # Report.docx, Report.pdf, Presentation.pptx
+python docs_build/build_docs.py   # Report.docx/.pdf, Presentation.pptx/.pdf
 python make_zip.py
 ```
 
