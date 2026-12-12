@@ -1,0 +1,686 @@
+{
+  "generated": "2026-12-11",
+  "environment": {
+    "python": "3.13.18",
+    "scikit_learn": "1.10.0",
+    "pandas": "3.1.2",
+    "numpy": "2.5.5"
+  },
+  "split": {
+    "test_size": 0.2,
+    "random_state": 11,
+    "stratified": true
+  },
+  "diabetes": {
+    "dataset": {
+      "name": "Early Stage Diabetes Risk Prediction",
+      "uci_id": 529,
+      "source": "UCI Machine Learning Repository",
+      "raw_rows": 520,
+      "duplicate_rows": 269,
+      "missing_values": 0,
+      "class_counts_raw": {
+        "Positive": 320,
+        "Negative": 200
+      },
+      "rows_after_dedup": 251,
+      "class_counts_clean": {
+        "Positive": 173,
+        "Negative": 78
+      },
+      "n_features": 16
+    },
+    "model": {
+      "algorithm": "Logistic Regression",
+      "params": {
+        "max_iter": 1000
+      },
+      "positive_label": "Positive",
+      "negative_label": "Negative"
+    },
+    "metrics": {
+      "accuracy": 0.9215686274509803,
+      "precision": 0.918918918918919,
+      "recall": 0.9714285714285714,
+      "specificity": 0.8125,
+      "f1": 0.9444444444444444,
+      "roc_auc": 0.975,
+      "train_accuracy": 0.9,
+      "cv_scores": [
+        0.875,
+        0.9,
+        0.8,
+        0.875,
+        0.775
+      ],
+      "cv_mean": 0.8450000000000001,
+      "cv_std": 0.04847679857416328,
+      "confusion_matrix": {
+        "tn": 13,
+        "fp": 3,
+        "fn": 1,
+        "tp": 34
+      },
+      "n_train": 200,
+      "n_test": 51,
+      "test_class_counts": {
+        "positive": 35,
+        "negative": 16
+      },
+      "predicted_counts": {
+        "positive": 37,
+        "negative": 14
+      },
+      "roc_curve": {
+        "fpr": [
+          0.0,
+          0.0,
+          0.0,
+          0.0625,
+          0.0625,
+          0.1875,
+          0.1875,
+          0.3125,
+          0.3125,
+          1.0
+        ],
+        "tpr": [
+          0.0,
+          0.0286,
+          0.8286,
+          0.8286,
+          0.9143,
+          0.9143,
+          0.9714,
+          0.9714,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    "importance": {
+      "kind": "coefficient",
+      "items": [
+        {
+          "feature": "polydipsia_Yes",
+          "value": 2.290630363119517
+        },
+        {
+          "feature": "polyuria_Yes",
+          "value": 1.9427880461365195
+        },
+        {
+          "feature": "gender_Male",
+          "value": -1.442176188499483
+        },
+        {
+          "feature": "genital_thrush_Yes",
+          "value": 1.1847318537783982
+        },
+        {
+          "feature": "partial_paresis_Yes",
+          "value": 1.0018814418777777
+        },
+        {
+          "feature": "irritability_Yes",
+          "value": 0.8978906127573628
+        },
+        {
+          "feature": "itching_Yes",
+          "value": -0.6987743513163708
+        },
+        {
+          "feature": "sudden_weight_loss_Yes",
+          "value": 0.5998260997589687
+        },
+        {
+          "feature": "polyphagia_Yes",
+          "value": 0.5653264777560634
+        },
+        {
+          "feature": "obesity_Yes",
+          "value": 0.5141887602456505
+        },
+        {
+          "feature": "visual_blurring_Yes",
+          "value": 0.39025052820155287
+        },
+        {
+          "feature": "age",
+          "value": -0.2829974067723844
+        },
+        {
+          "feature": "weakness_Yes",
+          "value": 0.27879393801680297
+        },
+        {
+          "feature": "delayed_healing_Yes",
+          "value": -0.20817620009028778
+        },
+        {
+          "feature": "muscle_stiffness_Yes",
+          "value": -0.1634091606078714
+        },
+        {
+          "feature": "alopecia_Yes",
+          "value": 0.0014714942785800022
+        }
+      ]
+    },
+    "examples": {
+      "positive": {
+        "input": {
+          "age": 49.0,
+          "gender": "Male",
+          "polyuria": "Yes",
+          "polydipsia": "Yes",
+          "sudden_weight_loss": "Yes",
+          "weakness": "Yes",
+          "polyphagia": "Yes",
+          "genital_thrush": "No",
+          "visual_blurring": "Yes",
+          "itching": "Yes",
+          "irritability": "No",
+          "delayed_healing": "Yes",
+          "partial_paresis": "Yes",
+          "muscle_stiffness": "No",
+          "alopecia": "No",
+          "obesity": "No"
+        },
+        "prediction": 1,
+        "probability_positive": 0.9822615274047608
+      },
+      "negative": {
+        "input": {
+          "age": 46.0,
+          "gender": "Male",
+          "polyuria": "No",
+          "polydipsia": "No",
+          "sudden_weight_loss": "No",
+          "weakness": "Yes",
+          "polyphagia": "No",
+          "genital_thrush": "No",
+          "visual_blurring": "No",
+          "itching": "No",
+          "irritability": "No",
+          "delayed_healing": "No",
+          "partial_paresis": "No",
+          "muscle_stiffness": "No",
+          "alopecia": "No",
+          "obesity": "No"
+        },
+        "prediction": 0,
+        "probability_positive": 0.14178835021213054
+      }
+    },
+    "schema": {
+      "numeric": {
+        "age": {
+          "min": 16.0,
+          "max": 90.0,
+          "median": 48.0
+        }
+      },
+      "categorical": {
+        "gender": [
+          "Female",
+          "Male"
+        ],
+        "polyuria": [
+          "No",
+          "Yes"
+        ],
+        "polydipsia": [
+          "No",
+          "Yes"
+        ],
+        "sudden_weight_loss": [
+          "No",
+          "Yes"
+        ],
+        "weakness": [
+          "No",
+          "Yes"
+        ],
+        "polyphagia": [
+          "No",
+          "Yes"
+        ],
+        "genital_thrush": [
+          "No",
+          "Yes"
+        ],
+        "visual_blurring": [
+          "No",
+          "Yes"
+        ],
+        "itching": [
+          "No",
+          "Yes"
+        ],
+        "irritability": [
+          "No",
+          "Yes"
+        ],
+        "delayed_healing": [
+          "No",
+          "Yes"
+        ],
+        "partial_paresis": [
+          "No",
+          "Yes"
+        ],
+        "muscle_stiffness": [
+          "No",
+          "Yes"
+        ],
+        "alopecia": [
+          "No",
+          "Yes"
+        ],
+        "obesity": [
+          "No",
+          "Yes"
+        ]
+      },
+      "order": [
+        "age",
+        "gender",
+        "polyuria",
+        "polydipsia",
+        "sudden_weight_loss",
+        "weakness",
+        "polyphagia",
+        "genital_thrush",
+        "visual_blurring",
+        "itching",
+        "irritability",
+        "delayed_healing",
+        "partial_paresis",
+        "muscle_stiffness",
+        "alopecia",
+        "obesity"
+      ]
+    },
+    "notebook_saved": {
+      "accuracy": 0.9215686274509803,
+      "precision": 0.918918918918919,
+      "recall": 0.9714285714285714,
+      "f1": 0.9444444444444444,
+      "roc_auc": 0.975,
+      "train_accuracy": 0.9,
+      "cv_mean": 0.845,
+      "cv_std": 0.04847679857416328,
+      "n_test": 51
+    }
+  },
+  "kidney": {
+    "dataset": {
+      "name": "Chronic Kidney Disease",
+      "uci_id": 336,
+      "source": "UCI Machine Learning Repository",
+      "raw_rows": 400,
+      "duplicate_rows": 0,
+      "missing_values": 1012,
+      "missing_by_feature": {
+        "age": 9,
+        "bp": 12,
+        "sg": 47,
+        "al": 46,
+        "su": 49,
+        "rbc": 152,
+        "pc": 65,
+        "pcc": 4,
+        "ba": 4,
+        "bgr": 44,
+        "bu": 19,
+        "sc": 17,
+        "sod": 87,
+        "pot": 88,
+        "hemo": 52,
+        "pcv": 71,
+        "wbcc": 106,
+        "rbcc": 131,
+        "htn": 2,
+        "dm": 2,
+        "cad": 2,
+        "appet": 1,
+        "pe": 1,
+        "ane": 1
+      },
+      "class_counts_raw": {
+        "ckd": 250,
+        "notckd": 150
+      },
+      "rows_after_dedup": 400,
+      "n_features": 24
+    },
+    "model": {
+      "algorithm": "Decision Tree",
+      "params": {
+        "criterion": "gini",
+        "max_depth": 5,
+        "random_state": 11
+      },
+      "tree_depth": 4,
+      "n_leaves": 8,
+      "root_split": {
+        "feature": "hemo",
+        "threshold": 13.050000190734863
+      },
+      "distinct_test_probabilities": [
+        0.0,
+        1.0
+      ],
+      "positive_label": "CKD",
+      "negative_label": "Not CKD"
+    },
+    "metrics": {
+      "accuracy": 0.9625,
+      "precision": 0.9433962264150944,
+      "recall": 1.0,
+      "specificity": 0.9,
+      "f1": 0.970873786407767,
+      "roc_auc": 0.9500000000000001,
+      "train_accuracy": 1.0,
+      "cv_scores": [
+        0.9844,
+        0.9375,
+        0.9688,
+        0.9844,
+        0.9844
+      ],
+      "cv_mean": 0.971875,
+      "cv_std": 0.018221724671391562,
+      "confusion_matrix": {
+        "tn": 27,
+        "fp": 3,
+        "fn": 0,
+        "tp": 50
+      },
+      "n_train": 320,
+      "n_test": 80,
+      "test_class_counts": {
+        "positive": 50,
+        "negative": 30
+      },
+      "predicted_counts": {
+        "positive": 53,
+        "negative": 27
+      },
+      "roc_curve": {
+        "fpr": [
+          0.0,
+          0.1,
+          1.0
+        ],
+        "tpr": [
+          0.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    "importance": {
+      "kind": "gini_importance",
+      "items": [
+        {
+          "feature": "hemo",
+          "value": 0.7054239877769289
+        },
+        {
+          "feature": "sg",
+          "value": 0.17816849816849825
+        },
+        {
+          "feature": "rbcc",
+          "value": 0.05306237546081543
+        },
+        {
+          "feature": "htn_yes",
+          "value": 0.03897435897435894
+        },
+        {
+          "feature": "bp",
+          "value": 0.011111111111111112
+        },
+        {
+          "feature": "bgr",
+          "value": 0.01
+        },
+        {
+          "feature": "bu",
+          "value": 0.0032596685082873066
+        }
+      ]
+    },
+    "examples": {
+      "positive": {
+        "input": {
+          "age": 60.0,
+          "bp": 80.0,
+          "sg": 1.01,
+          "al": 0.0,
+          "su": 0.0,
+          "rbc": "normal",
+          "pc": "normal",
+          "pcc": "notpresent",
+          "ba": "notpresent",
+          "bgr": 144.0,
+          "bu": 52.5,
+          "sc": 2.2,
+          "sod": 136.0,
+          "pot": 4.2,
+          "hemo": 10.9,
+          "pcv": 33.0,
+          "wbcc": 9200.0,
+          "rbcc": 3.9,
+          "htn": "yes",
+          "dm": "yes",
+          "cad": "no",
+          "appet": "good",
+          "pe": "no",
+          "ane": "no"
+        },
+        "prediction": 1,
+        "probability_positive": 1.0
+      },
+      "negative": {
+        "input": {
+          "age": 46.0,
+          "bp": 70.0,
+          "sg": 1.02,
+          "al": 0.0,
+          "su": 0.0,
+          "rbc": "normal",
+          "pc": "normal",
+          "pcc": "notpresent",
+          "ba": "notpresent",
+          "bgr": 107.5,
+          "bu": 31.0,
+          "sc": 0.9,
+          "sod": 141.0,
+          "pot": 4.5,
+          "hemo": 15.0,
+          "pcv": 45.5,
+          "wbcc": 7400.0,
+          "rbcc": 5.3,
+          "htn": "no",
+          "dm": "no",
+          "cad": "no",
+          "appet": "good",
+          "pe": "no",
+          "ane": "no"
+        },
+        "prediction": 0,
+        "probability_positive": 0.0
+      }
+    },
+    "schema": {
+      "numeric": {
+        "age": {
+          "min": 2.0,
+          "max": 90.0,
+          "median": 55.0
+        },
+        "bp": {
+          "min": 50.0,
+          "max": 180.0,
+          "median": 80.0
+        },
+        "sg": {
+          "min": 1.005,
+          "max": 1.025,
+          "median": 1.02
+        },
+        "al": {
+          "min": 0.0,
+          "max": 5.0,
+          "median": 0.0
+        },
+        "su": {
+          "min": 0.0,
+          "max": 5.0,
+          "median": 0.0
+        },
+        "bgr": {
+          "min": 22.0,
+          "max": 490.0,
+          "median": 121.0
+        },
+        "bu": {
+          "min": 1.5,
+          "max": 391.0,
+          "median": 42.0
+        },
+        "sc": {
+          "min": 0.4,
+          "max": 76.0,
+          "median": 1.3
+        },
+        "sod": {
+          "min": 4.5,
+          "max": 163.0,
+          "median": 138.0
+        },
+        "pot": {
+          "min": 2.5,
+          "max": 47.0,
+          "median": 4.4
+        },
+        "hemo": {
+          "min": 3.1,
+          "max": 17.8,
+          "median": 12.649999999999999
+        },
+        "pcv": {
+          "min": 9.0,
+          "max": 54.0,
+          "median": 40.0
+        },
+        "wbcc": {
+          "min": 2200.0,
+          "max": 26400.0,
+          "median": 8000.0
+        },
+        "rbcc": {
+          "min": 2.1,
+          "max": 8.0,
+          "median": 4.8
+        }
+      },
+      "categorical": {
+        "rbc": [
+          "abnormal",
+          "normal"
+        ],
+        "pc": [
+          "abnormal",
+          "normal"
+        ],
+        "pcc": [
+          "notpresent",
+          "present"
+        ],
+        "ba": [
+          "notpresent",
+          "present"
+        ],
+        "htn": [
+          "no",
+          "yes"
+        ],
+        "dm": [
+          "no",
+          "yes"
+        ],
+        "cad": [
+          "no",
+          "yes"
+        ],
+        "appet": [
+          "good",
+          "poor"
+        ],
+        "pe": [
+          "no",
+          "yes"
+        ],
+        "ane": [
+          "no",
+          "yes"
+        ]
+      },
+      "order": [
+        "age",
+        "bp",
+        "sg",
+        "al",
+        "su",
+        "rbc",
+        "pc",
+        "pcc",
+        "ba",
+        "bgr",
+        "bu",
+        "sc",
+        "sod",
+        "pot",
+        "hemo",
+        "pcv",
+        "wbcc",
+        "rbcc",
+        "htn",
+        "dm",
+        "cad",
+        "appet",
+        "pe",
+        "ane"
+      ]
+    },
+    "notebook_saved": {
+      "accuracy": 0.9625,
+      "precision": 0.9433962264150944,
+      "recall": 1.0,
+      "f1": 0.970873786407767,
+      "roc_auc": 0.95,
+      "n_test": 80
+    },
+    "notebook_protocol": {
+      "description": "Missing values filled on all rows before the split (as in the notebook).",
+      "accuracy": 0.9625,
+      "precision": 0.9433962264150944,
+      "recall": 1.0,
+      "specificity": 0.9,
+      "f1": 0.970873786407767,
+      "roc_auc": 0.9500000000000001,
+      "confusion_matrix": {
+        "tn": 27,
+        "fp": 3,
+        "fn": 0,
+        "tp": 50
+      },
+      "n_test": 80
+    }
+  }
+}

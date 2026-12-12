@@ -1,0 +1,8 @@
+1. Extract the entire ZIP into a new folder (keep the hidden .claude directory).
+2. Open a terminal in Health_Project_Claude_Starter and start Claude Code with `claude`.
+3. Run these commands inside Claude Code if the plugins are not installed:
+/plugin marketplace add anthropics/skills
+/plugin install document-skills@anthropic-agent-skills
+/plugin install example-skills@anthropic-agent-skills
+4. Start the task with: Read TASK.md and execute it completely using the academic-health-project skill and installed official skills.
+5. Review the actual outputs and add team names before submission.
