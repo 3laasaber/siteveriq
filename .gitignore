@@ -20,3 +20,4 @@ web/playwright-report/
 !.env.example
 *.tsbuildinfo
 .ms-playwright/
+.local-preview/

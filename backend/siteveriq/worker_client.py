@@ -5,13 +5,16 @@ from __future__ import annotations
 import json
 import os
 import queue
-import resource
 import signal
 import subprocess
 import sys
 import tempfile
 import threading
 from pathlib import Path
+
+IS_WINDOWS = os.name == "nt"
+if not IS_WINDOWS:
+    import resource
 
 
 def browsers_path() -> str:
@@ -60,6 +63,23 @@ class WorkerProcess:
         # The worker's HOME is a throwaway directory, so Playwright's default
         # browser cache (~/.cache/ms-playwright) must be resolved from ours.
         env["PLAYWRIGHT_BROWSERS_PATH"] = browsers_path()
+        if IS_WINDOWS:
+            # Local development hosts only. Windows has no setsid/rlimits, so the
+            # worker gets its own process group and is tree-killed by taskkill.
+            # Memory/file-size rlimits are NOT enforced here, so this path is
+            # fail-closed behind an explicit opt-in; production and CI run on
+            # Linux, where the POSIX branch below applies unchanged.
+            if os.environ.get("SITEVERIQ_DEV_WINDOWS_WORKER") != "1":
+                self._home.cleanup()
+                raise WorkerError(
+                    "the isolated browser worker needs Linux resource limits; set "
+                    "SITEVERIQ_DEV_WINDOWS_WORKER=1 to run it without them on a private Windows dev machine"
+                )
+            env["SYSTEMROOT"] = os.environ.get("SYSTEMROOT", r"C:\Windows")
+            env["LOCALAPPDATA"] = os.environ.get("LOCALAPPDATA", "")
+            spawn = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+        else:
+            spawn = {"preexec_fn": _limits(memory_mb)}
         self.proc = subprocess.Popen(
             [sys.executable, "-m", "siteveriq.worker.main"],
             stdin=subprocess.PIPE,
@@ -67,7 +87,7 @@ class WorkerProcess:
             stderr=subprocess.PIPE,
             cwd=self._home.name,
             env=env,
-            preexec_fn=_limits(memory_mb),
+            **spawn,
             text=True,
             encoding="utf-8",
             bufsize=1,
@@ -116,15 +136,26 @@ class WorkerProcess:
 
     def kill(self) -> None:
         if self.proc.poll() is None:
-            try:
-                os.killpg(self.proc.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            if IS_WINDOWS:
+                subprocess.run(
+                    ["taskkill", "/PID", str(self.proc.pid), "/T", "/F"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                )
+            else:
+                try:
+                    os.killpg(self.proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
             try:
                 self.proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 pass
-        self._home.cleanup()
+        if IS_WINDOWS:
+            self._safe_cleanup()
+        else:
+            self._home.cleanup()
 
     def close(self, timeout: float = 10.0) -> dict | None:
         result = None
@@ -136,3 +167,10 @@ class WorkerProcess:
         finally:
             self.kill()
         return result
+
+    def _safe_cleanup(self) -> None:
+        # Chromium may hold file handles briefly after taskkill on Windows.
+        try:
+            self._home.cleanup()
+        except OSError:
+            pass

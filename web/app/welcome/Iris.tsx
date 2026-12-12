@@ -46,6 +46,7 @@ export function Iris() {
   }, []);
 
   const ticks = Array.from({ length: 60 }, (_, i) => i);
+  const blades = Array.from({ length: 6 }, (_, i) => i);
   return (
     <div className="iris-scene" aria-hidden="true">
       <div className="iris-stage" ref={stage}>
@@ -57,6 +58,11 @@ export function Iris() {
         </svg>
         <svg className="iris-layer l1 spin" viewBox="-100 -100 200 200">
           <circle r="74" className="ring-scan" pathLength="100" />
+        </svg>
+        <svg className="iris-layer l15 spin-slow" viewBox="-100 -100 200 200">
+          {blades.map((i) => (
+            <path key={i} d="M0-62A62 62 0 0 1 43.8-43.8" transform={`rotate(${i * 60})`} className="blade" />
+          ))}
         </svg>
         <svg className="iris-layer l2" viewBox="-100 -100 200 200">
           <path d="M-70 0C-48-34-24-46 0-46S48-34 70 0C48 34 24 46 0 46S-48 34-70 0Z" className="lid" />

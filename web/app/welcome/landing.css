@@ -67,6 +67,7 @@
 .iris-layer { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; overflow: visible; }
 .iris-layer.l0 { transform: translateZ(-60px); }
 .iris-layer.l1 { transform: translateZ(-20px); }
+.iris-layer.l15 { transform: translateZ(-4px); }
 .iris-layer.l2 { transform: translateZ(10px); }
 .iris-layer.l3 { transform: translateZ(40px); }
 .iris-layer.l4 { transform: translateZ(70px); }
@@ -78,8 +79,16 @@
 .iris-layer .iris-inner { fill: none; stroke: rgba(111, 211, 255, 0.45); stroke-width: 1; stroke-dasharray: 2 3; }
 .iris-layer .pupil { fill: #f5a524; filter: drop-shadow(0 0 10px rgba(245, 165, 36, 0.8)); }
 .iris-layer .glint { fill: #fff6df; }
+.iris-layer .blade { fill: none; stroke: rgba(207, 233, 255, 0.32); stroke-width: 1.1; stroke-linecap: round; }
 .spin { animation: ie-spin 9s linear infinite; }
-.iris-scene :where([data-paused="true"]) .spin { animation-play-state: paused; }
+.spin-slow { animation: ie-spin 48s linear infinite reverse; }
+/* one-time entrance: the lid unfolds and the pupil settles, like an optic coming into focus */
+.iris-layer .lid, .iris-layer .pupil, .iris-layer .glint { transform-box: fill-box; transform-origin: center; }
+.iris-layer .lid { animation: ie-open 1100ms cubic-bezier(0.2, 0.8, 0.2, 1) 120ms both; }
+.iris-layer .pupil { animation: ie-dilate 1400ms cubic-bezier(0.2, 0.8, 0.2, 1) 400ms both; }
+@keyframes ie-open { from { transform: scaleY(0.06); opacity: 0.4; } to { transform: none; opacity: 1; } }
+@keyframes ie-dilate { from { transform: scale(1.9); opacity: 0; } 60% { opacity: 1; } to { transform: none; } }
+.iris-scene :where([data-paused="true"]) :is(.spin, .spin-slow) { animation-play-state: paused; }
 @keyframes ie-spin { to { rotate: 360deg; } }
 
 /* ---------- sections ---------- */
@@ -193,13 +202,28 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .spin-slow, .iris-layer .lid, .iris-layer .pupil,
   .spin, .story-frame[data-on] .vis-cursor, .story-frame[data-on] .vis-pulse path { animation: none; }
   .vis-pulse path { stroke-dashoffset: 0; }
   .iris-stage, .story-frame, .lp-js .reveal { transition: none; }
   .lp-js .reveal { opacity: 1; transform: none; }
 }
+[data-motion="reduce"] .spin-slow, [data-motion="reduce"] .iris-layer .lid, [data-motion="reduce"] .iris-layer .pupil,
 [data-motion="reduce"] .spin, [data-motion="reduce"] .story-frame[data-on] .vis-cursor,
 [data-motion="reduce"] .story-frame[data-on] .vis-pulse path { animation: none; }
 [data-motion="reduce"] .vis-pulse path { stroke-dashoffset: 0; }
 [data-motion="reduce"] .lp-js .reveal { opacity: 1; transform: none; transition: none; }
 [data-motion="reduce"] .iris-stage, [data-motion="reduce"] .story-frame { transition: none; }
+
+/* Reduced motion and print: no scroll-driven reveal, so every chapter shows its own visual at full strength
+   (the phone layout) instead of a frozen sticky frame beside dimmed chapters. */
+@media (prefers-reduced-motion: reduce), print {
+  .story { grid-template-columns: minmax(0, 1fr); }
+  .story-sticky { display: none; }
+  .chapter { min-block-size: 0; opacity: 1; padding: var(--s5) 0; border-bottom: 1px solid var(--line); }
+  .chapter-visual { display: block; margin-top: var(--s4); padding: var(--s4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); max-inline-size: 680px; }
+}
+[data-motion="reduce"] .story { grid-template-columns: minmax(0, 1fr); }
+[data-motion="reduce"] .story-sticky { display: none; }
+[data-motion="reduce"] .chapter { min-block-size: 0; opacity: 1; padding: var(--s5) 0; border-bottom: 1px solid var(--line); }
+[data-motion="reduce"] .chapter-visual { display: block; margin-top: var(--s4); padding: var(--s4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); max-inline-size: 680px; }

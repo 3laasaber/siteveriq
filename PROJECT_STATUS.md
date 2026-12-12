@@ -614,3 +614,30 @@ Not verified:
 - [ ] Payment sandbox webhook/idempotency tests (sandbox provider: local yes, M3; Stripe test mode against Stripe: not run)
 - [ ] Defensive monitoring shadow-mode and rollback tests (local yes, M4; owner review pending)
 - [ ] Privacy/terms, operational support and owner approval
+
+## Branch `creative/ironeye-polish` (local, 2026-12-12, not pushed)
+Based on `claude/m7-ironeye` (#13). Windows 10 dev machine, Python 3.12, Node 22.24 (portable), Playwright 1.63.
+
+Changes:
+- **Windows dev path** for the browser worker (`worker_client.py`): own process group plus `taskkill /T`. It is
+  **fail-closed** behind `SITEVERIQ_DEV_WINDOWS_WORKER=1` because Windows cannot apply the Linux rlimits. The
+  Linux branch is unchanged. `scripts/local_preview.py` runs the preview stack without Docker, with the same
+  fixed settings as `deploy/preview/start.sh` (fixture-only, closed sign-up, no AI, no Stripe/SMTP, outbox mail).
+- **Landing fix:** under reduced motion and in print, the scroll story used to freeze a sticky frame beside
+  chapters dimmed to 45% opacity, leaving large empty gaps. It now uses the phone layout: each chapter with its own
+  visual at full strength.
+- **Landing polish:** the hero lens gains an aperture-blade ring that turns slowly the other way and a one-time
+  "focus" entrance (lid unfolds, pupil settles). Transforms and opacity only, off under reduced motion.
+- **Command center micro-interactions:** severity bars draw in, the spotlight card catches one light pass, buttons
+  press, and cards with a hovered control get an accent border. All off under reduced motion.
+- `creative/ironeye-launch/`: Remotion launch film source (see its README and QA_REPORT).
+
+Measured on Windows (UTF-8 mode):
+| Check | Result |
+|---|---|
+| `pytest -m "not browser"` | 231 passed, 4 failed. All four are platform assertions: POSIX `0600` modes (×3) and the worker env allowlist seeing `SYSTEMROOT`/`LOCALAPPDATA` |
+| `pytest -m browser` (opt-in set) | 5 passed, 3 failed. Platform-only: `os.kill(pid, 0)` is not a liveness probe on Windows (×2), plus a `0600` check. Cancellation itself met the 10 s limit |
+| `npm run typecheck && npm run build` | passed |
+| `npx playwright test` (axe) | 33 passed, 1 failed: the day/night visual baseline exists only as `-linux.png`. That component was not changed |
+| Screenshot audit (desktop 1440 / phone 390, dark) | 0 horizontal overflow, 0 page errors |
+Linux CI was not run from this machine.

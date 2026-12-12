@@ -693,3 +693,31 @@ pre { overflow-x: auto; }
 [data-motion="reduce"] .bead { transition: none; }
 [data-motion="reduce"] .bead[aria-pressed="true"] { transform: none; }
 .run-evidence { margin-top: var(--s6); }
+
+/* ---------- micro-interactions (transform/opacity only; off under reduced motion) ---------- */
+.button:active { transform: translateY(1px) scale(0.985); }
+.card { transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease); }
+.card:has(a:hover, button:hover) { border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); }
+/* severity bars draw in from the reading start once the card enters */
+.sevlist-track span { transform-origin: left center; animation: bar-grow 720ms var(--ease) both; animation-delay: calc(240ms + var(--bar-i, 0) * 70ms); }
+[dir="rtl"] .sevlist-track span { transform-origin: right center; }
+.sevlist li:nth-child(2) .sevlist-track span { --bar-i: 1; }
+.sevlist li:nth-child(3) .sevlist-track span { --bar-i: 2; }
+.sevlist li:nth-child(4) .sevlist-track span { --bar-i: 3; }
+@keyframes bar-grow { from { transform: scaleX(0); } to { transform: none; } }
+/* the spotlight card gets one slow light pass on arrival, like a lens catching light */
+.card.spotlight { position: relative; overflow: hidden; }
+.card.spotlight::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, var(--accent) 14%, transparent) 50%, transparent 65%);
+  transform: translateX(-100%); animation: light-pass 1600ms var(--ease) 300ms both;
+}
+@keyframes light-pass { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .button:active { transform: none; }
+  .sevlist-track span, .card.spotlight::after { animation: none; }
+  .card.spotlight::after { display: none; }
+}
+[data-motion="reduce"] .button:active { transform: none; }
+[data-motion="reduce"] .sevlist-track span { animation: none; }
+[data-motion="reduce"] .card.spotlight::after { display: none; }
