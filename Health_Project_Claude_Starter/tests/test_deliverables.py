@@ -48,9 +48,11 @@ def test_presentation_has_eight_slides():
     assert len(PdfReader(str(ROOT / "Presentation.pdf")).pages) == 8
 
 
-def test_presentation_keeps_editable_team_fields():
+def test_presentation_lists_team():
     text = xml_text(ROOT / "Presentation.pptx", "ppt/slides/slide1.xml")
-    assert "[Student name 1]" in text and "Supervisor: [name]" in text
+    for student_id in ["8241188", "8241136", "8241152", "8241514", "8241186"]:
+        assert student_id in text
+    assert "Supervisor: [name]" in text
 
 
 @pytest.mark.parametrize("kind", ["pdf", "docx", "pptx"])

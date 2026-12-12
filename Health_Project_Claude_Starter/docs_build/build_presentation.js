@@ -23,6 +23,15 @@ function findApplyTheme() {
   return found;
 }
 
+// Team members, as given by the team (name, student ID)
+const TEAM = [
+  ["Omnia Hamed Elsayed", "8241188"],
+  ["Amal Mohamed Elsayed", "8241136"],
+  ["Rawan Ali Hassan", "8241152"],
+  ["Mona Farooq Amasha", "8241514"],
+  ["Alaa Saber", "8241186"],
+];
+
 // ------------------------------------------------------------------ theme
 const THEME = {
   name: "Clinical Editorial",
@@ -104,13 +113,17 @@ const LABELS = {
   };
   tag(9.95, 1.15, f3(dm.roc_auc), "AUC, diabetes model", "Tag diabetes AUC");
   tag(10.15, 5.6, pct1(km.recall).replace(".0", ""), "recall, kidney model", "Tag kidney recall");
-  s.addText("Presented by", tb({ x: 0.7, y: 5.12, w: 5.8, h: 0.3, fontSize: 12, bold: true, color: C.accent3, objectName: "Team label" }));
-  s.addText("[Student name 1]     [Student name 2]     [Student name 3]",
-    tb({ x: 0.7, y: 5.45, w: 5.8, h: 0.36, fontSize: 16, color: C.background2, objectName: "Team names (edit)" }));
+  s.addText("Presented by", tb({ x: 0.7, y: 4.5, w: 5.8, h: 0.28, fontSize: 12, bold: true, color: C.accent3, objectName: "Team label" }));
+  TEAM.forEach(([name, id], i) => {
+    const x = 0.7 + (i % 2) * 3.0, y = 4.84 + Math.floor(i / 2) * 0.5;
+    s.addText([{ text: name, options: { fontSize: 14, color: C.background2, breakLine: true } },
+      { text: `ID ${id}`, options: { fontSize: 11, color: C.accent4 } }],
+    tb({ x, y, w: 2.9, h: 0.46, objectName: `Team member ${i + 1}` }));
+  });
   s.addText("[Course name and code]     Supervisor: [name]     [Date]",
-    tb({ x: 0.7, y: 5.88, w: 5.8, h: 0.32, fontSize: 13, color: C.accent4, objectName: "Course details (edit)" }));
+    tb({ x: 0.7, y: 6.6, w: 5.8, h: 0.26, fontSize: 12, color: C.accent4, objectName: "Course details (edit)" }));
   s.addText("For educational use; not a medical diagnosis.",
-    tb({ x: 0.7, y: 6.85, w: 5.8, h: 0.3, fontSize: 11, color: C.accent4, objectName: "Disclaimer" }));
+    tb({ x: 0.7, y: 6.95, w: 5.8, h: 0.26, fontSize: 11, color: C.accent4, objectName: "Disclaimer" }));
   s.addNotes(
     "Good morning. Our project asks whether simple machine learning models can flag diabetes and chronic kidney disease " +
     "from information that is already collected in routine care. We trained a Logistic Regression model for diabetes and " +
