@@ -59,6 +59,25 @@ export type Step = {
 };
 
 export type RunEvent = { seq: number; at: number; level: string; message: string; data: Record<string, unknown> };
+export type DefenseRec = {
+  id: string;
+  priority: number;
+  severity: string;
+  effort: "quick" | "moderate" | "significant";
+  impact: "high" | "medium" | "low";
+  text: Partial<Record<"en" | "ar", { title: string; detail: string }>>;
+  finding_kind: string;
+};
+
+export type Engine = "functional" | "security" | "performance";
+
+export function findingEngine(f: Finding): Engine {
+  const e = (f.evidence as Record<string, unknown>)?.engine;
+  if (e === "security") return "security";
+  if (e === "performance") return "performance";
+  return "functional";
+}
+
 export type RunDetail = Run & {
   steps: Step[]; findings: Finding[]; events: RunEvent[];
   /** 100 minus fixed points per problem; null unless the run finished and saw a page. */
@@ -393,6 +412,13 @@ export const api = {
   cancel: (id: string) => request<Run>(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
   artifactUrl: (id: string, name: string) => `/api/runs/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(name)}`,
   reportUrl: (id: string) => `/api/runs/${encodeURIComponent(id)}/report.json`,
+  defense: (id: string) => request<{ recommendations: DefenseRec[]; count: number }>(`/api/runs/${encodeURIComponent(id)}/defense`),
+  intelligence: (id: string) => request<{ correlations: unknown[]; prioritized_order: string[]; summary: { text: Record<string, string>; stats: Record<string, unknown> } }>(`/api/runs/${encodeURIComponent(id)}/intelligence`),
+  assistantChat: (id: string, question: string, lang: string, findingFp?: string) =>
+    request<{ answer: string; source: string; confidence: number }>(`/api/runs/${encodeURIComponent(id)}/assistant`, {
+      method: "POST",
+      body: JSON.stringify({ question, lang, finding_fingerprint: findingFp }),
+    }),
 };
 
 export const ACTIVE = new Set(["queued", "running"]);

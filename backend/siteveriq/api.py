@@ -703,6 +703,47 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             "Content-Disposition": f'inline; filename="siteveriq-{run_id}.html"',
         })
 
+    @app.get("/api/runs/{run_id}/defense")
+    def defense(run_id: str, p: Principal = Depends(current)):
+        run_for(run_id, p)
+        from siteveriq.defense import generate_recommendations
+        findings = db.findings(run_id)
+        recs = generate_recommendations(findings)
+        return {"recommendations": recs, "count": len(recs)}
+
+    @app.get("/api/runs/{run_id}/intelligence")
+    def intelligence(run_id: str, p: Principal = Depends(current)):
+        run_for(run_id, p)
+        from siteveriq.intelligence import correlate_findings, prioritize_findings, generate_executive_summary
+        findings = db.findings(run_id)
+        correlations = correlate_findings(findings)
+        prioritized = prioritize_findings(findings)
+        summary = generate_executive_summary(findings, correlations)
+        return {
+            "correlations": correlations,
+            "prioritized_order": [f["fingerprint"] for f in prioritized],
+            "summary": summary,
+        }
+
+    @app.post("/api/runs/{run_id}/assistant")
+    async def assistant_chat(run_id: str, request: Request, p: Principal = Depends(current)):
+        run = run_for(run_id, p)
+        body = await request.json()
+        question = body.get("question", "")
+        lang = body.get("lang", "en")
+        finding_fp = body.get("finding_fingerprint")
+
+        from siteveriq.assistant import answer_question
+        findings = db.findings(run_id)
+        ctx: dict = {"findings": findings, "run": run}
+        if finding_fp:
+            match = next((f for f in findings if f["fingerprint"] == finding_fp), None)
+            if match:
+                ctx["finding"] = match
+
+        result = answer_question(question, ctx, lang)
+        return result
+
     @app.get("/api/runs/{run_id}/artifacts/{name}")
     def artifact(run_id: str, name: str, p: Principal = Depends(current)):
         run_for(run_id, p)

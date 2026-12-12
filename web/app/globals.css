@@ -392,6 +392,7 @@ th, td { text-align: start; padding: 10px; border-bottom: 1px solid var(--line);
 th { font-size: 0.82rem; color: var(--muted); font-weight: 650; }
 .badge { display: inline-block; padding: 1px 9px; border-radius: 999px; border: 1px solid currentColor; font-size: 0.78rem; font-weight: 750; white-space: nowrap; }
 .sev-high { color: var(--high); } .sev-medium { color: var(--medium); } .sev-low { color: var(--low); } .sev-info { color: var(--info); }
+.engine-security { color: #e74c3c; } .engine-performance { color: #2980b9; }
 .st-completed { color: var(--ok); } .st-failed { color: var(--high); } .st-cancelled { color: var(--medium); }
 .st-running, .st-queued { color: var(--low); }
 .summary { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); margin: 0; }

@@ -45,16 +45,17 @@
 - [x] Bilingual performance findings (EN/AR)
 - [x] 29 performance-specific tests
 
-## Phase 4: AI Security Intelligence (Engine 01)
+## Phase 4: AI Security Intelligence (Engine 01) ✅
 
 **Goal:** AI-assisted analysis that correlates findings and prioritizes by business impact.
 
-- [ ] Finding correlation engine
-- [ ] Severity prioritization by business impact
-- [ ] Natural language explanations of security risks
-- [ ] Remediation plan generation
-- [ ] Provider-agnostic (Anthropic, OpenAI, Google)
-- [ ] Confidence levels and uncertainty communication
+- [x] Finding correlation engine (5 chain rules: XSS+CSP, cookie theft, secret exposure, mixed content, perf+security)
+- [x] Severity prioritization by business impact (security > functional > performance at same severity)
+- [x] Bilingual executive summary generation (EN/AR)
+- [x] Correlation-based severity boosting
+- [x] 7 intelligence-specific tests
+- [ ] AI-enhanced natural language explanations (needs AI provider)
+- [ ] Provider-agnostic (Anthropic, OpenAI, Google) — infrastructure ready
 
 ## Phase 5: Enhanced Monitoring (Engine 05)
 
@@ -66,15 +67,29 @@
 - [ ] Dependency vulnerability tracking (via public CVE databases)
 - [ ] Incident timeline view
 
-## Phase 6: AI Security Assistant (Engine 07)
+## Phase 6: AI Security Assistant (Engine 07) ✅
 
 **Goal:** The owl as an intelligent assistant answering security questions.
 
-- [ ] Chat interface in the app
-- [ ] Context-aware answers using real assessment data
-- [ ] "What should I fix first?" prioritization
+- [x] Chat interface in the app (floating owl chatbot on run detail page)
+- [x] Context-aware answers using real assessment data
+- [x] Template-based explanations for known finding kinds (HSTS, CSP, cookies, LCP)
+- [x] Scan summary generation
+- [x] Bilingual (EN/AR) chat responses
+- [x] 8 assistant-specific tests
+- [ ] AI-enhanced free-form Q&A (needs AI provider)
 - [ ] Historical comparison ("what changed since last scan?")
-- [ ] Uncertainty and confidence communication
+
+## Frontend: Engine Display & UI ✅
+
+**Goal:** Display security and performance findings distinctly in the UI.
+
+- [x] Engine filter tabs (All / Functional / Security / Performance) on run detail page
+- [x] Per-engine score breakdown cards
+- [x] Engine badge + category badge on each finding card
+- [x] Engine-specific i18n strings (EN/AR) for all categories
+- [x] Defense recommendations panel
+- [x] Owl Security Assistant chat widget (floating FAB)
 
 ## Phase 7: Professional Reports
 
@@ -87,15 +102,18 @@
 - [ ] Historical comparison
 - [ ] Verified vs suspected findings
 
-## Phase 8: Auto Defense (Engine 06)
+## Phase 8: Auto Defense (Engine 06) ✅
 
 **Goal:** Opt-in defensive automation and recommendations.
 
-- [ ] Security header configuration recommendations
+- [x] Security header configuration recommendations (20+ recommendation templates)
+- [x] Bilingual recommendation text (EN/AR)
+- [x] Priority sorting by severity + effort
+- [x] Effort/impact classification (quick/moderate/significant)
+- [x] Defense panel on run detail page
+- [x] 7 defense-specific tests
 - [ ] Rate-limiting recommendations
 - [ ] Dependency update recommendations
-- [ ] Read-only monitoring first, recommendations second
-- [ ] Any modification requires explicit authorization
 
 ## Blocked / Needs Owner Decision
 

@@ -18,6 +18,10 @@
 │  Engine 03 │  Engine 02  │  Engine 04                    │
 │  Functional│  Security   │  Performance                  │
 │  Testing   │  Assessment │  Intelligence                 │
+├────────────┼─────────────┼───────────────────────────────┤
+│  Engine 01 │  Engine 06  │  Engine 07                    │
+│  AI Intel  │  Auto       │  Security                     │
+│  Correlate │  Defense    │  Assistant                    │
 ├────────────┴─────────────┴───────────────────────────────┤
 │           Isolated Playwright Worker (child process)      │
 │  observe.js · audit.js · security_observe.js ·            │
@@ -34,13 +38,13 @@
 
 | Engine | Module | Status |
 |---|---|---|
-| 01 AI Security Intelligence | `planner.py` + future `ai_security.py` | Partial (planner exists) |
+| 01 AI Security Intelligence | `intelligence.py` | **Implemented** (rule-based correlation + prioritization) |
 | 02 Authorized Security Assessment | `security_checks.py` + `security_observe.js` | **Implemented** |
 | 03 Functional Testing | `checks.py` + `checks_audit.py` + `audit.js` + `observe.js` | **Implemented** |
 | 04 Performance Intelligence | `performance_checks.py` + `performance_observe.js` | **Implemented** |
 | 05 Continuous Monitoring | `monitoring.py` + `monitoring_api.py` | **Implemented** (uptime + periodic) |
-| 06 Auto Defense | Planned | Not started |
-| 07 AI Security Assistant | Planned | Not started |
+| 06 Auto Defense | `defense.py` | **Implemented** (20+ recommendation templates) |
+| 07 AI Security Assistant | `assistant.py` | **Implemented** (template-based chat) |
 
 ## Security Assessment (Engine 02) — Checks
 
@@ -86,6 +90,26 @@ The browser worker is a separate OS process with:
 ## Multi-Tenant Data Model
 
 Strict tenant isolation through `org_id` on every query. Never cross-tenant joins.
+
+## AI Security Intelligence (Engine 01)
+
+Rule-based finding correlation and severity prioritization. 5 correlation chains detect combined attack vectors (e.g., cookie theft = insecure cookies + missing HSTS). Findings are re-ranked by severity × engine weight × correlation boost. Bilingual executive summary generated from scan stats.
+
+| Correlation | Requires | Amplifies | Boost |
+|---|---|---|---|
+| XSS + no CSP | missing-csp | form-no-csrf | +1 |
+| Cookie session theft | cookie-no-secure, cookie-no-httponly | missing-hsts | +1 |
+| Secret + admin exposure | source-secret | sensitive-path-exposed | +2 |
+| Mixed content risk | mixed-content | form-no-csrf | +1 |
+| Perf masking security | lcp-slow, resource-large | — | 0 |
+
+## Auto Defense (Engine 06)
+
+20+ bilingual recommendation templates mapped to finding kinds. Each recommendation carries effort (quick/moderate/significant) and impact (high/medium/low). Sorted by severity then effort for actionable prioritization.
+
+## AI Security Assistant (Engine 07)
+
+Template-based chatbot on the run detail page. Answers "explain this finding", "give me a summary", and "what is X?" questions. Falls back to guided prompts for unrecognized questions. Ready for AI-enhanced free-form Q&A when a provider is configured.
 
 ## AI Architecture (Provider-Agnostic)
 

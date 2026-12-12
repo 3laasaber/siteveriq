@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ACTIVE, ApiError, api, type Finding, type RunDetail, type Step } from "@/lib/api";
+import { ACTIVE, ApiError, api, findingEngine, type DefenseRec, type Engine, type Finding, type RunDetail, type Step } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { SeverityBadge, StatusBadge, formatNumber, formatTime } from "../../ui";
 import { EvidenceViewer, ScanTimeline, defaultStep, type TimelineFinding, type TimelineStep } from "@/components/Evidence";
@@ -23,6 +23,9 @@ export default function RunPage() {
   const [cancelling, setCancelling] = useState(false);
   // Until someone picks a step, the viewer follows the newest step of a live run (or the worst finding after).
   const [picked, setPicked] = useState<number | null>(null);
+  const [engineFilter, setEngineFilter] = useState<Engine | "all">("all");
+  const [defenseRecs, setDefenseRecs] = useState<DefenseRec[]>([]);
+  const [defenseLoaded, setDefenseLoaded] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
@@ -46,6 +49,11 @@ export default function RunPage() {
       if (timer.current) clearTimeout(timer.current);
     };
   }, [load]);
+
+  useEffect(() => {
+    if (!run || ACTIVE.has(run.status) || defenseLoaded) return;
+    api.defense(run.id).then((d) => { setDefenseRecs(d.recommendations); setDefenseLoaded(true); }).catch(() => {});
+  }, [run, defenseLoaded]);
 
   async function cancel() {
     setCancelling(true);
@@ -71,6 +79,14 @@ export default function RunPage() {
   const active = ACTIVE.has(run.status);
   const stops = patrolStops(run.findings, run.steps, lang);
   const counts = run.findings.reduce<Record<string, number>>((acc, f) => ((acc[f.severity] = (acc[f.severity] ?? 0) + 1), acc), {});
+
+  const engineCounts = run.findings.reduce<Record<string, number>>((acc, f) => {
+    const eng = findingEngine(f);
+    acc[eng] = (acc[eng] ?? 0) + 1;
+    return acc;
+  }, {});
+  const filteredFindings = engineFilter === "all" ? run.findings : run.findings.filter((f) => findingEngine(f) === engineFilter);
+  const engines: (Engine | "all")[] = ["all", "functional", "security", "performance"];
 
   return (
     <>
@@ -132,6 +148,23 @@ export default function RunPage() {
         </div>
       )}
 
+      {run.score !== null && (engineCounts.security || engineCounts.performance) && (
+        <div className="engine-scores" data-testid="engine-scores" style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBlock: 12 }}>
+          {(["functional", "security", "performance"] as const).map((eng) => {
+            const engFindings = run.findings.filter((f) => findingEngine(f) === eng);
+            if (eng !== "functional" && engFindings.length === 0) return null;
+            const pts = engFindings.reduce((sum, f) => sum + (f.severity === "high" ? 25 : f.severity === "medium" ? 10 : f.severity === "low" ? 3 : 0), 0);
+            const s = Math.max(0, 100 - pts);
+            return (
+              <div key={eng} className="card" style={{ flex: "1 1 140px", textAlign: "center", padding: 12 }}>
+                <div style={{ fontSize: "1.5em", fontWeight: 700 }}>{formatNumber(s, lang)}</div>
+                <div className="help">{t(`engine.${eng}`)}</div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       {run.steps.length > 0 && (active || stops.length > 0) && (
         <section className="card" aria-labelledby="patrol-h" data-testid="run-patrol" style={{ marginBlock: 24 }}>
           <h2 id="patrol-h">{t(active ? "patrol.titleLive" : "patrol.title")}</h2>
@@ -175,11 +208,28 @@ export default function RunPage() {
       <h2>
         {t("findings")} ({formatNumber(run.findings.length, lang)})
       </h2>
-      {run.findings.length === 0 ? (
+
+      {run.findings.length > 0 && (engineCounts.security || engineCounts.performance) && (
+        <div className="engine-tabs" role="tablist" data-testid="engine-tabs" style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
+          {engines.map((eng) => {
+            const n = eng === "all" ? run.findings.length : (engineCounts[eng] ?? 0);
+            if (eng !== "all" && n === 0) return null;
+            const active = engineFilter === eng;
+            return (
+              <button key={eng} role="tab" aria-selected={active} className={`button ${active ? "" : "secondary"}`}
+                style={{ fontSize: "0.85em" }} onClick={() => setEngineFilter(eng)}>
+                {t(`engine.${eng}`)} ({formatNumber(n, lang)})
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {filteredFindings.length === 0 ? (
         <p>{t("noFindings")}</p>
       ) : (
         <ul className="list enter" data-testid="findings">
-          {run.findings.map((f, i) => (
+          {filteredFindings.map((f, i) => (
             <FindingCard key={f.fingerprint} f={f} runId={run.id} i={i} />
           ))}
         </ul>
@@ -196,6 +246,25 @@ export default function RunPage() {
             ))}
           </ul>
         </>
+      )}
+
+      {defenseRecs.length > 0 && (
+        <section data-testid="defense-recs" style={{ marginBlock: 24 }}>
+          <h2>{t("defense.title")} ({formatNumber(defenseRecs.length, lang)})</h2>
+          <p className="help">{t("defense.lead")}</p>
+          <ul className="list">
+            {defenseRecs.map((rec) => (
+              <li key={rec.id} className="card" style={{ ["--i" as string]: 0 }}>
+                <header style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <SeverityBadge severity={rec.severity} />
+                  <span className="badge sev-info" style={{ fontSize: "0.72em" }}>{t(`defense.${rec.effort}`)}</span>
+                  <h3 style={{ margin: 0 }}>{rec.text[lang]?.title ?? rec.text.en?.title}</h3>
+                </header>
+                <p>{rec.text[lang]?.detail ?? rec.text.en?.detail}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <h2>
@@ -215,6 +284,8 @@ export default function RunPage() {
           </li>
         ))}
       </ul>
+
+      {!active && <OwlAssistant runId={run.id} />}
     </>
   );
 }
@@ -242,15 +313,18 @@ function RunTimeline({ run, active, picked, onPick, lang }: {
 
 function FindingCard({ f, runId, i }: { f: Finding; runId: string; i: number }) {
   const { t, lang } = usePrefs();
-  // The server renders each finding in both languages from a message catalogue; older rows fall back to English.
   const title = f.text?.[lang]?.title ?? f.title;
   const detail = f.text?.[lang]?.detail ?? f.detail;
   const ev = f.evidence as Record<string, unknown>;
   const shot = typeof ev.screenshot === "string" ? ev.screenshot : null;
+  const eng = findingEngine(f);
+  const cat = typeof ev.category === "string" ? ev.category : null;
   return (
-    <li className="card finding" data-kind={f.kind} style={{ ["--i" as string]: i }}>
+    <li className="card finding" data-kind={f.kind} data-engine={eng} style={{ ["--i" as string]: i }}>
       <header>
         <SeverityBadge severity={f.severity} />
+        {eng !== "functional" && <span className={`badge engine-${eng}`}>{t(`engine.${eng}`)}</span>}
+        {cat && <span className="badge sev-info" style={{ fontSize: "0.75em" }}>{t(`cat.${cat}`)}</span>}
         <h3>{title}</h3>
         {f.occurrences > 1 && (
           <span className="help">
@@ -333,5 +407,75 @@ function StepCard({ s, runId }: { s: Step; runId: string }) {
         </a>
       )}
     </li>
+  );
+}
+
+function OwlAssistant({ runId }: { runId: string }) {
+  const { t, lang } = usePrefs();
+  const [open, setOpen] = useState(false);
+  const [messages, setMessages] = useState<{ role: "user" | "owl"; text: string }[]>([]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const send = async () => {
+    const q = input.trim();
+    if (!q || loading) return;
+    setMessages((prev) => [...prev, { role: "user", text: q }]);
+    setInput("");
+    setLoading(true);
+    try {
+      const r = await api.assistantChat(runId, q, lang);
+      setMessages((prev) => [...prev, { role: "owl", text: r.answer }]);
+    } catch {
+      setMessages((prev) => [...prev, { role: "owl", text: lang === "ar" ? "عذراً، حدث خطأ." : "Sorry, an error occurred." }]);
+    }
+    setLoading(false);
+  };
+
+  return (
+    <>
+      <button className="owl-chat-fab" onClick={() => setOpen(!open)} aria-label={lang === "ar" ? "مساعد البومة" : "Owl Assistant"}
+        style={{ position: "fixed", bottom: 24, [lang === "ar" ? "left" : "right"]: 24, zIndex: 1000, width: 56, height: 56,
+          borderRadius: "50%", border: "none", background: "var(--accent, #6c5ce7)", color: "#fff", fontSize: "1.6em",
+          cursor: "pointer", boxShadow: "0 4px 16px rgba(0,0,0,.25)", transition: "transform .2s" }}>
+        {open ? "✕" : "🦉"}
+      </button>
+      {open && (
+        <div className="owl-chat-panel card" data-testid="owl-assistant" style={{
+          position: "fixed", bottom: 90, [lang === "ar" ? "left" : "right"]: 24, zIndex: 1000,
+          width: "min(380px, calc(100vw - 48px))", maxHeight: "50vh", display: "flex", flexDirection: "column",
+          borderRadius: 16, overflow: "hidden", boxShadow: "0 8px 32px rgba(0,0,0,.2)",
+        }}>
+          <div style={{ padding: "12px 16px", background: "var(--accent, #6c5ce7)", color: "#fff", fontWeight: 700 }}>
+            🦉 {lang === "ar" ? "مساعد الأمان" : "Security Assistant"}
+          </div>
+          <div style={{ flex: 1, overflowY: "auto", padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+            {messages.length === 0 && (
+              <p className="help" style={{ textAlign: "center", padding: 16 }}>
+                {lang === "ar" ? "اسألني عن نتائج فحصك!" : "Ask me about your scan findings!"}
+              </p>
+            )}
+            {messages.map((m, i) => (
+              <div key={i} style={{
+                alignSelf: m.role === "user" ? "flex-end" : "flex-start",
+                background: m.role === "user" ? "var(--accent, #6c5ce7)" : "var(--surface, #f0f0f0)",
+                color: m.role === "user" ? "#fff" : "inherit",
+                padding: "8px 12px", borderRadius: 12, maxWidth: "85%", whiteSpace: "pre-wrap",
+              }}>
+                {m.text}
+              </div>
+            ))}
+            {loading && <div className="help" style={{ textAlign: "center" }}>...</div>}
+          </div>
+          <form onSubmit={(e) => { e.preventDefault(); send(); }} style={{ display: "flex", gap: 8, padding: 12, borderTop: "1px solid var(--border, #ddd)" }}>
+            <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={lang === "ar" ? "اسأل سؤالاً..." : "Ask a question..."}
+              style={{ flex: 1, padding: "8px 12px", borderRadius: 8, border: "1px solid var(--border, #ccc)", background: "inherit", color: "inherit" }} />
+            <button type="submit" className="button" disabled={loading || !input.trim()}>
+              {lang === "ar" ? "أرسل" : "Send"}
+            </button>
+          </form>
+        </div>
+      )}
+    </>
   );
 }
