@@ -1,0 +1,640 @@
+"""Engine 02 — Authorized Security Assessment.
+
+Deterministic security checks over HTTP responses and page observations.
+Every finding is evidence-based with a confidence level.
+Checks are non-destructive and read-only.
+"""
+
+from __future__ import annotations
+
+import re
+import ssl
+import socket
+from datetime import datetime, timezone
+from typing import Any
+from urllib.parse import urlsplit
+
+
+# ---------------------------------------------------------------------------
+# Security header analysis
+# ---------------------------------------------------------------------------
+
+SECURITY_HEADERS = {
+    "strict-transport-security": {
+        "severity": "high",
+        "msg": "missing_hsts",
+        "detail": "HTTP Strict Transport Security (HSTS) header is missing. "
+                  "Browsers may connect over insecure HTTP.",
+        "fix": 'Add header: Strict-Transport-Security: max-age=31536000; includeSubDomains',
+    },
+    "content-security-policy": {
+        "severity": "high",
+        "msg": "missing_csp",
+        "detail": "Content Security Policy header is missing. "
+                  "The site is more vulnerable to XSS attacks.",
+        "fix": "Add a Content-Security-Policy header restricting script and object sources.",
+    },
+    "x-content-type-options": {
+        "severity": "medium",
+        "msg": "missing_xcto",
+        "detail": "X-Content-Type-Options header is missing. "
+                  "Browsers may MIME-sniff responses into executable types.",
+        "fix": "Add header: X-Content-Type-Options: nosniff",
+    },
+    "x-frame-options": {
+        "severity": "medium",
+        "msg": "missing_xfo",
+        "detail": "X-Frame-Options header is missing. "
+                  "The site may be embedded in malicious iframes (clickjacking).",
+        "fix": "Add header: X-Frame-Options: DENY or SAMEORIGIN",
+    },
+    "referrer-policy": {
+        "severity": "low",
+        "msg": "missing_referrer_policy",
+        "detail": "Referrer-Policy header is missing. "
+                  "Full URLs may leak in referrer headers to third parties.",
+        "fix": "Add header: Referrer-Policy: strict-origin-when-cross-origin",
+    },
+    "permissions-policy": {
+        "severity": "low",
+        "msg": "missing_permissions_policy",
+        "detail": "Permissions-Policy header is missing. "
+                  "Browser features like camera and microphone are not restricted.",
+        "fix": "Add a Permissions-Policy header restricting unnecessary browser features.",
+    },
+}
+
+HSTS_MIN_AGE = 15_768_000  # 6 months
+
+
+def analyze_security_headers(headers: dict[str, str], url: str) -> list[dict]:
+    """Check HTTP response headers for security best practices."""
+    findings: list[dict] = []
+    lower_headers = {k.lower(): v for k, v in headers.items()}
+
+    for header_name, info in SECURITY_HEADERS.items():
+        if header_name not in lower_headers:
+            findings.append({
+                "engine": "security",
+                "category": "headers",
+                "kind": info["msg"],
+                "severity": info["severity"],
+                "title": f"Missing {header_name}",
+                "detail": info["detail"],
+                "fix": info["fix"],
+                "url": url,
+                "evidence": {"checked_header": header_name, "present": False},
+                "confidence": "verified",
+            })
+
+    # HSTS quality checks
+    hsts = lower_headers.get("strict-transport-security", "")
+    if hsts:
+        age_match = re.search(r"max-age=(\d+)", hsts)
+        if age_match:
+            age = int(age_match.group(1))
+            if age < HSTS_MIN_AGE:
+                findings.append({
+                    "engine": "security",
+                    "category": "headers",
+                    "kind": "weak_hsts",
+                    "severity": "medium",
+                    "title": "HSTS max-age too short",
+                    "detail": f"HSTS max-age is {age}s ({age // 86400} days). "
+                              f"Minimum recommended is {HSTS_MIN_AGE}s (6 months).",
+                    "fix": "Set max-age to at least 31536000 (1 year).",
+                    "url": url,
+                    "evidence": {"header": "strict-transport-security", "value": hsts, "max_age": age},
+                    "confidence": "verified",
+                })
+
+    # CSP quality checks
+    csp = lower_headers.get("content-security-policy", "")
+    if csp:
+        if "'unsafe-inline'" in csp and "script-src" in csp.split("'unsafe-inline'")[0].rsplit(";", 1)[-1]:
+            findings.append({
+                "engine": "security",
+                "category": "headers",
+                "kind": "csp_unsafe_inline",
+                "severity": "medium",
+                "title": "CSP allows unsafe-inline scripts",
+                "detail": "The Content-Security-Policy includes 'unsafe-inline' for scripts, "
+                          "which weakens XSS protection.",
+                "fix": "Replace 'unsafe-inline' with nonce-based or hash-based script loading.",
+                "url": url,
+                "evidence": {"header": "content-security-policy", "unsafe_inline": True},
+                "confidence": "verified",
+            })
+        if "'unsafe-eval'" in csp:
+            findings.append({
+                "engine": "security",
+                "category": "headers",
+                "kind": "csp_unsafe_eval",
+                "severity": "medium",
+                "title": "CSP allows unsafe-eval",
+                "detail": "The Content-Security-Policy includes 'unsafe-eval', "
+                          "allowing dynamic code execution.",
+                "fix": "Remove 'unsafe-eval' from the CSP and refactor code to avoid eval().",
+                "url": url,
+                "evidence": {"header": "content-security-policy", "unsafe_eval": True},
+                "confidence": "verified",
+            })
+
+    # Deprecated X-XSS-Protection
+    if "x-xss-protection" in lower_headers:
+        val = lower_headers["x-xss-protection"]
+        if val.strip() != "0":
+            findings.append({
+                "engine": "security",
+                "category": "headers",
+                "kind": "deprecated_xss_protection",
+                "severity": "low",
+                "title": "Deprecated X-XSS-Protection header",
+                "detail": "X-XSS-Protection is deprecated and can introduce vulnerabilities "
+                          "in older browsers. Use CSP instead.",
+                "fix": "Set X-XSS-Protection: 0 and rely on Content-Security-Policy.",
+                "url": url,
+                "evidence": {"header": "x-xss-protection", "value": val},
+                "confidence": "verified",
+            })
+
+    # Server header information disclosure
+    server = lower_headers.get("server", "")
+    if server and re.search(r"\d+\.\d+", server):
+        findings.append({
+            "engine": "security",
+            "category": "headers",
+            "kind": "server_version_disclosure",
+            "severity": "low",
+            "title": "Server version disclosed",
+            "detail": f"The Server header reveals version information: {server}. "
+                      "This helps attackers identify known vulnerabilities.",
+            "fix": "Configure the web server to omit version numbers from the Server header.",
+            "url": url,
+            "evidence": {"header": "server", "value": server},
+            "confidence": "verified",
+        })
+
+    # X-Powered-By disclosure
+    powered_by = lower_headers.get("x-powered-by", "")
+    if powered_by:
+        findings.append({
+            "engine": "security",
+            "category": "headers",
+            "kind": "powered_by_disclosure",
+            "severity": "low",
+            "title": "Technology stack disclosed via X-Powered-By",
+            "detail": f"X-Powered-By: {powered_by}. "
+                      "This reveals the technology stack to attackers.",
+            "fix": "Remove the X-Powered-By header.",
+            "url": url,
+            "evidence": {"header": "x-powered-by", "value": powered_by},
+            "confidence": "verified",
+        })
+
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# Cookie security analysis
+# ---------------------------------------------------------------------------
+
+COOKIE_FLAGS = {
+    "secure": {
+        "severity": "high",
+        "msg": "cookie_no_secure",
+        "detail": "Cookie is sent over unencrypted HTTP connections.",
+        "fix": "Add the Secure flag to this cookie.",
+    },
+    "httponly": {
+        "severity": "medium",
+        "msg": "cookie_no_httponly",
+        "detail": "Cookie is accessible to JavaScript, increasing XSS risk.",
+        "fix": "Add the HttpOnly flag to this cookie.",
+    },
+    "samesite": {
+        "severity": "medium",
+        "msg": "cookie_no_samesite",
+        "detail": "Cookie has no SameSite attribute, increasing CSRF risk.",
+        "fix": "Add SameSite=Lax or SameSite=Strict to this cookie.",
+    },
+}
+
+SESSION_COOKIE_PATTERNS = re.compile(
+    r"sess|session|sid|token|auth|jwt|csrf|_id|connect\.sid|PHPSESSID|JSESSIONID|ASP\.NET",
+    re.I,
+)
+
+
+def analyze_cookies(cookies: list[dict], url: str) -> list[dict]:
+    """Check cookies for security attributes.
+
+    Each cookie dict has at minimum: name, value, secure, httpOnly, sameSite.
+    """
+    findings: list[dict] = []
+    is_https = url.startswith("https://")
+
+    for cookie in cookies:
+        name = cookie.get("name", "")
+        is_session = bool(SESSION_COOKIE_PATTERNS.search(name))
+
+        if is_https and not cookie.get("secure"):
+            sev = "high" if is_session else "medium"
+            findings.append({
+                "engine": "security",
+                "category": "cookies",
+                "kind": "cookie_no_secure",
+                "severity": sev,
+                "title": f"Cookie '{name}' missing Secure flag",
+                "detail": COOKIE_FLAGS["secure"]["detail"],
+                "fix": COOKIE_FLAGS["secure"]["fix"],
+                "url": url,
+                "evidence": {"cookie": name, "flag": "Secure", "is_session_cookie": is_session},
+                "confidence": "verified",
+            })
+
+        if is_session and not cookie.get("httpOnly"):
+            findings.append({
+                "engine": "security",
+                "category": "cookies",
+                "kind": "cookie_no_httponly",
+                "severity": "medium",
+                "title": f"Session cookie '{name}' missing HttpOnly flag",
+                "detail": COOKIE_FLAGS["httponly"]["detail"],
+                "fix": COOKIE_FLAGS["httponly"]["fix"],
+                "url": url,
+                "evidence": {"cookie": name, "flag": "HttpOnly", "is_session_cookie": True},
+                "confidence": "verified",
+            })
+
+        samesite = cookie.get("sameSite", "").lower()
+        if is_session and samesite not in ("strict", "lax"):
+            findings.append({
+                "engine": "security",
+                "category": "cookies",
+                "kind": "cookie_no_samesite",
+                "severity": "medium",
+                "title": f"Session cookie '{name}' missing SameSite attribute",
+                "detail": COOKIE_FLAGS["samesite"]["detail"],
+                "fix": COOKIE_FLAGS["samesite"]["fix"],
+                "url": url,
+                "evidence": {"cookie": name, "flag": "SameSite", "value": samesite or "none"},
+                "confidence": "verified",
+            })
+
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# TLS / Certificate analysis
+# ---------------------------------------------------------------------------
+
+def analyze_tls(hostname: str, port: int = 443, timeout: float = 10.0) -> list[dict]:
+    """Check TLS certificate and configuration for a hostname.
+
+    Returns findings about certificate issues. This is a non-destructive,
+    read-only check using a standard TLS handshake.
+    """
+    findings: list[dict] = []
+    url = f"https://{hostname}"
+
+    try:
+        ctx = ssl.create_default_context()
+        with socket.create_connection((hostname, port), timeout=timeout) as sock:
+            with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
+                cert = ssock.getpeercert()
+                protocol = ssock.version()
+
+                # Certificate expiry
+                if cert:
+                    not_after_str = cert.get("notAfter", "")
+                    if not_after_str:
+                        not_after = datetime.strptime(not_after_str, "%b %d %H:%M:%S %Y %Z")
+                        not_after = not_after.replace(tzinfo=timezone.utc)
+                        now = datetime.now(timezone.utc)
+                        days_remaining = (not_after - now).days
+
+                        if days_remaining < 0:
+                            findings.append({
+                                "engine": "security",
+                                "category": "tls",
+                                "kind": "cert_expired",
+                                "severity": "critical",
+                                "title": "SSL certificate has expired",
+                                "detail": f"Certificate expired {abs(days_remaining)} days ago on {not_after_str}.",
+                                "fix": "Renew the SSL certificate immediately.",
+                                "url": url,
+                                "evidence": {"not_after": not_after_str, "days_remaining": days_remaining},
+                                "confidence": "verified",
+                            })
+                        elif days_remaining < 14:
+                            findings.append({
+                                "engine": "security",
+                                "category": "tls",
+                                "kind": "cert_expiring_soon",
+                                "severity": "high",
+                                "title": f"SSL certificate expires in {days_remaining} days",
+                                "detail": f"Certificate expires on {not_after_str}. "
+                                          "Renew before it expires to avoid downtime.",
+                                "fix": "Renew the SSL certificate.",
+                                "url": url,
+                                "evidence": {"not_after": not_after_str, "days_remaining": days_remaining},
+                                "confidence": "verified",
+                            })
+                        elif days_remaining < 30:
+                            findings.append({
+                                "engine": "security",
+                                "category": "tls",
+                                "kind": "cert_expiring",
+                                "severity": "medium",
+                                "title": f"SSL certificate expires in {days_remaining} days",
+                                "detail": f"Certificate expires on {not_after_str}.",
+                                "fix": "Plan SSL certificate renewal.",
+                                "url": url,
+                                "evidence": {"not_after": not_after_str, "days_remaining": days_remaining},
+                                "confidence": "verified",
+                            })
+
+                # Weak TLS protocol
+                if protocol and protocol in ("TLSv1", "TLSv1.1"):
+                    findings.append({
+                        "engine": "security",
+                        "category": "tls",
+                        "kind": "weak_tls_protocol",
+                        "severity": "high",
+                        "title": f"Weak TLS protocol: {protocol}",
+                        "detail": f"The server uses {protocol} which is deprecated and insecure.",
+                        "fix": "Configure the server to use TLS 1.2 or TLS 1.3 only.",
+                        "url": url,
+                        "evidence": {"protocol": protocol},
+                        "confidence": "verified",
+                    })
+
+    except ssl.SSLCertVerificationError as e:
+        findings.append({
+            "engine": "security",
+            "category": "tls",
+            "kind": "cert_verification_failed",
+            "severity": "critical",
+            "title": "SSL certificate verification failed",
+            "detail": f"Certificate verification error: {e}",
+            "fix": "Ensure the SSL certificate is valid and properly configured.",
+            "url": url,
+            "evidence": {"error": str(e)},
+            "confidence": "verified",
+        })
+    except (socket.timeout, socket.gaierror, ConnectionRefusedError, OSError):
+        # Connection issues are not security findings — they belong in monitoring.
+        pass
+
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# Mixed content and insecure resource loading
+# ---------------------------------------------------------------------------
+
+def analyze_mixed_content(page_url: str, resources: list[dict]) -> list[dict]:
+    """Check for mixed content on HTTPS pages.
+
+    resources: list of {url: str, type: str} loaded by the page.
+    """
+    findings: list[dict] = []
+
+    if not page_url.startswith("https://"):
+        return findings
+
+    for res in resources:
+        res_url = res.get("url", "")
+        if res_url.startswith("http://"):
+            res_type = res.get("type", "unknown")
+            severity = "high" if res_type in ("script", "stylesheet", "iframe") else "medium"
+            findings.append({
+                "engine": "security",
+                "category": "mixed_content",
+                "kind": "mixed_content",
+                "severity": severity,
+                "title": f"Mixed content: {res_type} loaded over HTTP",
+                "detail": f"An HTTPS page loads a {res_type} over insecure HTTP: {res_url[:120]}",
+                "fix": f"Change the resource URL to HTTPS or use protocol-relative URLs.",
+                "url": page_url,
+                "evidence": {"resource_url": res_url, "resource_type": res_type},
+                "confidence": "verified",
+            })
+
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# Sensitive information exposure
+# ---------------------------------------------------------------------------
+
+SENSITIVE_PATHS = [
+    (".env", "Environment configuration file"),
+    (".git/config", "Git repository configuration"),
+    (".git/HEAD", "Git repository metadata"),
+    ("wp-config.php", "WordPress configuration"),
+    (".htaccess", "Apache configuration"),
+    ("web.config", "IIS configuration"),
+    ("phpinfo.php", "PHP information page"),
+    (".DS_Store", "macOS directory metadata"),
+    ("Thumbs.db", "Windows thumbnail cache"),
+    (".svn/entries", "Subversion metadata"),
+    ("composer.json", "PHP dependency manifest"),
+    ("package.json", "Node.js dependency manifest"),
+    (".npmrc", "npm configuration (may contain tokens)"),
+    ("Dockerfile", "Docker build instructions"),
+    ("docker-compose.yml", "Docker composition"),
+    (".dockerenv", "Docker environment indicator"),
+    ("server-status", "Apache server status"),
+    ("debug", "Debug endpoint"),
+    ("_debug", "Debug endpoint"),
+    ("elmah.axd", ".NET error log"),
+    ("trace.axd", ".NET trace log"),
+]
+
+SENSITIVE_CONTENT_PATTERNS = [
+    (re.compile(r"(?:password|passwd|pwd)\s*[:=]\s*\S+", re.I), "Password in page source"),
+    (re.compile(r"(?:api[_-]?key|apikey|secret[_-]?key)\s*[:=]\s*['\"]?\w{16,}", re.I), "API key in page source"),
+    (re.compile(r"(?:aws_access_key_id|aws_secret_access_key)\s*=", re.I), "AWS credentials in page source"),
+    (re.compile(r"-----BEGIN (?:RSA |EC )?PRIVATE KEY-----"), "Private key in page source"),
+    (re.compile(r"(?:mysql|postgres|mongodb)://\w+:\w+@"), "Database connection string in page source"),
+]
+
+
+def analyze_exposed_paths(accessible_paths: list[dict]) -> list[dict]:
+    """Check which sensitive paths returned non-404 responses.
+
+    accessible_paths: list of {path: str, status: int, content_type: str}
+    """
+    findings: list[dict] = []
+    sensitive_lookup = {p: desc for p, desc in SENSITIVE_PATHS}
+
+    for item in accessible_paths:
+        path = item.get("path", "")
+        status = item.get("status", 0)
+        if status < 400 and path in sensitive_lookup:
+            findings.append({
+                "engine": "security",
+                "category": "exposure",
+                "kind": "sensitive_path_exposed",
+                "severity": "high",
+                "title": f"Sensitive file accessible: /{path}",
+                "detail": f"{sensitive_lookup[path]} is publicly accessible (HTTP {status}).",
+                "fix": f"Block access to /{path} in the web server configuration.",
+                "url": path,
+                "evidence": {"path": path, "status": status, "content_type": item.get("content_type", "")},
+                "confidence": "verified",
+            })
+
+    return findings
+
+
+def analyze_page_source_secrets(html: str, url: str) -> list[dict]:
+    """Scan page HTML for accidentally exposed secrets."""
+    findings: list[dict] = []
+
+    for pattern, description in SENSITIVE_CONTENT_PATTERNS:
+        matches = pattern.findall(html[:500_000])  # limit scan size
+        if matches:
+            # Redact the actual value
+            sample = matches[0][:40] + "..." if len(matches[0]) > 40 else matches[0]
+            findings.append({
+                "engine": "security",
+                "category": "exposure",
+                "kind": "secret_in_source",
+                "severity": "critical",
+                "title": description,
+                "detail": f"Found what appears to be sensitive data in the page source.",
+                "fix": "Remove sensitive data from client-visible code. Use environment variables.",
+                "url": url,
+                "evidence": {"pattern": description, "matches_count": len(matches)},
+                "confidence": "suspected",
+            })
+
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# Form security analysis
+# ---------------------------------------------------------------------------
+
+def analyze_form_security(forms: list[dict], page_url: str) -> list[dict]:
+    """Analyze forms for security issues.
+
+    forms: list of {action: str, method: str, fields: [{name, type}], has_csrf: bool}
+    """
+    findings: list[dict] = []
+    is_https = page_url.startswith("https://")
+
+    for i, form in enumerate(forms):
+        action = form.get("action", "")
+        method = (form.get("method", "get")).lower()
+        fields = form.get("fields", [])
+        has_csrf = form.get("has_csrf", False)
+
+        # Form submits to HTTP from HTTPS page
+        if is_https and action.startswith("http://"):
+            findings.append({
+                "engine": "security",
+                "category": "forms",
+                "kind": "form_insecure_action",
+                "severity": "high",
+                "title": f"Form submits to insecure HTTP",
+                "detail": "A form on an HTTPS page submits data over insecure HTTP.",
+                "fix": "Change the form action to use HTTPS.",
+                "url": page_url,
+                "evidence": {"form_index": i, "action": action[:200], "method": method},
+                "confidence": "verified",
+            })
+
+        # Sensitive fields without HTTPS
+        has_password = any(f.get("type") == "password" for f in fields)
+        has_credit_card = any(
+            re.search(r"card|credit|cvv|ccnum", f.get("name", ""), re.I)
+            for f in fields
+        )
+
+        if has_password and not is_https:
+            findings.append({
+                "engine": "security",
+                "category": "forms",
+                "kind": "password_over_http",
+                "severity": "critical",
+                "title": "Password field on non-HTTPS page",
+                "detail": "A login/password form is served over insecure HTTP. "
+                          "Credentials can be intercepted.",
+                "fix": "Serve this page over HTTPS.",
+                "url": page_url,
+                "evidence": {"form_index": i, "has_password": True},
+                "confidence": "verified",
+            })
+
+        if has_credit_card and not is_https:
+            findings.append({
+                "engine": "security",
+                "category": "forms",
+                "kind": "payment_over_http",
+                "severity": "critical",
+                "title": "Payment form on non-HTTPS page",
+                "detail": "A form with payment fields is served over insecure HTTP.",
+                "fix": "Serve payment pages over HTTPS.",
+                "url": page_url,
+                "evidence": {"form_index": i, "has_credit_card": True},
+                "confidence": "verified",
+            })
+
+        # POST form without CSRF token
+        if method == "post" and not has_csrf and (has_password or has_credit_card or len(fields) > 1):
+            findings.append({
+                "engine": "security",
+                "category": "forms",
+                "kind": "form_no_csrf",
+                "severity": "medium",
+                "title": "POST form without CSRF protection",
+                "detail": "A POST form with sensitive fields has no visible CSRF token.",
+                "fix": "Add a CSRF token to protect against cross-site request forgery.",
+                "url": page_url,
+                "evidence": {"form_index": i, "method": "POST", "field_count": len(fields)},
+                "confidence": "suspected",
+            })
+
+        # Autocomplete on password fields
+        for field in fields:
+            if field.get("type") == "password" and field.get("autocomplete") != "off":
+                name = field.get("name", "password")
+                if field.get("autocomplete") not in ("new-password", "current-password"):
+                    findings.append({
+                        "engine": "security",
+                        "category": "forms",
+                        "kind": "password_autocomplete",
+                        "severity": "low",
+                        "title": f"Password field '{name}' allows autocomplete",
+                        "detail": "Password may be stored in browser autocomplete.",
+                        "fix": 'Set autocomplete="new-password" or "current-password".',
+                        "url": page_url,
+                        "evidence": {"field": name, "autocomplete": field.get("autocomplete", "unset")},
+                        "confidence": "verified",
+                    })
+
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# Aggregate security score
+# ---------------------------------------------------------------------------
+
+SEVERITY_WEIGHTS = {"critical": 25, "high": 15, "medium": 8, "low": 3}
+
+
+def security_score(findings: list[dict]) -> int:
+    """Calculate a security score from 0 (worst) to 100 (no findings).
+
+    Methodology: start at 100, subtract weighted penalties per finding,
+    capped at 0. The score is a summary indicator, not a guarantee.
+    """
+    penalty = 0
+    for f in findings:
+        sev = f.get("severity", "low")
+        penalty += SEVERITY_WEIGHTS.get(sev, 3)
+    return max(0, 100 - penalty)

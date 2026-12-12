@@ -175,6 +175,95 @@ MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
         "en": ("No main heading", "First seen on {path}. The number of occurrences is the number of pages."),
         "ar": ("لا يوجد عنوان رئيسي", "ظهر أولًا في {path}، وعدد مرات التكرار هو عدد الصفحات."),
     },
+    # ---- Engine 02: Security ----
+    "missing_hsts": {
+        "en": ("Missing HSTS header", "HTTP Strict Transport Security header is missing on {path}."),
+        "ar": ("رأس HSTS مفقود", "رأس HTTP Strict Transport Security مفقود في {path}."),
+    },
+    "missing_csp": {
+        "en": ("Missing Content Security Policy", "Content-Security-Policy header is missing on {path}."),
+        "ar": ("سياسة أمن المحتوى مفقودة", "رأس Content-Security-Policy مفقود في {path}."),
+    },
+    "missing_xcto": {
+        "en": ("Missing X-Content-Type-Options", "X-Content-Type-Options header is missing on {path}."),
+        "ar": ("رأس X-Content-Type-Options مفقود", "رأس X-Content-Type-Options مفقود في {path}."),
+    },
+    "missing_xfo": {
+        "en": ("Missing X-Frame-Options", "X-Frame-Options header is missing on {path}. Clickjacking is possible."),
+        "ar": ("رأس X-Frame-Options مفقود", "رأس X-Frame-Options مفقود في {path}. الـ clickjacking ممكن."),
+    },
+    "missing_referrer_policy": {
+        "en": ("Missing Referrer-Policy", "Referrer-Policy header is missing on {path}."),
+        "ar": ("سياسة الإحالة مفقودة", "رأس Referrer-Policy مفقود في {path}."),
+    },
+    "missing_permissions_policy": {
+        "en": ("Missing Permissions-Policy", "Permissions-Policy header is missing on {path}."),
+        "ar": ("سياسة الأذونات مفقودة", "رأس Permissions-Policy مفقود في {path}."),
+    },
+    "weak_hsts": {
+        "en": ("HSTS max-age too short", "HSTS max-age is {age} seconds ({days} days). Minimum recommended is 6 months."),
+        "ar": ("مدة HSTS قصيرة جدًا", "مدة HSTS هي {age} ثانية ({days} يوم). الحد الأدنى الموصى به 6 أشهر."),
+    },
+    "csp_unsafe_inline": {
+        "en": ("CSP allows unsafe-inline", "Content-Security-Policy includes 'unsafe-inline' for scripts on {path}."),
+        "ar": ("CSP تسمح بـ unsafe-inline", "سياسة أمن المحتوى تتضمن 'unsafe-inline' للسكريبتات في {path}."),
+    },
+    "csp_unsafe_eval": {
+        "en": ("CSP allows unsafe-eval", "Content-Security-Policy includes 'unsafe-eval' on {path}."),
+        "ar": ("CSP تسمح بـ unsafe-eval", "سياسة أمن المحتوى تتضمن 'unsafe-eval' في {path}."),
+    },
+    "cookie_no_secure": {
+        "en": ("Cookie missing Secure flag", "Cookie '{cookie}' is sent over unencrypted connections."),
+        "ar": ("الكوكي بدون علامة Secure", "الكوكي '{cookie}' يُرسل عبر اتصالات غير مشفرة."),
+    },
+    "cookie_no_httponly": {
+        "en": ("Session cookie missing HttpOnly", "Session cookie '{cookie}' is accessible to JavaScript."),
+        "ar": ("كوكي الجلسة بدون HttpOnly", "كوكي الجلسة '{cookie}' يمكن الوصول إليه من JavaScript."),
+    },
+    "cookie_no_samesite": {
+        "en": ("Session cookie missing SameSite", "Session cookie '{cookie}' has no SameSite attribute."),
+        "ar": ("كوكي الجلسة بدون SameSite", "كوكي الجلسة '{cookie}' بدون سمة SameSite."),
+    },
+    "mixed_content": {
+        "en": ("Mixed content: {type} over HTTP", "HTTPS page loads {type} from {resource}."),
+        "ar": ("محتوى مختلط: {type} عبر HTTP", "صفحة HTTPS تحمّل {type} من {resource}."),
+    },
+    "sensitive_path_exposed": {
+        "en": ("Sensitive file accessible: {path}", "{description} is publicly accessible (HTTP {status})."),
+        "ar": ("ملف حساس متاح: {path}", "{description} متاح للعامة (HTTP {status})."),
+    },
+    "secret_in_source": {
+        "en": ("Possible secret in page source", "{pattern} detected in page source."),
+        "ar": ("احتمال وجود سر في مصدر الصفحة", "تم اكتشاف {pattern} في مصدر الصفحة."),
+    },
+    "form_insecure_action": {
+        "en": ("Form submits to insecure HTTP", "A form on HTTPS submits data over HTTP."),
+        "ar": ("النموذج يرسل البيانات عبر HTTP غير آمن", "نموذج على صفحة HTTPS يرسل البيانات عبر HTTP."),
+    },
+    "password_over_http": {
+        "en": ("Password field on HTTP page", "Login form served over insecure HTTP."),
+        "ar": ("حقل كلمة مرور على صفحة HTTP", "نموذج تسجيل الدخول يُقدَّم عبر HTTP غير آمن."),
+    },
+    "form_no_csrf": {
+        "en": ("POST form without CSRF protection", "A POST form has no visible CSRF token."),
+        "ar": ("نموذج POST بدون حماية CSRF", "نموذج POST بدون رمز CSRF مرئي."),
+    },
+    "server_version_disclosure": {
+        "en": ("Server version disclosed", "Server header reveals: {value}."),
+        "ar": ("إصدار الخادم مكشوف", "رأس Server يكشف: {value}."),
+    },
+    "powered_by_disclosure": {
+        "en": ("Technology stack disclosed", "X-Powered-By reveals: {value}."),
+        "ar": ("مكدس التقنيات مكشوف", "X-Powered-By يكشف: {value}."),
+    },
+    "cert_expired": {
+        "en": ("SSL certificate expired", "Certificate expired {days} days ago."),
+        "ar": ("شهادة SSL منتهية", "الشهادة انتهت قبل {days} يوم."),
+    },
+    "cert_expiring_soon": {
+        "en": ("SSL certificate expiring soon", "Certificate expires in {days} days."),
+        "ar": ("شهادة SSL تنتهي قريبًا", "الشهادة تنتهي خلال {days} يوم."),
+    },
 }
 
 LANGS = ("en", "ar")

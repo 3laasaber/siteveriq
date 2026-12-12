@@ -14,7 +14,7 @@ import traceback
 from pathlib import Path
 from typing import Callable
 
-from . import checks, checks_audit
+from . import checks, checks_audit, security_checks
 from .budget import BudgetLimits, BudgetMeter
 from .config import Settings
 from .db import Database
@@ -59,6 +59,7 @@ class RunContext:
         self.checked_links: dict[str, int | None] = {}
         self.recent: list[dict] = []
         self.audited: set[str] = set()  # paths whose quality was already checked in this run
+        self.security_audited: set[str] = set()  # paths whose security was already checked
         self.worker: WorkerProcess | None = None
 
     # helpers
@@ -162,6 +163,40 @@ class RunContext:
             return [], None
         self.usage["pages_audited"] += 1
         return checks_audit.analyze_audit(res["audit"], obs, idx), res["audit"].get("speed")
+
+    def audit_security(self, obs: dict, idx: int) -> list[dict]:
+        """Security checks, once per unique path."""
+        status = (obs.get("signals") or {}).get("main_status")
+        path = checks.path_of(obs.get("url", ""))
+        if "observe_error" in obs or not obs.get("url", "").startswith("http") or (status or 200) >= 400 \
+                or path in self.security_audited or self.meter.remaining_seconds < 5:
+            return []
+        self.security_audited.add(path)
+        res = self.call({"cmd": "security_scan"})
+        if not res.get("ok"):
+            self.event("warning", "Security scan did not run on this page.", url=obs.get("url"), error=res.get("error"))
+            return []
+        sec = res["security"]
+        findings: list[dict] = []
+        # Analyze response headers captured during navigation
+        resp_headers = (obs.get("signals") or {}).get("response_headers") or {}
+        findings += security_checks.analyze_security_headers(resp_headers, obs.get("url", ""))
+        # Cookie analysis
+        findings += security_checks.analyze_cookies(sec.get("cookies", []), obs.get("url", ""))
+        # Mixed content
+        findings += security_checks.analyze_mixed_content(obs.get("url", ""), sec.get("resources", []))
+        # Form security
+        findings += security_checks.analyze_form_security(sec.get("forms", []), obs.get("url", ""))
+        # Page source secrets (from HTML)
+        html = (obs.get("signals") or {}).get("html", "")
+        if html:
+            findings += security_checks.analyze_page_source_secrets(html, obs.get("url", ""))
+        # Tag each finding with step index
+        for f in findings:
+            f["step_idx"] = idx
+        self.usage.setdefault("pages_security_audited", 0)
+        self.usage["pages_security_audited"] += 1
+        return findings
 
     def audit_phone(self, obs: dict, idx: int) -> list[dict]:
         res = self.call({"cmd": "mobile"})
@@ -319,6 +354,7 @@ class RunContext:
         duration_ms = int((time.monotonic() - t0) * 1000)  # the visit itself, without the checks below
         audited, speed = self.audit_page(obs, idx) if not is_submit else ([], None)
         found += audited
+        found += self.audit_security(obs, idx)
         self.locate(found)
         if speed is not None:
             found += self.audit_phone(obs, idx)

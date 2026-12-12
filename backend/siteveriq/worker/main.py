@@ -29,6 +29,7 @@ from playwright.sync_api import sync_playwright
 
 OBSERVE_JS = (Path(__file__).parent / "observe.js").read_text(encoding="utf-8")
 AUDIT_JS = (Path(__file__).parent / "audit.js").read_text(encoding="utf-8")
+SECURITY_OBSERVE_JS = (Path(__file__).parent / "security_observe.js").read_text(encoding="utf-8")
 PHONE = {"width": 390, "height": 844}
 MAX_FOCUS_SHOTS_PER_STEP = 4
 MAX_FOCUS_SHOTS = 40
@@ -155,6 +156,10 @@ class Worker:
         req = resp.request
         if req.is_navigation_request() and req.frame == self.page.main_frame:
             self.signals["main_status"] = resp.status
+            try:
+                self.signals["response_headers"] = resp.headers
+            except Exception:
+                self.signals["response_headers"] = {}
         elif resp.status >= 400 and len(self.signals["bad_responses"]) < 50:
             self.signals["bad_responses"].append(
                 {"url": resp.url[:500], "status": resp.status, "resource_type": req.resource_type}
@@ -210,6 +215,12 @@ class Worker:
             obs = {"url": self.page.url, "observe_error": str(exc)[:300]}
         obs.update(self._screenshot())
         obs["signals"] = self.signals
+        # Capture page source for security secret scanning (truncated)
+        try:
+            html = self.page.content()
+            obs["signals"]["html"] = html[:200_000]
+        except PlaywrightError:
+            pass
         return obs
 
     # commands
@@ -312,6 +323,24 @@ class Worker:
     def audit(self) -> dict:
         return {"ok": True, "audit": self.page.evaluate(AUDIT_JS, {"mobile": False})}
 
+    def security_scan(self) -> dict:
+        """Collect security-relevant observations from the current page."""
+        sec = self.page.evaluate(SECURITY_OBSERVE_JS)
+        # Also collect response headers and cookies from the browser context
+        cookies = []
+        for c in self.page.context.cookies():
+            cookies.append({
+                "name": c.get("name", ""),
+                "value": "",  # never send the value
+                "secure": c.get("secure", False),
+                "httpOnly": c.get("httpOnly", False),
+                "sameSite": c.get("sameSite", ""),
+                "domain": c.get("domain", ""),
+                "path": c.get("path", ""),
+            })
+        sec["cookies"] = cookies
+        return {"ok": True, "security": sec}
+
     def mobile(self) -> dict:
         """Lay the same page out at phone width, then put the desktop size and scroll position back."""
         desktop = self.page.viewport_size
@@ -405,6 +434,8 @@ def main() -> int:
                 send(worker.audit())
             elif cmd == "mobile":
                 send(worker.mobile())
+            elif cmd == "security_scan":
+                send(worker.security_scan())
             elif cmd == "locate":
                 send(worker.locate(msg.get("targets", [])[:60], msg.get("shot")))
             elif cmd == "close":

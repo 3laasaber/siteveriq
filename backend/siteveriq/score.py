@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-POINTS = {"high": 15, "medium": 6, "low": 2, "info": 0}
+POINTS = {"critical": 25, "high": 15, "medium": 6, "low": 2, "info": 0}
 
 
 def score(severities: Iterable[str]) -> int:
