@@ -67,12 +67,18 @@ def export(api: Api, shop: str, out: Path, run_id: str | None, rates: CostRates,
     out.mkdir(parents=True, exist_ok=True)
     wanted = {"step-001.jpg"} | {f["evidence"].get("screenshot") for f in run["findings"]} - {None}
     by_name = {s["screenshot"]: s for s in run["steps"] if s.get("screenshot")}
+    recorded = {name: s["screenshot_sha256"] for name, s in by_name.items()}
+    for f in run["findings"]:
+        spot = f["evidence"].get("spot") or {}
+        if spot.get("shot"):
+            wanted.add(spot["shot"])
+            if spot.get("sha256"):  # close-ups and phone pictures carry their own hash
+                recorded[spot["shot"]] = spot["sha256"]
     for name in sorted(wanted):
-        step = by_name[name]
         data = api.raw(f"/api/runs/{run_id}/artifacts/{name}")
         digest = hashlib.sha256(data).hexdigest()
-        if digest != step["screenshot_sha256"]:
-            raise SystemExit(f"{name}: hash {digest} does not match the recorded {step['screenshot_sha256']}")
+        if digest != recorded[name]:
+            raise SystemExit(f"{name}: hash {digest} does not match the recorded {recorded[name]}")
         (out / name).write_bytes(data)
         log(f"  {name}: sha256 verified")
 
@@ -85,6 +91,7 @@ def export(api: Api, shop: str, out: Path, run_id: str | None, rates: CostRates,
             "created_at": run["created_at"], "finished_at": run["finished_at"],
             "note": "Recorded from a real run of the product; screenshots are verified against their recorded SHA-256.",
         },
+        "score": run.get("score"),
         "run": {k: run[k] for k in ("status", "stop_reason", "max_steps", "max_seconds", "usage")},
         "cost": {"run_usd": run_cost(run["usage"], rates), "ai_usd": run["usage"].get("ai_cost_usd", 0.0),
                  "rates": {"browser_second_usd": rates.browser_second_usd, "storage_mb_usd": rates.storage_mb_usd},
@@ -102,7 +109,7 @@ def export(api: Api, shop: str, out: Path, run_id: str | None, rates: CostRates,
                                 for r in monitor["recommendations"]],
         },
     }
-    (out / "snapshot.json").write_text(json.dumps(snapshot, ensure_ascii=False, indent=1) + "\n")
+    (out / "snapshot.json").write_text(json.dumps(snapshot, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     found = sum(d["found"] for d in snapshot["defects"])
     log(f"exported run {run_id}: {len(findings)} findings, {found}/{len(defects)} seeded defects found")
     return snapshot

@@ -14,7 +14,7 @@ import traceback
 from pathlib import Path
 from typing import Callable
 
-from . import checks
+from . import checks, checks_audit
 from .budget import BudgetLimits, BudgetMeter
 from .config import Settings
 from .db import Database
@@ -53,10 +53,12 @@ class RunContext:
             "steps": 0, "pages_observed": 0, "links_checked": 0, "browser_seconds": 0.0,
             "ai_calls": 0, "ai_input_tokens": 0, "ai_output_tokens": 0, "ai_cost_usd": 0.0,
             "ai_fallbacks": 0, "artifact_bytes": 0, "blocked_requests": 0, "worker_rss_kb": None,
+            "pages_audited": 0,
         }
         self.links: dict[str, str] = {}  # safe in-scope link -> page where first found
         self.checked_links: dict[str, int | None] = {}
         self.recent: list[dict] = []
+        self.audited: set[str] = set()  # paths whose quality was already checked in this run
         self.worker: WorkerProcess | None = None
 
     # helpers
@@ -115,7 +117,58 @@ class RunContext:
         for r in res.get("results", []):
             self.checked_links[r["url"]] = r.get("status")
         self.usage["links_checked"] = len(self.checked_links)
-        self.record_findings(checks.analyze_links(res.get("results", []), self.links))
+        found = checks.analyze_links(res.get("results", []), self.links)
+        # These links were first seen on the page that is open now, so the step can show where each one is.
+        here = {}
+        for link in (self.last_obs or {}).get("links", []):
+            here.setdefault(normalize_url(link["href"]), link["selector"])
+        for f in found:
+            if f["url"] in here:
+                f["step_idx"] = self.meter.steps or None
+                f["evidence"]["selector"] = here[f["url"]]
+                f["evidence"]["screenshot"] = (self.last_obs or {}).get("screenshot")
+        self.locate(found)
+        self.record_findings(found)
+
+    def locate(self, found: list[dict]) -> None:
+        """Attach `spot` (which screenshot, and where on it) to findings that point at an element."""
+        todo, targets = [], []
+        for f in found:
+            ev = f["evidence"]
+            sel = ev.get("selector") or ev.get("table")
+            src = (ev.get("resource") or {}).get("url")
+            if "spot" in ev or not (sel or src):
+                continue
+            todo.append(f)
+            targets.append({"selector": sel} if sel else {"src": src})
+        if not targets:
+            return
+        res = self.call({"cmd": "locate", "targets": targets, "shot": (self.last_obs or {}).get("screenshot")})
+        for f, spot in zip(todo, res.get("spots", [])):
+            if spot:
+                f["evidence"]["spot"] = {k: round(v, 4) if isinstance(v, float) else v for k, v in spot.items()}
+
+    def audit_page(self, obs: dict, idx: int) -> tuple[list[dict], dict | None]:
+        """Quality checks, once per page of the site (a page seen again in another state is not re-audited)."""
+        status = (obs.get("signals") or {}).get("main_status")
+        path = checks.path_of(obs.get("url", ""))
+        if "observe_error" in obs or not obs.get("url", "").startswith("http") or (status or 200) >= 400 \
+                or path in self.audited or self.meter.remaining_seconds < 5:
+            return [], None
+        self.audited.add(path)
+        res = self.call({"cmd": "audit"})
+        if not res.get("ok"):
+            self.event("warning", "Page quality checks did not run on this page.", url=obs.get("url"), error=res.get("error"))
+            return [], None
+        self.usage["pages_audited"] += 1
+        return checks_audit.analyze_audit(res["audit"], obs, idx), res["audit"].get("speed")
+
+    def audit_phone(self, obs: dict, idx: int) -> list[dict]:
+        res = self.call({"cmd": "mobile"})
+        if not res.get("ok"):
+            self.event("warning", "The phone layout check did not run on this page.", url=obs.get("url"), error=res.get("error"))
+            return []
+        return checks_audit.analyze_mobile(res["mobile"], obs, idx)
 
     def candidate_links(self) -> list[str]:
         return [u for u in self.links if (self.checked_links.get(u) or 0) < 400]
@@ -263,6 +316,12 @@ class RunContext:
             f2, p2 = checks.analyze_form_submit(action, result, idx)
             found += f2
             passed += p2
+        duration_ms = int((time.monotonic() - t0) * 1000)  # the visit itself, without the checks below
+        audited, speed = self.audit_page(obs, idx) if not is_submit else ([], None)
+        found += audited
+        self.locate(found)
+        if speed is not None:
+            found += self.audit_phone(obs, idx)
         new = self.record_findings(found)
         outcome = {
             "ok": result.get("ok"),
@@ -276,6 +335,7 @@ class RunContext:
             "alerts": obs.get("alerts"),
             "signals": obs.get("signals"),
             "passed_checks": passed,
+            "speed": speed,
             "new_findings": new,
             "candidate_id": meta["candidate_id"],
             "kind": meta["kind"],
@@ -285,7 +345,7 @@ class RunContext:
             "idx": idx, "action": _public_action(action), "planner": meta["planner"], "rationale": meta["rationale"],
             "outcome": outcome, "url": obs.get("url"), "status_code": status_code,
             "screenshot": obs.get("screenshot"), "screenshot_sha256": obs.get("screenshot_sha256"),
-            "started_at": started, "duration_ms": int((time.monotonic() - t0) * 1000),
+            "started_at": started, "duration_ms": duration_ms,
         })
         self.recent.append({"step": idx, "action": meta["candidate_id"], "status": status_code,
                             "title": obs.get("title"), "new_findings": new})

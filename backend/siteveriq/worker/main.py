@@ -28,6 +28,34 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
 
 OBSERVE_JS = (Path(__file__).parent / "observe.js").read_text(encoding="utf-8")
+AUDIT_JS = (Path(__file__).parent / "audit.js").read_text(encoding="utf-8")
+PHONE = {"width": 390, "height": 844}
+MAX_FOCUS_SHOTS_PER_STEP = 4
+MAX_FOCUS_SHOTS = 40
+
+# Where each target is inside the current viewport, as fractions of it. An element without a size (a picture that
+# failed to load) is represented by its nearest ancestor that has one.
+LOCATE_JS = """(targets) => {
+  const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  return targets.map((t) => {
+    let el = null;
+    try {
+      el = t.selector ? document.querySelector(t.selector)
+        : [...document.querySelectorAll("img,script,source")].find((e) => e.src === t.src || e.currentSrc === t.src);
+    } catch (e) { return null; }
+    let r = el && el.getBoundingClientRect();
+    while (el && (r.width < 2 || r.height < 2) && el.parentElement && el.parentElement !== document.body) {
+      el = el.parentElement;
+      r = el.getBoundingClientRect();
+    }
+    if (!el || r.width < 2 || r.height < 2 || el === document.body || el === document.documentElement) return null;
+    const x0 = Math.max(0, r.left), y0 = Math.max(0, r.top), x1 = Math.min(vw, r.right), y1 = Math.min(vh, r.bottom);
+    const shown = Math.max(0, x1 - x0) * Math.max(0, y1 - y0);
+    const most = Math.min(r.width, vw) * Math.min(r.height, vh);
+    return { inView: shown >= 0.9 * most, top: r.top + scrollY, height: r.height,
+             box: { x: x0 / vw, y: y0 / vh, w: Math.max(0, x1 - x0) / vw, h: Math.max(0, y1 - y0) / vh } };
+  });
+}"""
 
 CHROMIUM_ARGS = [
     "--disable-background-networking",
@@ -58,6 +86,7 @@ class Worker:
         self.artifact_dir.mkdir(parents=True, exist_ok=True)
         self.nav_timeout = int(cfg.get("nav_timeout_ms", 15000))
         self.shot_seq = 0
+        self.extra_seq = {"focus": 0, "mobile": 0}
         self._reset_signals()
         self.pw = sync_playwright().start()
         args = CHROMIUM_ARGS + [f"--host-resolver-rules={cfg['host_resolver_rules']}"]
@@ -158,9 +187,14 @@ class Worker:
         except PlaywrightTimeout:
             pass
 
-    def _screenshot(self) -> dict:
-        self.shot_seq += 1
-        name = f"step-{self.shot_seq:03d}.jpg"
+    def _screenshot(self, kind: str = "step") -> dict:
+        if kind == "step":
+            self.shot_seq += 1
+            seq = self.shot_seq
+        else:
+            self.extra_seq[kind] += 1
+            seq = self.extra_seq[kind]
+        name = f"{kind}-{seq:03d}.jpg"
         path = self.artifact_dir / name
         try:
             data = self.page.screenshot(type="jpeg", quality=60, full_page=False, animations="disabled")
@@ -275,6 +309,59 @@ class Worker:
         )
         return {"ok": True, "results": results}
 
+    def audit(self) -> dict:
+        return {"ok": True, "audit": self.page.evaluate(AUDIT_JS, {"mobile": False})}
+
+    def mobile(self) -> dict:
+        """Lay the same page out at phone width, then put the desktop size and scroll position back."""
+        desktop = self.page.viewport_size
+        scroll = self.page.evaluate("() => [scrollX, scrollY]")
+        try:
+            self.page.set_viewport_size(PHONE)
+            self.page.evaluate("() => new Promise((r) => { scrollTo(0, 0); setTimeout(r, 120); })")
+            out = self.page.evaluate(AUDIT_JS, {"mobile": True})
+            # Bring the widest element into view so that the picture shows it.
+            if out.get("widest") and not 0.05 < out["widest"]["box"]["y"] + out["widest"]["box"]["h"] / 2 < 0.95:
+                self.page.locator(out["widest"]["selector"]).first.evaluate(
+                    "e => { e.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'}); scrollTo({left: 0, behavior: 'instant'}); }")
+                out = self.page.evaluate(AUDIT_JS, {"mobile": True})
+            if out.get("widest"):
+                out.update(self._screenshot("mobile"))
+        finally:
+            self.page.set_viewport_size(desktop)
+            self.page.evaluate("([x, y]) => scrollTo({left: x, top: y, behavior: 'instant'})", scroll)
+        return {"ok": True, "mobile": out}
+
+    def locate(self, targets: list[dict], shot: str | None) -> dict:
+        """Find where each target is on a screenshot. Targets outside the step's screenshot get a closer one."""
+        spots: list[dict | None] = [None] * len(targets)
+        found = self.page.evaluate(LOCATE_JS, targets)
+        todo = []
+        for i, f in enumerate(found):
+            if f and f["inView"] and shot:
+                spots[i] = {"shot": shot, **f["box"]}
+            elif f:
+                todo.append(i)
+        scroll = self.page.evaluate("() => [scrollX, scrollY]")
+        todo.sort(key=lambda i: found[i]["top"])
+        taken = 0
+        while todo and taken < MAX_FOCUS_SHOTS_PER_STEP and self.extra_seq["focus"] < MAX_FOCUS_SHOTS:
+            first = found[todo[0]]
+            self.page.evaluate("(y) => scrollTo({top: y, behavior: 'instant'})", max(0, first["top"] - 160))
+            now = self.page.evaluate(LOCATE_JS, targets)
+            here = [i for i in todo if now[i] and now[i]["inView"]]
+            if not here:
+                todo.pop(0)  # e.g. inside a collapsed or inner-scrolling area: no honest position to show
+                continue
+            pic = self._screenshot("focus")
+            taken += 1
+            if pic.get("screenshot"):
+                for i in here:
+                    spots[i] = {"shot": pic["screenshot"], "sha256": pic["screenshot_sha256"], **now[i]["box"]}
+            todo = [i for i in todo if i not in here]
+        self.page.evaluate("([x, y]) => scrollTo({left: x, top: y, behavior: 'instant'})", scroll)
+        return {"ok": True, "spots": spots}
+
     def close(self) -> None:
         try:
             self.context.close()
@@ -314,6 +401,12 @@ def main() -> int:
                 send(worker.fill_submit(msg["form"], msg.get("values", {}), msg.get("submit")))
             elif cmd == "check_links":
                 send(worker.check_links(msg.get("urls", [])))
+            elif cmd == "audit":
+                send(worker.audit())
+            elif cmd == "mobile":
+                send(worker.mobile())
+            elif cmd == "locate":
+                send(worker.locate(msg.get("targets", [])[:60], msg.get("shot")))
             elif cmd == "close":
                 worker.close()
                 worker = None

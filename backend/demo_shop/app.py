@@ -12,7 +12,7 @@ import secrets
 from decimal import Decimal
 
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 
 SEEDED_DEFECTS = {
     "cart_subtotal_ignores_quantity": "Cart subtotal sums unit prices and ignores quantities.",
@@ -236,6 +236,23 @@ nav a{{margin-inline-end:12px}} table{{border-collapse:collapse}} td,th{{border:
         monitoring["status"] = int(body["status"]) if body.get("status") else None
         monitoring["headers"] = {str(k)[:100]: str(v)[:500] for k, v in (body.get("headers") or {}).items()}
         return JSONResponse({"ok": True})
+
+    @app.get("/__fixture/owl-lab", response_class=HTMLResponse)
+    def owl_lab():
+        # One page with many page-quality faults at once. Not linked from the shop, so shop runs never reach it.
+        return HTMLResponse("""<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Owl lab</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>body{font-family:sans-serif;margin:16px;background:#fff} .faint{color:#bbb} .wide{width:900px;height:40px;background:#ddd}
+.ok{overflow-x:auto} .ok div{width:1500px;height:10px}</style></head><body>
+<h2>Lab</h2><p class="faint" id="faint">Faint text</p><p id="leak">Total: {{ cart.total }}</p><p id="filler">Lorem ipsum dolor sit amet</p>
+<p><a id="dead" href="#nowhere">Jump</a> <a href="#leak">Fine</a> <a href="#">Top</a></p>
+<img id="bad" src="/static/not-a-picture.png" alt="Bad" width="80" height="80">
+<div class="ok"><div></div></div><div style="height:1500px"></div>
+<div class="wide" id="wide">Wide box</div><button id="far" style="width:60px;height:30px"></button></body></html>""")
+
+    @app.get("/static/not-a-picture.png")
+    def not_a_picture():
+        return Response("this is text", media_type="image/png")
 
     @app.get("/__fixture/hits")
     def fixture_hits():

@@ -47,10 +47,11 @@ from .billing_api import Billing, BillingDeps, register_billing_routes
 from .ai_status import AIDeps, register_ai_routes
 from .monitoring_api import MonitoringDeps, MonitorScheduler, Monitoring, register_monitoring_routes
 from .mailer import make_mailer
+from .score import POINTS, run_score
 from .scope import ScopeError, validate_target
 from .brand import BRAND
 
-ARTIFACT_NAME = re.compile(r"^step-\d{3}\.jpg$")
+ARTIFACT_NAME = re.compile(r"^(step|focus|mobile)-\d{3}\.jpg$")
 RUN_ID = re.compile(r"^[0-9a-f]{32}$")
 OBJ_ID = RUN_ID
 SESSION_COOKIE = "sv_session"
@@ -635,7 +636,9 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     @app.get("/api/runs/{run_id}")
     def get_run(run_id: str, p: Principal = Depends(current)):
         run = run_for(run_id, p)
-        return {**run, "steps": db.steps(run_id), "findings": db.findings(run_id), "events": db.events(run_id)}
+        findings = db.findings(run_id)
+        return {**run, "steps": db.steps(run_id), "findings": findings, "events": db.events(run_id),
+                "score": run_score(run, (f["severity"] for f in findings)), "score_points": POINTS}
 
     @app.post("/api/runs/{run_id}/cancel")
     def cancel_run(run_id: str, p: Principal = Depends(current)):
@@ -645,21 +648,24 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         runner.cancel(run_id)
         return db.get_run_for_org(run_id, p.org_id)
 
-    def artifact_integrity(run_id: str, steps: list[dict]) -> list[dict]:
+    def artifact_integrity(run_id: str, steps: list[dict], findings: list[dict]) -> list[dict]:
+        recorded = {s["screenshot"]: s["screenshot_sha256"] for s in steps if s.get("screenshot")}
+        for f in findings:  # close-ups and phone pictures carry their own hash
+            spot = f["evidence"].get("spot") or {}
+            if spot.get("sha256"):
+                recorded[spot["shot"]] = spot["sha256"]
         out = []
         art_dir = settings.data_dir / "artifacts" / run_id
-        for s in steps:
-            if s.get("screenshot"):
-                path = art_dir / s["screenshot"]
-                actual = hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
-                out.append({"name": s["screenshot"], "sha256_recorded": s["screenshot_sha256"],
-                            "sha256_current": actual, "intact": actual == s["screenshot_sha256"]})
+        for name, digest in recorded.items():
+            path = art_dir / name
+            actual = hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
+            out.append({"name": name, "sha256_recorded": digest, "sha256_current": actual, "intact": actual == digest})
         return out
 
     @app.get("/api/runs/{run_id}/report.json")
     def report(run_id: str, p: Principal = Depends(current)):
         run = run_for(run_id, p)
-        steps = db.steps(run_id)
+        steps, findings = db.steps(run_id), db.findings(run_id)
         org = db.get_org(p.org_id) or {}
         body = {
             "schema": "siteveriq.report.v1",
@@ -667,13 +673,16 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             "organization": {"name": org.get("name"), "brand_accent": org.get("brand_accent"),
                              "report_footer": org.get("report_footer", "")},
             "run": run,
-            "findings": db.findings(run_id),
+            "score": {"value": run_score(run, (f["severity"] for f in findings)), "points_per_problem": POINTS,
+                      "note": "100 minus the points of each different problem found in this run; not a certification."},
+            "findings": findings,
             "steps": steps,
             "events": db.events(run_id),
-            "artifacts": artifact_integrity(run_id, steps),
+            "artifacts": artifact_integrity(run_id, steps, findings),
             "notes": [
                 "Findings are derived deterministically from browser observations; each carries its evidence.",
-                "Accessibility checks are an automated subset (WCAG 1.1.1, 1.3.1, 2.4.2, 3.1.1, 4.1.2), not a full audit.",
+                "Speed values are one lab load from our machine, without third-party files; visitors' times differ.",
+                "Accessibility checks are an automated subset (WCAG 1.1.1, 1.3.1, 1.4.3, 1.4.4, 2.4.2, 3.1.1, 4.1.2), not a full audit.",
             ],
         }
         return JSONResponse(body, headers={"Content-Disposition": f'attachment; filename="siteveriq-{run_id}.json"'})
@@ -682,8 +691,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     def report_html(run_id: str, lang: Literal["en", "ar"] = "en", p: Principal = Depends(current)):
         run = run_for(run_id, p)
         org = db.get_org(p.org_id) or {}
-        steps = db.steps(run_id)
-        doc = render_report(run, db.findings(run_id), steps, artifact_integrity(run_id, steps), org, lang)
+        steps, findings = db.steps(run_id), db.findings(run_id)
+        doc = render_report(run, findings, steps, artifact_integrity(run_id, steps, findings), org, lang)
         return HTMLResponse(doc, headers={
             "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; "
                                        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
@@ -707,15 +716,38 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
 REPORT_TEXT = {
     "en": {"title": "Quality report", "target": "Target", "status": "Status", "started": "Created",
            "findings": "Findings", "none": "No findings recorded.", "steps": "Steps", "evidence": "Evidence",
+           "why": "Why it matters", "fix": "How to fix it", "score": "Score", "where": "Where it is",
+           "score_note": "100 minus {high} points per high, {medium} per medium and {low} per low problem found in this run. "
+                         "It sums up this run only and is not a certification.",
            "intact": "intact", "altered": "ALTERED", "missing": "missing", "generated": f"Generated by {BRAND}",
            "severity": {"high": "High", "medium": "Medium", "low": "Low", "info": "Info"},
            "note": "Findings are derived deterministically from browser observations; each carries its evidence."},
     "ar": {"title": "تقرير الجودة", "target": "الهدف", "status": "الحالة", "started": "أُنشئ",
            "findings": "النتائج", "none": "لم تُسجَّل أي نتائج.", "steps": "الخطوات", "evidence": "الدليل",
+           "why": "لماذا يهم", "fix": "طريقة الإصلاح", "score": "الدرجة", "where": "مكان المشكلة",
+           "score_note": "100 ناقص {high} نقطة لكل مشكلة عالية و{medium} لكل متوسطة و{low} لكل منخفضة في هذا الفحص. "
+                         "تلخّص هذا الفحص فقط وليست شهادة اعتماد.",
            "intact": "سليم", "altered": "مُعدَّل", "missing": "مفقود", "generated": f"أُنشئ بواسطة {BRAND}",
            "severity": {"high": "عالية", "medium": "متوسطة", "low": "منخفضة", "info": "معلومة"},
            "note": "النتائج مستمدة بشكل حتمي من ملاحظات المتصفح؛ وكل نتيجة مرفقة بدليلها."},
 }
+
+
+def _advice_html(txt: dict, t: dict, e) -> str:
+    if not txt.get("fix"):
+        return ""
+    return f'<p><b>{e(t["why"])}:</b> {e(txt["why"])}</p><p class="fix"><b>{e(t["fix"])}:</b> {e(txt["fix"])}</p>'
+
+
+def _spot_html(f: dict, t: dict, e) -> str:
+    """The recorded screenshot with a frame around the element. Only numbers reach the style attribute."""
+    s = f["evidence"].get("spot") or {}
+    if not ARTIFACT_NAME.match(str(s.get("shot", ""))):
+        return ""
+    x, y, w, h = (min(1.0, max(0.0, float(s.get(k, 0)))) * 100 for k in ("x", "y", "w", "h"))
+    phone = " phone" if s.get("device") == "phone" else ""
+    return (f'<div class="spot{phone}" dir="ltr"><img src="artifacts/{e(s["shot"])}" alt="{e(t["where"])}">'
+            f'<i style="left:{x:.2f}%;top:{y:.2f}%;width:{w:.2f}%;height:{h:.2f}%"></i></div>')
 
 
 def render_report(run: dict, findings: list[dict], steps: list[dict], artifacts: list[dict], org: dict,
@@ -733,7 +765,7 @@ def render_report(run: dict, findings: list[dict], steps: list[dict], artifacts:
         rows.append(
             f'<li class="f"><span class="sev sev-{e(f["severity"])}">{e(t["severity"].get(f["severity"], f["severity"]))}'
             f'</span> <strong>{e(txt["title"])}</strong><p>{e(txt["detail"])}</p>'
-            f'<p class="m" dir="ltr">{e(f.get("url"))}</p></li>'
+            f'{_advice_html(txt, t, e)}<p class="m" dir="ltr">{e(f.get("url"))}</p>{_spot_html(f, t, e)}</li>'
         )
     step_rows = []
     for s in steps:
@@ -754,6 +786,10 @@ def render_report(run: dict, findings: list[dict], steps: list[dict], artifacts:
     logo = (f'<img src="/api/org/logo?v={sha[:16]}" alt="{e(org.get("name") or "")}" '
             'style="max-height:48px;max-width:200px;display:block;margin-bottom:8px">') if re.fullmatch(r"[0-9a-f]{64}", sha) else ""
     generated = "" if org.get("white_label") else f'<p class="m">{e(t["generated"])} {e(__version__)}</p>'
+    value = run_score(run, (f["severity"] for f in findings))
+    score_row = "" if value is None else (
+        f'<dt>{e(t["score"])}</dt><dd><strong class="score">{value}/100</strong><br>'
+        f'<span class="m">{e(t["score_note"].format(**POINTS))}</span></dd>')
     dir_ = "rtl" if lang == "ar" else "ltr"
     font = '"IBM Plex Sans Arabic", Tahoma, sans-serif' if lang == "ar" else "Inter, system-ui, sans-serif"
     return f"""<!doctype html>
@@ -765,7 +801,9 @@ header{{border-bottom:4px solid {accent};padding-bottom:12px;margin-bottom:20px}
 h1{{margin:0;font-size:1.6rem}} h2{{font-size:1.15rem;margin:28px 0 10px;color:{accent}}}
 .m{{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem;overflow-wrap:anywhere;color:#4a5e53}}
 ul{{list-style:none;padding:0}} .f{{border:1px solid #d6dfd5;border-radius:10px;padding:10px 14px;margin:8px 0}}
-.f p{{margin:4px 0}} .sev{{display:inline-block;border:1px solid currentColor;border-radius:99px;padding:0 8px;font-size:.8rem;font-weight:700}}
+.f{{break-inside:avoid}} .f p{{margin:4px 0}} .score{{font-size:1.6rem}} .f .fix{{background:#f3f6f3;border-radius:8px;padding:8px 10px}}
+.spot{{position:relative;display:inline-block;margin:6px 0;border:1px solid #d6dfd5;line-height:0}} .spot img{{width:420px;max-width:100%;height:auto}}
+.spot.phone img{{width:190px}} .spot i{{position:absolute;border:3px solid #d23a28;border-radius:6px;box-shadow:0 0 0 2px #fff}} .sev{{display:inline-block;border:1px solid currentColor;border-radius:99px;padding:0 8px;font-size:.8rem;font-weight:700}}
 .sev-high{{color:#a8261b}} .sev-medium{{color:#7f4a00}} .sev-low{{color:#1d5a8f}} .sev-info{{color:#4a5e53}}
 table{{width:100%;border-collapse:collapse;font-size:.9rem}} td,th{{border-bottom:1px solid #d6dfd5;padding:6px;text-align:start;vertical-align:top}}
 dl{{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px}} dt{{color:#4a5e53}} dd{{margin:0}}
@@ -774,7 +812,7 @@ footer{{margin-top:32px;border-top:1px solid #d6dfd5;padding-top:12px}}
 </style></head><body>
 <header>{logo}<p class="m">{brand}</p><h1>{e(t["title"])}</h1></header>
 <dl><dt>{e(t["target"])}</dt><dd dir="ltr" class="m">{e(run["target_url"])}</dd>
-<dt>{e(t["status"])}</dt><dd>{e(run["status"])}</dd><dt>{e(t["started"])}</dt><dd dir="ltr">{e(when)}</dd></dl>
+{score_row}<dt>{e(t["status"])}</dt><dd>{e(run["status"])}</dd><dt>{e(t["started"])}</dt><dd dir="ltr">{e(when)}</dd></dl>
 <h2>{e(t["findings"])} ({len(findings)})</h2>
 {"<ul>" + "".join(rows) + "</ul>" if rows else f"<p>{e(t['none'])}</p>"}
 <h2>{e(t["steps"])} ({len(steps)})</h2>

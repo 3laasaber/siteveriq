@@ -99,5 +99,5 @@ def test_finding_text_is_rendered_from_message_and_params():
     [f] = analyze_links([{"url": "https://shop.example/shipping", "status": 404}], {})
     assert (f["title"], f["detail"]) == ("Broken link (HTTP 404)", "Link to /shipping returns HTTP 404.")
     text = localized(f)
-    assert text["en"] == {"title": f["title"], "detail": f["detail"]}
+    assert (text["en"]["title"], text["en"]["detail"]) == (f["title"], f["detail"])
     assert text["ar"]["title"] == "رابط معطّل (HTTP 404)" and "/shipping" in text["ar"]["detail"]

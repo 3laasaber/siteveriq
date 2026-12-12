@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import string
 
+from .fixes import advice
+
 MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
     "business_logic_line_total": {
         "en": ("Line total does not equal unit price × quantity",
@@ -99,6 +101,80 @@ MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
         "en": ("Broken link (HTTP {status})", "Link to {path} returns HTTP {status}."),
         "ar": ("رابط معطّل (HTTP {status})", "الرابط إلى {path} يعيد HTTP {status}."),
     },
+    "a11y_contrast": {
+        "en": ("Text is too faint to read comfortably",
+               "WCAG 1.4.3: “{text}” is {fg} on {bg}: contrast {ratio}:1, at least {need}:1 is needed. {count} place(s) on this page."),
+        "ar": ("نص باهت وصعب القراءة",
+               "WCAG 1.4.3: «{text}» بلون {fg} على {bg}: التباين {ratio}:1 والمطلوب {need}:1 على الأقل. عدد المواضع في الصفحة: {count}."),
+    },
+    "content_leak": {
+        "en": ("Raw code is visible to visitors", "The page shows “{text}” as text."),
+        "ar": ("كود خام ظاهر للزوار", "الصفحة تعرض «{text}» كنص."),
+    },
+    "content_placeholder": {
+        "en": ("Filler text was left on the page", "“{text}”"),
+        "ar": ("نص تجريبي متروك في الصفحة", "«{text}»"),
+    },
+    "image_unreadable": {
+        "en": ("Picture cannot be displayed", "{src} was delivered, but the browser could not read it as a picture."),
+        "ar": ("صورة لا يمكن عرضها", "وصل الملف {src} لكن المتصفح لم يستطع قراءته كصورة."),
+    },
+    "image_oversized": {
+        "en": ("Picture is much larger than needed", "{src} weighs {kb} KB at {natural} pixels but is shown at {shown}."),
+        "ar": ("صورة أكبر بكثير من اللازم", "{src} حجمها {kb} كيلوبايت بمقاس {natural} لكنها تُعرض بمقاس {shown}."),
+    },
+    "dead_anchor": {
+        "en": ("Link to a section that does not exist", "The link points to {target}, and the page has no such section."),
+        "ar": ("رابط لقسم غير موجود", "الرابط يشير إلى {target} ولا يوجد قسم بهذا الاسم في الصفحة."),
+    },
+    "mobile_viewport": {
+        "en": ("Page is not set up for phones", "There is no viewport tag, so phones show the desktop layout in miniature."),
+        "ar": ("الصفحة غير مهيأة للموبايل", "لا يوجد وسم viewport، فيعرض الموبايل نسخة الكمبيوتر مصغّرة."),
+    },
+    "mobile_zoom_blocked": {
+        "en": ("Zooming is blocked on phones", "WCAG 1.4.4: the viewport tag says “{value}”."),
+        "ar": ("التكبير ممنوع على الموبايل", "WCAG 1.4.4: وسم viewport قيمته «{value}»."),
+    },
+    "mobile_overflow": {
+        "en": ("Page is wider than a phone screen",
+               "At {width} pixels wide, the page runs {px} pixels past the edge. The marked <{tag}> reaches furthest."),
+        "ar": ("الصفحة أعرض من شاشة الموبايل",
+               "بعرض {width} بكسل، تتجاوز الصفحة الحافة بمقدار {px} بكسل. العنصر المحدد <{tag}> هو الأبعد."),
+    },
+    "insecure_form": {
+        "en": ("Form sends data without encryption", "The form on this secure page sends to {action}."),
+        "ar": ("نموذج يرسل البيانات دون تشفير", "النموذج في هذه الصفحة الآمنة يرسل إلى {action}."),
+    },
+    "insecure_password": {
+        "en": ("Password field on a page without HTTPS", "{path} asks for a password over http://."),
+        "ar": ("حقل كلمة مرور في صفحة بلا HTTPS", "{path} تطلب كلمة مرور عبر http://."),
+    },
+    "slow_lcp": {
+        "en": ("Main content appears late",
+               "It took {seconds} s in our single test load; above {limit} s counts as poor. Your visitors' times will differ."),
+        "ar": ("المحتوى الأساسي يظهر متأخرًا",
+               "استغرق {seconds} ثانية في تحميل تجريبي واحد عندنا؛ وأكثر من {limit} ثانية يُعد ضعيفًا. أوقات زوارك ستختلف."),
+    },
+    "layout_shift": {
+        "en": ("Content jumps around while loading", "Layout shift {cls} in our single test load; above {limit} counts as poor."),
+        "ar": ("المحتوى يقفز أثناء التحميل", "مقدار الإزاحة {cls} في تحميل تجريبي واحد عندنا؛ وأكثر من {limit} يُعد ضعيفًا."),
+    },
+    "heavy_page": {
+        "en": ("Page is heavy to download", "{mb} MB in {requests} requests, without the third-party files we do not load."),
+        "ar": ("الصفحة ثقيلة في التحميل", "{mb} ميجابايت في {requests} طلبًا، دون الملفات الخارجية التي لا نحمّلها."),
+    },
+    "seo_noindex": {
+        "en": ("Home page is hidden from search engines", "The robots tag contains noindex."),
+        "ar": ("الصفحة الرئيسية مخفية عن محركات البحث", "وسم robots يحتوي على noindex."),
+    },
+    "seo_description": {
+        "en": ("No description for search engines", "First seen on {path}. The number of occurrences is the number of pages."),
+        "ar": ("لا يوجد وصف لمحركات البحث", "ظهر أولًا في {path}، وعدد مرات التكرار هو عدد الصفحات."),
+    },
+    "seo_h1": {
+        "en": ("No main heading", "First seen on {path}. The number of occurrences is the number of pages."),
+        "ar": ("لا يوجد عنوان رئيسي", "ظهر أولًا في {path}، وعدد مرات التكرار هو عدد الصفحات."),
+    },
 }
 
 LANGS = ("en", "ar")
@@ -120,8 +196,9 @@ def render(msg: str, params: dict, lang: str) -> tuple[str, str]:
 
 
 def localized(finding: dict) -> dict:
-    """{lang: {title, detail}} for a stored finding; empty when it predates message keys."""
+    """{lang: {title, detail, why, fix}} for a stored finding; empty when it predates message keys."""
     msg, params = finding.get("msg"), finding.get("params")
     if not msg or msg not in MESSAGES or not isinstance(params, dict):
         return {}
-    return {lang: dict(zip(("title", "detail"), render(msg, params, lang))) for lang in LANGS}
+    kind = finding.get("kind") or msg.split(".")[0]
+    return {lang: dict(zip(("title", "detail"), render(msg, params, lang))) | advice(kind, lang) for lang in LANGS}
