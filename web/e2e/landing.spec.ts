@@ -27,7 +27,8 @@ test("signed-out visitors to / see the landing page; its numbers come from the r
   const { ctx, page } = await visitor(browser);
   await page.goto("/");
   await expect(page).toHaveURL(/\/welcome$/);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Prove every bug");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("before your customers do");
+  await page.getByTestId("demo-details").locator("summary").click();
   const caught = snap.defects.filter((d: { found: boolean }) => d.found).length;
   await expect(page.getByTestId("demo-caught")).toHaveText(`${caught}/${snap.defects.length}`);
   await expect(page.getByTestId("demo-provenance")).toContainText(snap.provenance.run_id.slice(0, 8));
@@ -44,6 +45,7 @@ test("signed-out visitors to / see the landing page; its numbers come from the r
 test("the demo timeline is keyboard operable and drives the evidence viewer", async ({ browser }) => {
   const { ctx, page } = await visitor(browser);
   await page.goto("/welcome");
+  await page.getByTestId("demo-details").locator("summary").click();
   const pressed = page.locator('[data-testid="timeline-step"][aria-pressed="true"]');
   const viewer = page.getByTestId("evidence-viewer");
   // Default: the first step with the most severe finding.
@@ -73,7 +75,7 @@ test("landing in Arabic and dark mode: RTL, axe, and no horizontal overflow on p
     await page.evaluate(() => localStorage.setItem("sv-prefs-v1", JSON.stringify({ lang: "ar", appearance: "dark" })));
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("شاهد موقعك");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("اعرف عيوب موقعك");
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, `overflow at ${width}px`).toBeLessThanOrEqual(0);
     if (width === 390) await axe(page, "landing ar dark");
@@ -81,7 +83,7 @@ test("landing in Arabic and dark mode: RTL, axe, and no horizontal overflow on p
   }
 });
 
-test("motion: the lens turns by default, and nothing runs with reduced motion", async ({ browser }) => {
+test("motion: the owl moves by default, and nothing runs with reduced motion", async ({ browser }) => {
   const moving = await visitor(browser, { motion: "no-preference" });
   await moving.page.goto("/welcome");
   expect(await moving.page.evaluate(() => document.getAnimations().some((a) => a.playState === "running"))).toBe(true);
@@ -92,6 +94,62 @@ test("motion: the lens turns by default, and nothing runs with reduced motion", 
   await still.page.waitForTimeout(300);
   expect(await still.page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length)).toBe(0);
   await still.ctx.close();
+});
+
+test("the owl walks to each recorded fault and frames the place the browser measured", async ({ browser }) => {
+  const { ctx, page } = await visitor(browser, { motion: "no-preference" });
+  await page.goto("/welcome");
+  const patrol = page.getByTestId("owl-patrol");
+  await patrol.locator(".patrol-stage").evaluate((e) => e.scrollIntoView({ block: "center" }));
+  // She starts by herself, walks, and frames the first fault.
+  await expect(patrol.locator('.patrol-owl img.on[data-pose^="walk_"]')).toHaveCount(1);
+  await expect(patrol.getByTestId("patrol-mark")).toBeVisible();
+  const title = await patrol.locator("h3").textContent();
+  const f = snap.findings.find((x: SnapFinding) => x.text.en.title === title);
+  const spot = f.evidence.spot;
+  const ratio = await patrol.evaluate((el) => {
+    const p = el.querySelector(".patrol-picture")!.getBoundingClientRect(), o = el.querySelector(".patrol-owl")!.getBoundingClientRect();
+    return { owlInside: o.right > p.left && o.left < p.right, left: (el.querySelector(".patrol-mark") as HTMLElement).style.left };
+  });
+  expect(ratio.owlInside).toBe(true);
+  expect(parseFloat(ratio.left)).toBeCloseTo(spot.x * 100, 1);
+  // Stepping by hand stops the automatic walk.
+  await page.getByTestId("patrol-next").click();
+  await expect(patrol.locator("h3")).not.toHaveText(title!);
+  await expect(page.getByTestId("patrol-play")).toContainText("Let her walk");
+  await ctx.close();
+});
+
+test("with reduced motion the owl waits, and each fault opens by keyboard", async ({ browser }) => {
+  const { ctx, page } = await visitor(browser);
+  await page.goto("/welcome");
+  const card = page.getByTestId("patrol-card");
+  const seen = new Set([await card.locator("h3").textContent()]);
+  await page.getByTestId("patrol-next").focus();
+  while (await page.getByTestId("patrol-next").isEnabled()) {
+    await page.keyboard.press("Enter");
+    seen.add(await card.locator("h3").textContent());
+  }
+  expect(seen.size).toBe(snap.findings.filter((f: SnapFinding) => f.kind !== "egress_blocked").length);
+  await expect(page.locator('.patrol-owl img.on[data-pose^="walk_"]')).toHaveCount(0);
+  await ctx.close();
+});
+
+test("price and legal pages are public, honest about their status, and accessible", async ({ browser }) => {
+  for (const width of [390, 1280]) {
+    const { ctx, page } = await visitor(browser, { width });
+    await page.goto("/pricing");
+    await expect(page.getByTestId("plan-starter")).toContainText("$19");
+    await expect(page.getByText("test mode", { exact: false }).first()).toBeVisible();
+    await axe(page, `pricing ${width}`);
+    for (const doc of ["terms", "privacy", "refunds"]) {
+      await page.goto(`/${doc}`);
+      await expect(page.getByTestId("legal-draft")).toBeVisible();
+      await axe(page, `${doc} ${width}`);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    }
+    await ctx.close();
+  }
 });
 
 test("signed in, the landing offers the command center", async ({ page }) => {

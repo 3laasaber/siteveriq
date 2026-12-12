@@ -6,6 +6,8 @@ the app and in the reports. Every finding kind must have an entry (tests/test_au
 
 from __future__ import annotations
 
+import re
+
 # kind -> lang -> (why it matters, how to fix it)
 FIXES: dict[str, dict[str, tuple[str, str]]] = {
     "business_logic_line_total": {
@@ -201,6 +203,18 @@ FIXES: dict[str, dict[str, tuple[str, str]]] = {
 }
 
 
+# A run of code or Latin words inside Arabic text, without the punctuation that ends the sentence.
+_LATIN = re.compile(r"[<A-Za-z][!-~…]*(?: [!-~…]+)*(?<![.,:])")
+
+
+def _isolate(text: str) -> str:
+    """Wrap code in Unicode isolates so ``max-width: 100%`` keeps its order in a right-to-left sentence."""
+    return _LATIN.sub(lambda m: f"\u2068{m[0]}\u2069", text)
+
+
 def advice(kind: str, lang: str) -> dict:
     entry = FIXES.get(kind, {}).get(lang)
-    return {"why": entry[0], "fix": entry[1]} if entry else {}
+    if not entry:
+        return {}
+    why, fix = map(_isolate, entry) if lang == "ar" else entry
+    return {"why": why, "fix": fix}

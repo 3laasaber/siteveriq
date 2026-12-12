@@ -18,7 +18,7 @@ export type PrefsState = {
 
 export const DEFAULT_PREFS: PrefsState = {
   lang: "en",
-  palette: "ironeye",
+  palette: "owl",
   appearance: "system",
   accentLight: null,
   accentDark: null,
@@ -80,7 +80,10 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let loaded = DEFAULT_PREFS;
     try {
-      loaded = sanitize(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null"));
+      const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
+      loaded = sanitize(stored);
+      // First visit: follow the browser's language (same rule as prefsBootScript).
+      if (!stored?.lang && /^ar/i.test(navigator.language)) loaded = { ...loaded, lang: "ar" };
     } catch {
       /* corrupted storage falls back to defaults */
     }
@@ -124,4 +127,4 @@ export function usePrefs(): Prefs {
 
 // Runs before first paint: language, direction, palette and appearance never flash.
 // Custom accents are re-validated by applyPrefs after hydration.
-export const prefsBootScript = `(function(){try{var p=JSON.parse(localStorage.getItem('${STORAGE_KEY}')||'{}')||{};var h=document.documentElement;var l=p.lang==='ar'?'ar':'en';h.lang=l;h.dir=l==='ar'?'rtl':'ltr';var pal=['ironeye','forest','standard','enterprise'].indexOf(p.palette)>=0?p.palette:'ironeye';h.dataset.palette=pal;var a=p.appearance;if(a!=='light'&&a!=='dark'&&a!=='oled'){a=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}h.dataset.appearance=a;h.dataset.motion=p.motion==='reduce'?'reduce':'system';}catch(e){}})();`;
+export const prefsBootScript = `(function(){try{var p=JSON.parse(localStorage.getItem('${STORAGE_KEY}')||'{}')||{};var h=document.documentElement;var l=p.lang==='ar'||(!p.lang&&/^ar/i.test(navigator.language))?'ar':'en';h.lang=l;h.dir=l==='ar'?'rtl':'ltr';var pal=['owl','ironeye','forest','standard','enterprise'].indexOf(p.palette)>=0?p.palette:'owl';h.dataset.palette=pal;var a=p.appearance;if(a!=='light'&&a!=='dark'&&a!=='oled'){a=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}h.dataset.appearance=a;h.dataset.motion=p.motion==='reduce'?'reduce':'system';}catch(e){}})();`;

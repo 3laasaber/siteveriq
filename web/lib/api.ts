@@ -33,7 +33,7 @@ export type Finding = {
   evidence: Record<string, unknown>;
   occurrences: number;
   /** Server-rendered text per language (same parameters, one catalogue). Absent for legacy findings. */
-  text?: Partial<Record<"en" | "ar", { title: string; detail: string }>>;
+  text?: Partial<Record<"en" | "ar", { title: string; detail: string; why?: string; fix?: string }>>;
 };
 
 export type Step = {
@@ -59,7 +59,18 @@ export type Step = {
 };
 
 export type RunEvent = { seq: number; at: number; level: string; message: string; data: Record<string, unknown> };
-export type RunDetail = Run & { steps: Step[]; findings: Finding[]; events: RunEvent[] };
+export type RunDetail = Run & {
+  steps: Step[]; findings: Finding[]; events: RunEvent[];
+  /** 100 minus fixed points per problem; null unless the run finished and saw a page. */
+  score: number | null;
+  score_points: Record<"high" | "medium" | "low" | "info", number>;
+};
+
+/** Public price list entry (GET /api/public/plans). */
+export type PublicPlan = {
+  code: string; kind: "trial" | "plan" | "pack"; price_cents: number; runs: number; period_days: number;
+  max_steps: number; max_seconds: number; monitoring_domains: number; ai_budget_usd: number;
+};
 
 export type ApiConfig = {
   ai: { provider: string; model: string; configured: boolean; missing: string[] };
@@ -69,7 +80,7 @@ export type ApiConfig = {
 
 export type ServerPrefs = {
   lang: "en" | "ar";
-  palette: "ironeye" | "forest" | "standard" | "enterprise";
+  palette: "owl" | "ironeye" | "forest" | "standard" | "enterprise";
   appearance: "system" | "light" | "dark" | "oled";
   accentLight: string | null;
   accentDark: string | null;
@@ -368,6 +379,10 @@ export const api = {
     request<{ messages: { subject: string; body: string; kind: string; created_at: number }[] }>(
       `/api/dev/outbox?to=${encodeURIComponent(to)}`,
     ),
+  publicPlans: () => request<{ plans: PublicPlan[]; currency: string; test_mode: boolean }>("/api/public/plans"),
+  exportUrl: "/api/org/export",
+  deleteAccount: (password: string) =>
+    request<{ deleted: boolean }>("/api/me/delete", { method: "POST", body: JSON.stringify({ password }) }),
   health: () => request<{ status: string; version: string; demo_inbox?: boolean }>("/api/health"),
   aiStatus: () => request<AIStatus>("/api/ai/status"),
   aiCheck: () => request<AIStatus>("/api/ai/check", { method: "POST" }),

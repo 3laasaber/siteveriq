@@ -16,7 +16,7 @@ const PUBLIC = new Set(["/login", "/register", "/forgot-password", "/reset-passw
 /** Pages opened from emailed links: they work signed in or out. */
 const OPEN = new Set(["/verify-email", "/invite", "/inbox"]);
 /** Pages with their own full layout (the public landing page). */
-const LANDING = new Set(["/welcome"]);
+const LANDING = new Set(["/welcome", "/pricing", "/terms", "/privacy", "/refunds"]);
 
 /** `primary` items stay in the phone bottom bar; the rest move into the "More" sheet there. */
 const NAV = [

@@ -1,6 +1,5 @@
 /**
- * IronEye mark: a shield outline holding an open eye. The iris ring is the product's evidence lens and the
- * amber pupil the point it is focused on. Drawn for this product; no third-party artwork.
+ * IronEye mark: an owl's tufts over a single wide-open eye. Drawn for this product; no third-party artwork.
  * Decorative by default; pass `title` to make it an image with a name.
  */
 export function IronEyeMark({ size = 28, title, className = "" }: { size?: number; title?: string; className?: string }) {
@@ -15,22 +14,12 @@ export function IronEyeMark({ size = 28, title, className = "" }: { size?: numbe
       aria-label={title}
       fill="none"
     >
-      <path
-        className="ie-shield"
-        d="M32 4.5 53.5 12v17.5c0 14-9.2 24.2-21.5 30-12.3-5.8-21.5-16-21.5-30V12Z"
-        stroke="currentColor"
-        strokeWidth="4"
-        strokeLinejoin="round"
-      />
-      <path
-        className="ie-lid"
-        d="M15 32.5c4.6-7.6 10.4-11.4 17-11.4s12.4 3.8 17 11.4c-4.6 7.6-10.4 11.4-17 11.4S19.6 40.1 15 32.5Z"
-        stroke="currentColor"
-        strokeWidth="3.2"
-        strokeLinejoin="round"
-      />
-      <circle className="ie-iris" cx="32" cy="32.5" r="6.6" stroke="currentColor" strokeWidth="3" />
-      <circle className="ie-pupil" cx="32" cy="32.5" r="2.9" fill="var(--iris, #f5a524)" />
+      {/* Two tufts and one wide-open eye. */}
+      <path d="M9 26 7 6l17 8M55 26l2-20-17 8" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="32" cy="36" r="24" fill="currentColor" />
+      <circle className="ie-iris" cx="32" cy="36" r="16.5" fill="var(--iris, #ffb01f)" />
+      <circle className="ie-pupil" cx="32" cy="36" r="9.5" fill="#261107" />
+      <circle cx="28.5" cy="32" r="3.2" fill="#fff" />
     </svg>
   );
 }

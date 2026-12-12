@@ -7,6 +7,7 @@ import { ACTIVE, ApiError, api, type Finding, type RunDetail, type Step } from "
 import { usePrefs } from "@/lib/prefs";
 import { SeverityBadge, StatusBadge, formatNumber, formatTime } from "../../ui";
 import { EvidenceViewer, ScanTimeline, defaultStep, type TimelineFinding, type TimelineStep } from "@/components/Evidence";
+import { OwlPatrol, patrolStops } from "@/components/OwlPatrol";
 
 const USAGE_KEYS = [
   "steps", "pages_observed", "links_checked", "browser_seconds", "blocked_requests",
@@ -68,6 +69,7 @@ export default function RunPage() {
   }
 
   const active = ACTIVE.has(run.status);
+  const stops = patrolStops(run.findings, run.steps, lang);
   const counts = run.findings.reduce<Record<string, number>>((acc, f) => ((acc[f.severity] = (acc[f.severity] ?? 0) + 1), acc), {});
 
   return (
@@ -116,6 +118,26 @@ export default function RunPage() {
         <p className="alert" role="alert">
           {t("error")}: <code>{run.error}</code>
         </p>
+      )}
+
+      {run.score !== null && (
+        <div data-testid="score">
+          <p className="score-line">
+            <strong>{formatNumber(run.score, lang)}</strong> <span>/ {formatNumber(100, lang)} · {t("score")}</span>
+          </p>
+          <p className="help">
+            {t("scoreNote").replace("{high}", formatNumber(run.score_points.high, lang))
+              .replace("{medium}", formatNumber(run.score_points.medium, lang)).replace("{low}", formatNumber(run.score_points.low, lang))}
+          </p>
+        </div>
+      )}
+
+      {run.steps.length > 0 && (active || stops.length > 0) && (
+        <section className="card" aria-labelledby="patrol-h" data-testid="run-patrol" style={{ marginBlock: 24 }}>
+          <h2 id="patrol-h">{t(active ? "patrol.titleLive" : "patrol.title")}</h2>
+          {/* A new key when the run ends: the owl starts her round again over everything that was found. */}
+          <OwlPatrol key={String(active)} stops={stops} steps={run.steps} src={(n) => api.artifactUrl(run.id, n)} live={active} />
+        </section>
       )}
 
       <h2>{t("usage")}</h2>
@@ -237,6 +259,8 @@ function FindingCard({ f, runId, i }: { f: Finding; runId: string; i: number }) 
         )}
       </header>
       <p style={{ margin: 0 }}>{detail}</p>
+      {f.text?.[lang]?.why && <p style={{ margin: 0 }}><b>{t("whyItMatters")}</b> {f.text[lang].why}</p>}
+      {f.text?.[lang]?.fix && <p className="finding-fix"><b>{t("howToFix")}</b> {f.text[lang].fix}</p>}
       <dl className="kv">
         {f.url && (
           <>

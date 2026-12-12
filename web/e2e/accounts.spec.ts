@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { PASSWORD, mailedLink, resetPrefs, uniqueEmail } from "./helpers";
+import { CSRF, PASSWORD, mailedLink, register, resetPrefs, uniqueEmail } from "./helpers";
 
 async function axe(page: Page, label: string) {
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
@@ -180,4 +180,25 @@ test("owners upload a logo; unsafe files are refused", async ({ page }) => {
   await axe(page, "settings with logo");
   await page.getByRole("button", { name: "Remove logo" }).click();
   await expect(page.getByTestId("brand-logo")).toHaveCount(0);
+});
+
+test("an owner downloads the organization's data and deletes the account", async ({ browser }) => {
+  const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const page = await ctx.newPage();
+  const email = uniqueEmail("leaver");
+  await register(page.request, email, "Leaving Org");
+  await page.goto("/settings");
+  const data = await page.request.get((await page.getByTestId("export-data").getAttribute("href"))!);
+  expect((await data.json()).organization.name).toBe("Leaving Org");
+  const box = page.getByTestId("delete-account");
+  await box.locator("summary").click();
+  await box.locator("input").fill("not my password");
+  await box.getByRole("button").click();
+  await expect(box.getByRole("alert")).toBeVisible();
+  await box.locator("input").fill(PASSWORD);
+  await box.getByRole("button").click();
+  await expect(page).toHaveURL(/\/welcome$/);
+  const again = await page.request.post("/api/auth/login", { headers: CSRF, data: { email, password: PASSWORD } });
+  expect(again.status()).toBe(401);
+  await ctx.close();
 });

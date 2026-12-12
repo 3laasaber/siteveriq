@@ -27,3 +27,6 @@ include = ["siteveriq*", "demo_shop*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["browser: launches a real Chromium via the isolated worker"]
+
+[tool.setuptools.package-data]
+"siteveriq.worker" = ["*.js"]

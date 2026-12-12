@@ -641,3 +641,25 @@ Measured on Windows (UTF-8 mode):
 | `npx playwright test` (axe) | 33 passed, 1 failed: the day/night visual baseline exists only as `-linux.png`. That component was not changed |
 | Screenshot audit (desktop 1440 / phone 390, dark) | 0 horizontal overflow, 0 page errors |
 Linux CI was not run from this machine.
+
+## Owl redesign and commercial package — measured locally on Windows (2026-12-12)
+Branch `owl/commercial-product`, local only: not pushed, not deployed.
+
+Added: owl theme, new landing page with the owl's tour over recorded evidence, owl tour and score on run pages, "why / how to
+fix" advice, wider page checks, price and legal pages (legal text is a **draft, not reviewed by a lawyer**), organization
+export, account deletion, backup/restore, a start-up check that refuses unsafe public settings, and `deploy/production`.
+
+| Check | Result |
+|---|---|
+| Typecheck and production build | passed |
+| Playwright UI suite | **37 passed, 1 failed**: the day/night visual test has no Windows baseline pictures |
+| Backend suite | **268 passed, 7 failed** (same seven as before this work; see below) |
+| Recorded synthetic-shop scan | 8 / 8 seeded defects |
+
+Backend failures on Windows: `test_ai_readiness` ×2, `test_billing` private file permissions, `test_demo_seed`, `test_e2e`
+mid-command cancel ×2, `test_worker_env`. They are attributed to Windows/Linux differences (file modes, process groups);
+this must be confirmed by a green Linux CI run before launch.
+
+Not verified: the production image was never built (no Docker here), real email delivery, a scan of a real site, live
+payments (the code refuses live Stripe keys), the AI planner with a real key, load. Screenshots have no retention limit.
+Remaining launch steps: `deploy/production/README.md`.

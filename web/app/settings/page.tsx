@@ -9,7 +9,7 @@ import { DayNightSwitch } from "@/components/DayNightSwitch";
 import { usePrefs, type Motion } from "@/lib/prefs";
 import { APPEARANCES, PALETTES, SURFACES, type Appearance, type Palette } from "@/lib/themes";
 
-const PALETTE_SWATCH: Record<Palette, string> = { ironeye: "#0a5c8a", forest: "#1f5c45", standard: "#2446c7", enterprise: "#0b4a8b" };
+const PALETTE_SWATCH: Record<Palette, string> = { owl: "#ffb01f", ironeye: "#0a5c8a", forest: "#1f5c45", standard: "#2446c7", enterprise: "#0b4a8b" };
 
 function AccentField({ which }: { which: "accentLight" | "accentDark" }) {
   const prefs = usePrefs();
@@ -71,6 +71,45 @@ function AccountCard() {
       <button type="button" className="button secondary" onClick={() => void signOut()}>
         {t("signOut")}
       </button>
+    </section>
+  );
+}
+
+function DataCard() {
+  const { t } = usePrefs();
+  const { me } = useSession();
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  if (!me) return null;
+  async function remove(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await api.deleteAccount(String(new FormData(e.currentTarget).get("password") ?? ""));
+      window.location.assign("/welcome"); // a full load drops everything held in memory
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t("apiDown"));
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="card span-12 danger-zone" style={{ gridColumn: "1 / -1" }} aria-labelledby="data-h">
+      <h2 id="data-h">{t("yourData")}</h2>
+      <p className="help" style={{ marginBottom: 12 }}>{t("yourDataLead")}</p>
+      {me.org.role === "owner" && (
+        <a className="button secondary" href={api.exportUrl} download data-testid="export-data">{t("exportData")}</a>
+      )}
+      <details style={{ marginTop: 16 }} data-testid="delete-account">
+        <summary>{t("deleteAccount")}</summary>
+        <p>{t("deleteAccountLead")}</p>
+        {error && <p className="alert" role="alert">{error}</p>}
+        <form onSubmit={remove} className="field" style={{ maxWidth: 360 }}>
+          <label htmlFor="delete-password">{t("password")}</label>
+          <input id="delete-password" name="password" type="password" autoComplete="current-password" required maxLength={256} dir="ltr" />
+          <button className="button danger" type="submit" disabled={busy}>{busy ? t("pleaseWait") : t("deleteConfirm")}</button>
+        </form>
+      </details>
     </section>
   );
 }
@@ -408,6 +447,7 @@ export default function SettingsPage() {
         <AccountCard />
         <BrandingCard />
         <AICard />
+        <DataCard />
       </div>
     </>
   );

@@ -1,0 +1,26 @@
+# docker compose --env-file deploy/production/.env -f deploy/production/compose.yaml up -d --build
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: deploy/production/Dockerfile
+      args:
+        NEXT_PUBLIC_LEGAL_NAME: ${LEGAL_NAME:-}
+        NEXT_PUBLIC_SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+        NEXT_PUBLIC_LEGAL_APPROVED: ${LEGAL_APPROVED:-}
+    env_file: .env
+    environment:
+      SITEVERIQ_PUBLIC_URL: https://${DOMAIN:?set DOMAIN}
+    volumes: [data:/data, backups:/backups]
+    init: true
+    shm_size: 1gb
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+  caddy: # HTTPS certificate and the only open ports; it replaces any X-Forwarded-For a visitor sends
+    image: caddy:2
+    command: caddy reverse-proxy --from ${DOMAIN} --to app:3000
+    ports: ["80:80", "443:443"]
+    volumes: [caddy:/data]
+    depends_on: [app]
+    restart: unless-stopped
+volumes: { data: {}, backups: {}, caddy: {} }

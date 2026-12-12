@@ -32,6 +32,8 @@ test("start a run from the UI, watch it live, and inspect real evidence", async 
   await page.getByRole("button", { name: "Start run" }).click();
 
   await expect(page).toHaveURL(/\/runs\/[0-9a-f]{32}$/);
+  // The owl is on the site while the browser works.
+  await expect(page.locator('[data-testid="owl-patrol"][data-live]')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("run-status")).toHaveAttribute("data-status", "completed", { timeout: 180_000 });
 
   const findings = page.getByTestId("findings");
@@ -39,6 +41,12 @@ test("start a run from the UI, watch it live, and inspect real evidence", async 
   await expect(findings.locator('[data-kind="form_submit_error"]')).toContainText("HTTP 500");
   await expect(findings.locator('[data-kind="form_required_not_enforced"]')).toContainText("Email");
   await expect(findings.locator('[data-kind="broken_link"]')).toContainText("/shipping");
+
+  // Score, advice and the owl's round over everything that was found.
+  await expect(page.getByTestId("score")).toContainText("/ 100");
+  await expect(findings.locator('[data-kind="business_logic_subtotal"]')).toContainText("How to fix it:");
+  await expect(page.getByTestId("owl-patrol")).not.toHaveAttribute("data-live", /.*/);
+  await expect(page.getByTestId("patrol-card")).toContainText("How to fix it:");
 
   // Screenshot evidence is a real image served through the API.
   const img = page.getByTestId("steps").locator("img").first();

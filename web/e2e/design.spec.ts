@@ -10,7 +10,7 @@ const OUT =
   path.join(__dirname, "../test-results/evidence");
 fs.mkdirSync(OUT, { recursive: true });
 
-const PALETTES = ["ironeye", "forest", "standard", "enterprise"] as const;
+const PALETTES = ["owl", "ironeye", "forest", "standard", "enterprise"] as const;
 const APPEARANCES = ["light", "dark", "oled"] as const;
 const WIDTHS = [360, 390, 430] as const;
 

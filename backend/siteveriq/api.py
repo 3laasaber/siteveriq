@@ -38,6 +38,7 @@ from .budget import BudgetError, BudgetLimits
 from .config import Settings, load_settings
 from .db import TERMINAL, Database
 from .orchestrator import RunContext
+from .privacy_api import PrivacyDeps, register_privacy_routes
 from .prefs import DEFAULT_PREFS, PrefsError, validate_brand_accent, validate_prefs
 from . import domains as dom
 from . import images
@@ -322,6 +323,9 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     if settings.monitor_scheduler:
         app.state.monitor_scheduler = MonitorScheduler(monitoring)
         app.state.monitor_scheduler.start()
+
+    register_privacy_routes(app, PrivacyDeps(db=db, settings=settings, current=current, owner=owner,
+                                             rates=billing.rates))
 
     # ---------- public ----------
     @app.get("/api/health")

@@ -33,3 +33,14 @@ def test_shipped_imports_are_declared_runtime_dependencies():
     third_party = {n for n in used if n not in sys.stdlib_module_names and n not in LOCAL and n != "__future__"}
     missing = sorted(n for n in third_party if DIST.get(n, n).lower() not in declared)
     assert missing == [], f"imported but not declared in [project.dependencies]: {missing}"
+
+
+def test_page_audit_script_ships_with_the_installed_package():
+    """A normal install copies only declared data files; without this one every page check would fail."""
+    import tomllib
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    data = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]["package-data"]
+    scripts = [p.name for p in (root / "siteveriq" / "worker").glob("*.js")]
+    assert scripts and "*.js" in data["siteveriq.worker"]

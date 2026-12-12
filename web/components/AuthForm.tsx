@@ -95,6 +95,11 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
               </p>
             )}
           </div>
+          {isRegister && (
+            <p className="help">
+              {t("agreeTo")} <Link href="/terms">{t("legal.terms")}</Link> · <Link href="/privacy">{t("legal.privacy")}</Link>
+            </p>
+          )}
           <button className="button" type="submit" disabled={busy} data-testid="auth-submit">
             {busy ? t("pleaseWait") : t(isRegister ? "createAccount" : "signIn")}
           </button>

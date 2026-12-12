@@ -6,11 +6,12 @@ export type Snapshot = {
   provenance: { run_id: string; finished_at: number; created_at: number; exported_at: number; planner: string };
   run: { status: string; max_steps: number; max_seconds: number;
     usage: { steps: number; browser_seconds: number; ai_cost_usd: number; [k: string]: unknown } };
+  score: number;
   cost: { run_usd: number; ai_usd: number };
   steps: TimelineStep[];
   findings: {
     fingerprint: string; kind: string; severity: "high" | "medium" | "low" | "info"; url: string | null;
-    step_idx: number | null; text: Record<"en" | "ar", { title: string; detail: string }>;
+    step_idx: number | null; text: Record<"en" | "ar", { title: string; detail: string; why?: string; fix?: string }>;
     evidence: { screenshot?: string; [k: string]: unknown };
   }[];
   defects: { key: string; description: string; found: boolean; finding: string | null }[];

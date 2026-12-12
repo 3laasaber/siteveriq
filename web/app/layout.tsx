@@ -12,8 +12,8 @@ import "@fontsource/ibm-plex-sans-arabic/arabic-700.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: `${BRAND} — evidence-based website QA and passive defense`,
-  description: "Real-browser QA with verified evidence, hard budget and scope limits, and passive monitoring of domains you own.",
+  title: `${BRAND} — find your site's faults before your customers do`,
+  description: "An owl that walks your website in a real browser and shows every fault with its picture and how to fix it.",
 };
 
 export const viewport: Viewport = {
@@ -24,7 +24,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" dir="ltr" data-palette="ironeye" suppressHydrationWarning>
+    <html lang="en" dir="ltr" data-palette="owl" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: prefsBootScript }} />
       </head>

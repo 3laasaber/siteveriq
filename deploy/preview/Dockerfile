@@ -23,6 +23,7 @@ COPY backend/siteveriq ./siteveriq
 COPY backend/demo_shop ./demo_shop
 RUN python3 -m venv --without-pip /opt/venv && pip --python /opt/venv/bin/python install . && rm -rf build *.egg-info
 COPY --from=web /app/web/.next /app/web/.next
+COPY --from=web /app/web/public /app/web/public
 COPY --from=web /app/web/node_modules /app/web/node_modules
 COPY --from=web /app/web/package.json /app/web/next.config.ts /app/web/
 COPY deploy/preview/start.sh /app/start.sh

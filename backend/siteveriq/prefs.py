@@ -10,15 +10,16 @@ from __future__ import annotations
 import re
 
 HEX = re.compile(r"^#[0-9a-f]{6}$")
-PALETTES = ("ironeye", "forest", "standard", "enterprise")
+PALETTES = ("owl", "ironeye", "forest", "standard", "enterprise")
 APPEARANCES = ("system", "light", "dark", "oled")
 SURFACES = {
+    "owl": {"light": "#fffaf0", "dark": "#2a170c", "oled": "#0a0a0a"},
     "ironeye": {"light": "#ffffff", "dark": "#0f1724", "oled": "#0a0a0a"},
     "forest": {"light": "#fffdf8", "dark": "#13271e", "oled": "#0a0a0a"},
     "standard": {"light": "#ffffff", "dark": "#171a20", "oled": "#0a0a0a"},
     "enterprise": {"light": "#ffffff", "dark": "#111a2b", "oled": "#0a0a0a"},
 }
-DEFAULT_PREFS = {"lang": "en", "palette": "ironeye", "appearance": "system",
+DEFAULT_PREFS = {"lang": "en", "palette": "owl", "appearance": "system",
                  "accentLight": None, "accentDark": None, "motion": "system"}
 
 
