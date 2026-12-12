@@ -20,25 +20,30 @@
 - [x] 35 security-specific tests
 - [x] Project audit and architecture documentation
 
-## Phase 2: Sensitive Path Probing
+## Phase 2: Sensitive Path Probing & TLS Integration ✅
 
-**Goal:** Check for exposed configuration files and admin panels.
+**Goal:** Check for exposed configuration files and integrate TLS checks.
 
-- [ ] HTTP probe for SENSITIVE_PATHS list during scan
+- [x] HTTP HEAD probe for SENSITIVE_PATHS list during scan (once per origin)
+- [x] TLS certificate analysis integrated into scan flow (once per hostname)
+- [x] Integration with finding system via analyze_exposed_paths
 - [ ] Admin panel discovery (/admin, /wp-admin, /phpmyadmin, etc.)
 - [ ] Robots.txt and sitemap analysis
-- [ ] Integration with finding system
 
-## Phase 3: Performance Intelligence (Engine 04)
+## Phase 3: Performance Intelligence (Engine 04) ✅
 
 **Goal:** Core Web Vitals and performance analysis.
 
-- [ ] Collect performance metrics via Performance Observer API
-- [ ] Core Web Vitals: LCP, FID, CLS, INP
-- [ ] Resource size and count analysis
-- [ ] Render-blocking resource detection
-- [ ] Performance scoring
-- [ ] Bilingual performance findings
+- [x] Collect performance metrics via Performance Observer API
+- [x] Core Web Vitals: LCP, FCP, CLS
+- [x] TTFB and total page load time analysis
+- [x] Resource size and count analysis
+- [x] Render-blocking resource detection
+- [x] DOM size and depth analysis
+- [x] Image optimization checks (dimensions, oversized, lazy loading)
+- [x] Performance scoring methodology
+- [x] Bilingual performance findings (EN/AR)
+- [x] 29 performance-specific tests
 
 ## Phase 4: AI Security Intelligence (Engine 01)
 

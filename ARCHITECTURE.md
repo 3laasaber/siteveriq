@@ -15,12 +15,13 @@
 │                    Orchestrator                           │
 │  Budget · Planner · Step executor · Finding recorder      │
 ├────────────┬─────────────┬───────────────────────────────┤
-│  Engine 03 │  Engine 02  │  Engine 04 (planned)          │
+│  Engine 03 │  Engine 02  │  Engine 04                    │
 │  Functional│  Security   │  Performance                  │
 │  Testing   │  Assessment │  Intelligence                 │
 ├────────────┴─────────────┴───────────────────────────────┤
 │           Isolated Playwright Worker (child process)      │
-│  observe.js · audit.js · security_observe.js              │
+│  observe.js · audit.js · security_observe.js ·            │
+│  performance_observe.js                                   │
 └──────────────────────────────────────────────────────────┘
                            │
 ┌──────────────────────────▼──────────────────────────────┐
@@ -36,7 +37,7 @@
 | 01 AI Security Intelligence | `planner.py` + future `ai_security.py` | Partial (planner exists) |
 | 02 Authorized Security Assessment | `security_checks.py` + `security_observe.js` | **Implemented** |
 | 03 Functional Testing | `checks.py` + `checks_audit.py` + `audit.js` + `observe.js` | **Implemented** |
-| 04 Performance Intelligence | Planned | Not started |
+| 04 Performance Intelligence | `performance_checks.py` + `performance_observe.js` | **Implemented** |
 | 05 Continuous Monitoring | `monitoring.py` + `monitoring_api.py` | **Implemented** (uptime + periodic) |
 | 06 Auto Defense | Planned | Not started |
 | 07 AI Security Assistant | Planned | Not started |
@@ -55,6 +56,23 @@
 | Sensitive file exposure (.env, .git, etc.) | exposure | HTTP probe |
 | Secrets in page source (API keys, passwords, private keys) | exposure | HTML source |
 | Form security (HTTPS, CSRF, autocomplete) | forms | DOM inspection |
+
+## Performance Intelligence (Engine 04) — Checks
+
+| Check | Category | Input |
+|---|---|---|
+| Largest Contentful Paint (LCP) | web_vitals | PerformanceObserver |
+| First Contentful Paint (FCP) | web_vitals | Paint Timing API |
+| Cumulative Layout Shift (CLS) | web_vitals | Layout Instability API |
+| Time to First Byte (TTFB) | timing | Navigation Timing |
+| Total page load time | timing | Navigation Timing |
+| Page weight (transfer size) | resources | Resource Timing |
+| HTTP request count | resources | Resource Timing |
+| Render-blocking resources | resources | Resource Timing |
+| DOM element count and depth | dom | DOM traversal |
+| Image dimensions | images | DOM inspection |
+| Oversized images | images | naturalWidth vs clientWidth |
+| Lazy loading adoption | images | loading attribute |
 
 ## Worker Isolation
 
