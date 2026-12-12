@@ -52,7 +52,7 @@ def test_presentation_lists_team():
     text = xml_text(ROOT / "Presentation.pptx", "ppt/slides/slide1.xml")
     for student_id in ["8241188", "8241136", "8241152", "8241514", "8241186"]:
         assert student_id in text
-    assert "Supervisor: [name]" in text
+    assert "[" not in text   # no unfilled placeholders left on the title slide
 
 
 @pytest.mark.parametrize("kind", ["pdf", "docx", "pptx"])

@@ -120,10 +120,8 @@ const LABELS = {
       { text: `ID ${id}`, options: { fontSize: 11, color: C.accent4 } }],
     tb({ x, y, w: 2.9, h: 0.46, objectName: `Team member ${i + 1}` }));
   });
-  s.addText("[Course name and code]     Supervisor: [name]     [Date]",
-    tb({ x: 0.7, y: 6.6, w: 5.8, h: 0.26, fontSize: 12, color: C.accent4, objectName: "Course details (edit)" }));
   s.addText("For educational use; not a medical diagnosis.",
-    tb({ x: 0.7, y: 6.95, w: 5.8, h: 0.26, fontSize: 11, color: C.accent4, objectName: "Disclaimer" }));
+    tb({ x: 0.7, y: 6.85, w: 5.8, h: 0.26, fontSize: 11, color: C.accent4, objectName: "Disclaimer" }));
   s.addNotes(
     "Good morning. Our project asks whether simple machine learning models can flag diabetes and chronic kidney disease " +
     "from information that is already collected in routine care. We trained a Logistic Regression model for diabetes and " +
