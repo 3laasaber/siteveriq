@@ -60,6 +60,8 @@ class RunContext:
         self.recent: list[dict] = []
         self.audited: set[str] = set()  # paths whose quality was already checked in this run
         self.security_audited: set[str] = set()  # paths whose security was already checked
+        self.paths_probed_origins: set[str] = set()  # origins where sensitive paths were probed
+        self.tls_checked_hosts: set[str] = set()  # hostnames where TLS was analyzed
         self.worker: WorkerProcess | None = None
 
     # helpers
@@ -191,6 +193,29 @@ class RunContext:
         html = (obs.get("signals") or {}).get("html", "")
         if html:
             findings += security_checks.analyze_page_source_secrets(html, obs.get("url", ""))
+        # TLS analysis (once per hostname, HTTPS only)
+        from urllib.parse import urlparse
+        parsed = urlparse(obs.get("url", ""))
+        if parsed.scheme == "https" and parsed.hostname and parsed.hostname not in self.tls_checked_hosts:
+            self.tls_checked_hosts.add(parsed.hostname)
+            findings += security_checks.analyze_tls(parsed.hostname)
+        # Sensitive path probing (once per origin)
+        origin = f"{parsed.scheme}://{parsed.netloc}"
+        if origin not in self.paths_probed_origins and self.meter.remaining_seconds > 10:
+            self.paths_probed_origins.add(origin)
+            paths_to_probe = [p for p, _desc in security_checks.SENSITIVE_PATHS]
+            try:
+                probe_res = self.call({"cmd": "probe_paths", "base_url": origin, "paths": paths_to_probe})
+                if probe_res.get("ok"):
+                    accessible = []
+                    for r in probe_res.get("results", []):
+                        if r.get("status") and r["status"] < 400:
+                            rel_path = r["url"].replace(origin + "/", "", 1)
+                            accessible.append({"path": rel_path, "status": r["status"], "content_type": r.get("content_type", "")})
+                    if accessible:
+                        findings += security_checks.analyze_exposed_paths(accessible)
+            except Exception:
+                pass  # non-critical — don't fail the scan
         # Tag each finding with step index
         for f in findings:
             f["step_idx"] = idx

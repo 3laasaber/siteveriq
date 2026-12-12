@@ -299,6 +299,28 @@ class Worker:
             "observation": obs,
         }
 
+    def probe_paths(self, base_url: str, paths: list[str]) -> dict:
+        """Check which sensitive paths are accessible via HEAD requests."""
+        urls = [f"{base_url.rstrip('/')}/{p}" for p in paths if p]
+        urls = [u for u in urls if self._in_scope(u)][:30]
+        results = self.page.evaluate(
+            """async (urls) => {
+                const out = [];
+                for (const u of urls) {
+                  try {
+                    const ctl = new AbortController();
+                    const t = setTimeout(() => ctl.abort(), 5000);
+                    const r = await fetch(u, {method: 'HEAD', redirect: 'follow', credentials: 'omit', cache: 'no-store', signal: ctl.signal});
+                    clearTimeout(t);
+                    out.push({url: u, status: r.status, content_type: r.headers.get('content-type') || ''});
+                  } catch (e) { out.push({url: u, status: null, error: String(e).slice(0, 200)}); }
+                }
+                return out;
+            }""",
+            urls,
+        )
+        return {"ok": True, "results": results}
+
     def check_links(self, urls: list[str]) -> dict:
         """Fetch in-scope URLs from inside the page so the same egress routing applies."""
         urls = [u for u in urls if self._in_scope(u)][:100]
@@ -436,6 +458,8 @@ def main() -> int:
                 send(worker.mobile())
             elif cmd == "security_scan":
                 send(worker.security_scan())
+            elif cmd == "probe_paths":
+                send(worker.probe_paths(msg["base_url"], msg.get("paths", [])))
             elif cmd == "locate":
                 send(worker.locate(msg.get("targets", [])[:60], msg.get("shot")))
             elif cmd == "close":
