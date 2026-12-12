@@ -14,7 +14,7 @@ import traceback
 from pathlib import Path
 from typing import Callable
 
-from . import checks, checks_audit, security_checks
+from . import checks, checks_audit, performance_checks, security_checks
 from .budget import BudgetLimits, BudgetMeter
 from .config import Settings
 from .db import Database
@@ -62,6 +62,7 @@ class RunContext:
         self.security_audited: set[str] = set()  # paths whose security was already checked
         self.paths_probed_origins: set[str] = set()  # origins where sensitive paths were probed
         self.tls_checked_hosts: set[str] = set()  # hostnames where TLS was analyzed
+        self.performance_audited: set[str] = set()  # paths whose performance was checked
         self.worker: WorkerProcess | None = None
 
     # helpers
@@ -223,6 +224,35 @@ class RunContext:
         self.usage["pages_security_audited"] += 1
         return findings
 
+    def audit_performance(self, obs: dict, idx: int) -> list[dict]:
+        """Performance checks, once per unique path."""
+        status = (obs.get("signals") or {}).get("main_status")
+        path = checks.path_of(obs.get("url", ""))
+        if "observe_error" in obs or not obs.get("url", "").startswith("http") or (status or 200) >= 400 \
+                or path in self.performance_audited or self.meter.remaining_seconds < 5:
+            return []
+        self.performance_audited.add(path)
+        res = self.call({"cmd": "performance_scan"})
+        if not res.get("ok"):
+            self.event("warning", "Performance scan did not run on this page.", url=obs.get("url"), error=res.get("error"))
+            return []
+        perf = res["performance"]
+        url = obs.get("url", "")
+        metrics = perf.get("metrics", {})
+        timing = perf.get("timing", {})
+        resources = perf.get("resources", {})
+        findings: list[dict] = []
+        findings += performance_checks.analyze_web_vitals(metrics, url)
+        findings += performance_checks.analyze_timing(timing, url)
+        findings += performance_checks.analyze_resources(resources, url)
+        findings += performance_checks.analyze_dom(metrics, url)
+        findings += performance_checks.analyze_images(metrics, url)
+        for f in findings:
+            f["step_idx"] = idx
+        self.usage.setdefault("pages_performance_audited", 0)
+        self.usage["pages_performance_audited"] += 1
+        return findings
+
     def audit_phone(self, obs: dict, idx: int) -> list[dict]:
         res = self.call({"cmd": "mobile"})
         if not res.get("ok"):
@@ -380,6 +410,7 @@ class RunContext:
         audited, speed = self.audit_page(obs, idx) if not is_submit else ([], None)
         found += audited
         found += self.audit_security(obs, idx)
+        found += self.audit_performance(obs, idx)
         self.locate(found)
         if speed is not None:
             found += self.audit_phone(obs, idx)

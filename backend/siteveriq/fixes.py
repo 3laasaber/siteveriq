@@ -369,6 +369,85 @@ FIXES: dict[str, dict[str, tuple[str, str]]] = {
         "ar": ("لم يمكن التحقق من شهادة SSL — الزوار يرون تحذيرًا أمنيًا.",
                "تأكد أن شهادة SSL صالحة وليست ذاتية التوقيع ومُعدَّة بشكل صحيح."),
     },
+    # ---- Engine 04: Performance ----
+    "slow_lcp": {
+        "en": ("The largest visible element takes too long to appear, so visitors see a blank or incomplete page.",
+               "Preload the hero image or key resource, reduce server response time, and remove render-blocking assets."),
+        "ar": ("أكبر عنصر مرئي يستغرق وقتًا طويلاً للظهور، فيرى الزوار صفحة فارغة أو غير مكتملة.",
+               "حمّل الصورة الرئيسية مسبقًا، قلل وقت استجابة الخادم، وأزل الأصول التي تمنع العرض."),
+    },
+    "slow_fcp": {
+        "en": ("The page stays blank for too long before showing any content.",
+               "Inline critical CSS, defer non-essential scripts, and reduce render-blocking resources."),
+        "ar": ("الصفحة تبقى فارغة لفترة طويلة قبل عرض أي محتوى.",
+               "أضف CSS الحرج مباشرة، أجّل السكريبتات غير الأساسية، وقلل الموارد التي تمنع العرض."),
+    },
+    "high_cls": {
+        "en": ("Page elements shift around while loading, which is jarring and may cause misclicks.",
+               "Set explicit width and height on images and embeds; avoid inserting content above existing content."),
+        "ar": ("عناصر الصفحة تتحرك أثناء التحميل، مما يربك المستخدم وقد يسبب نقرات خاطئة.",
+               "حدد العرض والارتفاع للصور والمضمنات؛ تجنب إدراج محتوى فوق محتوى موجود."),
+    },
+    "slow_ttfb": {
+        "en": ("The server takes too long to start sending the page.",
+               "Use caching, optimize database queries, or switch to a faster host or CDN."),
+        "ar": ("الخادم يستغرق وقتًا طويلاً لبدء إرسال الصفحة.",
+               "استخدم التخزين المؤقت، حسّن استعلامات قاعدة البيانات، أو انتقل لاستضافة أسرع أو CDN."),
+    },
+    "slow_page_load": {
+        "en": ("The full page takes too long to load, hurting engagement and conversions.",
+               "Reduce resource count and size, defer non-critical assets, and optimize server response."),
+        "ar": ("الصفحة الكاملة تستغرق وقتًا طويلاً للتحميل، مما يؤثر على التفاعل والتحويلات.",
+               "قلل عدد الموارد وحجمها، أجّل الأصول غير الحرجة، وحسّن استجابة الخادم."),
+    },
+    "heavy_page": {
+        "en": ("The page downloads too much data, which is slow on mobile and costs metered users.",
+               "Compress images, minify CSS/JS, enable gzip/brotli, and remove unused code."),
+        "ar": ("الصفحة تحمّل بيانات كثيرة جدًا، وهذا بطيء على الهاتف ومكلف لمن يدفع حسب الاستخدام.",
+               "اضغط الصور، صغّر CSS/JS، فعّل gzip/brotli، وأزل الكود غير المستخدم."),
+    },
+    "too_many_requests": {
+        "en": ("Each HTTP request adds latency; too many slow the page down.",
+               "Bundle scripts and stylesheets, use image sprites or SVGs, and lazy-load below-the-fold content."),
+        "ar": ("كل طلب HTTP يضيف تأخيرًا؛ الكثير منها يبطئ الصفحة.",
+               "اجمع السكريبتات والأنماط، استخدم صور مجمّعة أو SVG، وحمّل المحتوى غير المرئي كسولاً."),
+    },
+    "render_blocking_resources": {
+        "en": ("These resources prevent the browser from showing anything until they finish loading.",
+               "Add async or defer to non-critical scripts, and inline critical CSS."),
+        "ar": ("هذه الموارد تمنع المتصفح من عرض أي شيء حتى اكتمال تحميلها.",
+               "أضف async أو defer للسكريبتات غير الحرجة، وأضف CSS الحرج مباشرة."),
+    },
+    "large_dom": {
+        "en": ("A large DOM slows rendering, increases memory use, and makes style calculations expensive.",
+               "Use virtual scrolling for long lists and simplify deeply nested layouts."),
+        "ar": ("DOM كبير يبطئ العرض ويزيد استخدام الذاكرة ويجعل حسابات الأنماط مكلفة.",
+               "استخدم التمرير الافتراضي للقوائم الطويلة وبسّط التخطيطات العميقة."),
+    },
+    "deep_dom": {
+        "en": ("Deep nesting makes style recalculation slower.",
+               "Flatten the DOM — remove unnecessary wrapper elements."),
+        "ar": ("التداخل العميق يبطئ إعادة حساب الأنماط.",
+               "سطّح DOM — أزل عناصر التغليف غير الضرورية."),
+    },
+    "images_missing_dimensions": {
+        "en": ("Images without explicit dimensions cause layout shifts when they load.",
+               "Add width and height attributes to every <img> element."),
+        "ar": ("الصور بدون أبعاد صريحة تسبب تحولات في التخطيط عند تحميلها.",
+               "أضف سمات width و height لكل عنصر <img>."),
+    },
+    "images_oversized": {
+        "en": ("Oversized images waste bandwidth — the browser downloads more than it displays.",
+               "Serve images at the displayed size using srcset or responsive techniques."),
+        "ar": ("الصور كبيرة الحجم تهدر النطاق الترددي — المتصفح يحمّل أكثر مما يعرض.",
+               "قدّم الصور بحجم العرض باستخدام srcset أو تقنيات الاستجابة."),
+    },
+    "images_not_lazy": {
+        "en": ("Loading all images eagerly delays the initial page render.",
+               'Add loading="lazy" to images below the fold.'),
+        "ar": ("تحميل كل الصور مباشرة يؤخر العرض الأولي للصفحة.",
+               'أضف loading="lazy" للصور أسفل الطية.'),
+    },
 }
 
 

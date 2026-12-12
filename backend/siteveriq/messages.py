@@ -264,6 +264,59 @@ MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
         "en": ("SSL certificate expiring soon", "Certificate expires in {days} days."),
         "ar": ("شهادة SSL تنتهي قريبًا", "الشهادة تنتهي خلال {days} يوم."),
     },
+    # ---- Engine 04: Performance ----
+    "slow_lcp": {
+        "en": ("Slow Largest Contentful Paint", "LCP is {lcp_ms}ms (good: <2500ms)."),
+        "ar": ("أكبر عنصر مرئي بطيء", "LCP هو {lcp_ms}ms (جيد: أقل من 2500ms)."),
+    },
+    "slow_fcp": {
+        "en": ("Slow First Contentful Paint", "FCP is {fcp_ms}ms (good: <1800ms)."),
+        "ar": ("أول رسم للمحتوى بطيء", "FCP هو {fcp_ms}ms (جيد: أقل من 1800ms)."),
+    },
+    "high_cls": {
+        "en": ("High Layout Shift", "CLS is {cls} (good: <0.1)."),
+        "ar": ("تحول تخطيط مرتفع", "CLS هو {cls} (جيد: أقل من 0.1)."),
+    },
+    "slow_ttfb": {
+        "en": ("Slow Time to First Byte", "TTFB is {ttfb_ms}ms (good: <800ms)."),
+        "ar": ("وقت الرد الأول بطيء", "TTFB هو {ttfb_ms}ms (جيد: أقل من 800ms)."),
+    },
+    "slow_page_load": {
+        "en": ("Slow page load", "Full load took {load_ms}ms."),
+        "ar": ("تحميل الصفحة بطيء", "التحميل الكامل استغرق {load_ms}ms."),
+    },
+    "heavy_page": {
+        "en": ("Heavy page weight", "Total transfer is {total_kb}KB."),
+        "ar": ("حجم الصفحة ثقيل", "إجمالي النقل {total_kb}KB."),
+    },
+    "too_many_requests": {
+        "en": ("Too many HTTP requests", "Page loads {count} resources."),
+        "ar": ("طلبات HTTP كثيرة جدًا", "الصفحة تحمّل {count} مورد."),
+    },
+    "render_blocking_resources": {
+        "en": ("Render-blocking resources", "{count} resources block rendering."),
+        "ar": ("موارد تمنع العرض", "{count} مورد يمنع عرض الصفحة."),
+    },
+    "large_dom": {
+        "en": ("Large DOM", "The page has {elements} DOM elements."),
+        "ar": ("DOM كبير", "الصفحة تحتوي على {elements} عنصر DOM."),
+    },
+    "deep_dom": {
+        "en": ("Deep DOM nesting", "Maximum nesting depth is {depth}."),
+        "ar": ("تداخل DOM عميق", "أقصى عمق تداخل هو {depth}."),
+    },
+    "images_missing_dimensions": {
+        "en": ("Images without dimensions", "{missing} of {total} images lack width/height."),
+        "ar": ("صور بدون أبعاد", "{missing} من {total} صورة بدون عرض/ارتفاع."),
+    },
+    "images_oversized": {
+        "en": ("Oversized images", "{count} images are 2x+ larger than displayed."),
+        "ar": ("صور كبيرة الحجم", "{count} صورة أكبر بمرتين+ من حجم العرض."),
+    },
+    "images_not_lazy": {
+        "en": ("Images not lazy-loaded", "Only {lazy} of {total} images use lazy loading."),
+        "ar": ("صور بدون تحميل كسول", "فقط {lazy} من {total} صورة تستخدم التحميل الكسول."),
+    },
 }
 
 LANGS = ("en", "ar")

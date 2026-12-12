@@ -30,6 +30,7 @@ from playwright.sync_api import sync_playwright
 OBSERVE_JS = (Path(__file__).parent / "observe.js").read_text(encoding="utf-8")
 AUDIT_JS = (Path(__file__).parent / "audit.js").read_text(encoding="utf-8")
 SECURITY_OBSERVE_JS = (Path(__file__).parent / "security_observe.js").read_text(encoding="utf-8")
+PERFORMANCE_OBSERVE_JS = (Path(__file__).parent / "performance_observe.js").read_text(encoding="utf-8")
 PHONE = {"width": 390, "height": 844}
 MAX_FOCUS_SHOTS_PER_STEP = 4
 MAX_FOCUS_SHOTS = 40
@@ -363,6 +364,11 @@ class Worker:
         sec["cookies"] = cookies
         return {"ok": True, "security": sec}
 
+    def performance_scan(self) -> dict:
+        """Collect performance metrics from the current page."""
+        perf = self.page.evaluate(PERFORMANCE_OBSERVE_JS)
+        return {"ok": True, "performance": perf}
+
     def mobile(self) -> dict:
         """Lay the same page out at phone width, then put the desktop size and scroll position back."""
         desktop = self.page.viewport_size
@@ -460,6 +466,8 @@ def main() -> int:
                 send(worker.security_scan())
             elif cmd == "probe_paths":
                 send(worker.probe_paths(msg["base_url"], msg.get("paths", [])))
+            elif cmd == "performance_scan":
+                send(worker.performance_scan())
             elif cmd == "locate":
                 send(worker.locate(msg.get("targets", [])[:60], msg.get("shot")))
             elif cmd == "close":
