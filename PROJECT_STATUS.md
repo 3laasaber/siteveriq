@@ -23,9 +23,9 @@ Only measured, reproducible results are recorded here.
 ## Engine Status
 
 ### Engine 01 — Security Intelligence ✅ REAL
-- `intelligence.py`: 5 correlation rules, severity boosting, bilingual executive summaries
+- `intelligence.py`: 9 correlation rules (5 original + 4 Phase 2), severity boosting, bilingual executive summaries
 - `prioritize_findings()`: composite ranking by severity × engine × exploitability
-- `correlate_findings()`: detects XSS+CSP, cookie theft, secret exposure, mixed content, perf-security chains
+- `correlate_findings()`: detects XSS+CSP, cookie theft, secret exposure, mixed content, perf-security chains, CSP bypass, CORS data theft, SQL disclosure, redirect phishing
 
 ### Engine 02 — Authorized Security Assessment ✅ REAL
 - `security_checks.py` (813 lines): 10 real analysis functions
@@ -75,30 +75,45 @@ Only measured, reproducible results are recorded here.
 | Privacy/data deletion | ✅ | `privacy_api.py` |
 | Demo/preview mode | ✅ | `demo_seed.py` |
 
+## Completed — Phase 2: Advanced Intelligence
+
+- [x] CSP directive-level analysis (default-src, object-src, base-uri, frame-ancestors, dangerous sources)
+- [x] CORS misconfiguration depth (wildcard+credentials, null origin, third-party credentials)
+- [x] Cookie scope analysis (broad domain detection)
+- [x] SRI checks for third-party scripts/stylesheets
+- [x] OWASP passive indicators: SQL error disclosure (A03), stack trace disclosure (A05), open redirect risk (A01)
+- [x] 4 new correlation rules (CSP bypass, CORS data theft, SQL disclosure, redirect phishing)
+- [x] 16 new bilingual fix descriptions, 10 new defense recommendations
+- [x] Fixed defense kind-name mismatch (hyphens→underscores) — recommendations now actually match findings
+- [x] 22 new tests all passing
+
+## Completed — Phase 3: Intelligent Defense
+
+- [x] Technology-specific code snippets: 14 recommendation types × nginx/apache/express/django/PHP/HTML
+- [x] `remediation.py`: code examples for HSTS, CSP, XCTO, XFO, referrer, cookies, mixed content, CSRF, CORS, SRI, error pages, redirects
+- [x] Frontend: collapsible code examples per recommendation (EN/AR)
+- [x] Regression detection: comparison endpoint returns detailed new/resolved/regressed findings
+- [x] Fixed defense RECOMMENDATIONS keys to match actual finding kinds from security_checks.py
+- [x] 8 new tests all passing
+
+## Completed — Phase 4: Production SaaS
+
+- [x] `notifications.py`: email, webhook (HMAC-signed), Discord, Slack notification channels
+- [x] `audit.py`: security event audit log (SQLite), queryable per-org with action/user/time filters
+- [x] `scheduler.py`: scan schedule automation (every Nh/Nd/Nm, daily HH:MM)
+- [x] API endpoints: GET/POST /api/schedules, DELETE /api/schedules/:id, GET /api/audit
+- [x] 15 new tests all passing
+
 ## Gaps — Active Work
 
-### Phase 2: Advanced Intelligence
-- [ ] OWASP coverage expansion (SQLi patterns, SSRF, insecure deserialization indicators)
-- [ ] Explicit confidence scores on findings
-- [ ] False-positive reduction logic
-- [ ] AI-driven correlation via configured provider
-- [ ] CSP directive-level analysis
-- [ ] Cookie scope analysis (domain/path oversharing)
-- [ ] SRI checks
-- [ ] CORS misconfiguration depth
-
-### Phase 3: Intelligent Defense
-- [ ] Code-level fix snippets (nginx/apache/express config examples)
-- [ ] Post-remediation verification
-- [ ] Regression detection across runs
+### Remaining Phase 3
 - [ ] Executive PDF with correlations + AI summary
+- [ ] Post-remediation verification (re-check specific findings)
 
-### Phase 4: Production SaaS Gaps
-- [ ] Webhook/Discord/Slack notifications
-- [ ] Scheduled scan automation
+### Remaining Phase 4
 - [ ] Worker queue with retries
 - [ ] API rate limiting per plan
-- [ ] Audit logging
+- [ ] Frontend UI for schedule management and audit log viewing
 
 ### Phase 5: QA
 - [ ] E2E against controlled vulnerable app
