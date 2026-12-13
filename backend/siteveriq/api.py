@@ -809,7 +809,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         history = body.get("history", [])
         run_id = body.get("run_id")
 
-        from siteveriq.assistant import answer_question, answer_general, answer_with_history
+        from siteveriq.assistant import answer_question, answer_general, answer_with_history, answer_comparison
 
         if run_id:
             run = run_for(run_id, p)
@@ -820,7 +820,23 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
                 match = next((f for f in findings if f["fingerprint"] == finding_fp), None)
                 if match:
                     ctx["finding"] = match
-            if history:
+
+            # "what changed" detection — auto-compare with previous run
+            q_lower = question.lower()
+            if any(w in q_lower for w in ["changed", "تغير", "difference", "فرق", "compared", "مقارنة", "last scan", "الفحص السابق", "previous"]):
+                all_runs = db.list_runs(p.org_id, limit=50)
+                same_target = [r for r in all_runs if r.get("target") == run.get("target") and r["id"] != run_id and r["status"] == "completed"]
+                if same_target:
+                    from siteveriq.comparison import compare_runs, generate_comparison_text
+                    old_run = same_target[0]
+                    old_findings = db.findings(old_run["id"])
+                    comp = compare_runs(old_findings, findings, old_run, run)
+                    comp["text"] = generate_comparison_text(comp, lang)
+                    result = answer_comparison(question, comp, lang)
+                else:
+                    no_prev = "No previous scan found for this target to compare against." if lang == "en" else "لا يوجد فحص سابق لهذا الهدف للمقارنة."
+                    result = {"answer": no_prev, "source": "template", "confidence": 0.7}
+            elif history:
                 result = answer_with_history(question, history, ctx, lang)
             else:
                 result = answer_question(question, ctx, lang)
@@ -867,6 +883,14 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             "engine_breakdown": engine_counts,
             "recent_runs": recent_runs,
         }
+
+    # ── Dependency vulnerability check ───────────────────────────────
+    @app.get("/api/runs/{run_id}/vulnerabilities")
+    def dependency_vulns(run_id: str, p: Principal = Depends(current)):
+        run_for(run_id, p)
+        findings = db.findings(run_id)
+        from siteveriq.vuln_tracker import check_dependencies
+        return check_dependencies(findings)
 
     return app
 

@@ -187,6 +187,21 @@ def answer_question(question: str, context: dict, lang: str = "en") -> dict:
         if key in q:
             return {"answer": texts[l], "source": "template", "confidence": 0.9}
 
+    # ── AI-enhanced fallback: try provider if configured ──
+    from siteveriq.ai_provider import is_configured, ask as ai_ask
+    if is_configured():
+        ctx_text = ""
+        findings = context.get("findings", [])
+        if findings:
+            top = _top_issues(findings, 5)
+            ctx_text = "\n".join(
+                f"- [{f.get('severity','info')}] {f.get('text',{}).get('en',{}).get('title', f.get('kind',''))}"
+                for f in top
+            )
+        result = ai_ask(question, context=ctx_text, lang=lang)
+        if result:
+            return result
+
     fallback = TEMPLATES["fallback"][l]
     kind_example = "missing-hsts"
     if context.get("findings"):
@@ -196,14 +211,66 @@ def answer_question(question: str, context: dict, lang: str = "en") -> dict:
 
 def answer_general(question: str, lang: str = "en") -> dict:
     """Answer a general security question without scan context."""
-    return answer_question(question, {}, lang)
+    from siteveriq.ai_provider import is_configured, ask as ai_ask
+    result = answer_question(question, {}, lang)
+    if result["confidence"] <= 0.3 and is_configured():
+        ai_result = ai_ask(question, lang=lang)
+        if ai_result:
+            return ai_result
+    return result
+
+
+def answer_comparison(question: str, comparison_data: dict, lang: str = "en") -> dict:
+    """Answer a 'what changed since last scan?' question using comparison data."""
+    l = lang if lang in ("en", "ar") else "en"
+    summary = comparison_data.get("summary", {})
+    score = comparison_data.get("score_change", {})
+    text = comparison_data.get("text", {})
+
+    if l == "en":
+        lines = [
+            text.get("headline", "Here's what changed since the last scan:"),
+            "",
+            f"**New issues:** {summary.get('new_issues', 0)}",
+            f"**Resolved:** {summary.get('resolved_issues', 0)}",
+            f"**Persisted:** {summary.get('persisted_issues', 0)}",
+            f"**Got worse:** {summary.get('regressed_issues', 0)}",
+            f"**Improved:** {summary.get('improved_issues', 0)}",
+        ]
+        overall = score.get("overall", {})
+        delta = overall.get("delta", 0)
+        if delta > 0:
+            lines.append(f"\nOverall score improved by **{delta}** points.")
+        elif delta < 0:
+            lines.append(f"\nOverall score dropped by **{abs(delta)}** points.")
+        else:
+            lines.append("\nOverall score unchanged.")
+    else:
+        lines = [
+            text.get("headline", "إليك ما تغير منذ الفحص الأخير:"),
+            "",
+            f"**مشاكل جديدة:** {summary.get('new_issues', 0)}",
+            f"**تم حلها:** {summary.get('resolved_issues', 0)}",
+            f"**مستمرة:** {summary.get('persisted_issues', 0)}",
+            f"**أسوأ:** {summary.get('regressed_issues', 0)}",
+            f"**تحسنت:** {summary.get('improved_issues', 0)}",
+        ]
+        overall = score.get("overall", {})
+        delta = overall.get("delta", 0)
+        if delta > 0:
+            lines.append(f"\nالنتيجة الإجمالية تحسنت بـ **{delta}** نقطة.")
+        elif delta < 0:
+            lines.append(f"\nالنتيجة الإجمالية انخفضت بـ **{abs(delta)}** نقطة.")
+        else:
+            lines.append("\nالنتيجة الإجمالية لم تتغير.")
+
+    return {"answer": "\n".join(lines), "source": "template", "confidence": 0.9}
 
 
 def answer_with_history(question: str, history: list[dict], context: dict, lang: str = "en") -> dict:
     """Answer considering conversation history (for multi-turn chat)."""
     if history:
         last_q = history[-1].get("question", "")
-        last_a = history[-1].get("answer", "")
         if any(w in question.lower() for w in ["more", "أكثر", "detail", "تفصيل", "elaborate", "وضّح"]):
             combined_q = f"{last_q} {question}"
             return answer_question(combined_q, context, lang)

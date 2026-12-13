@@ -433,6 +433,11 @@ export const api = {
     monitor_id: string; domain: string; total_alerts: number; open_alerts: number;
     events: { type: string; at: number; key?: string; severity?: string; status?: string; by?: string; note?: string; trigger?: string; response_ms?: number; http_status?: number; params?: Record<string, unknown> }[];
   }>(`/api/monitors/${encodeURIComponent(mid)}/timeline`),
+  vulnerabilities: (runId: string) => request<{
+    technologies: { name: string; version: string; ecosystem: string; source: string }[];
+    vulnerabilities: { technology: string; ecosystem: string; count: number; vulnerabilities: { id: string; cve: string | null; summary: string; severity: string; cvss_score: number | null; references: string[] }[] }[];
+    total_vulns: number; high_count: number; medium_count: number; low_count: number;
+  }>(`/api/runs/${encodeURIComponent(runId)}/vulnerabilities`),
 };
 
 export const ACTIVE = new Set(["queued", "running"]);

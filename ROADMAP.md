@@ -58,7 +58,7 @@
 - [ ] AI-enhanced natural language explanations (needs AI provider)
 - [ ] Provider-agnostic (Anthropic, OpenAI, Google) — infrastructure ready
 
-## Phase 5: Enhanced Monitoring (Engine 05) ✅ (Partial)
+## Phase 5: Enhanced Monitoring (Engine 05) ✅
 
 **Goal:** Real background monitoring infrastructure.
 
@@ -71,7 +71,11 @@
 - [x] 11 enhanced monitoring tests
 - [x] Incident timeline API endpoint (chronological event aggregation)
 - [x] Incident timeline UI (collapsible section on monitor detail page)
-- [ ] Dependency vulnerability tracking (via public CVE databases)
+- [x] Dependency vulnerability tracking (via OSV.dev public CVE database)
+  - vuln_tracker.py: tech extraction from Server/X-Powered-By, OSV.dev API
+  - API: /api/runs/{id}/vulnerabilities
+  - Frontend: collapsible vuln section on run detail page
+  - 12 unit tests
 
 ## Phase 6: AI Security Assistant (Engine 07) ✅
 
@@ -88,8 +92,14 @@
 - [x] Priority/fix-first recommendations and security rating assessment
 - [x] Chatbot UI page (/assistant) with scan context selector
 - [x] 17 chatbot API tests
-- [ ] AI-enhanced free-form Q&A (needs AI provider)
-- [ ] Historical comparison ("what changed since last scan?")
+- [x] AI-enhanced free-form Q&A (provider-agnostic: Anthropic/OpenAI/Google)
+  - ai_provider.py: env-var config, graceful fallback, 200-word security owl persona
+  - Integrated as fallback in assistant.py answer_question() and answer_general()
+  - 8 unit tests
+- [x] Historical comparison in chatbot ("what changed since last scan?")
+  - answer_comparison() generates bilingual summaries from comparison data
+  - Chatbot detects "what changed" intent and auto-compares with previous run
+  - 3 unit tests
 
 ## Dashboard & Navigation
 

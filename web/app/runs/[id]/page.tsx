@@ -296,6 +296,8 @@ export default function RunPage() {
         </section>
       )}
 
+      {!active && <VulnSection runId={run.id} />}
+
       {!active && historyRuns.length > 0 && (
         <section data-testid="history-compare" style={{ marginBlock: 24 }}>
           <h2>{t("history")}</h2>
@@ -367,6 +369,71 @@ function RunTimeline({ run, active, picked, onPick, lang }: {
       <EvidenceViewer step={steps.find((s) => s.idx === selected) ?? null} findings={findings}
         src={(n) => api.artifactUrl(run.id, n)} />
     </>
+  );
+}
+
+function VulnSection({ runId }: { runId: string }) {
+  const { t, lang } = usePrefs();
+  const [data, setData] = useState<{
+    technologies: { name: string; version: string; source: string }[];
+    vulnerabilities: { technology: string; count: number; vulnerabilities: { id: string; cve: string | null; summary: string; severity: string; cvss_score: number | null; references: string[] }[] }[];
+    total_vulns: number; high_count: number; medium_count: number; low_count: number;
+  } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (open && !data && !loading) {
+      setLoading(true);
+      api.vulnerabilities(runId).then(setData).catch(() => setData(null)).finally(() => setLoading(false));
+    }
+  }, [open, data, loading, runId]);
+
+  return (
+    <section data-testid="vuln-section" style={{ marginBlock: 24 }}>
+      <button type="button" className="button secondary" onClick={() => setOpen(!open)}>
+        {open ? "▼" : "▶"} {t("vulnCheck")}
+      </button>
+      {open && (
+        loading ? <p className="muted" style={{ marginTop: 8 }}>Checking vulnerabilities…</p> :
+        data && data.technologies.length === 0 ? (
+          <p className="help" style={{ marginTop: 8 }}>{t("vulnNoTech")}</p>
+        ) : data && data.total_vulns === 0 ? (
+          <p className="help" style={{ marginTop: 8 }}>{t("vulnClean")}</p>
+        ) : data ? (
+          <div style={{ marginTop: 8 }}>
+            <p style={{ fontWeight: 600 }}>
+              {data.total_vulns} {lang === "ar" ? "ثغرة معروفة" : "known vulnerabilities"} ({data.high_count} high, {data.medium_count} medium, {data.low_count} low)
+            </p>
+            {data.vulnerabilities.map((group) => (
+              <details key={group.technology} style={{ marginTop: 8 }}>
+                <summary style={{ cursor: "pointer", fontWeight: 600 }}>
+                  {group.technology} — {group.count} {lang === "ar" ? "ثغرة" : "vulns"}
+                </summary>
+                <ul style={{ listStyle: "none", padding: 0, margin: "4px 0" }}>
+                  {group.vulnerabilities.map((v) => (
+                    <li key={v.id} style={{ padding: "4px 0", borderBottom: "1px solid var(--border)", fontSize: "0.85rem" }}>
+                      <span className={`badge sev-${v.severity}`}>{v.severity}</span>{" "}
+                      <strong>{v.cve || v.id}</strong>
+                      {v.cvss_score !== null && <span style={{ opacity: 0.6 }}> (CVSS {v.cvss_score})</span>}
+                      <br />
+                      <span style={{ opacity: 0.8 }}>{v.summary}</span>
+                      {v.references.length > 0 && (
+                        <span style={{ marginInlineStart: 8 }}>
+                          {v.references.slice(0, 1).map((url, i) => (
+                            <a key={i} href={url} target="_blank" rel="noopener" style={{ fontSize: "0.75rem" }}>ref</a>
+                          ))}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ))}
+          </div>
+        ) : null
+      )}
+    </section>
   );
 }
 

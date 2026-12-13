@@ -1,6 +1,6 @@
 """Tests for the assistant chatbot API and enhanced assistant module."""
 
-from siteveriq.assistant import answer_question, answer_general, answer_with_history
+from siteveriq.assistant import answer_question, answer_general, answer_with_history, answer_comparison
 
 
 class TestAnswerQuestion:
@@ -102,3 +102,36 @@ class TestAnswerWithHistory:
     def test_no_history(self):
         r = answer_with_history("what is ssl?", [], {}, "en")
         assert "SSL" in r["answer"] or "TLS" in r["answer"]
+
+
+class TestAnswerComparison:
+    def test_en(self):
+        comp = {
+            "summary": {"new_issues": 3, "resolved_issues": 1, "persisted_issues": 5, "regressed_issues": 0, "improved_issues": 2},
+            "score_change": {"overall": {"old": 70, "new": 75, "delta": 5}},
+            "text": {"headline": "Improved since last scan"},
+        }
+        r = answer_comparison("what changed?", comp, "en")
+        assert "New issues" in r["answer"]
+        assert "3" in r["answer"]
+        assert "improved" in r["answer"].lower()
+        assert r["confidence"] == 0.9
+
+    def test_ar(self):
+        comp = {
+            "summary": {"new_issues": 2, "resolved_issues": 0, "persisted_issues": 3, "regressed_issues": 1, "improved_issues": 0},
+            "score_change": {"overall": {"old": 80, "new": 72, "delta": -8}},
+            "text": {"headline": "تراجع"},
+        }
+        r = answer_comparison("ايه اللي اتغير?", comp, "ar")
+        assert "جديدة" in r["answer"]
+        assert "انخفضت" in r["answer"]
+
+    def test_no_change(self):
+        comp = {
+            "summary": {"new_issues": 0, "resolved_issues": 0, "persisted_issues": 5, "regressed_issues": 0, "improved_issues": 0},
+            "score_change": {"overall": {"old": 80, "new": 80, "delta": 0}},
+            "text": {"headline": "No changes"},
+        }
+        r = answer_comparison("what changed?", comp, "en")
+        assert "unchanged" in r["answer"].lower()
