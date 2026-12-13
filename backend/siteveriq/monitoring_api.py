@@ -400,3 +400,57 @@ def register_monitoring_routes(app: FastAPI, d: MonitoringDeps, service: Monitor
                                                       time.time()):
             raise HTTPException(409, f"Cannot {action} a recommendation that is {rec['status']}.")
         return detail(own(rec["monitor_id"], p))
+
+    @app.get("/api/monitors/{mid}/timeline")
+    def incident_timeline(mid: str, limit: int = 50, p=Depends(d.current)):
+        m = own(mid, p)
+        alerts = db.recent_alerts(m["org_id"], mid, limit)
+        checks = db.monitor_checks(m["org_id"], mid, limit)
+        recs = db.recommendations(m["org_id"], mid)
+
+        events: list[dict] = []
+
+        for a in alerts:
+            events.append({
+                "type": "alert_opened",
+                "at": a.get("opened_at"),
+                "key": a.get("key"),
+                "severity": a.get("severity"),
+                "params": a.get("params", {}),
+            })
+            if a.get("resolved_at"):
+                events.append({
+                    "type": "alert_resolved",
+                    "at": a.get("resolved_at"),
+                    "key": a.get("key"),
+                })
+
+        for r in recs:
+            for entry in r.get("log", []):
+                events.append({
+                    "type": f"rec_{entry.get('action', 'unknown')}",
+                    "at": entry.get("at"),
+                    "key": r.get("key"),
+                    "by": entry.get("by"),
+                    "note": entry.get("note"),
+                })
+
+        for c in checks:
+            if c.get("status") in ("critical", "degraded"):
+                events.append({
+                    "type": "check_problem",
+                    "at": c.get("at"),
+                    "status": c.get("status"),
+                    "trigger": c.get("trigger"),
+                    "response_ms": c.get("response_ms"),
+                    "http_status": c.get("http_status"),
+                })
+
+        events.sort(key=lambda e: e.get("at") or 0, reverse=True)
+        return {
+            "monitor_id": mid,
+            "domain": m["domain"],
+            "events": events[:limit],
+            "total_alerts": len(alerts),
+            "open_alerts": sum(1 for a in alerts if not a.get("resolved_at")),
+        }

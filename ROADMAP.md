@@ -69,8 +69,9 @@
 - [x] Response time baseline with EMA tracking
 - [x] Email notifications for header drift and performance regression
 - [x] 11 enhanced monitoring tests
+- [x] Incident timeline API endpoint (chronological event aggregation)
+- [x] Incident timeline UI (collapsible section on monitor detail page)
 - [ ] Dependency vulnerability tracking (via public CVE databases)
-- [ ] Incident timeline view
 
 ## Phase 6: AI Security Assistant (Engine 07) ✅
 
@@ -82,8 +83,19 @@
 - [x] Scan summary generation
 - [x] Bilingual (EN/AR) chat responses
 - [x] 8 assistant-specific tests
+- [x] Standalone chatbot API (/api/assistant/chat) with multi-turn conversation support
+- [x] Expanded security knowledge base (11 concepts, 30+ aliases)
+- [x] Priority/fix-first recommendations and security rating assessment
+- [x] Chatbot UI page (/assistant) with scan context selector
+- [x] 17 chatbot API tests
 - [ ] AI-enhanced free-form Q&A (needs AI provider)
 - [ ] Historical comparison ("what changed since last scan?")
+
+## Dashboard & Navigation
+
+- [x] Dashboard stats API (/api/dashboard) — run counts, severity/engine breakdowns, recent runs
+- [x] Dashboard overview page (/dashboard) with stat cards, severity bar, recent runs table
+- [x] Navigation links for Assistant and Dashboard in Shell sidebar
 
 ## Frontend: Engine Display & UI ✅
 

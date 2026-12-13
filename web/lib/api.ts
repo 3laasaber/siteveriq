@@ -419,6 +419,20 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ question, lang, finding_fingerprint: findingFp }),
     }),
+  assistantChatStandalone: (body: { question: string; lang: string; run_id?: string; history?: unknown[]; finding_fingerprint?: string }) =>
+    request<{ answer: string; source: string; confidence: number }>("/api/assistant/chat", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  dashboard: () => request<{
+    total_runs: number; completed_runs: number; total_findings_last_10: number;
+    severity_breakdown: Record<string, number>; engine_breakdown: Record<string, number>;
+    recent_runs: { id: string; target: string; status: string; created_at: number; finding_count: number | null }[];
+  }>("/api/dashboard"),
+  monitorTimeline: (mid: string) => request<{
+    monitor_id: string; domain: string; total_alerts: number; open_alerts: number;
+    events: { type: string; at: number; key?: string; severity?: string; status?: string; by?: string; note?: string; trigger?: string; response_ms?: number; http_status?: number; params?: Record<string, unknown> }[];
+  }>(`/api/monitors/${encodeURIComponent(mid)}/timeline`),
 };
 
 export const ACTIVE = new Set(["queued", "running"]);

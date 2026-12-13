@@ -36,6 +36,20 @@ function alertDetail(a: MonitorAlert, t: (k: string) => string, lang: string): s
   return "";
 }
 
+type TimelineEvent = {
+  type: string;
+  at: number;
+  key?: string;
+  severity?: string;
+  status?: string;
+  by?: string;
+  note?: string;
+  trigger?: string;
+  response_ms?: number;
+  http_status?: number;
+  params?: Record<string, unknown>;
+};
+
 export default function MonitorPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -46,6 +60,8 @@ export default function MonitorPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [intervals, setIntervals] = useState<number[]>([15, 30, 60, 360, 1440]);
+  const [timeline, setTimeline] = useState<TimelineEvent[] | null>(null);
+  const [showTimeline, setShowTimeline] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -61,6 +77,14 @@ export default function MonitorPage() {
     load();
     api.monitors().then((r) => setIntervals(r.intervals), () => undefined);
   }, [load]);
+
+  useEffect(() => {
+    if (showTimeline && !timeline) {
+      api.monitorTimeline(id)
+        .then((r) => setTimeline(r?.events ?? []))
+        .catch(() => setTimeline([]));
+    }
+  }, [showTimeline, timeline, id]);
 
   async function run(label: string, fn: () => Promise<MonitorDetail | void>) {
     setBusy(label);
@@ -265,8 +289,50 @@ export default function MonitorPage() {
         </div>
       </section>
 
+      <section className="card" style={{ ["--i" as string]: 4 }} aria-labelledby="timeline-title">
+        <h2 id="timeline-title">
+          <button type="button" className="button secondary" style={{ marginInlineStart: "0.5rem", fontSize: "0.8rem" }}
+            onClick={() => setShowTimeline(!showTimeline)}>
+            {showTimeline ? "▼" : "▶"} {t("incidentTimeline")}
+          </button>
+        </h2>
+        {showTimeline && (
+          timeline === null ? <p className="muted">Loading…</p> : timeline.length === 0 ? (
+            <p className="empty">{t("timelineEmpty")}</p>
+          ) : (
+            <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+              {timeline.slice(0, 30).map((e, i) => (
+                <li key={i} style={{
+                  padding: "0.4rem 0",
+                  borderBottom: "1px solid var(--border)",
+                  fontSize: "0.85rem",
+                  display: "flex",
+                  gap: "0.5rem",
+                  alignItems: "baseline",
+                }}>
+                  <span style={{ opacity: 0.6, minWidth: 100 }}>{e.at ? formatTime(e.at, lang) : "—"}</span>
+                  <span style={{
+                    padding: "1px 6px",
+                    borderRadius: 4,
+                    fontSize: "0.75rem",
+                    background: e.type === "alert_opened" ? "#ef444420" : e.type === "alert_resolved" ? "#22c55e20" : "#f59e0b20",
+                    color: e.type === "alert_opened" ? "#ef4444" : e.type === "alert_resolved" ? "#22c55e" : "#f59e0b",
+                  }}>
+                    {e.type.replace(/_/g, " ")}
+                  </span>
+                  <span>{e.key ?? ""}</span>
+                  {e.severity && <Sev s={e.severity} />}
+                  {e.by && <span style={{ opacity: 0.6 }}>by {e.by}</span>}
+                  {e.note && <span style={{ fontStyle: "italic", opacity: 0.7 }}>"{e.note}"</span>}
+                </li>
+              ))}
+            </ul>
+          )
+        )}
+      </section>
+
       {d.latest && (
-        <section className="card" style={{ ["--i" as string]: 4 }} aria-labelledby="obs-title">
+        <section className="card" style={{ ["--i" as string]: 5 }} aria-labelledby="obs-title">
           <h2 id="obs-title">{t("mon.observed")}</h2>
           <p className="help">
             {t("mon.observedHelp")} <span dir="ltr" className="mono">GET {d.latest.http.url}</span>

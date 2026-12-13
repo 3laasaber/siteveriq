@@ -800,6 +800,74 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             raise HTTPException(404, "Artifact not found.")
         return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
 
+    # ── Standalone chatbot (no run required) ──────────────────────────
+    @app.post("/api/assistant/chat")
+    async def assistant_chat_standalone(request: Request, p: Principal = Depends(current)):
+        body = await request.json()
+        question = body.get("question", "")
+        lang = body.get("lang", "en")
+        history = body.get("history", [])
+        run_id = body.get("run_id")
+
+        from siteveriq.assistant import answer_question, answer_general, answer_with_history
+
+        if run_id:
+            run = run_for(run_id, p)
+            findings = db.findings(run_id)
+            finding_fp = body.get("finding_fingerprint")
+            ctx: dict = {"findings": findings, "run": run}
+            if finding_fp:
+                match = next((f for f in findings if f["fingerprint"] == finding_fp), None)
+                if match:
+                    ctx["finding"] = match
+            if history:
+                result = answer_with_history(question, history, ctx, lang)
+            else:
+                result = answer_question(question, ctx, lang)
+        elif history:
+            result = answer_with_history(question, history, {}, lang)
+        else:
+            result = answer_general(question, lang)
+
+        return result
+
+    # ── Dashboard stats ───────────────────────────────────────────────
+    @app.get("/api/dashboard")
+    def dashboard_stats(p: Principal = Depends(current)):
+        runs = db.list_runs(p.org_id, limit=100)
+        completed = [r for r in runs if r["status"] == "completed"]
+        total_findings = 0
+        severity_counts: dict[str, int] = {}
+        engine_counts: dict[str, int] = {}
+        for r in completed[:10]:
+            findings = db.findings(r["id"])
+            total_findings += len(findings)
+            for f in findings:
+                sev = f.get("severity", "info")
+                severity_counts[sev] = severity_counts.get(sev, 0) + 1
+                ev = f.get("evidence", {})
+                eng = ev.get("engine", "unknown")
+                engine_counts[eng] = engine_counts.get(eng, 0) + 1
+
+        recent_runs = []
+        for r in runs[:5]:
+            recent_runs.append({
+                "id": r["id"],
+                "target": r.get("target"),
+                "status": r["status"],
+                "created_at": r.get("created_at"),
+                "finding_count": len(db.findings(r["id"])) if r["status"] == "completed" else None,
+            })
+
+        return {
+            "total_runs": len(runs),
+            "completed_runs": len(completed),
+            "total_findings_last_10": total_findings,
+            "severity_breakdown": severity_counts,
+            "engine_breakdown": engine_counts,
+            "recent_runs": recent_runs,
+        }
+
     return app
 
 

@@ -24,6 +24,8 @@ const NAV = [
   { href: "/runs", key: "runs", primary: true },
   { href: "/runs/new", key: "newRun", primary: true },
   { href: "/monitoring", key: "monitoring", primary: true },
+  { href: "/assistant", key: "chatbot", primary: false },
+  { href: "/dashboard", key: "dashboard", primary: false },
   { href: "/domains", key: "domains", primary: false },
   { href: "/team", key: "team", primary: false },
   { href: "/billing", key: "billing", primary: false },
