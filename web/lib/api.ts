@@ -445,6 +445,52 @@ export const api = {
     vulnerabilities: { technology: string; ecosystem: string; count: number; vulnerabilities: { id: string; cve: string | null; summary: string; severity: string; cvss_score: number | null; references: string[] }[] }[];
     total_vulns: number; high_count: number; medium_count: number; low_count: number;
   }>(`/api/runs/${encodeURIComponent(runId)}/vulnerabilities`),
+
+  // Phase 4: Schedules
+  schedules: () => request<{ schedules: Schedule[] }>("/api/schedules"),
+  createSchedule: (body: { domain: string; cron_expr: string; scan_config?: Record<string, unknown> }) =>
+    request<Schedule>("/api/schedules", { method: "POST", body: JSON.stringify(body) }),
+  deleteSchedule: async (id: string) => {
+    const res = await fetch(`/api/schedules/${encodeURIComponent(id)}`, {
+      method: "DELETE", credentials: "same-origin", headers: { "X-Requested-With": "siteveriq" },
+    });
+    if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);
+  },
+
+  // Phase 4: Audit log
+  auditLog: (params?: { action?: string; limit?: number; offset?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.action) qs.set("action", params.action);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset) qs.set("offset", String(params.offset));
+    return request<{ events: AuditEvent[]; count: number }>(`/api/audit?${qs}`);
+  },
+
+  // Phase 4: Queue status
+  queueStatus: () => request<{ active: number; max_concurrent: number; org_active: number; max_per_org: number }>("/api/queue"),
+};
+
+export type Schedule = {
+  id: string;
+  org_id: string;
+  domain: string;
+  cron_expr: string;
+  next_run: number;
+  enabled: boolean;
+  scan_config: Record<string, unknown>;
+  created_at: number;
+};
+
+export type AuditEvent = {
+  id: string;
+  action: string;
+  org_id: string;
+  user_id: string | null;
+  resource_type: string | null;
+  resource_id: string | null;
+  detail: string | null;
+  ip: string | null;
+  created_at: number;
 };
 
 export const ACTIVE = new Set(["queued", "running"]);

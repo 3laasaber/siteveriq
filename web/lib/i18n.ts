@@ -562,6 +562,24 @@ const en = {
   "defense.moderate": "Moderate",
   "defense.significant": "Significant",
   "defense.codeExamples": "Code examples",
+  // Phase 4: Schedules
+  "schedules": "Scheduled Scans",
+  "schedules.empty": "No scheduled scans yet.",
+  "schedules.add": "Add Schedule",
+  "schedules.domain": "Domain",
+  "schedules.interval": "Interval",
+  "schedules.nextRun": "Next Run",
+  "schedules.delete": "Delete",
+  "schedules.confirmDelete": "Delete this schedule?",
+  // Phase 4: Audit
+  "audit": "Audit Log",
+  "audit.empty": "No audit events yet.",
+  "audit.action": "Action",
+  "audit.user": "User",
+  "audit.resource": "Resource",
+  "audit.detail": "Detail",
+  "audit.time": "Time",
+  "audit.loadMore": "Load more",
 };
 
 export type Key = keyof typeof en;
@@ -1126,6 +1144,22 @@ const ar: Record<Key, string> = {
   "defense.moderate": "متوسط",
   "defense.significant": "كبير",
   "defense.codeExamples": "أمثلة كود",
+  "schedules": "الفحوصات المجدولة",
+  "schedules.empty": "لا توجد فحوصات مجدولة بعد.",
+  "schedules.add": "إضافة جدول",
+  "schedules.domain": "النطاق",
+  "schedules.interval": "الفترة",
+  "schedules.nextRun": "التشغيل التالي",
+  "schedules.delete": "حذف",
+  "schedules.confirmDelete": "حذف هذا الجدول؟",
+  "audit": "سجل التدقيق",
+  "audit.empty": "لا توجد أحداث تدقيق بعد.",
+  "audit.action": "الإجراء",
+  "audit.user": "المستخدم",
+  "audit.resource": "المورد",
+  "audit.detail": "التفاصيل",
+  "audit.time": "الوقت",
+  "audit.loadMore": "تحميل المزيد",
 };
 
 export const dictionaries: Record<Lang, Record<Key, string>> = { en, ar };
