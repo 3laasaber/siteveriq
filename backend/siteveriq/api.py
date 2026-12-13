@@ -898,6 +898,48 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         from siteveriq.vuln_tracker import check_dependencies
         return check_dependencies(findings)
 
+    # ── Phase 4: Audit log ─────────────────────────────────────────
+    @app.get("/api/audit")
+    def audit_log(
+        action: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+        p: Principal = Depends(current),
+    ):
+        from siteveriq import audit
+        events = audit.query(p.org_id, action=action, limit=min(limit, 200), offset=offset)
+        return {"events": events, "count": len(events)}
+
+    # ── Phase 4: Scan schedules ──────────────────────────────────
+    @app.get("/api/schedules")
+    def list_schedules(p: Principal = Depends(current)):
+        from siteveriq import scheduler
+        return {"schedules": scheduler.list_schedules(p.org_id)}
+
+    @app.post("/api/schedules")
+    async def create_schedule(request: Request, p: Principal = Depends(current)):
+        from siteveriq import scheduler, audit
+        body = await request.json()
+        domain = body.get("domain", "")
+        cron_expr = body.get("cron_expr", "every 24h")
+        scan_config = body.get("scan_config", {})
+        if not domain:
+            raise HTTPException(400, "domain required")
+        s = scheduler.create_schedule(p.org_id, domain, cron_expr, scan_config)
+        audit.log_event(audit.SETTINGS_CHANGED, org_id=p.org_id, user_id=p.user_id,
+                        resource_type="schedule", resource_id=s["id"], detail=f"created for {domain}")
+        return s
+
+    @app.delete("/api/schedules/{schedule_id}")
+    def delete_schedule(schedule_id: str, p: Principal = Depends(current)):
+        from siteveriq import scheduler, audit
+        ok = scheduler.delete_schedule(schedule_id, p.org_id)
+        if not ok:
+            raise HTTPException(404, "schedule not found")
+        audit.log_event(audit.SETTINGS_CHANGED, org_id=p.org_id, user_id=p.user_id,
+                        resource_type="schedule", resource_id=schedule_id, detail="deleted")
+        return {"ok": True}
+
     return app
 
 
