@@ -707,8 +707,11 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     def defense(run_id: str, p: Principal = Depends(current)):
         run_for(run_id, p)
         from siteveriq.defense import generate_recommendations
+        from siteveriq.remediation import get_snippets
         findings = db.findings(run_id)
         recs = generate_recommendations(findings)
+        for rec in recs:
+            rec["snippets"] = get_snippets(rec["id"])
         return {"recommendations": recs, "count": len(recs)}
 
     @app.get("/api/runs/{run_id}/intelligence")
@@ -780,6 +783,9 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             "resolved_issues": len(result["resolved"]),
             "regressed_issues": len(result["regressed"]),
             "improved_issues": len(result["improved"]),
+            "new_findings": result["new"][:20],
+            "resolved_findings": result["resolved"][:20],
+            "regressed_findings": result["regressed"][:20],
         }
 
     @app.get("/api/runs/{run_id}/history")

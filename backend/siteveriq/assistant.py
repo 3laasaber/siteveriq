@@ -203,7 +203,7 @@ def answer_question(question: str, context: dict, lang: str = "en") -> dict:
             return result
 
     fallback = TEMPLATES["fallback"][l]
-    kind_example = "missing-hsts"
+    kind_example = "missing_hsts"
     if context.get("findings"):
         kind_example = context["findings"][0].get("kind", kind_example)
     return {"answer": fallback.format(kind=kind_example), "source": "template", "confidence": 0.3}

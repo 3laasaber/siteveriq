@@ -2,7 +2,7 @@
 from siteveriq.assistant import answer_question
 
 
-def _finding(kind="missing-hsts", severity="high"):
+def _finding(kind="missing_hsts", severity="high"):
     return {
         "kind": kind,
         "severity": severity,

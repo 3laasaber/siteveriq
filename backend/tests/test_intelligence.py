@@ -52,18 +52,18 @@ def test_prioritize_security_over_performance():
 
 def test_prioritize_severity():
     findings = [
-        _finding("missing-referrer-policy", "low", engine="security"),
-        _finding("missing-hsts", "high", engine="security"),
+        _finding("missing_referrer_policy", "low", engine="security"),
+        _finding("missing_hsts", "high", engine="security"),
     ]
     ranked = prioritize_findings(findings)
-    assert ranked[0]["kind"] == "missing-hsts"
+    assert ranked[0]["kind"] == "missing_hsts"
 
 
 def test_executive_summary():
     findings = [
-        _finding("missing-hsts", "high"),
-        _finding("missing-csp", "high"),
-        _finding("lcp-slow", "medium", "performance"),
+        _finding("missing_hsts", "high"),
+        _finding("missing_csp", "high"),
+        _finding("lcp_slow", "medium", "performance"),
     ]
     corrs = correlate_findings(findings)
     summary = generate_executive_summary(findings, corrs)

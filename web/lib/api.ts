@@ -59,6 +59,12 @@ export type Step = {
 };
 
 export type RunEvent = { seq: number; at: number; level: string; message: string; data: Record<string, unknown> };
+export type CodeSnippet = {
+  technology: string;
+  language: string;
+  code: string;
+};
+
 export type DefenseRec = {
   id: string;
   priority: number;
@@ -67,6 +73,7 @@ export type DefenseRec = {
   impact: "high" | "medium" | "low";
   text: Partial<Record<"en" | "ar", { title: string; detail: string }>>;
   finding_kind: string;
+  snippets?: CodeSnippet[];
 };
 
 export type Engine = "functional" | "security" | "performance";

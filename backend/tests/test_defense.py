@@ -8,9 +8,9 @@ def _finding(kind: str, severity: str = "medium") -> dict:
 
 def test_generates_recommendations_from_findings():
     findings = [
-        _finding("missing-hsts", "high"),
-        _finding("missing-csp", "high"),
-        _finding("cookie-no-secure", "medium"),
+        _finding("missing_hsts", "high"),
+        _finding("missing_csp", "high"),
+        _finding("cookie_no_secure", "medium"),
     ]
     recs = generate_recommendations(findings)
     assert len(recs) == 3
@@ -20,16 +20,16 @@ def test_generates_recommendations_from_findings():
 
 
 def test_deduplicates_same_kind():
-    findings = [_finding("missing-hsts"), _finding("missing-hsts")]
+    findings = [_finding("missing_hsts"), _finding("missing_hsts")]
     recs = generate_recommendations(findings)
     assert len(recs) == 1
 
 
 def test_sorts_by_priority_then_effort():
     findings = [
-        _finding("dom-too-deep", "low"),        # low priority, significant effort
-        _finding("missing-hsts", "high"),        # high priority, quick effort
-        _finding("lcp-slow", "medium"),          # medium priority, moderate effort
+        _finding("dom_too_deep", "low"),        # low priority, significant effort
+        _finding("missing_hsts", "high"),        # high priority, quick effort
+        _finding("lcp_slow", "medium"),          # medium priority, moderate effort
     ]
     recs = generate_recommendations(findings)
     assert recs[0]["id"] == "rec-hsts"           # high priority, quick
@@ -49,9 +49,9 @@ def test_unknown_kinds_ignored():
 
 def test_performance_findings_included():
     findings = [
-        _finding("lcp-slow", "high"),
-        _finding("cls-high", "medium"),
-        _finding("image-unoptimized", "low"),
+        _finding("lcp_slow", "high"),
+        _finding("cls_high", "medium"),
+        _finding("image_unoptimized", "low"),
     ]
     recs = generate_recommendations(findings)
     ids = {r["id"] for r in recs}
@@ -61,7 +61,7 @@ def test_performance_findings_included():
 
 
 def test_all_recommendation_fields_present():
-    findings = [_finding("missing-csp", "high")]
+    findings = [_finding("missing_csp", "high")]
     recs = generate_recommendations(findings)
     rec = recs[0]
     assert "id" in rec

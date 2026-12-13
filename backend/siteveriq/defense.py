@@ -8,7 +8,7 @@ PRIORITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 # Each template: {id, title_en, title_ar, detail_en, detail_ar, effort, impact}
 RECOMMENDATIONS: dict[str, dict] = {
     # --- Security: Headers ---
-    "missing-hsts": {
+    "missing_hsts": {
         "id": "rec-hsts",
         "title_en": "Enable HSTS (HTTP Strict Transport Security)",
         "title_ar": "تفعيل HSTS (أمان النقل الصارم)",
@@ -17,7 +17,7 @@ RECOMMENDATIONS: dict[str, dict] = {
         "effort": "quick",
         "impact": "high",
     },
-    "missing-csp": {
+    "missing_csp": {
         "id": "rec-csp",
         "title_en": "Implement Content Security Policy",
         "title_ar": "تطبيق سياسة أمان المحتوى",
@@ -26,7 +26,7 @@ RECOMMENDATIONS: dict[str, dict] = {
         "effort": "moderate",
         "impact": "high",
     },
-    "missing-x-content-type": {
+    "missing_xcto": {
         "id": "rec-xcto",
         "title_en": "Add X-Content-Type-Options: nosniff",
         "title_ar": "أضف X-Content-Type-Options: nosniff",
@@ -35,7 +35,7 @@ RECOMMENDATIONS: dict[str, dict] = {
         "effort": "quick",
         "impact": "medium",
     },
-    "missing-x-frame": {
+    "missing_xfo": {
         "id": "rec-xframe",
         "title_en": "Add X-Frame-Options header",
         "title_ar": "أضف ترويسة X-Frame-Options",
@@ -44,7 +44,7 @@ RECOMMENDATIONS: dict[str, dict] = {
         "effort": "quick",
         "impact": "high",
     },
-    "missing-referrer-policy": {
+    "missing_referrer_policy": {
         "id": "rec-refpol",
         "title_en": "Set a Referrer-Policy header",
         "title_ar": "اضبط ترويسة Referrer-Policy",
@@ -53,7 +53,7 @@ RECOMMENDATIONS: dict[str, dict] = {
         "effort": "quick",
         "impact": "medium",
     },
-    "missing-permissions-policy": {
+    "missing_permissions_policy": {
         "id": "rec-permpol",
         "title_en": "Add Permissions-Policy header",
         "title_ar": "أضف ترويسة Permissions-Policy",
@@ -63,7 +63,7 @@ RECOMMENDATIONS: dict[str, dict] = {
         "impact": "medium",
     },
     # --- Security: Cookies ---
-    "cookie-no-secure": {
+    "cookie_no_secure": {
         "id": "rec-cookie-secure",
         "title_en": "Set Secure flag on all cookies",
         "title_ar": "اضبط علامة Secure على كل الكوكيز",
@@ -72,7 +72,7 @@ RECOMMENDATIONS: dict[str, dict] = {
         "effort": "quick",
         "impact": "high",
     },
-    "cookie-no-httponly": {
+    "cookie_no_httponly": {
         "id": "rec-cookie-httponly",
         "title_en": "Set HttpOnly flag on session cookies",
         "title_ar": "اضبط علامة HttpOnly على كوكيز الجلسة",
@@ -81,7 +81,7 @@ RECOMMENDATIONS: dict[str, dict] = {
         "effort": "quick",
         "impact": "high",
     },
-    "cookie-no-samesite": {
+    "cookie_no_samesite": {
         "id": "rec-cookie-samesite",
         "title_en": "Set SameSite attribute on cookies",
         "title_ar": "اضبط خاصية SameSite على الكوكيز",
@@ -91,7 +91,7 @@ RECOMMENDATIONS: dict[str, dict] = {
         "impact": "high",
     },
     # --- Security: TLS ---
-    "tls-cert-expiring-soon": {
+    "cert_expiring_soon": {
         "id": "rec-tls-renew",
         "title_en": "Renew TLS certificate before expiry",
         "title_ar": "جدّد شهادة TLS قبل انتهاء صلاحيتها",
@@ -101,7 +101,7 @@ RECOMMENDATIONS: dict[str, dict] = {
         "impact": "high",
     },
     # --- Security: Mixed content ---
-    "mixed-content": {
+    "mixed_content": {
         "id": "rec-mixed",
         "title_en": "Fix mixed content (HTTP resources on HTTPS page)",
         "title_ar": "أصلح المحتوى المختلط (موارد HTTP على صفحة HTTPS)",
@@ -111,7 +111,7 @@ RECOMMENDATIONS: dict[str, dict] = {
         "impact": "high",
     },
     # --- Security: Exposure ---
-    "sensitive-path-exposed": {
+    "sensitive_path_exposed": {
         "id": "rec-sensitive-path",
         "title_en": "Block access to sensitive paths",
         "title_ar": "امنع الوصول إلى المسارات الحساسة",
@@ -120,7 +120,7 @@ RECOMMENDATIONS: dict[str, dict] = {
         "effort": "quick",
         "impact": "high",
     },
-    "source-secret": {
+    "secret_in_source": {
         "id": "rec-source-secret",
         "title_en": "Remove secrets from page source",
         "title_ar": "أزل الأسرار من مصدر الصفحة",
@@ -130,7 +130,7 @@ RECOMMENDATIONS: dict[str, dict] = {
         "impact": "high",
     },
     # --- Security: Forms ---
-    "form-no-csrf": {
+    "form_no_csrf": {
         "id": "rec-csrf",
         "title_en": "Add CSRF protection to forms",
         "title_ar": "أضف حماية CSRF للنماذج",
@@ -139,7 +139,7 @@ RECOMMENDATIONS: dict[str, dict] = {
         "effort": "moderate",
         "impact": "high",
     },
-    "form-password-autocomplete": {
+    "password_autocomplete": {
         "id": "rec-autocomplete",
         "title_en": "Set autocomplete attribute on password fields",
         "title_ar": "اضبط خاصية autocomplete على حقول كلمة المرور",
@@ -149,7 +149,7 @@ RECOMMENDATIONS: dict[str, dict] = {
         "impact": "low",
     },
     # --- Performance ---
-    "lcp-slow": {
+    "lcp_slow": {
         "id": "rec-lcp",
         "title_en": "Optimize Largest Contentful Paint (LCP)",
         "title_ar": "حسّن أكبر رسم للمحتوى (LCP)",
@@ -158,7 +158,7 @@ RECOMMENDATIONS: dict[str, dict] = {
         "effort": "moderate",
         "impact": "high",
     },
-    "cls-high": {
+    "cls_high": {
         "id": "rec-cls",
         "title_en": "Reduce Cumulative Layout Shift (CLS)",
         "title_ar": "قلّل التحول التراكمي في التخطيط (CLS)",
@@ -167,7 +167,7 @@ RECOMMENDATIONS: dict[str, dict] = {
         "effort": "moderate",
         "impact": "high",
     },
-    "image-unoptimized": {
+    "image_unoptimized": {
         "id": "rec-images",
         "title_en": "Optimize images",
         "title_ar": "حسّن الصور",
@@ -176,7 +176,7 @@ RECOMMENDATIONS: dict[str, dict] = {
         "effort": "moderate",
         "impact": "medium",
     },
-    "resource-large": {
+    "resource_large": {
         "id": "rec-resources",
         "title_en": "Reduce large resource sizes",
         "title_ar": "قلّل حجم الموارد الكبيرة",
@@ -185,7 +185,7 @@ RECOMMENDATIONS: dict[str, dict] = {
         "effort": "moderate",
         "impact": "medium",
     },
-    "dom-too-deep": {
+    "dom_too_deep": {
         "id": "rec-dom",
         "title_en": "Simplify DOM structure",
         "title_ar": "بسّط بنية DOM",

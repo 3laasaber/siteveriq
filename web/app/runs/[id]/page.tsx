@@ -290,6 +290,21 @@ export default function RunPage() {
                   <h3 style={{ margin: 0 }}>{rec.text[lang]?.title ?? rec.text.en?.title}</h3>
                 </header>
                 <p>{rec.text[lang]?.detail ?? rec.text.en?.detail}</p>
+                {rec.snippets && rec.snippets.length > 0 && (
+                  <details style={{ marginTop: 8 }}>
+                    <summary style={{ cursor: "pointer", fontWeight: 500, fontSize: "0.85em" }}>
+                      {t("defense.codeExamples")} ({rec.snippets.length})
+                    </summary>
+                    <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
+                      {rec.snippets.map((s, si) => (
+                        <div key={si}>
+                          <span style={{ fontSize: "0.75em", fontWeight: 600, textTransform: "uppercase", opacity: 0.7 }}>{s.technology}</span>
+                          <pre style={{ margin: "4px 0", padding: 10, borderRadius: 6, background: "var(--bg-code, #1e1e2e)", color: "var(--fg-code, #cdd6f4)", fontSize: "0.8em", overflowX: "auto", whiteSpace: "pre-wrap" }}><code>{s.code}</code></pre>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                )}
               </li>
             ))}
           </ul>

@@ -561,6 +561,7 @@ const en = {
   "defense.quick": "Quick win",
   "defense.moderate": "Moderate",
   "defense.significant": "Significant",
+  "defense.codeExamples": "Code examples",
 };
 
 export type Key = keyof typeof en;
@@ -1124,6 +1125,7 @@ const ar: Record<Key, string> = {
   "defense.quick": "فوز سريع",
   "defense.moderate": "متوسط",
   "defense.significant": "كبير",
+  "defense.codeExamples": "أمثلة كود",
 };
 
 export const dictionaries: Record<Lang, Record<Key, string>> = { en, ar };
