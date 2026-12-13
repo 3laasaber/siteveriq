@@ -92,7 +92,7 @@
 - [x] Defense recommendations panel
 - [x] Owl Security Assistant chat widget (floating FAB)
 
-## Phase 7: Professional Reports ✅ (Partial)
+## Phase 7: Professional Reports ✅
 
 **Goal:** Exportable, professional assessment reports.
 
@@ -105,8 +105,10 @@
 - [x] Bilingual report (EN/AR with RTL)
 - [x] HTML escaping for XSS prevention in reports
 - [x] 9 report-specific tests
-- [ ] Evidence screenshots
-- [ ] Historical comparison
+- [x] Evidence screenshots embedded in professional reports
+- [x] Historical comparison (compare two runs of the same target)
+- [x] Comparison API endpoint + frontend UI with badges
+- [x] Run history panel (previous scans for the same target)
 
 ## Phase 8: Auto Defense (Engine 06) ✅
 

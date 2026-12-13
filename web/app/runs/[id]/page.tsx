@@ -26,6 +26,9 @@ export default function RunPage() {
   const [engineFilter, setEngineFilter] = useState<Engine | "all">("all");
   const [defenseRecs, setDefenseRecs] = useState<DefenseRec[]>([]);
   const [defenseLoaded, setDefenseLoaded] = useState(false);
+  const [historyRuns, setHistoryRuns] = useState<{ id: string; target: string; created_at: string; status: string }[]>([]);
+  const [comparison, setComparison] = useState<{ summary: any; score_change: any; text: any } | null>(null);
+  const [comparingWith, setComparingWith] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
@@ -54,6 +57,27 @@ export default function RunPage() {
     if (!run || ACTIVE.has(run.status) || defenseLoaded) return;
     api.defense(run.id).then((d) => { setDefenseRecs(d.recommendations); setDefenseLoaded(true); }).catch(() => {});
   }, [run, defenseLoaded]);
+
+  useEffect(() => {
+    if (!run || ACTIVE.has(run.status)) return;
+    fetch(`/api/runs/${run.id}/history`, { credentials: "include" })
+      .then((r) => r.json())
+      .then((d) => setHistoryRuns(d.runs || []))
+      .catch(() => {});
+  }, [run?.id, run?.status]);
+
+  async function compareWith(otherId: string) {
+    setComparingWith(otherId);
+    setComparison(null);
+    try {
+      const res = await fetch(`/api/runs/${id}/compare/${otherId}?lang=${lang}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Compare failed");
+      const data = await res.json();
+      setComparison(data);
+    } catch {
+      setComparison(null);
+    }
+  }
 
   async function cancel() {
     setCancelling(true);
@@ -269,6 +293,36 @@ export default function RunPage() {
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {!active && historyRuns.length > 0 && (
+        <section data-testid="history-compare" style={{ marginBlock: 24 }}>
+          <h2>{t("history")}</h2>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+            {historyRuns.map((hr) => (
+              <button
+                key={hr.id}
+                className={`button small ${comparingWith === hr.id ? "primary" : "secondary"}`}
+                onClick={() => compareWith(hr.id)}
+              >
+                {t("compareWith")} {formatTime(Number(hr.created_at) || Date.parse(hr.created_at) / 1000, lang)}
+              </button>
+            ))}
+          </div>
+          {comparison && (
+            <div className="card" style={{ padding: 16 }}>
+              <h3>{t("compareResult")}</h3>
+              <p style={{ fontWeight: 600, fontSize: "1.1em" }}>{comparison.text?.headline}</p>
+              <p className="help">{comparison.text?.details}</p>
+              <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: 12 }}>
+                <span className="badge sev-high">{t("newIssues")}: {comparison.summary?.new_issues}</span>
+                <span className="badge sev-low">{t("resolvedIssues")}: {comparison.summary?.resolved_issues}</span>
+                <span className="badge sev-medium">{t("regressedIssues")}: {comparison.summary?.regressed_issues}</span>
+                <span className="badge sev-info">{t("improvedIssues")}: {comparison.summary?.improved_issues}</span>
+              </div>
+            </div>
+          )}
         </section>
       )}
 

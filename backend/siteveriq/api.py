@@ -753,12 +753,41 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         from siteveriq.report_pdf import generate_report_html
         recs = generate_recommendations(findings)
         correlations = correlate_findings(findings)
-        doc = generate_report_html(run, findings, defense_recs=recs, correlations=correlations, lang=lang)
+        artifact_url = f"/api/runs/{run_id}/artifacts"
+        doc = generate_report_html(run, findings, defense_recs=recs, correlations=correlations, lang=lang, artifact_base_url=artifact_url)
         return HTMLResponse(doc, headers={
-            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; "
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; "
                                        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
             "Content-Disposition": f'inline; filename="ironeye-{run_id}.html"',
         })
+
+    @app.get("/api/runs/{run_id}/compare/{other_id}")
+    def compare_runs_endpoint(run_id: str, other_id: str, lang: Literal["en", "ar"] = "en", p: Principal = Depends(current)):
+        run_new = run_for(run_id, p)
+        run_old = run_for(other_id, p)
+        from siteveriq.comparison import compare_runs, generate_comparison_text
+        new_findings = db.findings(run_id)
+        old_findings = db.findings(other_id)
+        result = compare_runs(old_findings, new_findings, run_old, run_new)
+        text = generate_comparison_text(result, lang)
+        return {
+            "old_run": {"id": other_id, "target": run_old.get("target"), "created_at": run_old.get("created_at")},
+            "new_run": {"id": run_id, "target": run_new.get("target"), "created_at": run_new.get("created_at")},
+            "summary": result["summary"],
+            "score_change": result["score_change"],
+            "text": text,
+            "new_issues": len(result["new"]),
+            "resolved_issues": len(result["resolved"]),
+            "regressed_issues": len(result["regressed"]),
+            "improved_issues": len(result["improved"]),
+        }
+
+    @app.get("/api/runs/{run_id}/history")
+    def run_history(run_id: str, p: Principal = Depends(current)):
+        run = run_for(run_id, p)
+        all_runs = db.list_runs(p.org_id, limit=100)
+        same_target = [r for r in all_runs if r.get("target") == run.get("target") and r["id"] != run_id and r["status"] == "completed"]
+        return {"runs": same_target[:10]}
 
     @app.get("/api/runs/{run_id}/artifacts/{name}")
     def artifact(run_id: str, name: str, p: Principal = Depends(current)):

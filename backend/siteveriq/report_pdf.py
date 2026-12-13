@@ -51,6 +51,7 @@ def generate_report_html(
     defense_recs: list[dict] | None = None,
     correlations: list[dict] | None = None,
     lang: str = "en",
+    artifact_base_url: str = "",
 ) -> str:
     """Generate a professional HTML report for a completed scan."""
     is_ar = lang == "ar"
@@ -96,6 +97,15 @@ def generate_report_html(
         title = text.get("title", f.get("title", ""))
         detail = text.get("detail", f.get("detail", ""))
         fix = text.get("fix", f.get("fix", ""))
+        evidence = f.get("evidence", {})
+        screenshot = evidence.get("screenshot", "")
+        spot = evidence.get("spot", {})
+        shot_name = spot.get("shot", screenshot)
+        shot_html = ""
+        if shot_name and artifact_base_url:
+            shot_url = f"{_escape(artifact_base_url)}/{_escape(shot_name)}"
+            shot_html = f'<div class="evidence-shot"><img src="{shot_url}" alt="Evidence screenshot" loading="lazy"></div>'
+
         findings_html += f"""
         <div class="finding">
             <div class="finding-header">
@@ -106,6 +116,7 @@ def generate_report_html(
             <h3>{_escape(title)}</h3>
             <p>{_escape(detail)}</p>
             {f'<p class="fix"><strong>{t["fix"]}:</strong> {_escape(fix)}</p>' if fix else ""}
+            {shot_html}
         </div>"""
 
     defense_html = ""
@@ -175,6 +186,8 @@ body {{ font-family: 'Segoe UI', Tahoma, sans-serif; color: #1a1a2e; line-height
 .effort-badge, .impact-badge {{ background: #eee; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; }}
 .correlation {{ border-left: 3px solid #e74c3c; padding: 0.5rem 1rem; margin-bottom: 1rem; }}
 .chain {{ font-family: monospace; font-size: 0.85rem; color: #666; }}
+.evidence-shot {{ margin-top: 0.75rem; }}
+.evidence-shot img {{ max-width: 100%; border: 1px solid #ddd; border-radius: 4px; }}
 .footer {{ text-align: center; padding: 2rem 0; border-top: 2px solid #eee; margin-top: 2rem; color: #999; font-size: 0.8rem; }}
 </style>
 </head>
