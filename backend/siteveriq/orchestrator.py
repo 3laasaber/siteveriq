@@ -217,6 +217,27 @@ class RunContext:
                         findings += security_checks.analyze_exposed_paths(accessible)
             except Exception:
                 pass  # non-critical — don't fail the scan
+            # robots.txt + sitemap analysis (once per origin)
+            try:
+                robots_res = self.call({"cmd": "fetch_text", "url": origin + "/robots.txt"})
+                if robots_res.get("ok") and robots_res.get("body"):
+                    robots_findings, sitemap_urls = security_checks.analyze_robots_txt(
+                        robots_res["body"], origin
+                    )
+                    findings += robots_findings
+                    for smap_url in sitemap_urls[:3]:
+                        try:
+                            sm_res = self.call({"cmd": "fetch_text", "url": smap_url})
+                            if sm_res.get("ok") and sm_res.get("body"):
+                                findings += security_checks.analyze_sitemap(
+                                    sm_res["body"], smap_url, origin
+                                )
+                        except Exception:
+                            pass
+                else:
+                    findings += security_checks.analyze_robots_txt("", origin)
+            except Exception:
+                pass
         # Tag each finding with step index
         for f in findings:
             f["step_idx"] = idx

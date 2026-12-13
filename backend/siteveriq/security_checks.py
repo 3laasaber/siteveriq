@@ -451,6 +451,21 @@ SENSITIVE_PATHS = [
     ("_debug", "Debug endpoint"),
     ("elmah.axd", ".NET error log"),
     ("trace.axd", ".NET trace log"),
+    # Admin panels
+    ("admin", "Admin panel"),
+    ("administrator", "Admin panel"),
+    ("wp-admin", "WordPress admin"),
+    ("wp-login.php", "WordPress login"),
+    ("phpmyadmin", "phpMyAdmin database admin"),
+    ("adminer.php", "Adminer database admin"),
+    ("cpanel", "cPanel hosting admin"),
+    ("webmail", "Webmail interface"),
+    ("manager/html", "Tomcat manager"),
+    ("admin/login", "Admin login page"),
+    ("_admin", "Admin panel"),
+    ("dashboard", "Dashboard"),
+    ("panel", "Control panel"),
+    ("console", "Server console"),
 ]
 
 SENSITIVE_CONTENT_PATTERNS = [
@@ -638,3 +653,161 @@ def security_score(findings: list[dict]) -> int:
         sev = f.get("severity", "low")
         penalty += SEVERITY_WEIGHTS.get(sev, 3)
     return max(0, 100 - penalty)
+
+
+# ---------------------------------------------------------------------------
+# robots.txt analysis
+# ---------------------------------------------------------------------------
+
+SENSITIVE_DISALLOW_PATTERNS = [
+    re.compile(r"/admin", re.I),
+    re.compile(r"/login", re.I),
+    re.compile(r"/api/", re.I),
+    re.compile(r"/internal", re.I),
+    re.compile(r"/private", re.I),
+    re.compile(r"/secret", re.I),
+    re.compile(r"/backup", re.I),
+    re.compile(r"/debug", re.I),
+    re.compile(r"/staging", re.I),
+    re.compile(r"/test", re.I),
+    re.compile(r"/\.env", re.I),
+    re.compile(r"/config", re.I),
+    re.compile(r"/cgi-bin", re.I),
+]
+
+
+def analyze_robots_txt(body: str, base_url: str) -> tuple[list[dict], list[str]]:
+    """Analyze robots.txt content for information disclosure.
+
+    Returns (findings, sitemap_urls).
+    """
+    findings: list[dict] = []
+    if not body or not body.strip():
+        findings.append({
+            "engine": "security",
+            "category": "exposure",
+            "kind": "robots_missing",
+            "severity": "info",
+            "title": "No robots.txt found",
+            "detail": "The site has no robots.txt. While optional, it helps control crawler access.",
+            "fix": "Consider adding a robots.txt to manage search engine indexing.",
+            "url": base_url,
+            "evidence": {},
+            "confidence": "verified",
+        })
+        return findings, []
+
+    disallow_lines = []
+    for line in body.splitlines():
+        stripped = line.strip()
+        if stripped.lower().startswith("disallow:"):
+            path = stripped.split(":", 1)[1].strip()
+            if path:
+                disallow_lines.append(path)
+
+    exposed_sensitive = []
+    for path in disallow_lines:
+        for pattern in SENSITIVE_DISALLOW_PATTERNS:
+            if pattern.search(path):
+                exposed_sensitive.append(path)
+                break
+
+    if exposed_sensitive:
+        findings.append({
+            "engine": "security",
+            "category": "exposure",
+            "kind": "robots_sensitive_paths",
+            "severity": "medium",
+            "title": f"robots.txt reveals {len(exposed_sensitive)} sensitive paths",
+            "detail": (
+                "Disallow entries in robots.txt can reveal internal paths to attackers. "
+                f"Found: {', '.join(exposed_sensitive[:5])}"
+                + (f" and {len(exposed_sensitive) - 5} more" if len(exposed_sensitive) > 5 else "")
+            ),
+            "fix": "Use authentication instead of robots.txt to protect sensitive paths.",
+            "url": base_url + "/robots.txt",
+            "evidence": {"paths": exposed_sensitive[:10], "total": len(exposed_sensitive)},
+            "confidence": "verified",
+        })
+
+    allow_all = any(
+        line.strip().lower() in ("user-agent: *", "allow: /")
+        for line in body.splitlines()
+    ) and not disallow_lines
+    if allow_all:
+        findings.append({
+            "engine": "security",
+            "category": "exposure",
+            "kind": "robots_allows_all",
+            "severity": "info",
+            "title": "robots.txt allows all crawlers unrestricted access",
+            "detail": "No Disallow directives found. All site content is indexed.",
+            "fix": "Review whether sensitive sections should be restricted from crawlers.",
+            "url": base_url + "/robots.txt",
+            "evidence": {},
+            "confidence": "verified",
+        })
+
+    sitemap_lines = [
+        line.strip().split(":", 1)[1].strip()
+        for line in body.splitlines()
+        if line.strip().lower().startswith("sitemap:")
+    ]
+
+    return findings, sitemap_lines
+
+
+# ---------------------------------------------------------------------------
+# Sitemap analysis
+# ---------------------------------------------------------------------------
+
+def analyze_sitemap(body: str, sitemap_url: str, base_url: str) -> list[dict]:
+    """Analyze sitemap XML for information disclosure and structure."""
+    findings: list[dict] = []
+    if not body or not body.strip():
+        return findings
+
+    urls_found = re.findall(r"<loc>\s*(.*?)\s*</loc>", body, re.I)
+    if not urls_found:
+        return findings
+
+    sensitive_in_sitemap = []
+    for url in urls_found:
+        for pattern in SENSITIVE_DISALLOW_PATTERNS:
+            if pattern.search(url):
+                sensitive_in_sitemap.append(url)
+                break
+
+    if sensitive_in_sitemap:
+        findings.append({
+            "engine": "security",
+            "category": "exposure",
+            "kind": "sitemap_sensitive_urls",
+            "severity": "medium",
+            "title": f"Sitemap exposes {len(sensitive_in_sitemap)} sensitive URLs",
+            "detail": (
+                "The sitemap.xml lists URLs that appear to be internal or sensitive. "
+                f"Found: {', '.join(sensitive_in_sitemap[:3])}"
+                + (f" and {len(sensitive_in_sitemap) - 3} more" if len(sensitive_in_sitemap) > 3 else "")
+            ),
+            "fix": "Remove internal URLs from the sitemap and restrict access with authentication.",
+            "url": sitemap_url,
+            "evidence": {"urls": sensitive_in_sitemap[:10], "total_urls": len(urls_found)},
+            "confidence": "verified",
+        })
+
+    if len(urls_found) > 0:
+        findings.append({
+            "engine": "security",
+            "category": "exposure",
+            "kind": "sitemap_enumeration",
+            "severity": "info",
+            "title": f"Sitemap lists {len(urls_found)} URLs",
+            "detail": f"The sitemap provides a directory of {len(urls_found)} pages for search engines.",
+            "fix": "Ensure no internal or draft pages appear in the sitemap.",
+            "url": sitemap_url,
+            "evidence": {"url_count": len(urls_found)},
+            "confidence": "verified",
+        })
+
+    return findings

@@ -194,6 +194,34 @@ RECOMMENDATIONS: dict[str, dict] = {
         "effort": "significant",
         "impact": "medium",
     },
+    # --- robots.txt / Sitemap ---
+    "robots_sensitive_paths": {
+        "id": "rec-robots",
+        "title_en": "Restrict access to sensitive paths",
+        "title_ar": "تقييد الوصول للمسارات الحساسة",
+        "detail_en": "robots.txt reveals internal paths. Use authentication and server-level access controls instead of relying on robots.txt to hide sensitive resources.",
+        "detail_ar": "ملف robots.txt يكشف مسارات داخلية. استخدم المصادقة وضوابط الوصول على مستوى الخادم بدلاً من الاعتماد على robots.txt لإخفاء الموارد الحساسة.",
+        "effort": "moderate",
+        "impact": "high",
+    },
+    "sitemap_sensitive_urls": {
+        "id": "rec-sitemap",
+        "title_en": "Remove sensitive URLs from sitemap",
+        "title_ar": "أزل العناوين الحساسة من خريطة الموقع",
+        "detail_en": "The sitemap lists URLs that appear to be internal or administrative. Remove them and add authentication to those endpoints.",
+        "detail_ar": "خريطة الموقع تعرض عناوين تبدو داخلية أو إدارية. أزلها وأضف مصادقة لتلك النقاط.",
+        "effort": "quick",
+        "impact": "medium",
+    },
+    "sensitive_path_exposed": {
+        "id": "rec-exposed-paths",
+        "title_en": "Block access to exposed sensitive files",
+        "title_ar": "حجب الوصول للملفات الحساسة المكشوفة",
+        "detail_en": "Sensitive files or admin panels are publicly accessible. Block access via web server rules (deny from all) or move them behind authentication.",
+        "detail_ar": "الملفات الحساسة أو لوحات الإدارة متاحة للعامة. احجب الوصول عبر قواعد خادم الويب أو ضعها خلف المصادقة.",
+        "effort": "quick",
+        "impact": "high",
+    },
 }
 
 

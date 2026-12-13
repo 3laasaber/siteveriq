@@ -322,6 +322,29 @@ class Worker:
         )
         return {"ok": True, "results": results}
 
+    def fetch_text(self, url: str) -> dict:
+        """Fetch a URL and return its text body (for robots.txt, sitemap, etc.)."""
+        if not self._in_scope(url):
+            return {"ok": False, "error": "out of scope"}
+        try:
+            result = self.page.evaluate(
+                """async (url) => {
+                    try {
+                        const ctl = new AbortController();
+                        const t = setTimeout(() => ctl.abort(), 8000);
+                        const r = await fetch(url, {redirect: 'follow', credentials: 'omit', cache: 'no-store', signal: ctl.signal});
+                        clearTimeout(t);
+                        if (!r.ok) return {ok: false, status: r.status};
+                        const text = await r.text();
+                        return {ok: true, status: r.status, body: text.slice(0, 50000)};
+                    } catch (e) { return {ok: false, error: String(e).slice(0, 200)}; }
+                }""",
+                url,
+            )
+            return result
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)[:200]}
+
     def check_links(self, urls: list[str]) -> dict:
         """Fetch in-scope URLs from inside the page so the same egress routing applies."""
         urls = [u for u in urls if self._in_scope(u)][:100]
@@ -466,6 +489,8 @@ def main() -> int:
                 send(worker.security_scan())
             elif cmd == "probe_paths":
                 send(worker.probe_paths(msg["base_url"], msg.get("paths", [])))
+            elif cmd == "fetch_text":
+                send(worker.fetch_text(msg["url"]))
             elif cmd == "performance_scan":
                 send(worker.performance_scan())
             elif cmd == "locate":

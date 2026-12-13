@@ -744,6 +744,22 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         result = answer_question(question, ctx, lang)
         return result
 
+    @app.get("/api/runs/{run_id}/report-pro.html")
+    def report_professional(run_id: str, lang: Literal["en", "ar"] = "en", p: Principal = Depends(current)):
+        run = run_for(run_id, p)
+        findings = db.findings(run_id)
+        from siteveriq.defense import generate_recommendations
+        from siteveriq.intelligence import correlate_findings
+        from siteveriq.report_pdf import generate_report_html
+        recs = generate_recommendations(findings)
+        correlations = correlate_findings(findings)
+        doc = generate_report_html(run, findings, defense_recs=recs, correlations=correlations, lang=lang)
+        return HTMLResponse(doc, headers={
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; "
+                                       "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+            "Content-Disposition": f'inline; filename="ironeye-{run_id}.html"',
+        })
+
     @app.get("/api/runs/{run_id}/artifacts/{name}")
     def artifact(run_id: str, name: str, p: Principal = Depends(current)):
         run_for(run_id, p)

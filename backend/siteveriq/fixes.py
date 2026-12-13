@@ -291,6 +291,36 @@ FIXES: dict[str, dict[str, tuple[str, str]]] = {
         "ar": ("ما يبدو أنه سر أو بيانات اعتماد مرئي في مصدر الصفحة.",
                "أزل البيانات الحساسة من الكود المرئي للعميل. استخدم متغيرات البيئة."),
     },
+    "robots_missing": {
+        "en": ("The site has no robots.txt file to control crawler access.",
+               "Add a robots.txt file to manage search engine indexing."),
+        "ar": ("الموقع لا يحتوي على ملف robots.txt للتحكم في وصول الزواحف.",
+               "أضف ملف robots.txt لإدارة فهرسة محركات البحث."),
+    },
+    "robots_sensitive_paths": {
+        "en": ("Disallow entries in robots.txt reveal internal or sensitive paths to attackers.",
+               "Use authentication to protect sensitive paths instead of relying on robots.txt."),
+        "ar": ("إدخالات Disallow في robots.txt تكشف مسارات داخلية أو حساسة للمهاجمين.",
+               "استخدم المصادقة لحماية المسارات الحساسة بدلاً من الاعتماد على robots.txt."),
+    },
+    "robots_allows_all": {
+        "en": ("All site content is available to crawlers with no restrictions.",
+               "Review whether sensitive sections should be excluded from crawlers."),
+        "ar": ("كل محتوى الموقع متاح للزواحف بدون قيود.",
+               "راجع ما إذا كان يجب استثناء الأقسام الحساسة من الزواحف."),
+    },
+    "sitemap_sensitive_urls": {
+        "en": ("The sitemap lists URLs that appear to be internal or administrative.",
+               "Remove internal URLs from the sitemap and add authentication."),
+        "ar": ("خريطة الموقع تعرض عناوين تبدو داخلية أو إدارية.",
+               "أزل العناوين الداخلية من خريطة الموقع وأضف مصادقة."),
+    },
+    "sitemap_enumeration": {
+        "en": ("The sitemap provides a directory of site pages for search engines.",
+               "Ensure no internal or draft pages appear in the sitemap."),
+        "ar": ("خريطة الموقع توفر دليلاً لصفحات الموقع لمحركات البحث.",
+               "تأكد من عدم ظهور صفحات داخلية أو مسودات في خريطة الموقع."),
+    },
     "form_insecure_action": {
         "en": ("Form data is sent over insecure HTTP from an HTTPS page, exposing user input.",
                "Change the form action to use HTTPS."),

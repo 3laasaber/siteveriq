@@ -264,6 +264,27 @@ MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
         "en": ("SSL certificate expiring soon", "Certificate expires in {days} days."),
         "ar": ("شهادة SSL تنتهي قريبًا", "الشهادة تنتهي خلال {days} يوم."),
     },
+    # ---- robots.txt / sitemap ----
+    "robots_missing": {
+        "en": ("No robots.txt found", "The site has no robots.txt file."),
+        "ar": ("لا يوجد ملف robots.txt", "الموقع لا يحتوي على ملف robots.txt."),
+    },
+    "robots_sensitive_paths": {
+        "en": ("robots.txt reveals sensitive paths", "Disallow entries reveal {count} internal paths."),
+        "ar": ("robots.txt يكشف مسارات حساسة", "إدخالات Disallow تكشف {count} مسار داخلي."),
+    },
+    "robots_allows_all": {
+        "en": ("robots.txt allows all crawlers", "No Disallow directives found."),
+        "ar": ("robots.txt يسمح لكل الزواحف", "لا توجد توجيهات Disallow."),
+    },
+    "sitemap_sensitive_urls": {
+        "en": ("Sitemap exposes sensitive URLs", "Sitemap.xml lists {count} internal URLs."),
+        "ar": ("خريطة الموقع تكشف عناوين حساسة", "خريطة الموقع تعرض {count} عنوان داخلي."),
+    },
+    "sitemap_enumeration": {
+        "en": ("Sitemap page enumeration", "Sitemap lists {count} URLs."),
+        "ar": ("تعداد صفحات خريطة الموقع", "خريطة الموقع تحتوي على {count} عنوان."),
+    },
     # ---- Engine 04: Performance ----
     "slow_lcp": {
         "en": ("Slow Largest Contentful Paint", "LCP is {lcp_ms}ms (good: <2500ms)."),

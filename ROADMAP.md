@@ -27,8 +27,9 @@
 - [x] HTTP HEAD probe for SENSITIVE_PATHS list during scan (once per origin)
 - [x] TLS certificate analysis integrated into scan flow (once per hostname)
 - [x] Integration with finding system via analyze_exposed_paths
-- [ ] Admin panel discovery (/admin, /wp-admin, /phpmyadmin, etc.)
-- [ ] Robots.txt and sitemap analysis
+- [x] Admin panel discovery (/admin, /wp-admin, /phpmyadmin + 11 more paths)
+- [x] Robots.txt analysis (sensitive path disclosure, sitemap extraction)
+- [x] Sitemap analysis (sensitive URL detection, page enumeration)
 
 ## Phase 3: Performance Intelligence (Engine 04) ✅
 
@@ -91,16 +92,21 @@
 - [x] Defense recommendations panel
 - [x] Owl Security Assistant chat widget (floating FAB)
 
-## Phase 7: Professional Reports
+## Phase 7: Professional Reports ✅ (Partial)
 
 **Goal:** Exportable, professional assessment reports.
 
-- [ ] PDF report generation
-- [ ] Executive summary
-- [ ] Separate scores: security, performance, functionality, accessibility
+- [x] HTML report generation (printable to PDF via browser)
+- [x] Executive summary with per-engine scores
+- [x] Separate scores: security, performance, functional
+- [x] Severity distribution breakdown
+- [x] Defense recommendations in report
+- [x] Threat correlations section
+- [x] Bilingual report (EN/AR with RTL)
+- [x] HTML escaping for XSS prevention in reports
+- [x] 9 report-specific tests
 - [ ] Evidence screenshots
 - [ ] Historical comparison
-- [ ] Verified vs suspected findings
 
 ## Phase 8: Auto Defense (Engine 06) ✅
 

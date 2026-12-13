@@ -121,6 +121,11 @@ export default function RunPage() {
             {t("openReport")}
           </a>
         )}
+        {!active && (
+          <a className="button secondary" href={`/api/runs/${run.id}/report-pro.html?lang=${lang}`} target="_blank" rel="noopener">
+            {t("proReport")}
+          </a>
+        )}
       </div>
       <div aria-live="polite" className="visually-hidden">
         {t(`status.${run.status}`)} · {run.steps.length} {t("steps")} · {run.findings.length} {t("findings")}
