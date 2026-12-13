@@ -29,7 +29,7 @@ from .brand import BRAND, SYSTEM_ACTOR
 
 log = logging.getLogger("siteveriq.monitoring")
 
-ALERT_KEYS = {"down", "tls_error", "tls_expiry", "slow", "dns_drift"}
+ALERT_KEYS = {"down", "tls_error", "tls_expiry", "slow", "dns_drift", "header_drift", "perf_regression"}
 MAX_MONITORS_PER_ORG = 50
 
 # user action -> allowed (from, to) transitions
@@ -47,6 +47,8 @@ def monitor_mail(to: str, domain: str, kind: str, link: str, detail: str = "") -
         "tls_error": (f"{domain}: certificate problem", f"{domain}: مشكلة في الشهادة"),
         "tls_expiry": (f"{domain}: certificate expires soon", f"{domain}: الشهادة تنتهي قريبًا"),
         "dns_drift": (f"{domain}: DNS records changed", f"{domain}: تغيّرت سجلات DNS"),
+        "header_drift": (f"{domain}: security headers changed", f"{domain}: تغيّرت رؤوس الأمان"),
+        "perf_regression": (f"{domain}: performance degradation", f"{domain}: تراجع في الأداء"),
         "recovered": (f"{domain} is back", f"{domain} عاد للعمل"),
     }
     en, ar = subjects.get(kind, (f"{domain}: monitoring alert", f"{domain}: تنبيه مراقبة"))
@@ -120,8 +122,28 @@ class Monitoring:
                            "issues": [{"key": i.key, "severity": i.severity, "params": i.params} for i in issues]}
             self.db.add_monitor_check(org_id, mid, status, observation, trigger)
             fields: dict = {"status": status, "last_check_at": now, "next_check_at": nxt}
-            if baseline is None and dns:
-                fields["baseline"] = {k: v for k, v in dns.items() if k in ("a", "aaaa", "ns", "mx")}
+            if baseline is None:
+                new_baseline: dict = {}
+                if dns:
+                    new_baseline.update({k: v for k, v in dns.items() if k in ("a", "aaaa", "ns", "mx")})
+                if http.get("ok"):
+                    sec_hdrs = {}
+                    for hdr in ("strict-transport-security", "content-security-policy", "x-frame-options",
+                                "x-content-type-options", "referrer-policy", "permissions-policy"):
+                        if hdr in http.get("headers", {}):
+                            sec_hdrs[hdr] = http["headers"][hdr]
+                    if sec_hdrs:
+                        new_baseline["security_headers"] = sec_hdrs
+                    if http.get("response_ms") is not None:
+                        new_baseline["avg_response_ms"] = http["response_ms"]
+                if new_baseline:
+                    fields["baseline"] = new_baseline
+            elif http.get("ok") and http.get("response_ms") is not None and baseline:
+                old_avg = baseline.get("avg_response_ms")
+                if old_avg:
+                    new_avg = round(old_avg * 0.8 + http["response_ms"] * 0.2, 1)
+                    baseline["avg_response_ms"] = new_avg
+                    fields["baseline"] = baseline
             self.db.update_monitor(org_id, mid, **fields)
             self._sync_alerts(m, alerts, now)
             self._sync_recommendations(m, [i for i in issues if i.key in mon.RECOMMENDATIONS], now)

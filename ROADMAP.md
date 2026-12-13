@@ -58,13 +58,17 @@
 - [ ] AI-enhanced natural language explanations (needs AI provider)
 - [ ] Provider-agnostic (Anthropic, OpenAI, Google) — infrastructure ready
 
-## Phase 5: Enhanced Monitoring (Engine 05)
+## Phase 5: Enhanced Monitoring (Engine 05) ✅ (Partial)
 
 **Goal:** Real background monitoring infrastructure.
 
-- [ ] SSL certificate expiry monitoring
-- [ ] Security header change detection
-- [ ] Performance regression alerts
+- [x] SSL certificate expiry monitoring (tls_expiry + tls_error alerts)
+- [x] Security header change detection (header_drift alert with baseline comparison)
+- [x] Performance regression alerts (perf_regression with exponential moving average)
+- [x] Security header baseline recording on first check
+- [x] Response time baseline with EMA tracking
+- [x] Email notifications for header drift and performance regression
+- [x] 11 enhanced monitoring tests
 - [ ] Dependency vulnerability tracking (via public CVE databases)
 - [ ] Incident timeline view
 

@@ -42,7 +42,7 @@
 | 02 Authorized Security Assessment | `security_checks.py` + `security_observe.js` | **Implemented** |
 | 03 Functional Testing | `checks.py` + `checks_audit.py` + `audit.js` + `observe.js` | **Implemented** |
 | 04 Performance Intelligence | `performance_checks.py` + `performance_observe.js` | **Implemented** |
-| 05 Continuous Monitoring | `monitoring.py` + `monitoring_api.py` | **Implemented** (uptime + periodic) |
+| 05 Continuous Monitoring | `monitoring.py` + `monitoring_api.py` | **Implemented** (uptime + periodic + header drift + perf regression) |
 | 06 Auto Defense | `defense.py` | **Implemented** (20+ recommendation templates) |
 | 07 AI Security Assistant | `assistant.py` | **Implemented** (template-based chat) |
 

@@ -255,6 +255,28 @@ def evaluate(http: dict, dns: dict | None, baseline: dict | None, now: float | N
                    and "<lookup failed>" not in dns[k]}
         if changed:
             issues.append(Issue("dns_drift", "warning", {"changed": changed}))
+    if baseline is not None and http.get("ok"):
+        h = http["headers"]
+        SECURITY_HEADERS = ("strict-transport-security", "content-security-policy", "x-frame-options",
+                            "x-content-type-options", "referrer-policy", "permissions-policy")
+        old_sec = baseline.get("security_headers", {})
+        if old_sec:
+            header_changes = {}
+            for hdr in SECURITY_HEADERS:
+                old_val = old_sec.get(hdr)
+                new_val = h.get(hdr)
+                if old_val is not None and new_val is None:
+                    header_changes[hdr] = {"was": old_val, "now": None}
+                elif old_val is not None and new_val is not None and old_val != new_val:
+                    header_changes[hdr] = {"was": old_val, "now": new_val}
+            if header_changes:
+                issues.append(Issue("header_drift", "warning", {"changed": header_changes}))
+        avg_ms = baseline.get("avg_response_ms")
+        if avg_ms and http.get("response_ms") is not None:
+            if http["response_ms"] > avg_ms * 2.5 and http["response_ms"] > SLOW_MS * 0.5:
+                issues.append(Issue("perf_regression", "warning",
+                                    {"current_ms": http["response_ms"], "avg_ms": avg_ms,
+                                     "ratio": round(http["response_ms"] / avg_ms, 1)}))
     return issues
 
 
