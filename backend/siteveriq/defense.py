@@ -222,6 +222,83 @@ RECOMMENDATIONS: dict[str, dict] = {
         "effort": "quick",
         "impact": "high",
     },
+    # --- Phase 2: CSP depth ---
+    "csp_no_default_src": {
+        "id": "rec-csp-default",
+        "title_en": "Add CSP default-src directive",
+        "title_ar": "أضف توجيه default-src في CSP",
+        "detail_en": "Add default-src 'self' as a baseline. This ensures all resource types not covered by specific directives fall back to same-origin.",
+        "detail_ar": "أضف default-src 'self' كخط أساس لضمان أن كل أنواع الموارد غير المحددة ترجع لنفس الأصل.",
+        "effort": "quick",
+        "impact": "high",
+    },
+    "csp_permissive_script_src": {
+        "id": "rec-csp-scripts",
+        "title_en": "Tighten CSP script-src",
+        "title_ar": "شدّد CSP script-src",
+        "detail_en": "Replace wildcard or data: sources in script-src with specific origins and nonce-based loading.",
+        "detail_ar": "استبدل المصادر العامة في script-src بأصول محددة وتحميل قائم على nonce.",
+        "effort": "moderate",
+        "impact": "high",
+    },
+    # --- Phase 2: CORS ---
+    "cors_wildcard_credentials": {
+        "id": "rec-cors-fix",
+        "title_en": "Fix CORS credential configuration",
+        "title_ar": "أصلح تكوين بيانات اعتماد CORS",
+        "detail_en": "Never combine Access-Control-Allow-Origin: * with credentials. Use an explicit allowlist.",
+        "detail_ar": "لا تجمع Access-Control-Allow-Origin: * مع بيانات الاعتماد. استخدم قائمة مسموح بها.",
+        "effort": "quick",
+        "impact": "high",
+    },
+    "cors_null_origin": {
+        "id": "rec-cors-null",
+        "title_en": "Block null origin with credentials",
+        "title_ar": "امنع أصل null مع بيانات الاعتماد",
+        "detail_en": "The null origin is forgeable. Remove it from allowed origins when credentials are enabled.",
+        "detail_ar": "أصل null قابل للتزوير. أزله من الأصول المسموح بها عند تفعيل بيانات الاعتماد.",
+        "effort": "quick",
+        "impact": "high",
+    },
+    # --- Phase 2: SRI ---
+    "missing_sri": {
+        "id": "rec-sri",
+        "title_en": "Add Subresource Integrity to external resources",
+        "title_ar": "أضف تحقق سلامة الموارد الفرعية",
+        "detail_en": "Add integrity attributes to third-party scripts and stylesheets. Generate hashes with: shasum -b -a 384 file.js | xxd -r -p | base64.",
+        "detail_ar": "أضف سمات integrity للسكريبتات وملفات الأنماط الخارجية.",
+        "effort": "quick",
+        "impact": "medium",
+    },
+    # --- Phase 2: Error disclosure ---
+    "sql_error_disclosure": {
+        "id": "rec-error-pages",
+        "title_en": "Use custom error pages in production",
+        "title_ar": "استخدم صفحات خطأ مخصصة في الإنتاج",
+        "detail_en": "Database errors and stack traces leak internal details. Configure the application to show generic error pages and log details server-side.",
+        "detail_ar": "أخطاء قاعدة البيانات وتتبع المكدس تسرب تفاصيل داخلية. اعرض صفحات خطأ عامة وسجّل التفاصيل على الخادم.",
+        "effort": "quick",
+        "impact": "high",
+    },
+    "stack_trace_disclosure": {
+        "id": "rec-debug-mode",
+        "title_en": "Disable debug mode in production",
+        "title_ar": "عطّل وضع التصحيح في الإنتاج",
+        "detail_en": "Stack traces expose file paths and library versions. Set DEBUG=false and configure proper error handlers.",
+        "detail_ar": "تتبع المكدس يكشف مسارات الملفات وإصدارات المكتبات. اضبط DEBUG=false واعدّ معالجات الأخطاء.",
+        "effort": "quick",
+        "impact": "medium",
+    },
+    # --- Phase 2: Open redirect ---
+    "open_redirect_risk": {
+        "id": "rec-redirect-validation",
+        "title_en": "Validate redirect targets",
+        "title_ar": "تحقق من أهداف إعادة التوجيه",
+        "detail_en": "Validate all redirect parameters against an allowlist of internal paths. Never redirect to user-supplied external URLs without verification.",
+        "detail_ar": "تحقق من كل معاملات إعادة التوجيه ضد قائمة مسموح بها. لا تعد التوجيه لعناوين خارجية.",
+        "effort": "moderate",
+        "impact": "medium",
+    },
 }
 
 

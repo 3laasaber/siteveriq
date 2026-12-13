@@ -478,6 +478,94 @@ FIXES: dict[str, dict[str, tuple[str, str]]] = {
         "ar": ("تحميل كل الصور مباشرة يؤخر العرض الأولي للصفحة.",
                'أضف loading="lazy" للصور أسفل الطية.'),
     },
+    "csp_no_default_src": {
+        "en": ("Without default-src, resource types not explicitly covered are unrestricted.",
+               "Add default-src 'self' as a baseline fallback."),
+        "ar": ("بدون default-src، أنواع الموارد غير المحددة لا قيود عليها.",
+               "أضف default-src 'self' كخط أساس."),
+    },
+    "csp_permissive_script_src": {
+        "en": ("script-src allows dangerous sources like * or data:, defeating CSP XSS protection.",
+               "Restrict script-src to specific trusted origins with nonces or hashes."),
+        "ar": ("script-src يسمح بمصادر خطيرة مثل * أو data:، مما يبطل حماية XSS.",
+               "قيّد script-src على أصول موثوقة مع nonces أو hashes."),
+    },
+    "csp_permissive_default_src": {
+        "en": ("default-src is overly permissive, allowing any source.",
+               "Tighten default-src to 'self' and add specific directives per resource type."),
+        "ar": ("default-src متساهل جداً.", "شدّد default-src على 'self'."),
+    },
+    "csp_permissive_object_src": {
+        "en": ("object-src allows dangerous sources enabling plugin attacks.",
+               "Set object-src 'none' to block plugin content."),
+        "ar": ("object-src يسمح بمصادر خطيرة.", "اضبط object-src 'none'."),
+    },
+    "csp_no_object_src": {
+        "en": ("Without object-src 'none', plugin content can execute.",
+               "Add object-src 'none' to your CSP."),
+        "ar": ("بدون object-src 'none'، يمكن تنفيذ محتوى الإضافات.",
+               "أضف object-src 'none'."),
+    },
+    "csp_no_base_uri": {
+        "en": ("Without base-uri, injected <base> tags can redirect relative URLs.",
+               "Add base-uri 'self' or 'none' to your CSP."),
+        "ar": ("بدون base-uri، يمكن لعلامات <base> المحقونة إعادة توجيه URLs.",
+               "أضف base-uri 'self' أو 'none'."),
+    },
+    "csp_no_frame_ancestors": {
+        "en": ("Without frame-ancestors, the page can be framed on other sites (clickjacking).",
+               "Add frame-ancestors 'self' or 'none'."),
+        "ar": ("بدون frame-ancestors، يمكن تضمين الصفحة في مواقع أخرى.",
+               "أضف frame-ancestors 'self' أو 'none'."),
+    },
+    "cors_wildcard_credentials": {
+        "en": ("Wildcard CORS origin with credentials is invalid and signals a dangerous misconfiguration.",
+               "Use an explicit allowed origin list; never combine * with credentials."),
+        "ar": ("أصل CORS العام مع بيانات الاعتماد غير صالح وخطير.",
+               "حدد قائمة أصول محددة؛ لا تجمع * مع بيانات الاعتماد."),
+    },
+    "cors_null_origin": {
+        "en": ("The 'null' origin is forgeable via sandboxed iframes. Credentials with null enables data theft.",
+               "Never allow null origin with credentials."),
+        "ar": ("أصل 'null' يمكن تزويره. السماح به مع بيانات الاعتماد يتيح سرقة البيانات.",
+               "لا تسمح أبداً بأصل null مع بيانات الاعتماد."),
+    },
+    "cors_third_party_credentials": {
+        "en": ("Credentials shared with an external origin could expose sensitive user data.",
+               "Verify the external origin is trusted. Do not reflect the Origin header."),
+        "ar": ("مشاركة بيانات الاعتماد مع أصل خارجي قد تكشف بيانات المستخدم.",
+               "تحقق من أن الأصل الخارجي موثوق."),
+    },
+    "cookie_broad_domain": {
+        "en": ("Session cookie set on a parent domain is shared with all subdomains, enabling hijacking if any is compromised.",
+               "Set the cookie domain to the specific host."),
+        "ar": ("كوكي الجلسة على النطاق الأب يشاركه مع كل النطاقات الفرعية.",
+               "اضبط نطاق الكوكي على المضيف المحدد."),
+    },
+    "missing_sri": {
+        "en": ("Third-party script/stylesheet lacks SRI. A compromised CDN could inject malicious code.",
+               "Add an integrity attribute with a SHA-256/384/512 hash."),
+        "ar": ("سكريبت أو ملف أنماط خارجي بدون SRI. اختراق CDN قد يحقن كود خبيث.",
+               "أضف سمة integrity مع هاش SHA."),
+    },
+    "sql_error_disclosure": {
+        "en": ("Database error messages reveal schema info and may indicate SQL injection (OWASP A03).",
+               "Show generic error pages in production; log details server-side only."),
+        "ar": ("رسائل خطأ قاعدة البيانات تكشف معلومات البنية وقد تشير لثغرة SQL injection.",
+               "اعرض صفحات خطأ عامة في الإنتاج."),
+    },
+    "stack_trace_disclosure": {
+        "en": ("Stack traces reveal internal paths and library versions (OWASP A05).",
+               "Disable debug mode in production. Use custom error pages."),
+        "ar": ("تتبع المكدس يكشف المسارات الداخلية وإصدارات المكتبات.",
+               "عطّل وضع التصحيح في الإنتاج."),
+    },
+    "open_redirect_risk": {
+        "en": ("URL parameter contains an external URL — potential open redirect (OWASP A01).",
+               "Validate redirect targets against an allowlist of internal paths."),
+        "ar": ("معامل URL يحتوي على عنوان خارجي — خطر إعادة توجيه مفتوح.",
+               "تحقق من أهداف إعادة التوجيه ضد قائمة مسموح بها."),
+    },
 }
 
 

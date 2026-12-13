@@ -636,6 +636,318 @@ def analyze_form_security(forms: list[dict], page_url: str) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------
+# CSP directive-level analysis
+# ---------------------------------------------------------------------------
+
+CSP_DANGEROUS_SOURCES = {"*", "data:", "blob:", "http:", "https:"}
+
+def analyze_csp_directives(csp_value: str, url: str) -> list[dict]:
+    """Deep analysis of CSP directives beyond presence/absence."""
+    findings: list[dict] = []
+    if not csp_value:
+        return findings
+
+    directives: dict[str, list[str]] = {}
+    for part in csp_value.split(";"):
+        part = part.strip()
+        if not part:
+            continue
+        tokens = part.split()
+        if tokens:
+            directives[tokens[0].lower()] = [t.lower() for t in tokens[1:]]
+
+    # No default-src fallback
+    if "default-src" not in directives:
+        findings.append({
+            "engine": "security", "category": "csp", "kind": "csp_no_default_src",
+            "severity": "medium",
+            "title": "CSP missing default-src directive",
+            "detail": "Without default-src, unspecified resource types have no restriction.",
+            "fix": "Add default-src 'self' as a baseline fallback.",
+            "url": url, "evidence": {"directive": "default-src", "present": False},
+            "confidence": "verified",
+        })
+
+    # Wildcard or overly permissive sources in critical directives
+    for directive in ("script-src", "default-src", "object-src"):
+        sources = directives.get(directive, [])
+        dangerous = [s for s in sources if s in CSP_DANGEROUS_SOURCES]
+        if dangerous:
+            findings.append({
+                "engine": "security", "category": "csp",
+                "kind": f"csp_permissive_{directive.replace('-', '_')}",
+                "severity": "high" if directive == "script-src" else "medium",
+                "title": f"CSP {directive} allows dangerous sources",
+                "detail": f"The {directive} directive includes {', '.join(dangerous)} which is overly permissive.",
+                "fix": f"Restrict {directive} to specific trusted origins.",
+                "url": url, "evidence": {"directive": directive, "dangerous_sources": dangerous},
+                "confidence": "verified",
+            })
+
+    # object-src not restricted (Flash/plugin attacks)
+    if "object-src" not in directives and "'none'" not in directives.get("default-src", []):
+        findings.append({
+            "engine": "security", "category": "csp", "kind": "csp_no_object_src",
+            "severity": "medium",
+            "title": "CSP does not restrict object-src",
+            "detail": "Without object-src 'none', plugin-based attacks (Flash) may still be possible.",
+            "fix": "Add object-src 'none' to block plugin content.",
+            "url": url, "evidence": {"directive": "object-src", "present": False},
+            "confidence": "verified",
+        })
+
+    # base-uri not restricted (base tag injection)
+    if "base-uri" not in directives:
+        findings.append({
+            "engine": "security", "category": "csp", "kind": "csp_no_base_uri",
+            "severity": "low",
+            "title": "CSP does not restrict base-uri",
+            "detail": "Without base-uri, an attacker who injects a <base> tag can redirect relative URLs.",
+            "fix": "Add base-uri 'self' or base-uri 'none'.",
+            "url": url, "evidence": {"directive": "base-uri", "present": False},
+            "confidence": "verified",
+        })
+
+    # frame-ancestors vs X-Frame-Options
+    if "frame-ancestors" not in directives:
+        findings.append({
+            "engine": "security", "category": "csp", "kind": "csp_no_frame_ancestors",
+            "severity": "low",
+            "title": "CSP does not set frame-ancestors",
+            "detail": "frame-ancestors in CSP is the modern replacement for X-Frame-Options.",
+            "fix": "Add frame-ancestors 'self' (or 'none') to prevent clickjacking.",
+            "url": url, "evidence": {"directive": "frame-ancestors", "present": False},
+            "confidence": "verified",
+        })
+
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# CORS misconfiguration analysis
+# ---------------------------------------------------------------------------
+
+def analyze_cors(headers: dict[str, str], url: str) -> list[dict]:
+    """Analyze CORS headers for dangerous misconfigurations."""
+    findings: list[dict] = []
+    lower = {k.lower(): v for k, v in headers.items()}
+    acao = lower.get("access-control-allow-origin", "")
+    if not acao:
+        return findings
+
+    acac = lower.get("access-control-allow-credentials", "").lower()
+
+    # Wildcard with credentials — browsers block this, but it's a misconfiguration signal
+    if acao == "*" and acac == "true":
+        findings.append({
+            "engine": "security", "category": "cors", "kind": "cors_wildcard_credentials",
+            "severity": "high",
+            "title": "CORS: wildcard origin with credentials",
+            "detail": "Access-Control-Allow-Origin: * with Allow-Credentials: true is invalid "
+                      "but signals a misconfigured CORS policy that may reflect any origin.",
+            "fix": "Set an explicit allowed origin list; never combine * with credentials.",
+            "url": url, "evidence": {"acao": acao, "acac": acac},
+            "confidence": "verified",
+        })
+
+    # Null origin allowed with credentials
+    if acao == "null" and acac == "true":
+        findings.append({
+            "engine": "security", "category": "cors", "kind": "cors_null_origin",
+            "severity": "high",
+            "title": "CORS allows null origin with credentials",
+            "detail": "The 'null' origin can be forged via sandboxed iframes. Allowing it with "
+                      "credentials enables cross-origin data theft.",
+            "fix": "Never allow the null origin with credentials.",
+            "url": url, "evidence": {"acao": "null", "acac": acac},
+            "confidence": "verified",
+        })
+
+    # Overly permissive: any non-self origin with credentials
+    if acac == "true" and acao not in ("*", "null"):
+        parsed = urlsplit(url)
+        own_origin = f"{parsed.scheme}://{parsed.netloc}"
+        if acao != own_origin:
+            findings.append({
+                "engine": "security", "category": "cors", "kind": "cors_third_party_credentials",
+                "severity": "medium",
+                "title": f"CORS allows credentials to external origin",
+                "detail": f"Credentials are shared with {acao}, which is not the page's own origin.",
+                "fix": "Verify that this external origin is trusted. Avoid reflecting the Origin header.",
+                "url": url, "evidence": {"acao": acao, "own_origin": own_origin, "acac": acac},
+                "confidence": "suspected",
+            })
+
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# Cookie scope analysis
+# ---------------------------------------------------------------------------
+
+def analyze_cookie_scope(cookies: list[dict], page_url: str) -> list[dict]:
+    """Check for overly broad cookie domains and paths."""
+    findings: list[dict] = []
+    parsed = urlsplit(page_url)
+    page_host = parsed.hostname or ""
+
+    for cookie in cookies:
+        name = cookie.get("name", "")
+        domain = cookie.get("domain", "")
+        path = cookie.get("path", "/")
+
+        # Cookie set on a parent domain (e.g., .example.com instead of www.example.com)
+        if domain.startswith(".") and SESSION_COOKIE_PATTERNS.search(name):
+            if page_host != domain.lstrip(".") and page_host.endswith(domain.lstrip(".")):
+                findings.append({
+                    "engine": "security", "category": "cookies", "kind": "cookie_broad_domain",
+                    "severity": "medium",
+                    "title": f"Session cookie '{name}' set on broad domain",
+                    "detail": f"Cookie domain '{domain}' shares the cookie with all subdomains, "
+                              f"increasing the attack surface if any subdomain is compromised.",
+                    "fix": f"Set the cookie domain to the specific host ({page_host}).",
+                    "url": page_url,
+                    "evidence": {"cookie": name, "domain": domain, "page_host": page_host},
+                    "confidence": "suspected",
+                })
+
+        # Overly broad path on session cookies
+        if path == "/" and SESSION_COOKIE_PATTERNS.search(name):
+            # This is common and expected for session cookies, so info only
+            pass  # do not flag — path=/ is standard for sessions
+
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# Subresource Integrity (SRI) checks
+# ---------------------------------------------------------------------------
+
+def analyze_sri(resources: list[dict], url: str) -> list[dict]:
+    """Check that third-party scripts and stylesheets use SRI."""
+    findings: list[dict] = []
+    parsed = urlsplit(url)
+    own_origin = f"{parsed.scheme}://{parsed.netloc}"
+
+    for res in resources:
+        res_url = res.get("url", "")
+        res_type = res.get("type", "")
+        has_integrity = res.get("integrity", False)
+
+        if res_type not in ("script", "stylesheet"):
+            continue
+        if not res_url.startswith("http"):
+            continue
+        if res_url.startswith(own_origin):
+            continue  # same-origin resources don't need SRI
+
+        if not has_integrity:
+            findings.append({
+                "engine": "security", "category": "sri", "kind": "missing_sri",
+                "severity": "medium",
+                "title": f"Third-party {res_type} without SRI",
+                "detail": f"A {res_type} loaded from {urlsplit(res_url).netloc} has no integrity attribute. "
+                          f"If the CDN is compromised, malicious code could execute.",
+                "fix": f"Add an integrity attribute with a SHA-256/384/512 hash.",
+                "url": url,
+                "evidence": {"resource_url": res_url[:200], "resource_type": res_type},
+                "confidence": "verified",
+            })
+
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# OWASP indicators (passive, evidence-based)
+# ---------------------------------------------------------------------------
+
+SQL_ERROR_PATTERNS = [
+    re.compile(r"you have an error in your sql syntax", re.I),
+    re.compile(r"unclosed quotation mark after the character string", re.I),
+    re.compile(r"pg_query\(\).*ERROR", re.I),
+    re.compile(r"mysql_fetch_array\(\)", re.I),
+    re.compile(r"ORA-\d{5}", re.I),
+    re.compile(r"Microsoft OLE DB Provider for SQL Server", re.I),
+    re.compile(r"sqlite3\.OperationalError", re.I),
+    re.compile(r"SQLSTATE\[\d+\]", re.I),
+]
+
+STACK_TRACE_PATTERNS = [
+    re.compile(r"Traceback \(most recent call last\)", re.I),
+    re.compile(r"at [\w.]+\.java:\d+\)", re.I),
+    re.compile(r"Exception in thread", re.I),
+    re.compile(r"<b>Fatal error</b>.*on line <b>\d+</b>", re.I),
+    re.compile(r"Stack Trace:.*at System\.", re.I | re.S),
+]
+
+def analyze_error_disclosure(html: str, url: str) -> list[dict]:
+    """Detect SQL errors, stack traces, and debug info in page source (OWASP A05)."""
+    findings: list[dict] = []
+    sample = html[:500_000]
+
+    for pat in SQL_ERROR_PATTERNS:
+        if pat.search(sample):
+            findings.append({
+                "engine": "security", "category": "owasp", "kind": "sql_error_disclosure",
+                "severity": "high",
+                "title": "SQL error message exposed in page",
+                "detail": "Database error messages visible to users reveal schema info and "
+                          "may indicate SQL injection vulnerability (OWASP A03).",
+                "fix": "Show generic error pages in production. Log details server-side only.",
+                "url": url, "evidence": {"pattern": pat.pattern[:60]},
+                "confidence": "verified",
+            })
+            break  # one finding per page
+
+    for pat in STACK_TRACE_PATTERNS:
+        if pat.search(sample):
+            findings.append({
+                "engine": "security", "category": "owasp", "kind": "stack_trace_disclosure",
+                "severity": "medium",
+                "title": "Stack trace exposed in page",
+                "detail": "Application stack traces reveal internal paths, library versions, and "
+                          "code structure (OWASP A05: Security Misconfiguration).",
+                "fix": "Disable debug mode in production. Use custom error pages.",
+                "url": url, "evidence": {"pattern": pat.pattern[:60]},
+                "confidence": "verified",
+            })
+            break
+
+    return findings
+
+
+def analyze_open_redirect_risk(url: str, links: list[dict]) -> list[dict]:
+    """Detect URL parameters that look like open redirect vectors (OWASP A01)."""
+    findings: list[dict] = []
+    from urllib.parse import parse_qs, urlsplit as _urlsplit
+    parsed = _urlsplit(url)
+    params = parse_qs(parsed.query)
+
+    redirect_params = {"redirect", "url", "next", "return", "returnurl", "redirect_uri",
+                       "return_to", "redir", "destination", "go", "target", "link", "out"}
+
+    for key, values in params.items():
+        if key.lower() in redirect_params:
+            for val in values:
+                if val.startswith("http://") or val.startswith("https://") or val.startswith("//"):
+                    findings.append({
+                        "engine": "security", "category": "owasp",
+                        "kind": "open_redirect_risk",
+                        "severity": "medium",
+                        "title": f"Potential open redirect via '{key}' parameter",
+                        "detail": f"URL parameter '{key}' contains an external URL. If the server "
+                                  f"redirects to this value without validation, it's an open redirect (OWASP A01).",
+                        "fix": "Validate redirect targets against an allowlist of internal paths.",
+                        "url": url,
+                        "evidence": {"param": key, "value": val[:200]},
+                        "confidence": "suspected",
+                    })
+                    break  # one per param
+
+    return findings
+
+
+# ---------------------------------------------------------------------------
 # Aggregate security score
 # ---------------------------------------------------------------------------
 

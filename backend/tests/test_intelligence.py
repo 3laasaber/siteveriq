@@ -15,9 +15,9 @@ def _finding(kind: str, severity: str = "medium", engine: str = "security") -> d
 
 def test_correlates_cookie_session_hijacking():
     findings = [
-        _finding("cookie-no-secure", "medium"),
-        _finding("cookie-no-httponly", "medium"),
-        _finding("missing-hsts", "high"),
+        _finding("cookie_no_secure", "medium"),
+        _finding("cookie_no_httponly", "medium"),
+        _finding("missing_hsts", "high"),
     ]
     corrs = correlate_findings(findings)
     assert any(c["id"] == "chain-cookie-theft" for c in corrs)
@@ -28,26 +28,26 @@ def test_correlates_cookie_session_hijacking():
 
 def test_correlates_xss_no_csp():
     findings = [
-        _finding("missing-csp", "high"),
-        _finding("form-no-csrf", "medium"),
+        _finding("missing_csp", "high"),
+        _finding("form_no_csrf", "medium"),
     ]
     corrs = correlate_findings(findings)
     assert any(c["id"] == "chain-xss-no-csp" for c in corrs)
 
 
 def test_no_correlation_when_requirements_missing():
-    findings = [_finding("cookie-no-secure")]
+    findings = [_finding("cookie_no_secure")]
     corrs = correlate_findings(findings)
     assert not any(c["id"] == "chain-cookie-theft" for c in corrs)
 
 
 def test_prioritize_security_over_performance():
     findings = [
-        _finding("lcp-slow", "high", engine="performance"),
-        _finding("missing-hsts", "high", engine="security"),
+        _finding("lcp_slow", "high", engine="performance"),
+        _finding("missing_hsts", "high", engine="security"),
     ]
     ranked = prioritize_findings(findings)
-    assert ranked[0]["kind"] == "missing-hsts"
+    assert ranked[0]["kind"] == "missing_hsts"
 
 
 def test_prioritize_severity():

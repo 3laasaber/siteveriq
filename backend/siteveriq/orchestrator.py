@@ -184,16 +184,30 @@ class RunContext:
         # Analyze response headers captured during navigation
         resp_headers = (obs.get("signals") or {}).get("response_headers") or {}
         findings += security_checks.analyze_security_headers(resp_headers, obs.get("url", ""))
+        # CSP directive-level analysis
+        csp_value = resp_headers.get("content-security-policy", resp_headers.get("Content-Security-Policy", ""))
+        if csp_value:
+            findings += security_checks.analyze_csp_directives(csp_value, obs.get("url", ""))
+        # CORS misconfiguration analysis
+        findings += security_checks.analyze_cors(resp_headers, obs.get("url", ""))
         # Cookie analysis
         findings += security_checks.analyze_cookies(sec.get("cookies", []), obs.get("url", ""))
+        # Cookie scope analysis
+        findings += security_checks.analyze_cookie_scope(sec.get("cookies", []), obs.get("url", ""))
         # Mixed content
         findings += security_checks.analyze_mixed_content(obs.get("url", ""), sec.get("resources", []))
+        # Subresource integrity
+        findings += security_checks.analyze_sri(sec.get("resources", []), obs.get("url", ""))
         # Form security
         findings += security_checks.analyze_form_security(sec.get("forms", []), obs.get("url", ""))
         # Page source secrets (from HTML)
         html = (obs.get("signals") or {}).get("html", "")
         if html:
             findings += security_checks.analyze_page_source_secrets(html, obs.get("url", ""))
+            # Error disclosure detection (SQL errors, stack traces)
+            findings += security_checks.analyze_error_disclosure(html, obs.get("url", ""))
+        # Open redirect risk
+        findings += security_checks.analyze_open_redirect_risk(obs.get("url", ""), obs.get("links", []))
         # TLS analysis (once per hostname, HTTPS only)
         from urllib.parse import urlparse
         parsed = urlparse(obs.get("url", ""))
