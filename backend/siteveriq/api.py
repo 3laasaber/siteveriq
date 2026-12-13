@@ -118,6 +118,9 @@ class Principal:
 
 
 class Runner:
+    MAX_RETRIES = 2
+    RETRY_DELAY_S = 5.0
+
     def __init__(self, settings: Settings, db: Database, ai_client=None):
         self.settings = settings
         self.db = db
@@ -136,7 +139,6 @@ class Runner:
                 if self.db.cancel_requested(ctx.run_id):
                     self.db.update_run(ctx.run_id, status="cancelled", stop_reason="cancelled")
                     return
-                # Fail closed at dispatch: queued work whose ownership proof was removed or expired never starts.
                 reason = ctx.authorize() if ctx.authorize else None
                 if reason:
                     self.db.add_event(ctx.run_id, "warning", "Run not started: ownership is no longer verified.",
@@ -144,17 +146,54 @@ class Runner:
                     self.db.update_run(ctx.run_id, status="cancelled", stop_reason="authorization_revoked",
                                        finished_at=time.time())
                     return
-                ctx.run()
+                self._run_with_retry(ctx)
             finally:
                 with self.lock:
                     self.active.pop(ctx.run_id, None)
-                if self.on_finish is not None:
-                    try:
-                        self.on_finish(ctx.run_id)
-                    except Exception:  # noqa: BLE001 - never let accounting break the worker pool
-                        pass
+                self._on_complete(ctx)
 
         self.pool.submit(job)
+
+    def _run_with_retry(self, ctx: RunContext) -> None:
+        from .worker_client import WorkerError
+        for attempt in range(1, self.MAX_RETRIES + 1):
+            try:
+                ctx.run()
+                return
+            except WorkerError as exc:
+                if attempt >= self.MAX_RETRIES:
+                    raise
+                ctx.event("warning", f"Worker failed (attempt {attempt}/{self.MAX_RETRIES}), retrying",
+                          error=str(exc))
+                time.sleep(self.RETRY_DELAY_S * attempt)
+
+    def _on_complete(self, ctx: RunContext) -> None:
+        if self.on_finish is not None:
+            try:
+                self.on_finish(ctx.run_id)
+            except Exception:  # noqa: BLE001
+                pass
+        # Audit log
+        try:
+            from . import audit
+            run = self.db.get_run(ctx.run_id)
+            audit.log_event(audit.SCAN_COMPLETED, org_id=ctx.org_id,
+                            resource_type="scan", resource_id=ctx.run_id,
+                            detail=f"status={run.get('status', '?')}")
+        except Exception:  # noqa: BLE001
+            pass
+        # Notifications
+        try:
+            from . import notifications
+            run = self.db.get_run(ctx.run_id)
+            if run and run.get("status") == "completed":
+                findings = self.db.findings(ctx.run_id)
+                summary = _build_findings_summary(findings)
+                channels = self.db.notification_channels(ctx.org_id) if hasattr(self.db, "notification_channels") else []
+                if channels:
+                    notifications.notify_scan_complete(ctx.org_id, run, summary, channels)
+        except Exception:  # noqa: BLE001
+            pass
 
     def revoke_unauthorized(self, org_id: str) -> list[str]:
         """Stop this organization's running runs whose target is no longer verified (e.g. domain removed)."""
@@ -175,6 +214,21 @@ class Runner:
         if ok and ctx is not None:
             ctx.kill_worker()  # stop immediately, even mid-command
         return ok
+
+    def queue_status(self) -> dict:
+        with self.lock:
+            active = len(self.active)
+        return {"active": active, "max_concurrent": self.settings.max_concurrent_runs}
+
+
+def _build_findings_summary(findings: list[dict]) -> dict:
+    by_severity: dict[str, int] = {}
+    for f in findings:
+        sev = f.get("severity", "info")
+        by_severity[sev] = by_severity.get(sev, 0) + 1
+    total = len(findings)
+    score = max(0, 100 - by_severity.get("high", 0) * 15 - by_severity.get("medium", 0) * 5 - by_severity.get("low", 0) * 1)
+    return {"total": total, "by_severity": by_severity, "score": score}
 
 
 def _client_ip(request: Request) -> str:
@@ -201,8 +255,15 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     billing.recover_after_restart()
     throttle = LoginThrottle(max_failures=10)  # per email
     ip_throttle = LoginThrottle(max_failures=50)  # per client address (shared NATs need headroom)
+    from .rate_limit import RateLimiter
+    api_limiter = RateLimiter(requests_per_minute=60, requests_per_hour=600)
+    # Initialize Phase 4 modules
+    from . import audit as audit_mod, scheduler as scheduler_mod
+    audit_mod.init(db)
+    scheduler_mod.init(db)
     app = FastAPI(title=f"{BRAND} API", version=__version__)
     app.state.settings, app.state.db, app.state.runner, app.state.throttle = settings, db, runner, (throttle, ip_throttle)
+    app.state.api_limiter = api_limiter
     # Verification checks are replaceable in tests (no real DNS in CI).
     app.state.check_dns, app.state.check_http = dom.check_dns, dom.check_http
 
@@ -939,6 +1000,19 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         audit.log_event(audit.SETTINGS_CHANGED, org_id=p.org_id, user_id=p.user_id,
                         resource_type="schedule", resource_id=schedule_id, detail="deleted")
         return {"ok": True}
+
+    # ── Phase 4: Queue status ────────────────────────────────────
+    @app.get("/api/queue")
+    def queue_status(p: Principal = Depends(current)):
+        status = runner.queue_status()
+        org_active = db.count_active(p.org_id)
+        return {**status, "org_active": org_active, "max_per_org": settings.max_active_runs_per_org}
+
+    # ── Phase 4: Rate limit info ─────────────────────────────────
+    @app.get("/api/rate-limit")
+    def rate_limit_info(p: Principal = Depends(current)):
+        ok, info = api_limiter.check(p.org_id)
+        return {"allowed": ok, **info}
 
     return app
 
