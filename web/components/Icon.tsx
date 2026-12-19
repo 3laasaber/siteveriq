@@ -5,6 +5,10 @@ const PATHS: Record<string, ReactNode> = {
   overview: <path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 4v4h6V4z" />,
   runs: <path d="M4 6h16M4 12h10M4 18h7M17 15l3 3-3 3" />,
   newRun: <path d="M12 5v14M5 12h14" />,
+  search: <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4" />,
+  moon: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />,
+  language: <path d="M4 5h9M8.5 3v2M6 5c.5 3 2.5 5.5 5 7M11 5c-.6 3.4-3 6.3-6 8M13 21l4-9 4 9M14.5 18h5" />,
+  home: <path d="M4 11 12 4l8 7M6 9.5V20h12V9.5" />,
   settings: (
     <path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4" />
   ),

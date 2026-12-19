@@ -140,6 +140,11 @@ Monitoring observes; it never changes a customer's site or DNS, and it never pro
           --password "$SITEVERIQ_DEMO_PASSWORD" --gate-password "$SITEVERIQ_PREVIEW_PASSWORD"
 
   `tests/test_demo_snapshot.py` fails if a committed image no longer matches its hash.
+- **Live demo (preview only).** `siteveriq.showcase` serves `GET /api/showcase` and its screenshots when
+  `SITEVERIQ_SHOWCASE=true`; the preview container sets it, nothing else does. The response has the snapshot's shape,
+  built at request time from the run that `demo_seed` recorded. It is served only if that run targets an allowed
+  private target (the demo shop), with an allow-list of fields, paths instead of URLs, and screenshots whose SHA-256
+  still matches. The landing page uses it when present and falls back to the committed snapshot.
 
 ## Known limits
 - Single-node: runs execute in API threads; no external queue. SQLite only.

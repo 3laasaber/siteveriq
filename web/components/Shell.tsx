@@ -8,6 +8,7 @@ import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { DayNightSwitch } from "./DayNightSwitch";
 import { DemoInboxLink } from "./DemoInboxLink";
+import { CommandPalette } from "./CommandPalette";
 import { Icon } from "./Icon";
 import { IronEyeMark } from "./IronEyeMark";
 
@@ -283,6 +284,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <p className="lead">{t(heading.lead)}</p>
             </div>
             <div className="appbar-actions">
+              {me && <CommandPalette nav={NAV} />}
               {me && <OrgSwitcher />}
               <LangToggle />
               <DayNightSwitch />

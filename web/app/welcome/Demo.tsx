@@ -1,15 +1,39 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { api } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { EvidenceViewer, ScanTimeline, defaultStep, type TimelineFinding, type TimelineStep } from "@/components/Evidence";
 import { formatNumber, formatTime, formatUsd } from "@/app/ui";
 import { Icon } from "@/components/Icon";
 import type { Snapshot } from "./snapshot";
 
-/** The recorded run, explorable: the same timeline and evidence viewer as the command center. */
-export function Demo({ snap }: { snap: Snapshot }) {
+/**
+ * The demo run, explorable: the same timeline and evidence viewer as the command center. It shows the committed
+ * export of a real run; on a preview whose API offers /api/showcase, it shows that preview's seeded run instead.
+ */
+export function Demo({ snap: recorded }: { snap: Snapshot }) {
+  const [live, setLive] = useState<Snapshot | null>(null);
+  useEffect(() => {
+    let current = true;
+    api
+      .showcase()
+      .then((s) => {
+        const snap = s as Snapshot;
+        if (current && snap?.live && Array.isArray(snap.steps) && snap.steps.length) setLive(snap);
+      })
+      .catch(() => {
+        /* no live demo here (production, or a web-only deployment): the committed export stays */
+      });
+    return () => {
+      current = false;
+    };
+  }, []);
+  return <DemoView key={live ? "live" : "recorded"} snap={live ?? recorded} />;
+}
+
+function DemoView({ snap }: { snap: Snapshot }) {
   const { t, lang } = usePrefs();
   const steps: TimelineStep[] = snap.steps;
   const findings: TimelineFinding[] = useMemo(
@@ -25,14 +49,24 @@ export function Demo({ snap }: { snap: Snapshot }) {
   const caught = snap.defects.filter((d) => d.found).length;
   const u = snap.run.usage;
   const byPrint = new Map(findings.map((f) => [f.fingerprint, f]));
-  const exported = new Set(["step-001.jpg", ...snap.findings.map((f) => f.evidence.screenshot).filter(Boolean)]);
+  // The committed export ships only the screenshots its findings point to; the live demo serves every verified one.
+  const exported = new Set(
+    snap.live
+      ? steps.map((s) => s.screenshot).filter(Boolean)
+      : ["step-001.jpg", ...snap.findings.map((f) => f.evidence.screenshot).filter(Boolean)],
+  );
 
   return (
     <div className="demo">
-      <p className="demo-prov help" data-testid="demo-provenance">
-        {t("lp.demo.provenance")
-          .replace("{id}", snap.provenance.run_id.slice(0, 8))
-          .replace("{date}", formatTime(snap.provenance.finished_at, lang))}
+      <p className="demo-prov help" data-testid="demo-provenance" data-live={snap.live || undefined}>
+        {snap.live
+          ? t("lp.demo.live")
+              .replace("{date}", formatTime(snap.provenance.finished_at, lang))
+              .replace("{intact}", formatNumber(snap.evidence?.intact ?? 0, lang))
+              .replace("{total}", formatNumber(snap.evidence?.screenshots ?? 0, lang))
+          : t("lp.demo.provenance")
+              .replace("{id}", (snap.provenance.run_id ?? "").slice(0, 8))
+              .replace("{date}", formatTime(snap.provenance.finished_at, lang))}
       </p>
       <div className="demo-grid">
         <section className="demo-card demo-defects" aria-labelledby="demo-defects-h">
@@ -83,7 +117,7 @@ export function Demo({ snap }: { snap: Snapshot }) {
         <EvidenceViewer
           step={step && step.screenshot && !exported.has(step.screenshot) ? { ...step, screenshot: null } : step}
           findings={findings}
-          src={(n) => `/demo/${n}`}
+          src={(n) => (snap.live ? api.showcaseArtifactUrl(n) : `/demo/${n}`)}
           verified
         />
       </section>

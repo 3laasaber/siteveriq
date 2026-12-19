@@ -3,7 +3,10 @@ import type { TimelineStep } from "@/components/Evidence";
 
 /** Shape of public/demo/snapshot.json, written by `python -m siteveriq.demo_snapshot` from a real run. */
 export type Snapshot = {
-  provenance: { run_id: string; finished_at: number; created_at: number; exported_at: number; planner: string };
+  /** Set by the preview's /api/showcase: the seeded run read at request time instead of the committed export. */
+  live?: boolean;
+  provenance: { run_id?: string; finished_at: number; created_at: number; exported_at?: number; planner: string };
+  evidence?: { screenshots: number; intact: number };
   run: { status: string; max_steps: number; max_seconds: number;
     usage: { steps: number; browser_seconds: number; ai_cost_usd: number; [k: string]: unknown } };
   cost: { run_usd: number; ai_usd: number };

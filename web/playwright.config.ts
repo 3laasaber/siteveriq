@@ -48,6 +48,8 @@ export default defineConfig({
         SITEVERIQ_TRIAL_RUNS: "200",
         // Lets the monitoring spec run consecutive manual checks (production default: 60 s).
         SITEVERIQ_MONITOR_COOLDOWN_S: "1",
+        // The landing page's live demo; reconcile.spec.ts records a synthetic run for it and removes it again.
+        SITEVERIQ_SHOWCASE: "true",
       },
     },
     {

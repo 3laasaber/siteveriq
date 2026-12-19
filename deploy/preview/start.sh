@@ -15,6 +15,8 @@ case "${SITEVERIQ_PUBLIC_URL}" in https://*) export SITEVERIQ_COOKIE_SECURE="${S
 export SITEVERIQ_ALLOWED_PRIVATE_TARGETS="127.0.0.1:8100"
 # Fixture-only: no run, monitor or domain check contacts anything but the demo shop; DNS lookups are off.
 export SITEVERIQ_FIXTURE_ONLY="true"
+# The landing page's live demo: the seeded synthetic run, read-only, behind the same password gate.
+export SITEVERIQ_SHOWCASE="true"
 export SITEVERIQ_MAIL_BACKEND="outbox"
 export SITEVERIQ_DEV_OUTBOX="true"
 # The demo inbox shows only mail for the demo accounts' domain.
@@ -54,7 +56,7 @@ for _ in range(120):
         time.sleep(0.5)
 else:
     raise SystemExit("API did not become healthy")
-assert h["fixture_only"] and not h["signup"] and not h["ai"], h
+assert h["fixture_only"] and not h["signup"] and not h["ai"] and h["showcase"], h
 print("API healthy:", h)
 PY
 if [ -f "${SITEVERIQ_DATA_DIR}/demo-credentials.txt" ]; then

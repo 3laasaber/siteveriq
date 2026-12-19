@@ -294,6 +294,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   authOptions: () => request<{ signup: boolean }>("/api/auth/options"),
   me: () => request<Me>("/api/auth/me"),
+  /** Same as me(), but 200 with `null` when signed out (no 401 noise on public pages). */
+  session: () => request<{ me: Me | null }>("/api/auth/session"),
+  /** Live demo of the preview's seeded synthetic run, in the landing snapshot's shape (404 unless enabled). */
+  showcase: () => request<unknown>("/api/showcase"),
+  showcaseArtifactUrl: (name: string) => `/api/showcase/artifacts/${encodeURIComponent(name)}`,
   login: (email: string, password: string) =>
     request<Me>("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
   register: (body: { email: string; password: string; display_name: string; org_name: string }) =>

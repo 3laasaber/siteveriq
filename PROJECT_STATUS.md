@@ -1,5 +1,5 @@
 # Project status
-Last updated: 2026-12-09. Only measured, reproducible results are recorded here.
+Last updated: 2026-12-19. Only measured, reproducible results are recorded here.
 
 | Milestone | State |
 |---|---|
@@ -10,6 +10,7 @@ Last updated: 2026-12-09. Only measured, reproducible results are recorded here.
 | AI API readiness | PR #10 (draft): ready to connect, no key configured, nothing spent. |
 | Preview / staging package | Branch `claude/m6-preview-staging`: container verified locally. **Not deployed anywhere**; hosting needs owner approval. |
 | IronEye rebrand and redesign (#12) | Branch `claude/m7-ironeye` (stacked on the preview branch): brand, landing, live demo, scan timeline. Verified locally; final design approval is the owner's. |
+| IronEye reconciliation (#13 + #14) | Branch `claude/m8-ironeye-reconcile`: #13 on the hardened preview branch plus #14's preference-race fixes, live-demo API, sign-in phone fix and command palette. Head SHA and CI below. Design choice is the owner's. |
 
 No public deployment, live integrations, paid services or real payments exist.
 
@@ -597,6 +598,63 @@ Not verified:
 - Any public host (nothing is deployed).
 - The Bataa reference site could not be reached: the proxy answered 403 and DNS gave ENOTFOUND. It was not
   inspected, and no comparison with it is claimed.
+
+## IronEye reconciliation (2026-12-19; branch `claude/m8-ironeye-reconcile`)
+Requested in the supervisor's review of PR #14 (2026-12-10). Full write-up, conflicts and 24 side-by-side screenshots:
+`docs/evidence/ironeye/reconcile/README.md`.
+
+**Status: implemented and verified locally. Not deployed, merged, spent or charged.** The head SHA, CI run and the
+results it reported are recorded under "CI" below once GitHub has run it. This section does not claim readiness
+from local counts.
+
+- **Base.** #13 (`2353a0e`), which sits on #11 (`412cce7`). All nine hardening commits are ancestors (checked with
+  `git merge-base --is-ancestor`). #14 was not merged; its useful parts were ported by hand, each with a test.
+- **Ported from #14:**
+  - the two preference-sync races (`session.tsx`) and the quiet `GET /api/auth/session`
+  - the live-demo API, now returning the landing snapshot's shape. It is off by default and serves only the seeded
+    demo-shop run (synthetic-only check, new here). No private fields; paths only (origin stripping, new here);
+    hash-checked screenshots.
+  - the Arabic sign-in overflow fix (31 px at 360 px; it existed on #13 too)
+  - the Ctrl/⌘K command palette
+  - #14's phone header layout
+- **Also found and fixed:**
+  - the Team invite form overflowed by 2 px in Arabic at 360 px (found by running #14's capture script here)
+  - the showcase quoted the demo shop's full URL in one finding's text
+  - a settings label left over from when Forest was the default palette
+- **Not ported (owner's choice):** #14's visual direction (palette values, fonts, sidebar, split-screen sign-in,
+  overview strip), its renamed protocol identifiers, and its deployment preparation.
+
+Tests added: `test_showcase.py` (7: default off, needs a recorded demo, synthetic only, no private data, hash
+mismatch and path scoping, no cross-tenant access, quiet session endpoint) and `reconcile.spec.ts`:
+- phones at 360, 390 and 430 px in EN and AR;
+- both preference races;
+- the live demo, with and without a recorded run;
+- the command palette with axe;
+- every signed-in page at 360 px in Arabic.
+
+Each new check was confirmed to fail without its fix: the synthetic-only and hash checks were removed in turn, and
+the preference tests were run against the old `session.tsx`.
+
+Local results on the reconciled code:
+- `pytest`: **250 passed**
+- `playwright`: **41 passed**
+- `tsc --noEmit`: clean
+- #14's capture sweep: 112 screenshots, 0 problems
+
+Hosting (checked read-only, 2026-12-19):
+- **Vercel** builds the web app only. It has no environment variables, so no API runs behind it. It is protected by
+  Vercel Authentication on every deployment except custom domains.
+- **The only full-stack preview** is the local container. It is fixture-only, password-gated, has sign-up closed,
+  holds no AI or payment keys, and now runs the showcase. It is not hosted.
+
+Remaining blockers, unchanged:
+- **Safari:** no real iPhone or Safari run (Chromium only).
+- **AI:** no API key configured; the planner is deterministic and nothing is spent.
+- **Payments:** sandbox only; Stripe test mode has never reached Stripe's servers.
+- **Hosting:** needs the owner's decision.
+
+### CI
+_Filled in after GitHub runs the branch._
 
 ## Required evidence per milestone
 - PR and commit links

@@ -159,6 +159,8 @@ class Settings:
     # Preview/staging: no request leaves the machine. Only the approved private targets (the demo shop) can be
     # tested, monitored or verified; public targets and DNS verification are refused before any lookup.
     fixture_only: bool = False
+    # Public read-only live demo of the seeded synthetic run (landing page). Preview container only.
+    showcase: bool = False
 
 
 def load_settings() -> Settings:
@@ -215,6 +217,7 @@ def load_settings() -> Settings:
         # Preview deployments: the dev outbox only shows mail addressed to these domains (empty: any).
         dev_outbox_domains=tuple(d.lower() for d in _list("SITEVERIQ_DEV_OUTBOX_DOMAINS", "")),
         fixture_only=os.environ.get("SITEVERIQ_FIXTURE_ONLY", "false").strip().lower() in ("1", "true", "yes"),
+        showcase=os.environ.get("SITEVERIQ_SHOWCASE", "false").strip().lower() in ("1", "true", "yes"),
         ai=ai,
         monitor_cooldown_s=_float("SITEVERIQ_MONITOR_COOLDOWN_S", 60.0),
         monitor_max_concurrent=max(1, int(_float("SITEVERIQ_MONITOR_MAX_CONCURRENT", 4))),

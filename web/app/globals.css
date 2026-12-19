@@ -220,9 +220,15 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; overflow-wrap: anywher
 @media (max-width: 760px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
   .content { padding: var(--s3) var(--s4) calc(104px + env(safe-area-inset-bottom)); }
-  .appbar { flex-wrap: wrap; padding: var(--s1) 0 var(--s4); gap: var(--s2) var(--s3); }
-  .appbar-title { flex: 1 1 0; }
-  .appbar-brand { display: inline-flex; }
+  /* Phones: brand and actions share the top row; the page title and its lead get the full width below (long
+     Arabic titles used to wrap into a narrow column beside the buttons). Same DOM order, so focus order holds. */
+  .appbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+    padding: var(--s1) 0 var(--s4); gap: var(--s2) var(--s3); }
+  .appbar-title { display: contents; }
+  .appbar-brand { display: inline-flex; grid-column: 1; grid-row: 1; min-width: 0; }
+  .appbar-brand .brand-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .appbar-actions { grid-column: 2; grid-row: 1; padding-top: 0; }
+  .appbar h1, .appbar .lead { grid-column: 1 / -1; }
   h1 { font-size: var(--fs-2xl); }
   .rail {
     position: fixed; inset: auto 0 0 0; height: auto; z-index: 20;
@@ -466,10 +472,13 @@ pre { overflow-x: auto; }
 .auth-shell { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr; }
 .auth-top { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) var(--s4); }
 .auth-brand { display: inline-flex; align-items: center; gap: var(--s2); font-weight: 750; }
-.auth-main { display: grid; place-items: start center; padding: var(--s4) var(--s3) var(--s6, 48px); }
-.auth-card { width: min(100%, 440px); margin-top: clamp(8px, 6vh, 64px); }
+.auth-main { display: grid; grid-template-columns: minmax(0, 1fr); place-items: start center; padding: var(--s4) var(--s3) var(--s6, 48px); }
+/* The page wrapper fills the column, so the card's width resolves against the screen, not its own text (Arabic at
+   360 px used to overflow by 31 px). */
+.auth-main > * { width: 100%; min-width: 0; }
+.auth-card { width: min(100%, 440px); margin-inline: auto; margin-top: clamp(8px, 6vh, 64px); }
 .auth-card h1 { font-size: var(--fs-xl, 1.6rem); margin: 0 0 6px; }
-.auth-form { display: grid; gap: 14px; margin-top: 18px; }
+.auth-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 18px; }
 .auth-form .button { width: 100%; justify-content: center; }
 .auth-switch { margin: 18px 0 0; color: var(--muted); }
 .auth-switch a { color: var(--accent); font-weight: 650; }
@@ -693,3 +702,38 @@ pre { overflow-x: auto; }
 [data-motion="reduce"] .bead { transition: none; }
 [data-motion="reduce"] .bead[aria-pressed="true"] { transform: none; }
 .run-evidence { margin-top: var(--s6); }
+
+/* ---------- Command palette (Ctrl/⌘ K), ported from PR #14 ---------- */
+.cmd-trigger {
+  display: inline-flex; align-items: center; gap: var(--s2); min-height: 40px; padding: 0 var(--s3); border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--muted); font: inherit; font-size: var(--fs-sm); cursor: pointer;
+}
+.cmd-trigger:hover { border-color: var(--accent); color: var(--text); }
+.cmd-kbd { font-family: var(--mono); font-size: 0.7rem; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface-2); color: var(--muted); }
+@media (min-width: 1180px) { .cmd-trigger { width: 232px; } .cmd-trigger-text { flex: 1; text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
+@media (max-width: 1179px) { .cmd-trigger-text, .cmd-kbd { display: none; } .cmd-trigger { width: 40px; padding: 0; justify-content: center; } }
+/* Phones navigate with the bottom bar; the palette is a keyboard tool, and its button would crowd the header. */
+@media (max-width: 760px) { .cmd-trigger { display: none; } }
+.cmd-backdrop {
+  position: fixed; inset: 0; z-index: 60; display: grid; place-items: start center; padding: 12vh var(--s4) var(--s4);
+  background: rgb(4 8 14 / 0.55); animation: fade-in var(--dur-fast) var(--ease);
+}
+.cmd {
+  width: min(100%, 560px); background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 20px;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.28); overflow: hidden; animation: sheet-in var(--dur) var(--ease);
+}
+.cmd-field { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); color: var(--muted); }
+.cmd-field input { flex: 1; min-width: 0; border: 0; background: transparent; font-size: var(--fs-lg); min-height: 44px; color: var(--text); }
+.cmd-field input:focus { outline: none; }
+.cmd-field:focus-within { box-shadow: inset 0 -2px 0 var(--accent); }
+.cmd-list { list-style: none; margin: 0; padding: var(--s2); max-height: min(52vh, 420px); overflow-y: auto; }
+.cmd-option { display: flex; align-items: center; gap: var(--s3); min-height: 44px; padding: 0 var(--s3); border-radius: 12px; cursor: pointer; }
+.cmd-option[aria-selected="true"] { background: var(--accent-soft); color: var(--text); box-shadow: inset 3px 0 0 var(--accent); }
+[dir="rtl"] .cmd-option[aria-selected="true"] { box-shadow: inset -3px 0 0 var(--accent); }
+.cmd-option > span:first-of-type { flex: 1; }
+.cmd-kind { font-size: var(--fs-xs); color: var(--muted); }
+.cmd-empty { margin: 0; padding: var(--s3) var(--s4); color: var(--muted); }
+.cmd-hint { margin: 0; padding: var(--s2) var(--s4) var(--s3); font-size: var(--fs-xs); color: var(--muted); border-top: 1px solid var(--line); }
+
+@media (prefers-reduced-motion: reduce) { .cmd { animation: none; } }
+:root[data-motion="reduce"] .cmd { animation: none; }
