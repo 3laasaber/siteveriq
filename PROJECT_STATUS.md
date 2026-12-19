@@ -646,6 +646,15 @@ Hosting (checked read-only, 2026-12-19):
   Vercel Authentication on every deployment except custom domains.
 - **The only full-stack preview** is the local container. It is fixture-only, password-gated, has sign-up closed,
   holds no AI or payment keys, and now runs the showcase. It is not hosted.
+- **The container was built from this branch and checked through its gate** (details and screenshot in the
+  write-up):
+  - fixture-only health
+  - 401 with `noindex` everywhere without the password
+  - live showcase with 28/28 verified screenshots and no private fields
+  - external runs and sign-up refused
+  - no injected key left in any process
+  - Two defects were found and fixed: `start.sh` left the keys in pid 1's environment, and the image was missing
+    `web/public`.
 
 Remaining blockers, unchanged:
 - **Safari:** no real iPhone or Safari run (Chromium only).

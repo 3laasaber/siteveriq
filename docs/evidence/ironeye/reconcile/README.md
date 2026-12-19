@@ -103,6 +103,29 @@ the same backend files in about 20 places. Its useful parts were ported by hand,
 | Live demo | committed snapshot | API, default off | both, one shape, default off, synthetic only |
 | Command palette | no | yes | yes (desktop and tablet) |
 
+## Preview container check (2026-12-19)
+The container in `deploy/preview/` was built from this branch and run locally with the password gate. Two fake
+credentials (`ANTHROPIC_API_KEY`, `STRIPE_SECRET_KEY`) were injected, together with `SITEVERIQ_AI_PROVIDER=anthropic`,
+to test that they are removed.
+- **Health:** `fixture_only: true, signup: false, ai: false, showcase: true`.
+- **Without the password, or with a wrong one:** `401` on `/`, `/welcome`, `/api/health`, `/api/showcase` and the
+  showcase screenshots. Every response carries `WWW-Authenticate` (realm "IronEye preview") and
+  `X-Robots-Tag: noindex, nofollow`.
+- **With the password:**
+  - `/api/showcase` is live: 28 steps, 28/28 screenshots hash-verified, 8/8 seeded defects caught, 4 monitoring
+    recommendations, and no addresses, emails, run IDs or org fields.
+  - A run against `https://example.com` is refused (fixture-only), and sign-up is refused.
+- **Landing page at 390 px through the gate:**
+  - shows the live provenance ("28/28 screenshots verified"), caught 8/8, and the viewer image loads
+  - no failed requests, no horizontal overflow
+  - screenshot: `preview-live-demo-390.jpg`
+- **Credentials:** none of the four service processes (start script, API, demo shop, web) holds either key.
+- **Fixed in the process:**
+  - `start.sh` used `unset`, which left the injected keys in the start script's own process environment (pid 1,
+    readable in `/proc/1/environ`). It now re-runs itself without them.
+  - The image lacked `web/public`, so the committed demo snapshot and its screenshots returned 404 before the live
+    showcase loaded.
+
 ## Hosting status (checked on 2026-12-19, read-only)
 - **Vercel.** The Vercel project linked to this repository builds the **web app only**. It has no environment
   variables, so there is no API behind it and no full stack. Every deployment except custom domains is behind Vercel

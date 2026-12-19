@@ -3,6 +3,13 @@
 # Only the web app listens outside the container ($PORT, default 3000). See deploy/preview/README.md.
 set -euo pipefail
 
+# Drop live credentials before anything else, by re-running this script without them: `unset` alone would leave
+# them in this process's original environment (/proc/1/environ when the script is the container's first process).
+SECRETS=(ANTHROPIC_API_KEY ANTHROPIC_API_KEY_FILE STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET SITEVERIQ_SMTP_PASSWORD)
+for v in "${SECRETS[@]}"; do
+  if [ -n "${!v+x}" ]; then exec env $(printf -- '-u %s ' "${SECRETS[@]}") bash "$0" "$@"; fi
+done
+
 PORT="${PORT:-3000}"
 export SITEVERIQ_DATA_DIR="${SITEVERIQ_DATA_DIR:-/data}"
 export SITEVERIQ_PUBLIC_URL="${SITEVERIQ_PUBLIC_URL:-http://localhost:${PORT}}"
@@ -66,7 +73,7 @@ fi
 
 cd /app/web
 node node_modules/next/dist/bin/next start -H 0.0.0.0 -p "${PORT}" &
-echo "SiteVeriq preview on port ${PORT} (public URL: ${SITEVERIQ_PUBLIC_URL})"
+echo "IronEye preview on port ${PORT} (public URL: ${SITEVERIQ_PUBLIC_URL})"
 # If any process exits, stop the container so the platform restarts it.
 wait -n
 exit 1
