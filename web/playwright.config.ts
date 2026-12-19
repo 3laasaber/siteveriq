@@ -1,4 +1,4 @@
-import { defineConfig } from "@playwright/test";
+import { defineConfig, devices } from "@playwright/test";
 import path from "node:path";
 import { AUTH_FILE } from "./e2e/helpers";
 
@@ -6,24 +6,52 @@ const backend = path.resolve(__dirname, "../backend");
 const python = process.env.SITEVERIQ_PYTHON ?? path.join(backend, ".venv/bin/python");
 const dataDir = process.env.SITEVERIQ_E2E_DATA_DIR ?? path.join(__dirname, "test-results/siteveriq-data");
 
+// SITEVERIQ_E2E_WEBKIT=1 runs the user-facing specs in WebKit (the engine behind Safari) instead of Chromium:
+// desktop Safari for the flows, an iPhone profile (touch, mobile viewport, iOS user agent) for the phone layouts.
+// This is WebKit on Linux, not Safari on a real iPhone; see docs/release-gates.md for what that does not cover.
+// design.spec.ts stays Chromium-only: its pixel snapshots are per engine.
+const webkit = process.env.SITEVERIQ_E2E_WEBKIT === "1";
+const WEBKIT_SPECS = /(landing|reconcile|auth|run|accounts|billing|domains|monitoring|ai)\.spec\.ts/;
+const PHONE_SPECS = /(landing|reconcile|monitoring)\.spec\.ts/;
+// Matched against the full title, which includes the project name, so not just "phone".
+const PHONE_TESTS = /phones|Arabic and dark mode|360 px|signed-out visitors to \/|live demo/;
+
 export default defineConfig({
   testDir: "./e2e",
   timeout: 240_000,
   expect: { timeout: 15_000 },
   workers: 1,
-  reporter: [["list"]],
+  // The JUnit file is uploaded by CI as per-test evidence.
+  reporter: [["list"], ["junit", { outputFile: "test-results/junit.xml" }]],
   use: { baseURL: "http://127.0.0.1:3000", trace: "off", screenshot: "only-on-failure" },
   // Keep snapshot names independent of the project name.
   snapshotPathTemplate: "{testDir}/{testFilePath}-snapshots/{arg}-{platform}{ext}",
-  projects: [
-    { name: "setup", testMatch: /auth\.setup\.ts/ },
-    {
-      name: "chromium",
-      testMatch: /.*\.spec\.ts/,
-      dependencies: ["setup"],
-      use: { storageState: AUTH_FILE },
-    },
-  ],
+  projects: webkit
+    ? [
+        { name: "setup", testMatch: /auth\.setup\.ts/, use: { browserName: "webkit" } },
+        {
+          name: "webkit-desktop",
+          testMatch: WEBKIT_SPECS,
+          dependencies: ["setup"],
+          use: { ...devices["Desktop Safari"], storageState: AUTH_FILE },
+        },
+        {
+          name: "webkit-iphone",
+          testMatch: PHONE_SPECS,
+          grep: PHONE_TESTS,
+          dependencies: ["setup"],
+          use: { ...devices["iPhone 13"], storageState: AUTH_FILE },
+        },
+      ]
+    : [
+        { name: "setup", testMatch: /auth\.setup\.ts/ },
+        {
+          name: "chromium",
+          testMatch: /.*\.spec\.ts/,
+          dependencies: ["setup"],
+          use: { storageState: AUTH_FILE },
+        },
+      ],
   webServer: [
     {
       command: `${python} -m uvicorn demo_shop.app:app --host 127.0.0.1 --port 8100 --log-level warning`,

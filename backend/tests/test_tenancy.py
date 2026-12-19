@@ -159,3 +159,63 @@ def test_per_org_active_run_cap(app, two_tenants):
     assert r.status_code == 429 and "organization" in r.json()["detail"]
     # Another tenant is not blocked by A's usage (it reaches target validation instead).
     assert b.post("/api/runs", json=body | {"target_url": "http://127.0.0.1/"}).status_code == 400
+
+
+def test_concurrent_tenants_never_see_each_others_data(app):
+    """Several organizations read their own runs, evidence and preferences at the same time as they probe each
+    other's. Every response must belong to the caller: no 200 for a foreign run, no foreign title or id in any body,
+    and no cross-over of preferences while writes are happening."""
+    import threading
+
+    n = 6
+    clients = [tenant_client(app, f"user{i}@t{i}.example", org=f"Org {i}") for i in range(n)]
+    runs = []
+    for i, c in enumerate(clients):
+        org_id, user_id = ids(c)
+        rid = seed_run(app, org_id, user_id)
+        app.state.db.upsert_finding(rid, {"fingerprint": f"fp-{i}", "kind": "http_5xx", "severity": "high",
+                                          "title": f"Tenant {i} only", "detail": f"belongs to org {i}"})
+        runs.append(rid)
+    langs = ["en", "ar"]
+    errors: list[str] = []
+
+    def work(i: int) -> None:
+        c, own = clients[i], runs[i]
+        try:
+            for rnd in range(8):
+                lang = langs[(i + rnd) % 2]
+                assert c.put("/api/me/prefs", json={"lang": lang}).status_code == 200
+                got = c.get(f"/api/runs/{own}")
+                assert got.status_code == 200 and got.json()["id"] == own
+                assert {f["title"] for f in got.json()["findings"]} == {"Secret tenant A finding", f"Tenant {i} only"}
+                listed = [r["id"] for r in c.get("/api/runs").json()["runs"]]
+                assert listed == [own], listed
+                assert c.get(f"/api/runs/{own}/artifacts/step-001.jpg").status_code == 200
+                report = c.get(f"/api/runs/{own}/report.json").text
+                assert f"Tenant {i} only" in report
+                for j, other in enumerate(runs):
+                    if j == i:
+                        continue
+                    for url in (f"/api/runs/{other}", f"/api/runs/{other}/report.json",
+                                f"/api/runs/{other}/artifacts/step-001.jpg"):
+                        r = c.get(url)
+                        assert r.status_code == 404, (i, url, r.status_code)
+                        assert other not in r.text and f"Tenant {j} only" not in r.text
+                    assert f"Tenant {j} only" not in report and other not in report
+                assert c.get("/api/me/prefs").json()["prefs"]["lang"] == lang
+        except AssertionError as exc:
+            errors.append(f"tenant {i}: {exc!r}")
+        except Exception as exc:  # noqa: BLE001
+            errors.append(f"tenant {i}: {type(exc).__name__}: {exc}")
+
+    threads = [threading.Thread(target=work, args=(i,)) for i in range(n)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(timeout=120)
+    assert not any(t.is_alive() for t in threads)
+    assert errors == []
+    # The overview totals stay per organization after the concurrent traffic.
+    for c in clients:
+        o = c.get("/api/overview").json()
+        assert o["totals"]["runs"] == 1 and o["findings_by_severity"]["high"] == 2
