@@ -10,7 +10,7 @@ Last updated: 2026-12-19. Only measured, reproducible results are recorded here.
 | AI API readiness | PR #10 (draft): ready to connect, no key configured, nothing spent. |
 | Preview / staging package | Branch `claude/m6-preview-staging`: container verified locally. **Not deployed anywhere**; hosting needs owner approval. |
 | IronEye rebrand and redesign (#12) | Branch `claude/m7-ironeye` (stacked on the preview branch): brand, landing, live demo, scan timeline. Verified locally; final design approval is the owner's. |
-| IronEye reconciliation (#13 + #14) | Branch `claude/m8-ironeye-reconcile`: #13 on the hardened preview branch plus #14's preference-race fixes, live-demo API, sign-in phone fix and command palette. Head SHA and CI below. Design choice is the owner's. |
+| IronEye reconciliation (#13 + #14) | Branch `claude/m8-ironeye-reconcile`: #13 on the hardened preview branch plus #14's preference-race fixes, live-demo API, sign-in phone fix and command palette. Draft PR #16; CI green on `5fff4e9` (run 50538039447). Design choice is the owner's. |
 
 No public deployment, live integrations, paid services or real payments exist.
 
@@ -662,8 +662,22 @@ Remaining blockers, unchanged:
 - **Payments:** sandbox only; Stripe test mode has never reached Stripe's servers.
 - **Hosting:** needs the owner's decision.
 
-### CI
-_Filled in after GitHub runs the branch._
+### CI (run 50538039447, head `5fff4e9`, PR #16)
+| Job | Result |
+|---|---|
+| backend | unit **242 passed**; real-browser E2E **8 passed** (99 s) |
+| web | typecheck and build pass; Playwright with axe **41 passed** (4.8 min), including `reconcile.spec.ts` |
+
+GitHub reported the PR as mergeable (`clean`) into `claude/m6-preview-staging`. The `UnicodeEncodeError` tracebacks
+in the web log come from the demo shop's seeded checkout defect, which the scanner is expected to catch. They are
+not a failure. This commit only records the run; it changes no code.
+
+What CI does not cover:
+- the preview container (checked locally only; see above)
+- Safari
+- the live AI API
+- Stripe's servers
+- any hosted deployment
 
 ## Required evidence per milestone
 - PR and commit links

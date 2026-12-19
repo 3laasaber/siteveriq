@@ -96,8 +96,8 @@ the same backend files in about 20 places. Its useful parts were ported by hand,
 | | #13 | #14 | This branch |
 |---|---|---|---|
 | Hardening commits | all 9 | none (base `a2cafb9`) | all 9 |
-| Backend tests | 243 passed (CI) | 202 passed (owner's machine, per the PR) | 250 passed locally; CI: see PROJECT_STATUS |
-| Browser tests | 34 passed (CI) | 38 passed (owner's machine, per the PR) | 41 passed locally; CI: see PROJECT_STATUS |
+| Backend tests | 243 passed (CI) | 202 passed (owner's machine, per the PR) | 250 passed locally; CI 242 + 8 passed (run 50538039447) |
+| Browser tests | 34 passed (CI) | 38 passed (owner's machine, per the PR) | 41 passed locally and in CI (run 50538039447) |
 | Preference races | both present | both fixed | both fixed, with failing-first tests |
 | Arabic auth overflow at 360 px | present (31 px) | fixed | fixed, with a test |
 | Live demo | committed snapshot | API, default off | both, one shape, default off, synthetic only |
