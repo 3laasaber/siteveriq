@@ -10,7 +10,7 @@ Last updated: 2026-12-19. Only measured, reproducible results are recorded here.
 | AI API readiness | PR #10 (draft): ready to connect, no key configured, nothing spent. |
 | Preview / staging package | Branch `claude/m6-preview-staging`: container verified locally. **Not deployed anywhere**; hosting needs owner approval. |
 | IronEye rebrand and redesign (#12) | Branch `claude/m7-ironeye` (stacked on the preview branch): brand, landing, live demo, scan timeline. Verified locally; final design approval is the owner's. |
-| IronEye reconciliation (#13 + #14) | Branch `claude/m8-ironeye-reconcile`: #13 on the hardened preview branch plus #14's preference-race fixes, live-demo API, sign-in phone fix and command palette. Draft PR #16; CI green on `5fff4e9` (run 50538039447). Design choice is the owner's. |
+| IronEye reconciliation (#13 + #14) | Branch `claude/m8-ironeye-reconcile`: #13 on the hardened preview branch plus #14's preference-race fixes, live-demo API, sign-in phone fix and command palette. Draft PR #16. The commits tested and their CI runs are listed below and linked from the PR. Design choice is the owner's. |
 
 No public deployment, live integrations, paid services or real payments exist.
 
@@ -662,22 +662,51 @@ Remaining blockers, unchanged:
 - **Payments:** sandbox only; Stripe test mode has never reached Stripe's servers.
 - **Hosting:** needs the owner's decision.
 
-### CI (run 50538039447, head `5fff4e9`, PR #16)
-| Job | Result |
-|---|---|
-| backend | unit **242 passed**; real-browser E2E **8 passed** (99 s) |
-| web | typecheck and build pass; Playwright with axe **41 passed** (4.8 min), including `reconcile.spec.ts` |
+### CI
+A commit cannot record its own CI result, so every run below is for an **earlier** commit than the one that adds
+it. The run for the newest head is linked in a PR #16 comment. All runs: <https://github.com/3laasaber/siteveriq/actions?query=branch%3Aclaude%2Fm8-ironeye-reconcile>.
 
-GitHub reported the PR as mergeable (`clean`) into `claude/m6-preview-staging`. The `UnicodeEncodeError` tracebacks
-in the web log come from the demo shop's seeded checkout defect, which the scanner is expected to catch. They are
-not a failure. This commit only records the run; it changes no code.
+| Tested SHA | What changed in it | Run | backend | web |
+|---|---|---|---|---|
+| `5fff4e9` | last code change of the reconciliation (preview start script, Dockerfile) | [50538039447](https://github.com/3laasaber/siteveriq/actions/runs/50538039447) | unit 242 passed; browser E2E 8 passed | typecheck, build; 41 passed (Chromium, axe) |
+| `1c1d38d` | docs only (`PROJECT_STATUS.md`, evidence README) | [50538698278](https://github.com/3laasaber/siteveriq/actions/runs/50538698278) | unit 242 passed; browser E2E 8 passed | typecheck, build; 41 passed |
+
+The supervisor checked run 50538698278 on its own (PR #16 comment, 2026-12-20). The web job's artifact
+`ui-e2e-results` was kept for 7 days at that time. From the next commit on, JUnit files are uploaded for 30 days
+(see `docs/release-gates.md`). The `UnicodeEncodeError` tracebacks in the web log are the demo shop's seeded
+checkout defect, which the scanner is expected to catch.
+
+**Ancestry.** Checked with `git merge-base --is-ancestor <commit> 1c1d38d`, which succeeds for all eleven commits
+below:
+- the nine commits in `a2cafb9..412cce7`: `6df993a`, `82c616e`, `3f96c4a`, `bb890f4`, `5c3c8dc`, `5c65380`,
+  `a6aa851`, `eb83c38`, `412cce7`
+- `2353a0e` (#13)
+
+GitHub's compare API reports `1c1d38d` as `ahead` by 4 and `behind` by 0 against `412cce7`, and `ahead` by 3 and
+`behind` by 0 against `2353a0e`.
 
 What CI does not cover:
 - the preview container (checked locally only; see above)
-- Safari
+- real iPhone Safari
 - the live AI API
 - Stripe's servers
 - any hosted deployment
+
+The Vercel project builds the web app only, with no API, behind Vercel Authentication. It is not the full stack.
+
+### Supervisor follow-up (PR #16 comment, 2026-12-20)
+- **Release-gate matrix.** `docs/release-gates.md`: each gate as pass (CI), local only, or unverified, with its
+  tests and what is missing.
+- **WebKit in CI.** New job: desktop Safari profile for the user-facing flows, iPhone profile for the phone
+  layouts. It is WebKit on Linux, not a real iPhone.
+- **Concurrent tenant regression.** `test_concurrent_tenants_never_see_each_others_data` runs six organizations
+  in parallel. It was confirmed to fail when run lookups skip the organization check.
+- **Per-test evidence.** CI now uploads JUnit artifacts.
+- **Test plans only (not run):**
+  - `docs/test-plans/payments-stripe-test-mode.md`
+  - `docs/test-plans/ai-credentialed.md`
+
+  Both need the owner's approval and credentials.
 
 ## Required evidence per milestone
 - PR and commit links

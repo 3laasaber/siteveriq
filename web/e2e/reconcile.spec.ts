@@ -143,9 +143,14 @@ test("command palette: keyboard open, filter, navigate, actions, and focus retur
   const dialog = page.getByTestId("cmd-dialog");
   await expect(dialog).toBeVisible();
   await expect(page.getByTestId("cmd-input")).toBeFocused();
+  // Measure the palette as it rests, not halfway through its fade-in: mid-animation opacity lowers every contrast
+  // ratio (WebKit ran axe before the animation had finished).
+  await dialog.evaluate((el) => Promise.all((el.closest(".cmd-backdrop") ?? el).getAnimations({ subtree: true })
+    .filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)));
   const r = await new AxeBuilder({ page }).include("[data-testid=cmd-dialog]")
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  expect(r.violations.map((v) => v.id)).toEqual([]);
+  const detail = r.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} — ${n.failureSummary}`));
+  expect(detail).toEqual([]);
   await page.keyboard.type("bill");
   await expect(dialog.getByRole("option")).toHaveCount(1);
   await page.keyboard.press("Enter");
