@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ACTIVE, ApiError, api, type Finding, type RunDetail, type Step } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { SeverityBadge, StatusBadge, formatNumber, formatTime } from "../../ui";
+import { EvidenceViewer, ScanTimeline, defaultStep, type TimelineFinding, type TimelineStep } from "@/components/Evidence";
 
 const USAGE_KEYS = [
   "steps", "pages_observed", "links_checked", "browser_seconds", "blocked_requests",
@@ -19,6 +20,8 @@ export default function RunPage() {
   const [run, setRun] = useState<RunDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  // Until someone picks a step, the viewer follows the newest step of a live run (or the worst finding after).
+  const [picked, setPicked] = useState<number | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
@@ -139,6 +142,14 @@ export default function RunPage() {
         </div>
       </dl>
 
+      {run.steps.length > 0 && (
+        <section className="card run-evidence" aria-labelledby="timeline-h" data-testid="run-timeline">
+          <h2 id="timeline-h">{t("timeline")}</h2>
+          <p className="help">{t("timelineHelp")}</p>
+          <RunTimeline run={run} active={active} picked={picked} onPick={setPicked} lang={lang} />
+        </section>
+      )}
+
       <h2>
         {t("findings")} ({formatNumber(run.findings.length, lang)})
       </h2>
@@ -182,6 +193,27 @@ export default function RunPage() {
           </li>
         ))}
       </ul>
+    </>
+  );
+}
+
+function RunTimeline({ run, active, picked, onPick, lang }: {
+  run: RunDetail; active: boolean; picked: number | null; onPick: (idx: number) => void; lang: "en" | "ar";
+}) {
+  const steps: TimelineStep[] = run.steps.map((s) => ({
+    idx: s.idx, kind: s.outcome.kind, url: s.url, status_code: s.status_code, duration_ms: s.duration_ms,
+    screenshot: s.screenshot, screenshot_sha256: s.screenshot_sha256 ?? null,
+  }));
+  const findings: TimelineFinding[] = run.findings.map((f) => ({
+    fingerprint: f.fingerprint, severity: f.severity, step_idx: f.step_idx, url: f.url,
+    title: f.text?.[lang]?.title ?? f.title, detail: f.text?.[lang]?.detail ?? f.detail,
+  }));
+  const selected = picked ?? (active ? steps[steps.length - 1]?.idx ?? null : defaultStep(steps, findings));
+  return (
+    <>
+      <ScanTimeline steps={steps} findings={findings} selected={selected} onSelect={onPick} live={active} maxSteps={run.max_steps} />
+      <EvidenceViewer step={steps.find((s) => s.idx === selected) ?? null} findings={findings}
+        src={(n) => api.artifactUrl(run.id, n)} />
     </>
   );
 }

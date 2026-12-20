@@ -35,9 +35,16 @@ jobs:
           .venv/bin/pip install -e ".[dev]"
           .venv/bin/python -m playwright install --with-deps chromium
       - name: Unit tests
-        run: .venv/bin/python -m pytest -q -m "not browser"
+        run: .venv/bin/python -m pytest -q -m "not browser" --junitxml=test-results/unit.xml
       - name: Browser end-to-end tests (real Chromium, synthetic fixture)
-        run: .venv/bin/python -m pytest -q -m browser
+        run: .venv/bin/python -m pytest -q -m browser --junitxml=test-results/browser.xml
+      # Per-test results (names, outcomes, durations) as evidence for docs/release-gates.md.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-junit
+          path: backend/test-results/
+          retention-days: 30
 
   web:
     runs-on: ubuntu-latest
@@ -78,4 +85,46 @@ jobs:
         with:
           name: ui-e2e-results
           path: web/test-results/
-          retention-days: 7
+          retention-days: 30
+
+  # The same user-facing flows in WebKit, the engine behind Safari: desktop Safari plus an iPhone profile for the
+  # phone layouts. WebKit on Linux is not Safari on a real iPhone; docs/release-gates.md says what it covers.
+  webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install backend (its worker drives Chromium against the fixture)
+        working-directory: backend
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -e ".[dev]"
+          .venv/bin/python -m playwright install --with-deps chromium
+      - name: Install web and WebKit
+        working-directory: web
+        run: |
+          npm ci
+          npx playwright install --with-deps webkit
+      - name: Build
+        working-directory: web
+        run: npm run build
+      - name: UI end-to-end tests in WebKit (desktop Safari and iPhone profiles)
+        working-directory: web
+        env:
+          CI: "1"
+          SITEVERIQ_E2E_WEBKIT: "1"
+        run: npx playwright test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: webkit-e2e-results
+          path: web/test-results/
+          retention-days: 30

@@ -172,7 +172,7 @@ test("owners upload a logo; unsafe files are refused", async ({ page }) => {
   await page.getByTestId("logo-input").setInputFiles({ name: "evil.svg", mimeType: "image/svg+xml", buffer: Buffer.from('<svg onload="alert(1)"/>') });
   await expect(page.getByTestId("logo-error")).toContainText("SVG");
   await page.getByTestId("logo-input").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: png(120, 40) });
-  // The app bar uses the logo (its brand block is shown on narrow screens; the rail keeps "SV" on desktop).
+  // The app bar uses the logo (its brand block is shown on narrow screens; the rail keeps the product mark on desktop).
   await expect(page.getByTestId("brand-logo")).toHaveCount(1);
   await expect(page.getByTestId("logo-preview").locator("img")).toBeVisible();
   const natural = await page.getByTestId("logo-preview").locator("img").evaluate((el: HTMLImageElement) => el.naturalWidth);

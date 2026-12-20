@@ -29,7 +29,7 @@ export function proxy(request: NextRequest) {
     return new NextResponse("Preview access requires a password.", {
       status: 401,
       headers: {
-        "WWW-Authenticate": 'Basic realm="SiteVeriq preview", charset="UTF-8"',
+        "WWW-Authenticate": 'Basic realm="IronEye preview", charset="UTF-8"',
         "X-Robots-Tag": "noindex, nofollow",
         "Cache-Control": "no-store",
       },

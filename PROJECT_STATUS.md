@@ -1,5 +1,5 @@
 # Project status
-Last updated: 2026-12-09. Only measured, reproducible results are recorded here.
+Last updated: 2026-12-19. Only measured, reproducible results are recorded here.
 
 | Milestone | State |
 |---|---|
@@ -9,6 +9,8 @@ Last updated: 2026-12-09. Only measured, reproducible results are recorded here.
 | 4 — Defensive monitoring, release gates (#4) | Passive monitoring and shadow-mode recommendations in PR #9 (draft). Release gates still open. |
 | AI API readiness | PR #10 (draft): ready to connect, no key configured, nothing spent. |
 | Preview / staging package | Branch `claude/m6-preview-staging`: container verified locally. **Not deployed anywhere**; hosting needs owner approval. |
+| IronEye rebrand and redesign (#12) | Branch `claude/m7-ironeye` (stacked on the preview branch): brand, landing, live demo, scan timeline. Verified locally; final design approval is the owner's. |
+| IronEye reconciliation (#13 + #14) | Branch `claude/m8-ironeye-reconcile`: #13 on the hardened preview branch plus #14's preference-race fixes, live-demo API, sign-in phone fix and command palette. Draft PR #16. The commits tested and their CI runs are listed below and linked from the PR. Design choice is the owner's. |
 
 No public deployment, live integrations, paid services or real payments exist.
 
@@ -544,6 +546,167 @@ Verification (local, after merging the M2–M5 review fixes):
 - `pytest` gives **237 passed**.
 - `playwright` gives **29 passed**. One run first failed because the preview container (host network) was holding
   the API port, so the suite reused a sign-up-closed API. With the container stopped, all tests passed.
+
+## IronEye rebrand and redesign (2026-12-09, local; branch `claude/m7-ironeye`, issue #12)
+Status: **implemented and verified locally; not deployed.** Visual approval is the owner's, after hands-on review.
+Evidence: `docs/evidence/ironeye/README.md`.
+
+What changed:
+- **Name.** Customer-facing text uses IronEye: UI in English and Arabic, page titles and metadata, email, report
+  footers, the sandbox product name and the preview gate realm. The name comes from `SITEVERIQ_BRAND_NAME` (API)
+  and `NEXT_PUBLIC_BRAND_NAME` (web).
+  - Kept for compatibility: repository and package names, deployment identifiers, the `SiteVeriq-Signature`
+    webhook header, the `_siteveriq` TXT record, `siteveriq-verify=` tokens, `/.well-known/siteveriq-verify.txt`,
+    User-Agents and the `sv-prefs-v1` storage key. Existing domain proofs and webhooks keep working.
+  - System recommendations are now stored with the actor `system` and shown under the current brand. Rows written
+    before the change, as "SiteVeriq", are shown the same way.
+- **Identity.** An original eye-in-shield mark (`IronEyeMark`, `app/icon.svg`) and a new default palette,
+  `ironeye`, in light, dark and OLED. The existing palettes and custom accents are unchanged.
+- **Landing (`/welcome`).** Signed-out visitors to `/` are sent here. Signing out still goes to the sign-in page.
+  - The lens is CSS 3D with layered SVG (no WebGL library). It stops with reduced motion.
+  - A scroll story built on IntersectionObserver; content is fully visible without JavaScript.
+- **Live demo from a real run.** `python -m siteveriq.demo_snapshot` exports a finished run of the seeded demo shop:
+  - findings, steps and measured cost
+  - screenshots, each checked against the SHA-256 recorded at capture
+  - for every seeded defect, the finding that caught it, or "missed"
+
+  The committed snapshot caught 8 of 8 defects in 28 steps and 39 s, with a run cost of $0.001618 at the operator's
+  cost assumptions and no AI spend.
+- **Command center.** The run page has a scan timeline: one bead per browser step, coloured by its worst finding.
+  It is keyboard operable and RTL-aware, and drives an evidence viewer (screenshot, HTTP status, duration, SHA-256,
+  findings at that step).
+
+Bugs found while verifying:
+- The signed-out redirect sent people who had just signed out to the landing. Fixed: only a fresh visit goes there.
+- A generic `.dot` class in the new timeline hollowed the overview's severity dots. Renamed to `.tl-dot`; seen in
+  the screenshots before the fix and corrected in `after/`.
+- Chapter images overflowed at 360 px. Fixed; `landing.spec.ts` checks for overflow at 360, 390 and 430 px.
+
+Verification (local):
+- `pytest` gives **243 passed**. New: `test_brand.py`, and `test_demo_snapshot.py` (a defect that no finding shows
+  is exported as missed; the committed images still match their hashes; every seeded defect has a rule).
+  `test_tenancy.py` now expects the new default palette.
+- `playwright` gives **34 passed**. New: `landing.spec.ts` (5 tests: axe in light English and dark Arabic, phone
+  overflow, reduced motion, keyboard timeline, signed-in entry). `run.spec.ts` drives the run-page timeline, and
+  `design.spec.ts` adds the IronEye palette to the axe matrix.
+- Screenshots before and after at 360, 390, 430 and 1440 px (Arabic at 390 and 1440), two recordings, and
+  throttled LCP, CLS and JS sizes. Shared JS grew by about 6–16 KB; LCP changes are within noise and are not
+  claimed as a speed-up.
+
+Not verified:
+- Real iPhone hardware or Safari (Chromium only).
+- Any public host (nothing is deployed).
+- The Bataa reference site could not be reached: the proxy answered 403 and DNS gave ENOTFOUND. It was not
+  inspected, and no comparison with it is claimed.
+
+## IronEye reconciliation (2026-12-19; branch `claude/m8-ironeye-reconcile`)
+Requested in the supervisor's review of PR #14 (2026-12-10). Full write-up, conflicts and 24 side-by-side screenshots:
+`docs/evidence/ironeye/reconcile/README.md`.
+
+**Status: implemented and verified locally. Not deployed, merged, spent or charged.** The head SHA, CI run and the
+results it reported are recorded under "CI" below once GitHub has run it. This section does not claim readiness
+from local counts.
+
+- **Base.** #13 (`2353a0e`), which sits on #11 (`412cce7`). All nine hardening commits are ancestors (checked with
+  `git merge-base --is-ancestor`). #14 was not merged; its useful parts were ported by hand, each with a test.
+- **Ported from #14:**
+  - the two preference-sync races (`session.tsx`) and the quiet `GET /api/auth/session`
+  - the live-demo API, now returning the landing snapshot's shape. It is off by default and serves only the seeded
+    demo-shop run (synthetic-only check, new here). No private fields; paths only (origin stripping, new here);
+    hash-checked screenshots.
+  - the Arabic sign-in overflow fix (31 px at 360 px; it existed on #13 too)
+  - the Ctrl/⌘K command palette
+  - #14's phone header layout
+- **Also found and fixed:**
+  - the Team invite form overflowed by 2 px in Arabic at 360 px (found by running #14's capture script here)
+  - the showcase quoted the demo shop's full URL in one finding's text
+  - a settings label left over from when Forest was the default palette
+- **Not ported (owner's choice):** #14's visual direction (palette values, fonts, sidebar, split-screen sign-in,
+  overview strip), its renamed protocol identifiers, and its deployment preparation.
+
+Tests added: `test_showcase.py` (7: default off, needs a recorded demo, synthetic only, no private data, hash
+mismatch and path scoping, no cross-tenant access, quiet session endpoint) and `reconcile.spec.ts`:
+- phones at 360, 390 and 430 px in EN and AR;
+- both preference races;
+- the live demo, with and without a recorded run;
+- the command palette with axe;
+- every signed-in page at 360 px in Arabic.
+
+Each new check was confirmed to fail without its fix: the synthetic-only and hash checks were removed in turn, and
+the preference tests were run against the old `session.tsx`.
+
+Local results on the reconciled code:
+- `pytest`: **250 passed**
+- `playwright`: **41 passed**
+- `tsc --noEmit`: clean
+- #14's capture sweep: 112 screenshots, 0 problems
+
+Hosting (checked read-only, 2026-12-19):
+- **Vercel** builds the web app only. It has no environment variables, so no API runs behind it. It is protected by
+  Vercel Authentication on every deployment except custom domains.
+- **The only full-stack preview** is the local container. It is fixture-only, password-gated, has sign-up closed,
+  holds no AI or payment keys, and now runs the showcase. It is not hosted.
+- **The container was built from this branch and checked through its gate** (details and screenshot in the
+  write-up):
+  - fixture-only health
+  - 401 with `noindex` everywhere without the password
+  - live showcase with 28/28 verified screenshots and no private fields
+  - external runs and sign-up refused
+  - no injected key left in any process
+  - Two defects were found and fixed: `start.sh` left the keys in pid 1's environment, and the image was missing
+    `web/public`.
+
+Remaining blockers, unchanged:
+- **Safari:** no real iPhone or Safari run (Chromium only).
+- **AI:** no API key configured; the planner is deterministic and nothing is spent.
+- **Payments:** sandbox only; Stripe test mode has never reached Stripe's servers.
+- **Hosting:** needs the owner's decision.
+
+### CI
+A commit cannot record its own CI result, so every run below is for an **earlier** commit than the one that adds
+it. The run for the newest head is linked in a PR #16 comment. All runs: <https://github.com/3laasaber/siteveriq/actions?query=branch%3Aclaude%2Fm8-ironeye-reconcile>.
+
+| Tested SHA | What changed in it | Run | backend | web |
+|---|---|---|---|---|
+| `5fff4e9` | last code change of the reconciliation (preview start script, Dockerfile) | [50538039447](https://github.com/3laasaber/siteveriq/actions/runs/50538039447) | unit 242 passed; browser E2E 8 passed | typecheck, build; 41 passed (Chromium, axe) |
+| `1c1d38d` | docs only (`PROJECT_STATUS.md`, evidence README) | [50538698278](https://github.com/3laasaber/siteveriq/actions/runs/50538698278) | unit 242 passed; browser E2E 8 passed | typecheck, build; 41 passed |
+
+The supervisor checked run 50538698278 on its own (PR #16 comment, 2026-12-20). The web job's artifact
+`ui-e2e-results` was kept for 7 days at that time. From the next commit on, JUnit files are uploaded for 30 days
+(see `docs/release-gates.md`). The `UnicodeEncodeError` tracebacks in the web log are the demo shop's seeded
+checkout defect, which the scanner is expected to catch.
+
+**Ancestry.** Checked with `git merge-base --is-ancestor <commit> 1c1d38d`, which succeeds for all eleven commits
+below:
+- the nine commits in `a2cafb9..412cce7`: `6df993a`, `82c616e`, `3f96c4a`, `bb890f4`, `5c3c8dc`, `5c65380`,
+  `a6aa851`, `eb83c38`, `412cce7`
+- `2353a0e` (#13)
+
+GitHub's compare API reports `1c1d38d` as `ahead` by 4 and `behind` by 0 against `412cce7`, and `ahead` by 3 and
+`behind` by 0 against `2353a0e`.
+
+What CI does not cover:
+- the preview container (checked locally only; see above)
+- real iPhone Safari
+- the live AI API
+- Stripe's servers
+- any hosted deployment
+
+The Vercel project builds the web app only, with no API, behind Vercel Authentication. It is not the full stack.
+
+### Supervisor follow-up (PR #16 comment, 2026-12-20)
+- **Release-gate matrix.** `docs/release-gates.md`: each gate as pass (CI), local only, or unverified, with its
+  tests and what is missing.
+- **WebKit in CI.** New job: desktop Safari profile for the user-facing flows, iPhone profile for the phone
+  layouts. It is WebKit on Linux, not a real iPhone.
+- **Concurrent tenant regression.** `test_concurrent_tenants_never_see_each_others_data` runs six organizations
+  in parallel. It was confirmed to fail when run lookups skip the organization check.
+- **Per-test evidence.** CI now uploads JUnit artifacts.
+- **Test plans only (not run):**
+  - `docs/test-plans/payments-stripe-test-mode.md`
+  - `docs/test-plans/ai-credentialed.md`
+
+  Both need the owner's approval and credentials.
 
 ## Required evidence per milestone
 - PR and commit links

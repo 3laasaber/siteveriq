@@ -28,6 +28,7 @@ from .auth import (
 )
 from .config import Settings
 from .mailer import Mail, MailError, Mailer, invite_mail, reset_mail, verify_mail
+from .brand import BRAND
 
 VERIFY_TTL_S = 24 * 3600
 RESET_TTL_S = 3600
@@ -220,7 +221,7 @@ def register_account_routes(app: FastAPI, d: Deps) -> None:
         inv = db.create_invitation(org_id=p.org_id, email=email, role=body.role, token_hash=digest,
                                    invited_by=p.user_id, ttl_s=INVITE_TTL_S)
         url = link("/invite", token)
-        deliver(invite_mail(email, p.org_name or "SiteVeriq", p.display_name, url))
+        deliver(invite_mail(email, p.org_name or BRAND, p.display_name, url))
         # Admins also get the link so they can pass it on themselves if email is slow.
         return {k: inv[k] for k in ("id", "email", "role", "created_at", "expires_at")} | {"accept_url": url}
 

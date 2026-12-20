@@ -3,6 +3,13 @@
 # Only the web app listens outside the container ($PORT, default 3000). See deploy/preview/README.md.
 set -euo pipefail
 
+# Drop live credentials before anything else, by re-running this script without them: `unset` alone would leave
+# them in this process's original environment (/proc/1/environ when the script is the container's first process).
+SECRETS=(ANTHROPIC_API_KEY ANTHROPIC_API_KEY_FILE STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET SITEVERIQ_SMTP_PASSWORD)
+for v in "${SECRETS[@]}"; do
+  if [ -n "${!v+x}" ]; then exec env $(printf -- '-u %s ' "${SECRETS[@]}") bash "$0" "$@"; fi
+done
+
 PORT="${PORT:-3000}"
 export SITEVERIQ_DATA_DIR="${SITEVERIQ_DATA_DIR:-/data}"
 export SITEVERIQ_PUBLIC_URL="${SITEVERIQ_PUBLIC_URL:-http://localhost:${PORT}}"
@@ -15,6 +22,8 @@ case "${SITEVERIQ_PUBLIC_URL}" in https://*) export SITEVERIQ_COOKIE_SECURE="${S
 export SITEVERIQ_ALLOWED_PRIVATE_TARGETS="127.0.0.1:8100"
 # Fixture-only: no run, monitor or domain check contacts anything but the demo shop; DNS lookups are off.
 export SITEVERIQ_FIXTURE_ONLY="true"
+# The landing page's live demo: the seeded synthetic run, read-only, behind the same password gate.
+export SITEVERIQ_SHOWCASE="true"
 export SITEVERIQ_MAIL_BACKEND="outbox"
 export SITEVERIQ_DEV_OUTBOX="true"
 # The demo inbox shows only mail for the demo accounts' domain.
@@ -54,7 +63,7 @@ for _ in range(120):
         time.sleep(0.5)
 else:
     raise SystemExit("API did not become healthy")
-assert h["fixture_only"] and not h["signup"] and not h["ai"], h
+assert h["fixture_only"] and not h["signup"] and not h["ai"] and h["showcase"], h
 print("API healthy:", h)
 PY
 if [ -f "${SITEVERIQ_DATA_DIR}/demo-credentials.txt" ]; then
@@ -64,7 +73,7 @@ fi
 
 cd /app/web
 node node_modules/next/dist/bin/next start -H 0.0.0.0 -p "${PORT}" &
-echo "SiteVeriq preview on port ${PORT} (public URL: ${SITEVERIQ_PUBLIC_URL})"
+echo "IronEye preview on port ${PORT} (public URL: ${SITEVERIQ_PUBLIC_URL})"
 # If any process exits, stop the container so the platform restarts it.
 wait -n
 exit 1

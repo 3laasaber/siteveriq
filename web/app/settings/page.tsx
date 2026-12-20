@@ -9,7 +9,7 @@ import { DayNightSwitch } from "@/components/DayNightSwitch";
 import { usePrefs, type Motion } from "@/lib/prefs";
 import { APPEARANCES, PALETTES, SURFACES, type Appearance, type Palette } from "@/lib/themes";
 
-const PALETTE_SWATCH: Record<Palette, string> = { forest: "#1f5c45", standard: "#2446c7", enterprise: "#0b4a8b" };
+const PALETTE_SWATCH: Record<Palette, string> = { ironeye: "#0a5c8a", forest: "#1f5c45", standard: "#2446c7", enterprise: "#0b4a8b" };
 
 function AccentField({ which }: { which: "accentLight" | "accentDark" }) {
   const prefs = usePrefs();

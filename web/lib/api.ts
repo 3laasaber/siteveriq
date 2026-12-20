@@ -53,6 +53,8 @@ export type Step = {
   url: string | null;
   status_code: number | null;
   screenshot: string | null;
+  /** SHA-256 of the screenshot, recorded when it was captured. */
+  screenshot_sha256?: string | null;
   duration_ms: number;
 };
 
@@ -67,7 +69,7 @@ export type ApiConfig = {
 
 export type ServerPrefs = {
   lang: "en" | "ar";
-  palette: "forest" | "standard" | "enterprise";
+  palette: "ironeye" | "forest" | "standard" | "enterprise";
   appearance: "system" | "light" | "dark" | "oled";
   accentLight: string | null;
   accentDark: string | null;
@@ -111,6 +113,13 @@ export type Overview = {
 export class ApiError extends Error {
   constructor(public status: number, message: string, public code?: string) {
     super(message);
+  }
+}
+
+/** The response did not come from the API (no JSON `detail`): the API is down or not deployed here. */
+export class ApiUnreachable extends Error {
+  constructor(public status: number) {
+    super(`API unreachable (HTTP ${status})`);
   }
 }
 
@@ -274,16 +283,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     cache: "no-store",
   });
   if (!res.ok) {
-    let message = `HTTP ${res.status}`;
-    let code: string | undefined;
+    let body: { detail?: unknown } | null = null;
     try {
-      const body = await res.json();
-      const d = body.detail;
-      message = typeof d === "string" ? d : d?.message ? `${d.message} ${(d.missing ?? []).join("; ")}`.trim() : JSON.stringify(d);
-      code = typeof d === "object" && d && typeof d.code === "string" ? d.code : undefined;
+      body = await res.json();
     } catch {
-      /* keep status text */
+      body = null;
     }
+    // Every API error carries a JSON `detail`. Anything else (an HTML 404 or 502 from the host, a proxy page) means
+    // the API itself was not reached, e.g. a web-only deployment: report it like a network failure, so the UI says
+    // "Cannot reach the API" instead of a bare status code.
+    if (!body || typeof body !== "object" || !("detail" in body)) throw new ApiUnreachable(res.status);
+    const d = body.detail as { message?: string; missing?: string[]; code?: unknown } | string;
+    const message = typeof d === "string" ? d : d?.message ? `${d.message} ${(d.missing ?? []).join("; ")}`.trim() : JSON.stringify(d);
+    const code = typeof d === "object" && d && typeof d.code === "string" ? d.code : undefined;
     throw new ApiError(res.status, message, code);
   }
   return res.json() as Promise<T>;
@@ -292,6 +304,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   authOptions: () => request<{ signup: boolean }>("/api/auth/options"),
   me: () => request<Me>("/api/auth/me"),
+  /** Same as me(), but 200 with `null` when signed out (no 401 noise on public pages). */
+  session: () => request<{ me: Me | null }>("/api/auth/session"),
+  /** Live demo of the preview's seeded synthetic run, in the landing snapshot's shape (404 unless enabled). */
+  showcase: () => request<unknown>("/api/showcase"),
+  showcaseArtifactUrl: (name: string) => `/api/showcase/artifacts/${encodeURIComponent(name)}`,
   login: (email: string, password: string) =>
     request<Me>("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
   register: (body: { email: string; password: string; display_name: string; org_name: string }) =>

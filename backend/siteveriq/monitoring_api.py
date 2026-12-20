@@ -25,6 +25,7 @@ from . import monitoring as mon
 from .config import Settings
 from .domains import covers
 from .mailer import Mail
+from .brand import BRAND, SYSTEM_ACTOR
 
 log = logging.getLogger("siteveriq.monitoring")
 
@@ -49,8 +50,8 @@ def monitor_mail(to: str, domain: str, kind: str, link: str, detail: str = "") -
         "recovered": (f"{domain} is back", f"{domain} عاد للعمل"),
     }
     en, ar = subjects.get(kind, (f"{domain}: monitoring alert", f"{domain}: تنبيه مراقبة"))
-    body = (f"{en}.\n{detail}\nDetails: {link}\n\nSiteVeriq only observes this site; it changes nothing.\n\n"
-            f"{ar}.\nالتفاصيل: {link}\n\nSiteVeriq يراقب الموقع فقط ولا يغيّر فيه شيئًا.\n")
+    body = (f"{en}.\n{detail}\nDetails: {link}\n\n{BRAND} only observes this site; it changes nothing.\n\n"
+            f"{ar}.\nالتفاصيل: {link}\n\n{BRAND} يراقب الموقع فقط ولا يغيّر فيه شيئًا.\n")
     return Mail(to, f"{en} · {ar}", body, "monitor")
 
 
@@ -153,12 +154,12 @@ class Monitoring:
             st = rec["status"]
             if key not in present and st in ("proposed", "approved"):
                 note = "A check no longer sees the problem." if st == "approved" else \
-                    "A check no longer sees the problem (changed outside SiteVeriq)."
-                self.db.transition_recommendation(org_id, rec["id"], st, "verified", "verified", None, "SiteVeriq",
+                    "A check no longer sees the problem (changed outside {BRAND})."
+                self.db.transition_recommendation(org_id, rec["id"], st, "verified", "verified", None, SYSTEM_ACTOR,
                                                   note, now)
             elif key in present and st == "verified":
                 self.db.transition_recommendation(org_id, rec["id"], "verified", "proposed", "regressed", None,
-                                                  "SiteVeriq", "A check sees the problem again.", now)
+                                                  SYSTEM_ACTOR, "A check sees the problem again.", now)
 
     def _notify(self, m: dict, kind: str, detail: str = "") -> None:
         link = f"{self.settings.public_url}/monitoring/{m['id']}"

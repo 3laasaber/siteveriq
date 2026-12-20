@@ -71,7 +71,7 @@ Stripe or SMTP credentials.
 ## Start-up and health checks
 
 `start.sh` starts the demo shop, seeds once (idempotent), starts the API, and refuses to go on unless
-`/api/health` reports `fixture_only: true`, `signup: false` and `ai: false`. Only then does the web app start. If
+`/api/health` reports `fixture_only: true`, `signup: false`, `ai: false` and `showcase: true`. Only then does the web app start. If
 any process exits, the container exits, so the platform restarts it. The Docker `HEALTHCHECK` polls the same
 endpoint every 30 s.
 
@@ -81,7 +81,7 @@ endpoint every 30 s.
 curl -s -o /dev/null -w '%{http_code}\n' "$URL/"                         # 401 (gate)
 curl -s -o /dev/null -w '%{http_code}\n' "$URL/api/health"               # 401 (gate covers the API)
 curl -s -u "preview:$PREVIEW_PASSWORD" "$URL/api/health"
-#   {"status":"ok",...,"demo_inbox":true,"fixture_only":true,"signup":false,"ai":false}
+#   {"status":"ok",...,"demo_inbox":true,"fixture_only":true,"signup":false,"ai":false,"showcase":true}
 curl -s -u "preview:$PREVIEW_PASSWORD" -X POST "$URL/api/auth/register" \
   -H 'content-type: application/json' -H "Origin: $URL" \
   -d '{"email":"x@y.test","password":"a-long-password-1","display_name":"x","org_name":"x"}'   # 403 sign-up closed

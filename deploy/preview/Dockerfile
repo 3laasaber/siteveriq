@@ -25,6 +25,8 @@ RUN python3 -m venv --without-pip /opt/venv && pip --python /opt/venv/bin/python
 COPY --from=web /app/web/.next /app/web/.next
 COPY --from=web /app/web/node_modules /app/web/node_modules
 COPY --from=web /app/web/package.json /app/web/next.config.ts /app/web/
+# Static files, including the landing page's committed demo snapshot and its screenshots (web/public/demo).
+COPY --from=web /app/web/public /app/web/public
 COPY deploy/preview/start.sh /app/start.sh
 RUN mkdir -p /data && chown pwuser /data && chmod 0755 /app/start.sh
 USER pwuser
