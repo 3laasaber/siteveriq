@@ -50,7 +50,8 @@ install_docker() {
 }
 
 prepare() {
-  [ -f "$env_file" ] || { cp "$local_dir/.env.example" "$env_file"; chmod 600 "$env_file"; }
+  [ -f "$env_file" ] || cp "$local_dir/.env.example" "$env_file"
+  chmod 600 "$env_file" # it can hold an API key
   docker volume create "$prefix-ollama" >/dev/null
   # Limits that fit this computer: Docker refuses a service that asks for more processors than there are.
   local cpus mem

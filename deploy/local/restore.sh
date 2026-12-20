@@ -5,6 +5,7 @@ set -e
 rm -rf /data/.restore
 python -m siteveriq.backup restore "/in/$1" /data/.restore
 cd /data
+if [ "$(id -u)" = 0 ]; then chown -R --reference=/data .restore; fi  # Linux runs this as root; the app does not
 if [ -e .before-restore ]; then
   echo "An earlier restore stopped half way; its data is in /data/.before-restore"
   exit 3
