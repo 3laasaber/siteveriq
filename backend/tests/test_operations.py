@@ -5,7 +5,7 @@ import pytest
 from siteveriq import backup
 from siteveriq.api import create_app
 from siteveriq.config import load_settings
-from siteveriq.preflight import problems
+from siteveriq.preflight import main as preflight_main, problems
 
 from .conftest import PASSWORD, CSRF, tenant_client
 
@@ -61,3 +61,10 @@ def test_preflight(settings, monkeypatch, change, expected):
         monkeypatch.setenv(k, v)
     found = problems(load_settings())
     assert found == [] if expected is None else any(expected in p for p in found)
+
+
+@pytest.mark.parametrize("url,code", [("http://localhost:3000", 0), ("https://ironeye.example", 1)])
+def test_local_mode_is_refused_on_a_public_address(monkeypatch, url, code):
+    monkeypatch.setenv("SITEVERIQ_LOCAL_MODE", "true")
+    monkeypatch.setenv("SITEVERIQ_PUBLIC_URL", url)
+    assert preflight_main() == code

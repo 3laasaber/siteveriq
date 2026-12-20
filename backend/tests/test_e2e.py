@@ -73,6 +73,12 @@ def test_full_run_finds_every_seeded_defect_and_nothing_invented(api, shop_url):
     c, settings = api
     d = wait(c, start(c, shop_url + "/"))
     assert d["status"] == "completed", d["error"]
+    # The shop really has none of these protections; the security engine reports them without a seeded defect.
+    hardening = {"missing_csp", "missing_hsts", "missing_xcto", "missing_xfo", "missing_permissions_policy",
+                 "missing_referrer_policy", "form_no_csrf", "missing_sri", "robots_missing"}
+    assert hardening <= {f["kind"] for f in d["findings"]}
+    assert sum(f["kind"] == "missing_sri" for f in d["findings"]) == 1  # one script, however many pages load it
+    d["findings"] = [f for f in d["findings"] if f["kind"] not in hardening]
     real = [f for f in d["findings"] if f["severity"] != "info"]
     # Every finding carries English and Arabic text rendered from the same parameters.
     assert all(f["text"]["ar"]["title"] and f["text"]["en"]["title"] == f["title"] for f in d["findings"])

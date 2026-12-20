@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import sys
+from urllib.parse import urlsplit
 
 from .config import Settings, load_settings
 from .mailer import smtp_settings_from_env
@@ -43,7 +44,10 @@ def problems(s: Settings) -> list[str]:
 
 def main() -> int:
     if os.environ.get("SITEVERIQ_LOCAL_MODE", "").strip().lower() in ("1", "true", "yes"):
-        print("Local mode: preflight checks skipped.")
+        if urlsplit(load_settings().public_url).hostname not in ("localhost", "127.0.0.1"):
+            print("NOT READY: SITEVERIQ_LOCAL_MODE only works with a localhost SITEVERIQ_PUBLIC_URL.", file=sys.stderr)
+            return 1
+        print("Local mode: public deployment checks skipped.")
         return 0
     found = problems(load_settings())
     for p in found:

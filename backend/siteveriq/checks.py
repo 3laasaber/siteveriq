@@ -30,6 +30,19 @@ def fingerprint(*parts: object) -> str:
     return hashlib.sha256("|".join(str(p) for p in parts).encode("utf-8")).hexdigest()[:24]
 
 
+# Settings of the whole site: the same problem on every page is one finding with many occurrences.
+SITE_WIDE = {"headers", "csp", "cors", "cookies", "tls", "exposure", "sri"}
+
+
+def with_fingerprint(f: dict) -> dict:
+    """Identify a security/performance finding. Numbers in titles (days, counts) change between runs, so they are left out."""
+    if "fingerprint" not in f:
+        page = "" if f.get("category") in SITE_WIDE else path_of(f.get("url") or "")
+        f["fingerprint"] = fingerprint(f["kind"], re.sub(r"\b\d+\b", "#", f["title"]), page,
+                                       (f.get("evidence") or {}).get("resource_url", ""))
+    return f
+
+
 def path_of(url: str) -> str:
     p = urlsplit(url)
     return p.path + (("?" + p.query) if p.query else "")

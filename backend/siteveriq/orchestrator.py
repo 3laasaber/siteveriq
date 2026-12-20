@@ -96,7 +96,7 @@ class RunContext:
     def record_findings(self, items: list[dict]) -> int:
         new = 0
         for f in items:
-            if self.db.upsert_finding(self.run_id, f):
+            if self.db.upsert_finding(self.run_id, checks.with_fingerprint(f)):
                 new += 1
         return new
 
@@ -249,7 +249,7 @@ class RunContext:
                         except Exception:
                             pass
                 else:
-                    findings += security_checks.analyze_robots_txt("", origin)
+                    findings += security_checks.analyze_robots_txt("", origin)[0]
             except Exception:
                 pass
         # Tag each finding with step index

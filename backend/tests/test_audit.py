@@ -80,7 +80,9 @@ def test_lab_page_faults_are_found_with_their_positions(api, shop_url):  # noqa:
     assert d["status"] == "completed", d["error"]
     by = {f["kind"]: f for f in d["findings"]}
     assert set(by) == {"a11y_contrast", "content_leak", "content_placeholder", "dead_anchor", "image_unreadable",
-                       "mobile_zoom_blocked", "mobile_overflow", "a11y_unnamed_control", "seo_description", "seo_h1"}
+                       "mobile_zoom_blocked", "mobile_overflow", "a11y_unnamed_control", "seo_description", "seo_h1",
+                       "missing_csp", "missing_hsts", "missing_xcto", "missing_xfo", "missing_permissions_policy",
+                       "missing_referrer_policy", "robots_missing"}
     spots = {k: f["evidence"].get("spot") for k, f in by.items()}
     assert spots["a11y_contrast"]["shot"] == "step-001.jpg" and by["a11y_contrast"]["params"]["fg"] == "#bbbbbb"
     assert by["dead_anchor"]["params"]["target"] == "#nowhere"

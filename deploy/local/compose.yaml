@@ -1,5 +1,5 @@
 # Local deployment: docker compose -f deploy/local/compose.yaml up -d --build
-# Access at http://localhost:3000 (local) or https://<tailscale-hostname>:3000 (remote via Tailscale)
+# Access at http://localhost:3000, from this computer only. Never publish this file's settings: use deploy/production.
 
 services:
   app:
@@ -9,15 +9,14 @@ services:
     env_file: .env
     environment:
       SITEVERIQ_PUBLIC_URL: http://localhost:3000
-      SITEVERIQ_CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000
+      SITEVERIQ_CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000,${REMOTE_ORIGIN:-}
       SITEVERIQ_COOKIE_SECURE: "false"
       SITEVERIQ_ALLOW_SIGNUP: "true"
-      SITEVERIQ_REQUIRE_VERIFIED_EMAIL: "false"
-      SITEVERIQ_REQUIRE_DOMAIN_VERIFICATION: "false"
+      SITEVERIQ_REQUIRE_VERIFIED_EMAIL: "true"
+      SITEVERIQ_REQUIRE_DOMAIN_VERIFICATION: "true"
       SITEVERIQ_MAX_CONCURRENT_RUNS: "2"
       SITEVERIQ_MAX_ACTIVE_RUNS_PER_ORG: "2"
       SITEVERIQ_MAX_QUEUED_RUNS: "10"
-      SITEVERIQ_AI_PROVIDER: none
       SITEVERIQ_MAIL_BACKEND: outbox
       SITEVERIQ_DEV_OUTBOX: "true"
       SITEVERIQ_FIXTURE_ONLY: "false"
@@ -26,7 +25,7 @@ services:
       - ironeye-data:/data
       - ironeye-backups:/backups
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000" # the dev outbox shows every email, so never open this to the network
     init: true
     shm_size: 1gb
     security_opt: ["no-new-privileges:true"]

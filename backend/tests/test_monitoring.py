@@ -231,7 +231,7 @@ def test_first_check_is_passive_and_proposes_hardening(mapp, shop_url, shop_cont
     assert hits == ["/"], hits  # one GET of "/", nothing else
     d = r.json()
     assert d["monitor"]["status"] == "up" and d["monitor"]["http_status"] == 200
-    assert d["monitor"]["baseline"] == {"a": ["127.0.0.1"]}
+    assert d["monitor"]["baseline"]["a"] == ["127.0.0.1"] and d["monitor"]["baseline"]["avg_response_ms"] >= 0
     assert set(recs(d)) == {"header:csp", "header:nosniff", "header:frame", "header:referrer"}
     assert all(x["status"] == "proposed" and x["proposal"]["rollback"] for x in d["recommendations"])
     assert d["alerts"] == []

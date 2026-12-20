@@ -7,7 +7,7 @@ from typing import Any
 
 def _finding_key(f: dict) -> str:
     """Stable key for matching findings across runs."""
-    return f.get("fingerprint", f.get("kind", "") + "|" + f.get("url", ""))
+    return f.get("fingerprint") or f"{f.get('kind') or ''}|{f.get('url') or ''}"
 
 
 def compare_runs(

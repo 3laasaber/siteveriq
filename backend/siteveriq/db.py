@@ -282,6 +282,19 @@ class _Result:
         return iter(self._rows)
 
 
+class _LockedConnection:
+    """Connection-shaped access for modules with their own tables; every statement still takes the lock."""
+
+    def __init__(self, db: "Database"):
+        self._db = db
+
+    def execute(self, sql: str, params=()) -> "_Result":
+        return self._db._exec(sql, tuple(params))
+
+    def commit(self) -> None:
+        """Statements autocommit (isolation_level=None)."""
+
+
 class Database:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -329,8 +342,8 @@ class Database:
         self._conn.execute("CREATE INDEX IF NOT EXISTS runs_org_created ON runs(org_id, created_at)")
         self._conn.execute("CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)")
 
-    def conn(self) -> sqlite3.Connection:
-        return self._conn
+    def conn(self) -> _LockedConnection:
+        return _LockedConnection(self)
 
     @contextmanager
     def transaction(self):
@@ -1042,8 +1055,8 @@ class Database:
 
     def findings(self, run_id: str) -> list[dict]:
         rows = self._exec(
-            "SELECT * FROM findings WHERE run_id=? ORDER BY CASE severity WHEN 'high' THEN 0 WHEN 'medium' THEN 1"
-            " WHEN 'low' THEN 2 ELSE 3 END, kind, fingerprint",
+            "SELECT * FROM findings WHERE run_id=? ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1"
+            " WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END, kind, fingerprint",
             (run_id,),
         ).fetchall()
         out = []

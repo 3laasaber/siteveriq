@@ -56,21 +56,26 @@ docker compose -f deploy/local/compose.yaml logs -f app
 
 ## Remote Access via Tailscale
 
-Once Tailscale is running on both your PC and iPhone:
+The app listens on this computer only, so `http://pc-name:3000` does not work from a phone. Once Tailscale is
+signed in on both devices:
 
-1. Find your PC's Tailscale hostname:
+1. Share the app inside your tailnet over HTTPS (never use `tailscale funnel`, which is public):
    ```powershell
-   tailscale status
+   tailscale serve --bg 3000
    ```
-   It will show something like `your-pc-name.tailnet-xxxx.ts.net`
+2. Put the `https://...ts.net` address it prints in `deploy/local/.env` as `REMOTE_ORIGIN=https://...`, with no slash at the end.
+3. Run `docker compose -f deploy/local/compose.yaml up -d` and open that address on the iPhone.
 
-2. On your iPhone browser, go to: `http://your-pc-name:3000`
+Anyone in your tailnet can read the demo inbox, so do not share the tailnet with other people.
 
-Tailscale creates a private encrypted tunnel — no ports are exposed to the internet.
+## AI planner (optional, paid)
+
+In `deploy/local/.env` set `ANTHROPIC_API_KEY=` to your key and `SITEVERIQ_AI_PROVIDER=anthropic`, then run the `up -d`
+command again. It chooses the next scan step; the assistant page uses built-in answers and does not call the API.
 
 ## Security Architecture
 
-- **Port 3000** is the only exposed port, bound to localhost + Docker network
+- **Port 3000** is the only published port, bound to 127.0.0.1 (not reachable from the local network)
 - **SQLite database** lives inside the `ironeye-data` Docker volume (not accessible from outside)
 - **Internal API** (port 8000) listens only on 127.0.0.1 inside the container
 - **No Caddy/HTTPS** needed for local — Tailscale handles encryption for remote access
@@ -163,4 +168,4 @@ docker compose -f deploy/local/compose.yaml up -d --build
 ### Tailscale not connecting from iPhone
 - Ensure both devices are signed into the same Tailscale account
 - Check `tailscale status` on the PC — both devices should appear
-- Try `http://100.x.x.x:3000` using the PC's Tailscale IP (shown in `tailscale status`)
+- Check `tailscale serve status` and that `REMOTE_ORIGIN` matches the address exactly

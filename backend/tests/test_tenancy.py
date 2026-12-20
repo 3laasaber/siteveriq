@@ -56,7 +56,7 @@ def run_routes(app):
 
 
 def fill(path: str, rid: str) -> str:
-    return path.replace("{run_id}", rid).replace("{name}", "step-001.jpg")
+    return path.replace("{run_id}", rid).replace("{other_id}", rid).replace("{name}", "step-001.jpg")
 
 
 def test_every_run_route_hides_other_tenants_runs(app, two_tenants):
@@ -71,7 +71,8 @@ def test_every_run_route_hides_other_tenants_runs(app, two_tenants):
     for method, path in run_routes(app):
         if path.endswith("/cancel"):
             continue
-        assert a.request(method, fill(path, rid)).status_code == 200, (method, path)
+        body = {"question": "What is wrong?"} if path.endswith("/assistant") else None
+        assert a.request(method, fill(path, rid), json=body).status_code == 200, (method, path)
     assert a.post(f"/api/runs/{rid}/cancel").status_code == 200
 
 
