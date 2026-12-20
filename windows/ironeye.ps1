@@ -47,6 +47,17 @@ function Initialize-Setup {
     & docker volume create ironeye-ollama | Out-Null
 }
 
+function Start-Ai {
+    # The app works without the model, so a slow or failed download never stops anything else.
+    if (-not (Test-Image "ollama/ollama:latest")) {
+        Say "Downloading the free local AI engine (about 3.4 GB, one time only). IronEye already works in the meantime."
+        & docker pull ollama/ollama:latest
+        if ($LASTEXITCODE -ne 0) { Write-Host "Not downloaded. Run 'Start IronEye' again later to retry." -ForegroundColor Yellow; return }
+    }
+    Install-Model
+    Compose up -d ollama
+}
+
 function Install-Model {
     # The running model container has no internet access, so a short-lived one downloads the model.
     $have = & docker run --rm -v ironeye-ollama:/root/.ollama --entrypoint sh ollama/ollama:latest -c "ls /root/.ollama/models/manifests/registry.ollama.ai/library/gemma3 2>/dev/null"
@@ -79,12 +90,12 @@ function Start-App {
     Start-DockerDesktop
     Initialize-Setup
     if (-not (Test-Image "ironeye-app")) { Say "First start: building the app. This takes several minutes."; Compose build app }
-    Compose up -d app ollama
+    Compose up -d app
     Say "Waiting for IronEye to be ready."
     if (-not (Wait-Url "http://localhost:3000" 150)) { Fail "IronEye did not become ready. See: docker compose -f deploy/local/compose.yaml logs app" }
-    Install-Model
     Say "IronEye is ready: http://localhost:3000" "Green"
     if (-not $Yes) { Start-Process "http://localhost:3000" }
+    Start-Ai
 }
 
 function Start-Demo {
@@ -92,7 +103,7 @@ function Start-Demo {
     Initialize-Setup
     if (-not (Test-Image "ironeye-app")) { Compose build app }
     Compose --profile demo build demo
-    Compose --profile demo up -d demo ollama
+    Compose --profile demo up -d demo
     Say "Waiting for the demo. The first start runs a real scan of the test shop and takes about a minute."
     if (-not (Wait-Url "http://localhost:3100" 300)) { Fail "The demo did not become ready. See: docker compose -f deploy/local/compose.yaml logs demo" }
 }
@@ -122,7 +133,6 @@ switch ($Command) {
         if (& docker compose -f $ComposeFile ps -q app) { Say "Backing up first."; Write-Host (Save-Backup) }
         Say "Rebuilding from this folder."
         Compose build app
-        & docker pull ollama/ollama:latest
         if (& docker compose -f $ComposeFile --profile demo ps -q demo) { Compose --profile demo build demo; Compose --profile demo up -d demo }
         Start-App
     }
@@ -147,12 +157,7 @@ switch ($Command) {
         if (-not (Confirm-Step "This replaces the current data with $(Split-Path $File -Leaf). The current data is backed up first.")) { Say "Nothing was changed."; break }
         if (& docker compose -f $ComposeFile ps -q app) { Say "Backing up the current data first."; Write-Host (Save-Backup) }
         Compose stop app
-        # The archive is unpacked and checked beside the data; the swap happens only when the check passes.
-        $swap = 'set -e; rm -rf /data/.restore; python -m siteveriq.backup restore "/in/$1" /data/.restore; cd /data; ' +
-                'if [ -e .before-restore ]; then echo "An earlier restore stopped half way; its data is in /data/.before-restore"; exit 3; fi; mkdir .before-restore; ' +
-                'for f in siteveriq.sqlite3 siteveriq.sqlite3-wal siteveriq.sqlite3-shm artifacts logos; do [ -e "$f" ] && mv "$f" .before-restore/ || true; done; ' +
-                'mv .restore/* .; rmdir .restore; rm -rf .before-restore'
-        & docker run --rm -v ironeye-data:/data -v "$(Split-Path $File -Parent):/in:ro" ironeye-app bash -c $swap restore (Split-Path $File -Leaf)
+        & docker run --rm -v ironeye-data:/data -v "$(Split-Path $File -Parent):/in:ro" -v "$(Join-Path (Split-Path $ComposeFile -Parent) 'restore.sh'):/restore.sh:ro" ironeye-app bash /restore.sh (Split-Path $File -Leaf)
         $ok = $LASTEXITCODE -eq 0
         Compose up -d app
         if (-not $ok) { Fail "The restore failed. The earlier data was not replaced." }
@@ -164,6 +169,7 @@ switch ($Command) {
         Say "The demo is ready: http://localhost:3100/demo" "Green"
         Show-DemoAccount
         if (-not $Yes) { Start-Process "http://localhost:3100/demo" }
+        Start-Ai
     }
     "demo-stop" {
         Compose --profile demo --profile share rm -s -f demo tunnel

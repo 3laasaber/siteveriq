@@ -159,7 +159,7 @@ export default function AssistantPage() {
         </div>
         <form className="chat-form" onSubmit={(e) => { e.preventDefault(); ask(input); }}>
           <label className="visually-hidden" htmlFor="ai-q">{t("askQuestion")}</label>
-          <input id="ai-q" value={input} maxLength={500} dir="auto" placeholder={t("askQuestion")} autoComplete="off"
+          <input id="ai-q" value={input} maxLength={500} dir={input ? "auto" : undefined} placeholder={t("askQuestion")} autoComplete="off"
             onChange={(e) => setInput(e.target.value)} />
           {busy
             ? <button type="button" className="button secondary" onClick={() => abort.current?.abort()}>{t("ai.stop")}</button>

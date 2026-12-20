@@ -326,11 +326,11 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; overflow-wrap: anywher
 .kpi-value { grid-area: value; font-size: var(--fs-xl); font-weight: 750; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
 .sevlist { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
-.sevlist li { display: grid; grid-template-columns: minmax(64px, auto) minmax(0, 1fr) auto; align-items: center; gap: var(--s3); font-size: var(--fs-sm); }
+.sevlist li { display: grid; grid-template-columns: 5.75em minmax(0, 1fr) 5.25em; align-items: center; gap: var(--s3); font-size: var(--fs-sm); }
 .sevlist-label { display: inline-flex; align-items: center; gap: var(--s2); font-weight: 600; }
 .sevlist-track { height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
 .sevlist-track span { display: block; height: 100%; border-radius: inherit; transition: width var(--dur) var(--ease); }
-.sevlist-value { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sevlist-value { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: end; }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .dot-high { background: var(--chart-high); } .dot-medium { background: var(--chart-medium); }
 .dot-low { background: var(--chart-low); } .dot-info { background: var(--chart-info); }
@@ -358,7 +358,7 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; overflow-wrap: anywher
 
 /* ---------- controls ---------- */
 input, select, button, textarea { font: inherit; color: inherit; }
-input[type="url"], input[type="number"], input[type="text"], select {
+input:not([type]), input[type="url"], input[type="number"], input[type="text"], select {
   background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; min-height: 44px; width: 100%;
 }
 input:disabled, select:disabled { opacity: 0.6; }
@@ -860,7 +860,7 @@ pre { overflow-x: auto; }
 .bubble { min-width: 0; overflow-wrap: anywhere; }
 .bubble.user { align-self: flex-end; max-width: 82%; padding: 10px 16px; border-radius: var(--radius-md); border-end-end-radius: 4px; background: var(--accent); color: var(--accent-text); }
 .bubble.user p { margin: 0; }
-.bubble.assistant { display: grid; gap: var(--s2); max-width: 72ch; }
+.bubble.assistant { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); max-width: 72ch; }
 .bubble footer { padding-top: var(--s1); }
 .rich { display: grid; gap: var(--s3); min-width: 0; line-height: 1.65; }
 .rich p, .rich ul, .rich ol { margin: 0; }
