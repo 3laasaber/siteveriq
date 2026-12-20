@@ -116,6 +116,13 @@ export class ApiError extends Error {
   }
 }
 
+/** The response did not come from the API (no JSON `detail`): the API is down or not deployed here. */
+export class ApiUnreachable extends Error {
+  constructor(public status: number) {
+    super(`API unreachable (HTTP ${status})`);
+  }
+}
+
 export type Entitlement = {
   plan: string;
   status: "trialing" | "active" | "canceled" | "expired";
@@ -276,16 +283,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     cache: "no-store",
   });
   if (!res.ok) {
-    let message = `HTTP ${res.status}`;
-    let code: string | undefined;
+    let body: { detail?: unknown } | null = null;
     try {
-      const body = await res.json();
-      const d = body.detail;
-      message = typeof d === "string" ? d : d?.message ? `${d.message} ${(d.missing ?? []).join("; ")}`.trim() : JSON.stringify(d);
-      code = typeof d === "object" && d && typeof d.code === "string" ? d.code : undefined;
+      body = await res.json();
     } catch {
-      /* keep status text */
+      body = null;
     }
+    // Every API error carries a JSON `detail`. Anything else (an HTML 404 or 502 from the host, a proxy page) means
+    // the API itself was not reached, e.g. a web-only deployment: report it like a network failure, so the UI says
+    // "Cannot reach the API" instead of a bare status code.
+    if (!body || typeof body !== "object" || !("detail" in body)) throw new ApiUnreachable(res.status);
+    const d = body.detail as { message?: string; missing?: string[]; code?: unknown } | string;
+    const message = typeof d === "string" ? d : d?.message ? `${d.message} ${(d.missing ?? []).join("; ")}`.trim() : JSON.stringify(d);
+    const code = typeof d === "object" && d && typeof d.code === "string" ? d.code : undefined;
     throw new ApiError(res.status, message, code);
   }
   return res.json() as Promise<T>;

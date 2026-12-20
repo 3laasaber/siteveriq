@@ -55,6 +55,30 @@ test("with no API behind the web app (a web-only deployment), / still shows the 
   await ctx.close();
 });
 
+test("a failed or cancelled session check does not send / to the landing (WebKit cancels it on navigation)", async ({ browser }) => {
+  const { ctx, page } = await visitor(browser);
+  await ctx.route("**/api/auth/session", (route) => route.abort("failed"));
+  await page.goto("/");
+  await expect(page.getByText("Cannot reach the IronEye API")).toBeVisible();
+  // Asserting that no navigation happens needs a short wait: a redirect would start right after this render.
+  await page.waitForTimeout(1500);
+  await expect(page).toHaveURL(/127\.0\.0\.1:3000\/$/);
+  await expect(page.getByText("Cannot reach the IronEye API")).toBeVisible();
+  await ctx.close();
+});
+
+test("with no API deployed, sign-in says the API cannot be reached instead of a bare status code", async ({ browser }) => {
+  const { ctx, page } = await visitor(browser);
+  await ctx.route("**/api/**", (route) =>
+    route.fulfill({ status: 404, contentType: "text/html", body: "<!doctype html><title>404</title>The page could not be found" }));
+  await page.goto("/login");
+  await page.getByLabel("Email").fill("someone@example.com");
+  await page.getByLabel("Password").fill("correct horse battery");
+  await page.getByTestId("auth-submit").click();
+  await expect(page.getByTestId("auth-error")).toHaveText("Cannot reach the IronEye API.");
+  await ctx.close();
+});
+
 test("the demo timeline is keyboard operable and drives the evidence viewer", async ({ browser }) => {
   const { ctx, page } = await visitor(browser);
   await page.goto("/welcome");

@@ -226,9 +226,10 @@ export function Shell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (isOpen || isLanding) return;
-    if ((status === "anon" || status === "error") && pathname === "/" && !hadSession.current) {
-      // Signed-out visitors to the root see the product, not a sign-in form. So do visitors when the API cannot be
-      // reached (a web-only deployment, or an outage): the landing works from its committed snapshot.
+    if ((status === "anon" || status === "unavailable") && pathname === "/" && !hadSession.current) {
+      // Signed-out visitors to the root see the product, not a sign-in form. So do visitors where no API is deployed
+      // behind the web app (the host answered instead): the landing works from its committed snapshot. A failed or
+      // cancelled request ("error") does not redirect: it also happens while the page is navigating away.
       router.replace("/welcome");
     } else if (status === "anon" && !isPublic) {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
@@ -313,7 +314,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 {me && !me.user.email_verified && <VerifyBanner />}
                 {children}
               </>
-            ) : status === "error" ? (
+            ) : status === "error" || status === "unavailable" ? (
               <div className="alert" role="alert">
                 <p>{t("apiDown")}</p>
                 <button type="button" className="button secondary" onClick={() => refresh()}>

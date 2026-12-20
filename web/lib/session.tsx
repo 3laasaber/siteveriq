@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { ApiError, api, type Me } from "./api";
+import { ApiError, ApiUnreachable, api, type Me } from "./api";
 import { sanitize, usePrefs, type PrefsState } from "./prefs";
 
 /** The saved form of preferences: the same keys in the same order, so equal choices compare equal. */
@@ -10,7 +10,9 @@ function serialize(p: PrefsState): string {
   return JSON.stringify({ lang, palette, appearance, accentLight, accentDark, motion });
 }
 
-export type SessionStatus = "loading" | "anon" | "authed" | "error";
+/** "unavailable": the API is not deployed behind this web app (the host answered, not the API). "error": the
+ * request failed (network down, or cancelled because the page is navigating away). */
+export type SessionStatus = "loading" | "anon" | "authed" | "error" | "unavailable";
 
 type Session = {
   status: SessionStatus;
@@ -92,7 +94,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       }
     } catch (err) {
       setMe(null);
-      setStatus(err instanceof ApiError && err.status === 401 ? "anon" : "error");
+      setStatus(err instanceof ApiError && err.status === 401 ? "anon" : err instanceof ApiUnreachable ? "unavailable" : "error");
     }
   }, [adopt]);
 
