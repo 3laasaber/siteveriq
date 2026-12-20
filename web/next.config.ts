@@ -12,6 +12,8 @@ const securityHeaders = [
 const config: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  // A local model can stay quiet for a while before its first word, and a PDF takes a few seconds.
+  experimental: { proxyTimeout: 180_000 },
   // The browser talks only to this origin; the API base URL stays server-side.
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${api}/api/:path*` }];

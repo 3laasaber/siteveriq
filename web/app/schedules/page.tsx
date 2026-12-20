@@ -1,120 +1,104 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, api, type Schedule } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
+import { formatTime } from "../ui";
+
+const EVERY = ["every 1h", "every 6h", "every 12h", "every 24h", "every 7d"];
 
 export default function SchedulesPage() {
   const { t, lang } = usePrefs();
   const { me } = useSession();
   const canEdit = me?.org.role === "owner" || me?.org.role === "admin";
-  const [schedules, setSchedules] = useState<Schedule[]>([]);
+  const [schedules, setSchedules] = useState<Schedule[] | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const data = await api.schedules();
-      setSchedules(data.schedules);
+      setSchedules((await api.schedules()).schedules);
     } catch {
-      setError(t("apiDown" as any));
+      setError(t("apiDown"));
     }
-  }, [t]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  useEffect(() => { load(); }, [load]);
-
-  async function add(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const f = new FormData(e.currentTarget);
-    const domain = (f.get("domain") as string || "").trim();
-    const interval = (f.get("interval") as string || "every 24h").trim();
-    if (!domain) return;
+  async function change(work: () => Promise<unknown>) {
     setBusy(true);
     setError("");
     try {
-      await api.createSchedule({ domain, cron_expr: interval });
-      e.currentTarget.reset();
+      await work();
       await load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed");
+      setError(err instanceof ApiError ? err.message : t("apiDown"));
     } finally {
       setBusy(false);
     }
   }
 
-  async function remove(id: string) {
-    if (!confirm(t("schedules.confirmDelete"))) return;
-    try {
-      await api.deleteSchedule(id);
-      await load();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Failed");
-    }
-  }
-
-  function formatDate(ts: number) {
-    return new Date(ts * 1000).toLocaleString(lang === "ar" ? "ar-EG" : "en-US", {
-      dateStyle: "medium", timeStyle: "short",
+  function add(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const f = new FormData(form);
+    change(async () => {
+      await api.createSchedule({
+        domain: String(f.get("domain")).trim(), cron_expr: String(f.get("interval")), authorization_confirmed: f.get("ok") === "on",
+      });
+      form.reset();
     });
   }
 
   return (
-    <div style={{ maxWidth: 800, margin: "0 auto", padding: "2rem 1rem" }}>
-      <h1 style={{ marginBottom: "1.5rem" }}>{t("schedules")}</h1>
-
-      {error && <p style={{ color: "var(--danger, #c0392b)", marginBottom: "1rem" }}>{error}</p>}
-
+    <div className="stack">
+      {error && <p className="alert" role="alert">{error}</p>}
       {canEdit && (
-        <form onSubmit={add} style={{ display: "flex", gap: "0.5rem", marginBottom: "2rem", flexWrap: "wrap" }}>
-          <input name="domain" placeholder={t("schedules.domain")} required
-            style={{ flex: 2, minWidth: 200, padding: "0.5rem", borderRadius: 6, border: "1px solid var(--border, #ccc)" }} />
-          <select name="interval" defaultValue="every 24h"
-            style={{ flex: 1, minWidth: 120, padding: "0.5rem", borderRadius: 6, border: "1px solid var(--border, #ccc)" }}>
-            <option value="every 1h">Every hour</option>
-            <option value="every 6h">Every 6 hours</option>
-            <option value="every 12h">Every 12 hours</option>
-            <option value="every 24h">Daily</option>
-            <option value="every 7d">Weekly</option>
-          </select>
-          <button type="submit" disabled={busy}
-            style={{ padding: "0.5rem 1rem", borderRadius: 6, background: "var(--accent, #27ae60)", color: "#fff", border: "none", cursor: "pointer" }}>
-            {t("schedules.add")}
-          </button>
+        <form className="card stack" onSubmit={add}>
+          <div className="form-grid">
+            <div className="field">
+              <label htmlFor="s-domain">{t("schedules.domain")}</label>
+              <input id="s-domain" name="domain" required dir="ltr" placeholder="https://example.com/" />
+            </div>
+            <div className="field">
+              <label htmlFor="s-every">{t("schedules.interval")}</label>
+              <select id="s-every" name="interval" defaultValue="every 24h">
+                {EVERY.map((v) => <option key={v} value={v}>{t(`schedules.${v}`)}</option>)}
+              </select>
+            </div>
+          </div>
+          <label className="check"><input type="checkbox" name="ok" required /> <span>{t("schedules.authorize")}</span></label>
+          <p className="help">{t("schedules.note")} <Link href="/domains">{t("domains")}</Link></p>
+          <div><button type="submit" className="button" disabled={busy}>{t("schedules.add")}</button></div>
         </form>
       )}
-
-      {schedules.length === 0 ? (
-        <p style={{ color: "var(--muted, #888)" }}>{t("schedules.empty")}</p>
-      ) : (
-        <table style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead>
-            <tr style={{ borderBottom: "2px solid var(--border, #eee)", textAlign: lang === "ar" ? "right" : "left" }}>
-              <th style={{ padding: "0.5rem" }}>{t("schedules.domain")}</th>
-              <th style={{ padding: "0.5rem" }}>{t("schedules.interval")}</th>
-              <th style={{ padding: "0.5rem" }}>{t("schedules.nextRun")}</th>
-              {canEdit && <th style={{ padding: "0.5rem" }}></th>}
-            </tr>
-          </thead>
-          <tbody>
+      <section className="card">
+        {!schedules ? <p className="muted">{t("loading")}</p> : schedules.length === 0 ? <p className="empty">{t("schedules.empty")}</p> : (
+          <ul className="runlist" data-testid="schedules">
             {schedules.map((s) => (
-              <tr key={s.id} style={{ borderBottom: "1px solid var(--border, #eee)" }}>
-                <td style={{ padding: "0.5rem" }}>{s.domain}</td>
-                <td style={{ padding: "0.5rem" }}>{s.cron_expr}</td>
-                <td style={{ padding: "0.5rem" }}>{formatDate(s.next_run)}</td>
-                {canEdit && (
-                  <td style={{ padding: "0.5rem" }}>
-                    <button onClick={() => remove(s.id)}
-                      style={{ color: "var(--danger, #c0392b)", background: "none", border: "none", cursor: "pointer", textDecoration: "underline" }}>
+              <li key={s.id}>
+                <b className="mono" dir="ltr">{s.domain}</b>
+                <span className="runlist-meta">
+                  <span>{t(`schedules.${s.cron_expr}`)}</span>
+                  <span>{t("schedules.nextRun")}: {formatTime(s.next_run, lang)}</span>
+                  {s.last_run_id && <Link href={`/runs/${s.last_run_id}`}>{t("schedules.last")}</Link>}
+                  {canEdit && (
+                    <button type="button" className="button danger small" disabled={busy}
+                      onClick={() => { if (confirm(t("schedules.confirmDelete"))) change(() => api.deleteSchedule(s.id)); }}>
                       {t("schedules.delete")}
                     </button>
-                  </td>
-                )}
-              </tr>
+                  )}
+                </span>
+                {s.last_error && <p className="warn-text">{t("schedules.refused")} <span dir="auto">{s.last_error}</span></p>}
+              </li>
             ))}
-          </tbody>
-        </table>
-      )}
+          </ul>
+        )}
+      </section>
     </div>
   );
 }

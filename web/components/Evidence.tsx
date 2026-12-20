@@ -16,14 +16,14 @@ export type TimelineStep = {
 };
 export type TimelineFinding = {
   fingerprint: string;
-  severity: "high" | "medium" | "low" | "info";
+  severity: "critical" | "high" | "medium" | "low" | "info";
   step_idx: number | null;
   url: string | null;
   title: string;
   detail: string;
 };
 
-const RANK = { high: 0, medium: 1, low: 2, info: 3 } as const;
+const RANK = { critical: 0, high: 1, medium: 2, low: 3, info: 4 } as const;
 
 export function worstAt(findings: TimelineFinding[], idx: number): TimelineFinding["severity"] | null {
   const at = findings.filter((f) => f.step_idx === idx);

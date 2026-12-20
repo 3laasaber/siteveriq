@@ -27,6 +27,11 @@ const PATHS: Record<string, ReactNode> = {
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   copy: <path d="M9 9h10v11H9zM5 15V4h10" />,
+  chatbot: <path d="M4 5h16v11H11l-5 4v-4H4zM8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01" />,
+  dashboard: <path d="M4 19a8.5 8.5 0 1 1 16 0M12 15l4-5M12 15h.01" />,
+  schedules: <path d="M4 6h16v14H4zM4 10.5h16M8 3.5V7M16 3.5V7M12 13.5v2.5l2 1" />,
+  audit: <path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h3" />,
+  demo: <path d="M4 5h16v11H4zM9 20h6M12 16v4M10.5 8.5v4l3.5-2z" />,
   report: <path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6" />,
 };
 

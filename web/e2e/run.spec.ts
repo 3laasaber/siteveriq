@@ -18,7 +18,7 @@ async function settled(page: Page) {
 async function axe(page: Page) {
   await settled(page);
   const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  expect(result.violations.map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
+  expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} (${n.any[0]?.message ?? ""})`).join(" | ")}`)).toEqual([]);
 }
 
 test("start a run from the UI, watch it live, and inspect real evidence", async ({ page }) => {

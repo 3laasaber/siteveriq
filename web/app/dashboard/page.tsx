@@ -2,160 +2,138 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
-import { usePrefs } from "@/lib/prefs";
+import { Delta } from "@/components/Comparison";
 import { Icon } from "@/components/Icon";
-import { formatTime } from "../ui";
+import { ScoreTrend, SeverityBreakdown } from "@/components/charts";
+import { api, type Dashboard, type SeverityCounts } from "@/lib/api";
+import { usePrefs } from "@/lib/prefs";
+import { SeverityBadge, formatNumber, formatTime } from "../ui";
 
-type DashboardData = {
-  total_runs: number;
-  completed_runs: number;
-  total_findings_last_10: number;
-  severity_breakdown: Record<string, number>;
-  engine_breakdown: Record<string, number>;
-  recent_runs: {
-    id: string;
-    target: string;
-    status: string;
-    created_at: number;
-    finding_count: number | null;
-  }[];
-};
+const ENGINES = ["functional", "security", "performance"] as const;
+const NONE: SeverityCounts = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
 
-const SEV_COLORS: Record<string, string> = {
-  high: "#ef4444",
-  medium: "#f59e0b",
-  low: "#3b82f6",
-  info: "#6b7280",
-};
-
-function StatCard({ label, value, icon }: { label: string; value: string | number; icon: string }) {
+function Kpi({ icon, label, value, testId }: { icon: string; label: string; value: string; testId: string }) {
   return (
-    <div className="card" style={{ padding: "1rem", textAlign: "center", flex: "1 1 150px" }}>
-      <Icon name={icon} size={20} />
-      <div style={{ fontSize: "1.5rem", fontWeight: 700, marginTop: 4 }}>{value}</div>
-      <div style={{ fontSize: "0.8rem", opacity: 0.6 }}>{label}</div>
+    <div className="kpi">
+      <span className="kpi-icon"><Icon name={icon} size={18} /></span>
+      <span className="kpi-label">{label}</span>
+      <span className="kpi-value" data-testid={testId}>{value}</span>
     </div>
   );
 }
 
 export default function DashboardPage() {
   const { t, lang } = usePrefs();
-  const [data, setData] = useState<DashboardData | null>(null);
+  const [data, setData] = useState<Dashboard | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [target, setTarget] = useState("");
 
   useEffect(() => {
-    api.dashboard().then(setData).catch(() => {});
+    api.dashboard().then(setData).catch(() => setFailed(true));
   }, []);
 
-  if (!data) {
+  if (failed) return <p className="alert" role="alert">{t("apiDown")}</p>;
+  if (!data) return <p className="muted">{t("loading")}</p>;
+  if (!data.sites.length) {
     return (
-      <main className="page-narrow">
-        <header className="page-header">
-          <h1><Icon name="dashboard" size={24} /> {t("dashboard")}</h1>
-        </header>
-        <p style={{ opacity: 0.5, textAlign: "center" }}>Loading…</p>
-      </main>
+      <section className="card spotlight empty-state">
+        <h2>{t("noData")}</h2>
+        <Link className="button" href="/runs/new"><Icon name="play" size={18} />{t("startFirst")}</Link>
+      </section>
     );
   }
-
-  const sevEntries = Object.entries(data.severity_breakdown);
-  const sevTotal = sevEntries.reduce((s, [, v]) => s + v, 0) || 1;
+  const n = (v: number) => formatNumber(v, lang);
+  const site = data.sites.find((s) => s.target === target) ?? data.sites[0];
+  const open = data.sites.reduce((a, s) => a + s.open, 0);
 
   return (
-    <main className="page-narrow" style={{ maxWidth: 800 }}>
-      <header className="page-header">
-        <h1><Icon name="dashboard" size={24} /> {t("dashboard")}</h1>
-      </header>
-
-      <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap", marginBottom: "1.5rem" }}>
-        <StatCard label={t("totalRuns")} value={data.total_runs} icon="play" />
-        <StatCard label={t("completedRuns")} value={data.completed_runs} icon="check" />
-        <StatCard
-          label={t("findingsOverview")}
-          value={data.total_findings_last_10}
-          icon="alert-triangle"
-        />
-      </div>
-
-      {sevEntries.length > 0 && (
-        <div className="card" style={{ padding: "1rem", marginBottom: "1.5rem" }}>
-          <h3 style={{ fontSize: "0.9rem", marginBottom: "0.75rem" }}>{t("findingsOverview")}</h3>
-          <div style={{ display: "flex", borderRadius: 6, overflow: "hidden", height: 24 }}>
-            {sevEntries.map(([sev, count]) => (
-              <div
-                key={sev}
-                style={{
-                  width: `${(count / sevTotal) * 100}%`,
-                  background: SEV_COLORS[sev] || "#888",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  color: "#fff",
-                  fontSize: "0.7rem",
-                  fontWeight: 600,
-                  minWidth: count > 0 ? 20 : 0,
-                }}
-                title={`${sev}: ${count}`}
-              >
-                {count > 0 ? count : ""}
-              </div>
-            ))}
-          </div>
-          <div style={{ display: "flex", gap: "1rem", marginTop: 8, fontSize: "0.75rem" }}>
-            {sevEntries.map(([sev, count]) => (
-              <span key={sev}>
-                <span style={{ color: SEV_COLORS[sev] || "#888" }}>●</span> {sev}: {count}
-              </span>
-            ))}
+    <div className="exec enter" data-testid="dashboard">
+      <section className="card exec-hero" aria-labelledby="exec-h">
+        <div className="exec-score">
+          <h2 id="exec-h" className="eyebrow">{t("dash.health")}</h2>
+          {data.sites.length > 1 ? (
+            <select aria-label={t("dash.site")} value={site.target} dir="ltr" onChange={(e) => setTarget(e.target.value)}>
+              {data.sites.map((s) => <option key={s.target}>{s.target}</option>)}
+            </select>
+          ) : <p className="mono" dir="ltr">{site.target}</p>}
+          <p className="exec-figure" data-testid="dash-score">
+            <strong>{site.score === null ? "—" : n(site.score)}</strong><span> / {n(100)}</span>
+          </p>
+          {site.score !== null && site.previous_score !== null && (
+            <p><Delta value={site.score - site.previous_score} /> <span className="help">{t("dash.sincePrevious")}</span></p>
+          )}
+          <p className="help">{t("dash.lastScan")}: {formatTime(site.scanned_at, lang)}</p>
+          <div className="toolbar">
+            <Link className="button small" href={`/runs/${site.run_id}`}>{t("dash.openScan")}</Link>
+            <a className="button secondary small" href={api.reportPdfUrl(site.run_id, lang)} download>{t("pdfReport")}</a>
           </div>
         </div>
-      )}
+        <div className="exec-engines">
+          {ENGINES.map((e) => (
+            <div className="meter" key={e}>
+              <div className="meter-head"><span>{t(`engine.${e}`)}</span><strong>{n(site.engine_scores[e])}</strong></div>
+              <div className="meter-track" aria-hidden="true"><span style={{ inlineSize: `${site.engine_scores[e]}%` }} /></div>
+              <p className="help">{t(`engine.${e}.desc`)}</p>
+            </div>
+          ))}
+        </div>
+      </section>
 
-      <div className="card" style={{ padding: "1rem" }}>
-        <h3 style={{ fontSize: "0.9rem", marginBottom: "0.75rem" }}>{t("recentRuns")}</h3>
-        {data.recent_runs.length === 0 ? (
-          <p style={{ opacity: 0.5 }}>{lang === "ar" ? "لا توجد عمليات فحص بعد." : "No runs yet."}</p>
-        ) : (
-          <table style={{ width: "100%", fontSize: "0.85rem", borderCollapse: "collapse" }}>
-            <thead>
-              <tr style={{ borderBottom: "1px solid var(--border)", opacity: 0.7 }}>
-                <th style={{ textAlign: "start", padding: "0.25rem 0" }}>Target</th>
-                <th style={{ textAlign: "start", padding: "0.25rem 0" }}>Status</th>
-                <th style={{ textAlign: "end", padding: "0.25rem 0" }}>Findings</th>
-                <th style={{ textAlign: "end", padding: "0.25rem 0" }}>Date</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.recent_runs.map((r) => (
-                <tr key={r.id} style={{ borderBottom: "1px solid var(--border)" }}>
-                  <td style={{ padding: "0.4rem 0" }}>
-                    <Link href={`/runs/${r.id}`} style={{ color: "var(--accent)" }}>
-                      {(r.target || r.id).length > 30 ? (r.target || r.id).slice(0, 30) + "…" : r.target || r.id}
-                    </Link>
-                  </td>
-                  <td style={{ padding: "0.4rem 0" }}>
-                    <span style={{
-                      padding: "2px 8px",
-                      borderRadius: 4,
-                      fontSize: "0.75rem",
-                      background: r.status === "completed" ? "#22c55e20" : "#f59e0b20",
-                      color: r.status === "completed" ? "#22c55e" : "#f59e0b",
-                    }}>
-                      {r.status}
-                    </span>
-                  </td>
-                  <td style={{ textAlign: "end", padding: "0.4rem 0" }}>
-                    {r.finding_count ?? "—"}
-                  </td>
-                  <td style={{ textAlign: "end", padding: "0.4rem 0", fontSize: "0.8rem", opacity: 0.6 }}>
-                    {r.created_at ? formatTime(r.created_at, lang) : "—"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <section className="card kpis exec-kpis" aria-label={t("totals")}>
+        <Kpi icon="domains" testId="kpi-sites" label={t("dash.sites")} value={n(data.sites.length)} />
+        <Kpi icon="runs" testId="kpi-scans" label={t("completedRuns")} value={n(data.completed_runs)} />
+        <Kpi icon="shield" testId="kpi-open" label={t("dash.open")} value={n(open)} />
+        <Kpi icon="check" testId="kpi-fixed" label={t("dash.fixed")} value={n(data.resolved)} />
+        <Kpi icon="report" testId="kpi-pages" label={t("dash.pages")} value={n(data.pages_observed)} />
+        <Kpi icon="link" testId="kpi-links" label={t("dash.links")} value={n(data.checks.links)} />
+      </section>
+
+      <section className="card exec-trend" aria-labelledby="trend-h">
+        <h2 id="trend-h">{t("dash.trend")}</h2>
+        {site.history.filter((h) => h.score !== null).length > 1
+          ? <ScoreTrend points={site.history} /> : <p className="help">{t("dash.trendNeeds")}</p>}
+      </section>
+
+      <section className="card exec-sev" aria-labelledby="sev-h">
+        <h2 id="sev-h">{t("dash.bySeverity")}</h2>
+        <SeverityBreakdown counts={{ ...NONE, ...data.severity_breakdown }} />
+      </section>
+
+      <section className="card exec-urgent" aria-labelledby="urgent-h">
+        <h2 id="urgent-h">{t("dash.urgent")}</h2>
+        {site.urgent.length === 0 ? <p className="help">{t("dash.noUrgent")}</p> : (
+          <ol className="runlist">
+            {site.urgent.map((f) => (
+              <li key={f.fingerprint}>
+                <span className="runlist-meta"><SeverityBadge severity={f.severity} /> {t(`engine.${f.engine}`)}</span>
+                <b dir="auto">{f.text?.[lang]?.title ?? f.title}</b>
+                <Link className="text-link" href={`/assistant?run=${site.run_id}&finding=${encodeURIComponent(f.fingerprint)}`}>{t("ai.askFix")}</Link>
+              </li>
+            ))}
+          </ol>
         )}
-      </div>
-    </main>
+      </section>
+
+      {data.sites.length > 1 && (
+        <section className="card exec-sites" aria-labelledby="sites-h">
+          <h2 id="sites-h">{t("dash.allSites")}</h2>
+          <div className="table-wrap" tabIndex={0} role="region" aria-labelledby="sites-h">
+            <table className="checks-table">
+              <thead><tr><th>{t("dash.site")}</th><th>{t("score")}</th><th>{t("dash.open")}</th><th>{t("dash.fixed")}</th><th>{t("dash.lastScan")}</th></tr></thead>
+              <tbody>
+                {data.sites.map((s) => (
+                  <tr key={s.target}>
+                    <td><Link href={`/runs/${s.run_id}`} className="mono" dir="ltr">{s.target}</Link></td>
+                    <td>{s.score === null ? "—" : n(s.score)}</td><td>{n(s.open)}</td><td>{n(s.resolved)}</td>
+                    <td>{formatTime(s.scanned_at, lang)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+      <p className="help exec-note">{t("dash.note")}</p>
+    </div>
   );
 }

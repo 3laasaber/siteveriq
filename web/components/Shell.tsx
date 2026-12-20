@@ -19,7 +19,7 @@ const OPEN = new Set(["/verify-email", "/invite", "/inbox"]);
 const LANDING = new Set(["/welcome", "/pricing", "/terms", "/privacy", "/refunds"]);
 
 /** `primary` items stay in the phone bottom bar; the rest move into the "More" sheet there. */
-const NAV = [
+const NAV: { href: string; key: string; primary: boolean; demoOnly?: boolean }[] = [
   { href: "/", key: "overview", primary: true },
   { href: "/runs", key: "runs", primary: true },
   { href: "/runs/new", key: "newRun", primary: true },
@@ -31,6 +31,7 @@ const NAV = [
   { href: "/billing", key: "billing", primary: false },
   { href: "/schedules", key: "schedules", primary: false },
   { href: "/audit", key: "audit", primary: false },
+  { href: "/demo", key: "demo", primary: false, demoOnly: true },
   { href: "/settings", key: "settings", primary: false },
 ];
 
@@ -54,6 +55,11 @@ function pageHeading(pathname: string): { title: string; lead: string } {
   if (pathname.startsWith("/billing")) return { title: "billing", lead: "billingLead" };
   if (pathname === "/monitoring") return { title: "monitoring", lead: "monitoringLead" };
   if (pathname.startsWith("/monitoring/")) return { title: "monitorDetail", lead: "monitorDetailLead" };
+  if (pathname === "/assistant") return { title: "chatbot", lead: "chatbotTitleLead" };
+  if (pathname === "/dashboard") return { title: "dashboard", lead: "dashboardLead" };
+  if (pathname === "/schedules") return { title: "schedules", lead: "schedulesLead" };
+  if (pathname === "/audit") return { title: "audit", lead: "auditLead" };
+  if (pathname === "/demo") return { title: "demo", lead: "demoLead" };
   return { title: "appName", lead: "tagline" };
 }
 
@@ -137,10 +143,10 @@ function OrgSwitcher() {
 }
 
 /** Phones only (hidden by CSS on wider screens): the secondary destinations in a sheet above the bar. */
-function MoreMenu({ pathname }: { pathname: string }) {
+function MoreMenu({ pathname, demo }: { pathname: string; demo: boolean }) {
   const { t } = usePrefs();
   const [open, setOpen] = useState(false);
-  const items = NAV.filter((i) => !i.primary);
+  const items = NAV.filter((i) => !i.primary && (demo || !i.demoOnly));
   const active = items.some((i) => isActive(pathname, i.href));
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
@@ -220,6 +226,10 @@ export function Shell({ children }: { children: ReactNode }) {
   const isPublic = PUBLIC.has(pathname);
   const isOpen = OPEN.has(pathname);
   const heading = pageHeading(pathname);
+  const [demo, setDemo] = useState(false);
+  useEffect(() => {
+    api.health().then((h) => setDemo(!!h.fixture_only)).catch(() => {});
+  }, []);
 
   const isLanding = LANDING.has(pathname);
   // Someone who had a session in this tab (and signed out, or whose session ended) goes to sign-in, not to the
@@ -255,7 +265,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <IronEyeMark size={28} />
               <span className="visually-hidden">{t("appName")}</span>
             </Link>
-            {NAV.map((item) => (
+            {NAV.filter((i) => demo || !i.demoOnly).map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
@@ -267,7 +277,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span className="nav-label">{t(item.key)}</span>
               </Link>
             ))}
-            <MoreMenu pathname={pathname} />
+            <MoreMenu pathname={pathname} demo={demo} />
           </div>
         </nav>
         <div className="content">
@@ -310,6 +320,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <main id="main" tabIndex={-1} className="page">
             {status === "authed" ? (
               <>
+                {demo && <p className="notice demo-banner" data-testid="demo-banner">{t("demo.banner")}</p>}
                 {me && !me.user.email_verified && <VerifyBanner />}
                 {children}
               </>

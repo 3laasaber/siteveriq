@@ -25,13 +25,15 @@ export type Run = {
 export type Finding = {
   fingerprint: string;
   kind: string;
-  severity: "high" | "medium" | "low" | "info";
+  severity: "critical" | "high" | "medium" | "low" | "info";
   title: string;
   detail: string;
   url: string | null;
   step_idx: number | null;
   evidence: Record<string, unknown>;
   occurrences: number;
+  /** Reviewed fix code for this kind of problem. */
+  code?: CodeSnippet[];
   /** Server-rendered text per language (same parameters, one catalogue). Absent for legacy findings. */
   text?: Partial<Record<"en" | "ar", { title: string; detail: string; why?: string; fix?: string }>>;
 };
@@ -77,6 +79,44 @@ export type DefenseRec = {
 };
 
 export type Engine = "functional" | "security" | "performance";
+export type EngineScores = Record<Engine | "overall", number>;
+
+export type ComparedFinding = Pick<Finding, "fingerprint" | "kind" | "severity" | "title" | "text">;
+export type ScanComparison = {
+  old_run: { id: string; created_at: number };
+  new_run: { id: string; created_at: number };
+  summary: { new_issues: number; resolved_issues: number; persisted_issues: number };
+  score_change: Record<Engine | "overall", { old: number; new: number; delta: number }>;
+  new_issues: number;
+  resolved_issues: number;
+  new_findings: ComparedFinding[];
+  resolved_findings: ComparedFinding[];
+  persisted_findings: ComparedFinding[];
+};
+
+export type AssistantStatus = { provider: string; model: string | null; ready: boolean; local: boolean; reason: string | null };
+export type AssistantEvent =
+  | { type: "start"; source: string; model: string | null; local: boolean; reason?: string | null; solution: CodeSnippet[] }
+  | { type: "text"; text: string }
+  | { type: "ping" }
+  | { type: "done"; interrupted?: boolean; reason?: string };
+
+export type DemoState = { enabled: false } | { enabled: true; shop_url: string; fixed: boolean };
+
+export type Dashboard = {
+  completed_runs: number;
+  sites: {
+    target: string; run_id: string; scanned_at: number; previous_run_id: string | null;
+    score: number | null; previous_score: number | null; engine_scores: EngineScores; open: number; resolved: number;
+    urgent: (ComparedFinding & { engine: Engine })[];
+    history: { run_id: string; at: number; score: number | null }[];
+  }[];
+  severity_breakdown: Partial<SeverityCounts>;
+  resolved: number;
+  pages_observed: number;
+  checks: { links: number; blocked: number };
+  demo: boolean;
+};
 
 export function findingEngine(f: Finding): Engine {
   const e = (f.evidence as Record<string, unknown>)?.engine;
@@ -89,6 +129,7 @@ export type RunDetail = Run & {
   steps: Step[]; findings: Finding[]; events: RunEvent[];
   /** 100 minus fixed points per problem; null unless the run finished and saw a page. */
   score: number | null;
+  engine_scores: EngineScores;
   score_points: Record<"high" | "medium" | "low" | "info", number>;
 };
 
@@ -139,7 +180,7 @@ export type Member = {
 };
 export type Invitation = { id: string; email: string; role: "admin" | "member"; created_at: number; expires_at: number; accept_url?: string };
 
-export type SeverityCounts = { high: number; medium: number; low: number; info: number };
+export type SeverityCounts = { critical?: number; high: number; medium: number; low: number; info: number };
 export type Overview = {
   status_counts: Record<string, number>;
   totals: { runs: number; steps: number; browser_seconds: number; ai_cost_usd: number; ai_calls: number; links_checked: number; blocked_requests: number };
@@ -409,7 +450,7 @@ export const api = {
   exportUrl: "/api/org/export",
   deleteAccount: (password: string) =>
     request<{ deleted: boolean }>("/api/me/delete", { method: "POST", body: JSON.stringify({ password }) }),
-  health: () => request<{ status: string; version: string; demo_inbox?: boolean }>("/api/health"),
+  health: () => request<{ status: string; version: string; demo_inbox?: boolean; fixture_only?: boolean }>("/api/health"),
   aiStatus: () => request<AIStatus>("/api/ai/status"),
   aiCheck: () => request<AIStatus>("/api/ai/check", { method: "POST" }),
   overview: () => request<Overview>("/api/overview"),
@@ -421,21 +462,33 @@ export const api = {
   reportUrl: (id: string) => `/api/runs/${encodeURIComponent(id)}/report.json`,
   defense: (id: string) => request<{ recommendations: DefenseRec[]; count: number }>(`/api/runs/${encodeURIComponent(id)}/defense`),
   intelligence: (id: string) => request<{ correlations: unknown[]; prioritized_order: string[]; summary: { text: Record<string, string>; stats: Record<string, unknown> } }>(`/api/runs/${encodeURIComponent(id)}/intelligence`),
-  assistantChat: (id: string, question: string, lang: string, findingFp?: string) =>
-    request<{ answer: string; source: string; confidence: number }>(`/api/runs/${encodeURIComponent(id)}/assistant`, {
-      method: "POST",
-      body: JSON.stringify({ question, lang, finding_fingerprint: findingFp }),
-    }),
-  assistantChatStandalone: (body: { question: string; lang: string; run_id?: string; history?: unknown[]; finding_fingerprint?: string }) =>
-    request<{ answer: string; source: string; confidence: number }>("/api/assistant/chat", {
-      method: "POST",
-      body: JSON.stringify(body),
-    }),
-  dashboard: () => request<{
-    total_runs: number; completed_runs: number; total_findings_last_10: number;
-    severity_breakdown: Record<string, number>; engine_breakdown: Record<string, number>;
-    recent_runs: { id: string; target: string; status: string; created_at: number; finding_count: number | null }[];
-  }>("/api/dashboard"),
+  compare: (id: string, otherId: string) =>
+    request<ScanComparison>(`/api/runs/${encodeURIComponent(id)}/compare/${encodeURIComponent(otherId)}`),
+  history: (id: string) => request<{ runs: Run[] }>(`/api/runs/${encodeURIComponent(id)}/history`),
+  reportPdfUrl: (id: string, lang: string) => `/api/runs/${encodeURIComponent(id)}/report.pdf?lang=${lang === "ar" ? "ar" : "en"}`,
+  assistantStatus: () => request<AssistantStatus>("/api/assistant/status"),
+  /** The answer as it is written: one JSON event per line. */
+  assistantStream: async function* (body: Record<string, unknown>, signal: AbortSignal): AsyncGenerator<AssistantEvent> {
+    const res = await fetch("/api/assistant/stream", {
+      method: "POST", credentials: "same-origin", signal, body: JSON.stringify(body),
+      headers: { "Content-Type": "application/json", "X-Requested-With": "siteveriq" },
+    });
+    if (!res.ok || !res.body) throw new ApiError(res.status, `HTTP ${res.status}`);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let rest = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      rest += decoder.decode(value, { stream: !done });
+      const lines = rest.split("\n");
+      rest = lines.pop() ?? "";
+      for (const line of lines) if (line.trim()) yield JSON.parse(line) as AssistantEvent;
+      if (done) return;
+    }
+  },
+  dashboard: () => request<Dashboard>("/api/dashboard"),
+  demo: () => request<DemoState>("/api/demo"),
+  setDemoShop: (fixed: boolean) => request<DemoState>("/api/demo/shop", { method: "POST", body: JSON.stringify({ fixed }) }),
   monitorTimeline: (mid: string) => request<{
     monitor_id: string; domain: string; total_alerts: number; open_alerts: number;
     events: { type: string; at: number; key?: string; severity?: string; status?: string; by?: string; note?: string; trigger?: string; response_ms?: number; http_status?: number; params?: Record<string, unknown> }[];
@@ -448,7 +501,7 @@ export const api = {
 
   // Phase 4: Schedules
   schedules: () => request<{ schedules: Schedule[] }>("/api/schedules"),
-  createSchedule: (body: { domain: string; cron_expr: string; scan_config?: Record<string, unknown> }) =>
+  createSchedule: (body: { domain: string; cron_expr: string; authorization_confirmed: boolean }) =>
     request<Schedule>("/api/schedules", { method: "POST", body: JSON.stringify(body) }),
   deleteSchedule: async (id: string) => {
     const res = await fetch(`/api/schedules/${encodeURIComponent(id)}`, {
@@ -477,20 +530,21 @@ export type Schedule = {
   cron_expr: string;
   next_run: number;
   enabled: boolean;
-  scan_config: Record<string, unknown>;
   created_at: number;
+  last_run_id: string | null;
+  /** Why the last firing did not start a scan. */
+  last_error: string | null;
 };
 
 export type AuditEvent = {
   id: string;
+  ts: number;
   action: string;
-  org_id: string;
   user_id: string | null;
   resource_type: string | null;
   resource_id: string | null;
   detail: string | null;
   ip: string | null;
-  created_at: number;
 };
 
 export const ACTIVE = new Set(["queued", "running"]);

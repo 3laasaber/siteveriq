@@ -3,11 +3,15 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ACTIVE, ApiError, api, findingEngine, type DefenseRec, type Engine, type Finding, type RunDetail, type Step } from "@/lib/api";
+import { ACTIVE, ApiError, api, findingEngine, type Engine, type Finding, type Run, type RunDetail, type ScanComparison, type Step } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { SeverityBadge, StatusBadge, formatNumber, formatTime } from "../../ui";
 import { EvidenceViewer, ScanTimeline, defaultStep, type TimelineFinding, type TimelineStep } from "@/components/Evidence";
 import { OwlPatrol, patrolStops } from "@/components/OwlPatrol";
+import { Comparison } from "@/components/Comparison";
+import { Icon } from "@/components/Icon";
+import { Solutions } from "@/components/RichText";
+import { SEVS } from "@/components/charts";
 
 const USAGE_KEYS = [
   "steps", "pages_observed", "links_checked", "browser_seconds", "blocked_requests",
@@ -24,11 +28,8 @@ export default function RunPage() {
   // Until someone picks a step, the viewer follows the newest step of a live run (or the worst finding after).
   const [picked, setPicked] = useState<number | null>(null);
   const [engineFilter, setEngineFilter] = useState<Engine | "all">("all");
-  const [defenseRecs, setDefenseRecs] = useState<DefenseRec[]>([]);
-  const [defenseLoaded, setDefenseLoaded] = useState(false);
-  const [historyRuns, setHistoryRuns] = useState<{ id: string; target: string; created_at: string; status: string }[]>([]);
-  const [comparison, setComparison] = useState<{ summary: any; score_change: any; text: any } | null>(null);
-  const [comparingWith, setComparingWith] = useState<string | null>(null);
+  const [historyRuns, setHistoryRuns] = useState<Run[]>([]);
+  const [comparison, setComparison] = useState<ScanComparison | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
@@ -53,30 +54,33 @@ export default function RunPage() {
     };
   }, [load]);
 
+  const finished = run && !ACTIVE.has(run.status) ? run.id : null;
+  // The previous scan of the same address is compared at once: that is the question after a fix.
   useEffect(() => {
-    if (!run || ACTIVE.has(run.status) || defenseLoaded) return;
-    api.defense(run.id).then((d) => { setDefenseRecs(d.recommendations); setDefenseLoaded(true); }).catch(() => {});
-  }, [run, defenseLoaded]);
-
-  useEffect(() => {
-    if (!run || ACTIVE.has(run.status)) return;
-    fetch(`/api/runs/${run.id}/history`, { credentials: "include" })
-      .then((r) => r.json())
-      .then((d) => setHistoryRuns(d.runs || []))
-      .catch(() => {});
-  }, [run?.id, run?.status]);
+    if (!finished) return;
+    let live = true;
+    api.history(finished).then(async ({ runs }) => {
+      if (!live) return;
+      setHistoryRuns(runs);
+      const me = run!.created_at;
+      const before = runs.filter((r) => r.created_at < me).sort((a, b) => b.created_at - a.created_at)[0];
+      if (before && run!.status === "completed") {
+        const c = await api.compare(finished, before.id);
+        if (live) setComparison(c);
+      }
+    }).catch(() => {});
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finished]);
 
   async function compareWith(otherId: string) {
-    setComparingWith(otherId);
-    setComparison(null);
-    try {
-      const res = await fetch(`/api/runs/${id}/compare/${otherId}?lang=${lang}`, { credentials: "include" });
-      if (!res.ok) throw new Error("Compare failed");
-      const data = await res.json();
-      setComparison(data);
-    } catch {
-      setComparison(null);
-    }
+    const other = historyRuns.find((r) => r.id === otherId);
+    if (!other || !run) return;
+    // "Before" is always the older scan, whichever page this is.
+    const [newer, older] = other.created_at < run.created_at ? [run.id, otherId] : [otherId, run.id];
+    setComparison(await api.compare(newer, older).catch(() => null));
   }
 
   async function cancel() {
@@ -150,6 +154,16 @@ export default function RunPage() {
             {t("proReport")}
           </a>
         )}
+        {!active && (
+          <a className="button" href={api.reportPdfUrl(run.id, lang)} download data-testid="pdf-report">
+            <Icon name="report" size={18} /> {t("pdfReport")}
+          </a>
+        )}
+        {run.status === "completed" && (
+          <Link className="button secondary" href={`/assistant?run=${run.id}`} data-testid="ask-assistant">
+            <Icon name="chatbot" size={18} /> {t("ai.open")}
+          </Link>
+        )}
       </div>
       <div aria-live="polite" className="visually-hidden">
         {t(`status.${run.status}`)} · {run.steps.length} {t("steps")} · {run.findings.length} {t("findings")}
@@ -177,13 +191,26 @@ export default function RunPage() {
         </div>
       )}
 
-      {run.score !== null && (engineCounts.security || engineCounts.performance) && (
+      {!active && historyRuns.length > 0 && (
+        <section className="card" data-testid="history-compare" style={{ marginBlock: 24 }} aria-labelledby="cmp-h">
+          <h2 id="cmp-h">{t("cmp.title")}</h2>
+          <div className="field">
+            <label htmlFor="cmp-with">{t("cmp.lead")}</label>
+            <select id="cmp-with" onChange={(e) => compareWith(e.target.value)}
+              value={comparison ? (comparison.old_run.id === run.id ? comparison.new_run.id : comparison.old_run.id) : ""}>
+              {!comparison && <option value="">—</option>}
+              {historyRuns.map((r) => <option key={r.id} value={r.id}>{formatTime(r.created_at, lang)}</option>)}
+            </select>
+          </div>
+          {comparison && <Comparison data={comparison} />}
+        </section>
+      )}
+
+      {/* The comparison already shows every score. */}
+      {run.score !== null && !comparison && (
         <div className="engine-scores" data-testid="engine-scores" style={{ display: "flex", gap: 16, flexWrap: "wrap", marginBlock: 12 }}>
           {(["functional", "security", "performance"] as const).map((eng) => {
-            const engFindings = run.findings.filter((f) => findingEngine(f) === eng);
-            if (eng !== "functional" && engFindings.length === 0) return null;
-            const pts = engFindings.reduce((sum, f) => sum + (f.severity === "high" ? 25 : f.severity === "medium" ? 10 : f.severity === "low" ? 3 : 0), 0);
-            const s = Math.max(0, 100 - pts);
+            const s = run.engine_scores[eng];
             return (
               <div key={eng} className="card" style={{ flex: "1 1 140px", textAlign: "center", padding: 12 }}>
                 <div style={{ fontSize: "1.5em", fontWeight: 700 }}>{formatNumber(s, lang)}</div>
@@ -201,30 +228,6 @@ export default function RunPage() {
           <OwlPatrol key={String(active)} stops={stops} steps={run.steps} src={(n) => api.artifactUrl(run.id, n)} live={active} />
         </section>
       )}
-
-      <h2>{t("usage")}</h2>
-      <dl className="summary" data-testid="usage">
-        <div className="metric">
-          <dt>{t("findings")}</dt>
-          <dd>
-            {(["high", "medium", "low", "info"] as const).map((s) => (
-              <span key={s} style={{ marginInlineEnd: 8 }}>
-                {t(`sev.${s}`)} {formatNumber(counts[s] ?? 0, lang)}
-              </span>
-            ))}
-          </dd>
-        </div>
-        {USAGE_KEYS.map((k) => (
-          <div className="metric" key={k}>
-            <dt>{t(`usage.${k}`)}</dt>
-            <dd>{formatNumber(run.usage[k], lang)}</dd>
-          </div>
-        ))}
-        <div className="metric">
-          <dt>{t("created")}</dt>
-          <dd>{formatTime(run.created_at, lang)}</dd>
-        </div>
-      </dl>
 
       {run.steps.length > 0 && (
         <section className="card run-evidence" aria-labelledby="timeline-h" data-testid="run-timeline">
@@ -277,71 +280,31 @@ export default function RunPage() {
         </>
       )}
 
-      {defenseRecs.length > 0 && (
-        <section data-testid="defense-recs" style={{ marginBlock: 24 }}>
-          <h2>{t("defense.title")} ({formatNumber(defenseRecs.length, lang)})</h2>
-          <p className="help">{t("defense.lead")}</p>
-          <ul className="list">
-            {defenseRecs.map((rec) => (
-              <li key={rec.id} className="card" style={{ ["--i" as string]: 0 }}>
-                <header style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                  <SeverityBadge severity={rec.severity} />
-                  <span className="badge sev-info" style={{ fontSize: "0.72em" }}>{t(`defense.${rec.effort}`)}</span>
-                  <h3 style={{ margin: 0 }}>{rec.text[lang]?.title ?? rec.text.en?.title}</h3>
-                </header>
-                <p>{rec.text[lang]?.detail ?? rec.text.en?.detail}</p>
-                {rec.snippets && rec.snippets.length > 0 && (
-                  <details style={{ marginTop: 8 }}>
-                    <summary style={{ cursor: "pointer", fontWeight: 500, fontSize: "0.85em" }}>
-                      {t("defense.codeExamples")} ({rec.snippets.length})
-                    </summary>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
-                      {rec.snippets.map((s, si) => (
-                        <div key={si}>
-                          <span style={{ fontSize: "0.75em", fontWeight: 600, textTransform: "uppercase", opacity: 0.7 }}>{s.technology}</span>
-                          <pre style={{ margin: "4px 0", padding: 10, borderRadius: 6, background: "var(--bg-code, #1e1e2e)", color: "var(--fg-code, #cdd6f4)", fontSize: "0.8em", overflowX: "auto", whiteSpace: "pre-wrap" }}><code>{s.code}</code></pre>
-                        </div>
-                      ))}
-                    </div>
-                  </details>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
       {!active && <VulnSection runId={run.id} />}
 
-      {!active && historyRuns.length > 0 && (
-        <section data-testid="history-compare" style={{ marginBlock: 24 }}>
-          <h2>{t("history")}</h2>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
-            {historyRuns.map((hr) => (
-              <button
-                key={hr.id}
-                className={`button small ${comparingWith === hr.id ? "primary" : "secondary"}`}
-                onClick={() => compareWith(hr.id)}
-              >
-                {t("compareWith")} {formatTime(Number(hr.created_at) || Date.parse(hr.created_at) / 1000, lang)}
-              </button>
+      <h2>{t("usage")}</h2>
+      <dl className="summary" data-testid="usage">
+        <div className="metric">
+          <dt>{t("findings")}</dt>
+          <dd>
+            {SEVS.filter((s) => s !== "critical" || counts.critical).map((s) => (
+              <span key={s} style={{ marginInlineEnd: 8 }}>
+                {t(`sev.${s}`)} {formatNumber(counts[s] ?? 0, lang)}
+              </span>
             ))}
+          </dd>
+        </div>
+        {USAGE_KEYS.map((k) => (
+          <div className="metric" key={k}>
+            <dt>{t(`usage.${k}`)}</dt>
+            <dd>{formatNumber(run.usage[k], lang)}</dd>
           </div>
-          {comparison && (
-            <div className="card" style={{ padding: 16 }}>
-              <h3>{t("compareResult")}</h3>
-              <p style={{ fontWeight: 600, fontSize: "1.1em" }}>{comparison.text?.headline}</p>
-              <p className="help">{comparison.text?.details}</p>
-              <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: 12 }}>
-                <span className="badge sev-high">{t("newIssues")}: {comparison.summary?.new_issues}</span>
-                <span className="badge sev-low">{t("resolvedIssues")}: {comparison.summary?.resolved_issues}</span>
-                <span className="badge sev-medium">{t("regressedIssues")}: {comparison.summary?.regressed_issues}</span>
-                <span className="badge sev-info">{t("improvedIssues")}: {comparison.summary?.improved_issues}</span>
-              </div>
-            </div>
-          )}
-        </section>
-      )}
+        ))}
+        <div className="metric">
+          <dt>{t("created")}</dt>
+          <dd>{formatTime(run.created_at, lang)}</dd>
+        </div>
+      </dl>
 
       <h2>
         {t("steps")} ({formatNumber(run.steps.length, lang)} / {formatNumber(run.max_steps, lang)})
@@ -361,7 +324,6 @@ export default function RunPage() {
         ))}
       </ul>
 
-      {!active && <OwlAssistant runId={run.id} />}
     </>
   );
 }
@@ -406,11 +368,12 @@ function VulnSection({ runId }: { runId: string }) {
 
   return (
     <section data-testid="vuln-section" style={{ marginBlock: 24 }}>
-      <button type="button" className="button secondary" onClick={() => setOpen(!open)}>
-        {open ? "▼" : "▶"} {t("vulnCheck")}
+      <button type="button" className="button secondary" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {t("vulnCheck")}
       </button>
+      <p className="help">{t("vuln.sends")}</p>
       {open && (
-        loading ? <p className="muted" style={{ marginTop: 8 }}>Checking vulnerabilities…</p> :
+        loading ? <p className="muted" style={{ marginTop: 8 }}>{t("vuln.loading")}</p> :
         data && data.technologies.length === 0 ? (
           <p className="help" style={{ marginTop: 8 }}>{t("vulnNoTech")}</p>
         ) : data && data.total_vulns === 0 ? (
@@ -418,17 +381,17 @@ function VulnSection({ runId }: { runId: string }) {
         ) : data ? (
           <div style={{ marginTop: 8 }}>
             <p style={{ fontWeight: 600 }}>
-              {data.total_vulns} {lang === "ar" ? "ثغرة معروفة" : "known vulnerabilities"} ({data.high_count} high, {data.medium_count} medium, {data.low_count} low)
+              {formatNumber(data.total_vulns, lang)} {t("vuln.known")} ({t("sev.high")} {formatNumber(data.high_count, lang)} · {t("sev.medium")} {formatNumber(data.medium_count, lang)} · {t("sev.low")} {formatNumber(data.low_count, lang)})
             </p>
             {data.vulnerabilities.map((group) => (
               <details key={group.technology} style={{ marginTop: 8 }}>
                 <summary style={{ cursor: "pointer", fontWeight: 600 }}>
-                  {group.technology} — {group.count} {lang === "ar" ? "ثغرة" : "vulns"}
+                  <span dir="ltr">{group.technology}</span> ({formatNumber(group.count, lang)})
                 </summary>
                 <ul style={{ listStyle: "none", padding: 0, margin: "4px 0" }}>
                   {group.vulnerabilities.map((v) => (
                     <li key={v.id} style={{ padding: "4px 0", borderBottom: "1px solid var(--border)", fontSize: "0.85rem" }}>
-                      <span className={`badge sev-${v.severity}`}>{v.severity}</span>{" "}
+                      <SeverityBadge severity={v.severity} />{" "}
                       <strong>{v.cve || v.id}</strong>
                       {v.cvss_score !== null && <span style={{ opacity: 0.6 }}> (CVSS {v.cvss_score})</span>}
                       <br />
@@ -436,7 +399,7 @@ function VulnSection({ runId }: { runId: string }) {
                       {v.references.length > 0 && (
                         <span style={{ marginInlineStart: 8 }}>
                           {v.references.slice(0, 1).map((url, i) => (
-                            <a key={i} href={url} target="_blank" rel="noopener" style={{ fontSize: "0.75rem" }}>ref</a>
+                            <a key={i} href={url} target="_blank" rel="noopener" style={{ fontSize: "0.75rem" }}>{t("vuln.ref")}</a>
                           ))}
                         </span>
                       )}
@@ -446,7 +409,7 @@ function VulnSection({ runId }: { runId: string }) {
               </details>
             ))}
           </div>
-        ) : null
+        ) : <p className="help" style={{ marginTop: 8 }}>{t("vuln.failed")}</p>
       )}
     </section>
   );
@@ -476,6 +439,10 @@ function FindingCard({ f, runId, i }: { f: Finding; runId: string; i: number }) 
       <p style={{ margin: 0 }}>{detail}</p>
       {f.text?.[lang]?.why && <p style={{ margin: 0 }}><b>{t("whyItMatters")}</b> {f.text[lang].why}</p>}
       {f.text?.[lang]?.fix && <p className="finding-fix"><b>{t("howToFix")}</b> {f.text[lang].fix}</p>}
+      <Solutions items={f.code} />
+      <p style={{ margin: 0 }}>
+        <Link className="text-link" href={`/assistant?run=${runId}&finding=${encodeURIComponent(f.fingerprint)}`}>{t("ai.askFix")}</Link>
+      </p>
       <dl className="kv">
         {f.url && (
           <>
@@ -548,75 +515,5 @@ function StepCard({ s, runId }: { s: Step; runId: string }) {
         </a>
       )}
     </li>
-  );
-}
-
-function OwlAssistant({ runId }: { runId: string }) {
-  const { t, lang } = usePrefs();
-  const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState<{ role: "user" | "owl"; text: string }[]>([]);
-  const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
-
-  const send = async () => {
-    const q = input.trim();
-    if (!q || loading) return;
-    setMessages((prev) => [...prev, { role: "user", text: q }]);
-    setInput("");
-    setLoading(true);
-    try {
-      const r = await api.assistantChat(runId, q, lang);
-      setMessages((prev) => [...prev, { role: "owl", text: r.answer }]);
-    } catch {
-      setMessages((prev) => [...prev, { role: "owl", text: lang === "ar" ? "عذراً، حدث خطأ." : "Sorry, an error occurred." }]);
-    }
-    setLoading(false);
-  };
-
-  return (
-    <>
-      <button className="owl-chat-fab" onClick={() => setOpen(!open)} aria-label={lang === "ar" ? "مساعد البومة" : "Owl Assistant"}
-        style={{ position: "fixed", bottom: 24, [lang === "ar" ? "left" : "right"]: 24, zIndex: 1000, width: 56, height: 56,
-          borderRadius: "50%", border: "none", background: "var(--accent, #6c5ce7)", color: "#fff", fontSize: "1.6em",
-          cursor: "pointer", boxShadow: "0 4px 16px rgba(0,0,0,.25)", transition: "transform .2s" }}>
-        {open ? "✕" : "🦉"}
-      </button>
-      {open && (
-        <div className="owl-chat-panel card" data-testid="owl-assistant" style={{
-          position: "fixed", bottom: 90, [lang === "ar" ? "left" : "right"]: 24, zIndex: 1000,
-          width: "min(380px, calc(100vw - 48px))", maxHeight: "50vh", display: "flex", flexDirection: "column",
-          borderRadius: 16, overflow: "hidden", boxShadow: "0 8px 32px rgba(0,0,0,.2)",
-        }}>
-          <div style={{ padding: "12px 16px", background: "var(--accent, #6c5ce7)", color: "#fff", fontWeight: 700 }}>
-            🦉 {lang === "ar" ? "مساعد الأمان" : "Security Assistant"}
-          </div>
-          <div style={{ flex: 1, overflowY: "auto", padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
-            {messages.length === 0 && (
-              <p className="help" style={{ textAlign: "center", padding: 16 }}>
-                {lang === "ar" ? "اسألني عن نتائج فحصك!" : "Ask me about your scan findings!"}
-              </p>
-            )}
-            {messages.map((m, i) => (
-              <div key={i} style={{
-                alignSelf: m.role === "user" ? "flex-end" : "flex-start",
-                background: m.role === "user" ? "var(--accent, #6c5ce7)" : "var(--surface, #f0f0f0)",
-                color: m.role === "user" ? "#fff" : "inherit",
-                padding: "8px 12px", borderRadius: 12, maxWidth: "85%", whiteSpace: "pre-wrap",
-              }}>
-                {m.text}
-              </div>
-            ))}
-            {loading && <div className="help" style={{ textAlign: "center" }}>...</div>}
-          </div>
-          <form onSubmit={(e) => { e.preventDefault(); send(); }} style={{ display: "flex", gap: 8, padding: 12, borderTop: "1px solid var(--border, #ddd)" }}>
-            <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={lang === "ar" ? "اسأل سؤالاً..." : "Ask a question..."}
-              style={{ flex: 1, padding: "8px 12px", borderRadius: 8, border: "1px solid var(--border, #ccc)", background: "inherit", color: "inherit" }} />
-            <button type="submit" className="button" disabled={loading || !input.trim()}>
-              {lang === "ar" ? "أرسل" : "Send"}
-            </button>
-          </form>
-        </div>
-      )}
-    </>
   );
 }

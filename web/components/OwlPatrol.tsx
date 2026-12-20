@@ -6,7 +6,7 @@ import { SeverityBadge, formatNumber } from "@/app/ui";
 import { Icon } from "./Icon";
 
 export type Spot = { shot: string; x: number; y: number; w: number; h: number; device?: string };
-type Severity = "high" | "medium" | "low" | "info";
+type Severity = "critical" | "high" | "medium" | "low" | "info";
 type SourceFinding = {
   fingerprint: string; kind: string; severity: Severity; url: string | null; step_idx: number | null;
   title?: string; detail?: string; evidence: Record<string, unknown>;
@@ -180,7 +180,7 @@ export function OwlPatrol({ stops, steps, src, live = false }: {
       pose("w_look", flip);
       await wait(still ? 0 : 420);
       setMarked(true);
-      pose(stop.severity === "high" ? "w_shock" : stop.severity === "info" ? "w_idle" : "w_tap", flip);
+      pose(stop.severity === "high" || stop.severity === "critical" ? "w_shock" : stop.severity === "info" ? "w_idle" : "w_tap", flip);
       if (done) pose("w_cheer", flip);
       if (!playing) return;
       await wait(3200 + Math.min(3800, (stop.title.length + stop.detail.length) * 28));
