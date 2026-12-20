@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from .messages import engine_of
+from .score import score
+
 
 def _finding_key(f: dict) -> str:
     """Stable key for matching findings across runs."""
@@ -37,9 +40,9 @@ def compare_runs(
 
     sev_rank = {"critical": 4, "high": 3, "medium": 2, "low": 1, "info": 0}
 
-    new_findings_list = [new_by_key[k] for k in new_keys - old_keys]
-    resolved = [old_by_key[k] for k in old_keys - new_keys]
-    common_keys = old_keys & new_keys
+    new_findings_list = [f for k, f in new_by_key.items() if k not in old_keys]  # keeps the severity order
+    resolved = [f for k, f in old_by_key.items() if k not in new_keys]
+    common_keys = [k for k in new_by_key if k in old_keys]
 
     persisted = []
     regressed = []
@@ -57,8 +60,8 @@ def compare_runs(
         else:
             persisted.append(new_f)
 
-    old_score = _compute_score(old_findings)
-    new_score = _compute_score(new_findings)
+    old_score = engine_scores(old_findings)
+    new_score = engine_scores(new_findings)
 
     summary = {
         "old_total": len(old_findings),
@@ -72,9 +75,7 @@ def compare_runs(
     }
 
     score_change = {
-        "overall": {"old": old_score["overall"], "new": new_score["overall"], "delta": new_score["overall"] - old_score["overall"]},
-        "security": {"old": old_score["security"], "new": new_score["security"], "delta": new_score["security"] - old_score["security"]},
-        "performance": {"old": old_score["performance"], "new": new_score["performance"], "delta": new_score["performance"] - old_score["performance"]},
+        k: {"old": old_score[k], "new": new_score[k], "delta": new_score[k] - old_score[k]} for k in new_score
     }
 
     return {
@@ -88,26 +89,18 @@ def compare_runs(
     }
 
 
-SEVERITY_WEIGHTS = {"critical": 25, "high": 15, "medium": 8, "low": 3}
+def engine_scores(findings: list[dict]) -> dict:
+    """Overall and per-engine scores, with the same points as the run score (score.py)."""
+    def of(engine: str | None) -> int:
+        return score(f.get("severity") or "info" for f in findings
+                     if engine is None or finding_engine(f) == engine)
+
+    return {"overall": of(None), "functional": of("functional"), "security": of("security"),
+            "performance": of("performance")}
 
 
-def _compute_score(findings: list[dict]) -> dict:
-    all_penalty = 0
-    sec_penalty = 0
-    perf_penalty = 0
-    for f in findings:
-        w = SEVERITY_WEIGHTS.get(f.get("severity", "low"), 3)
-        all_penalty += w
-        engine = (f.get("evidence") or {}).get("engine", "functional")
-        if engine == "security":
-            sec_penalty += w
-        elif engine == "performance":
-            perf_penalty += w
-    return {
-        "overall": max(0, 100 - all_penalty),
-        "security": max(0, 100 - sec_penalty),
-        "performance": max(0, 100 - perf_penalty),
-    }
+def finding_engine(f: dict) -> str:
+    return (f.get("evidence") or {}).get("engine") or engine_of(f.get("kind") or "")
 
 
 def generate_comparison_text(comparison: dict, lang: str = "en") -> dict:

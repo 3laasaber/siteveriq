@@ -62,7 +62,7 @@ def test_overview_aggregates_only_stored_data(settings):
     c = client(settings)
     empty = c.get("/api/overview").json()
     assert empty["totals"]["runs"] == 0 and empty["recent"] == []
-    assert empty["findings_by_severity"] == {"high": 0, "medium": 0, "low": 0, "info": 0}
+    assert empty["findings_by_severity"] == {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0}
     db = c.app.state.db
     me = c.get("/api/auth/me").json()
     rid = db.create_run(org_id=me["org"]["id"], created_by=db.user_by_email("api@example.com")["id"],

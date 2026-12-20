@@ -65,6 +65,7 @@ SECURITY_HEADERS = {
 }
 
 HSTS_MIN_AGE = 15_768_000  # 6 months
+LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 
 def analyze_security_headers(headers: dict[str, str], url: str) -> list[dict]:
@@ -72,7 +73,22 @@ def analyze_security_headers(headers: dict[str, str], url: str) -> list[dict]:
     findings: list[dict] = []
     lower_headers = {k.lower(): v for k, v in headers.items()}
 
+    # Browsers ignore HSTS on plain HTTP, so there the fault is the missing HTTPS itself. Loopback never leaves
+    # this machine and counts as secure in browsers.
+    page = urlsplit(url)
+    plain_http = page.scheme == "http"
+    if plain_http and page.hostname not in LOOPBACK_HOSTS:
+        findings.append({
+            "engine": "security", "category": "tls", "kind": "no_https", "severity": "high",
+            "title": "The site is served without HTTPS",
+            "detail": "The page was opened over plain HTTP.",
+            "fix": "Install a certificate and redirect http:// to https://.",
+            "url": url, "evidence": {"scheme": "http"}, "confidence": "verified",
+        })
+
     for header_name, info in SECURITY_HEADERS.items():
+        if header_name == "strict-transport-security" and plain_http:
+            continue
         if header_name not in lower_headers:
             findings.append({
                 "engine": "security",

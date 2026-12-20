@@ -4,7 +4,7 @@ from siteveriq.notifications import notify_scan_complete, _build_summary_text
 
 
 def _run():
-    return {"id": "run1", "target": "https://example.com"}
+    return {"id": "run1", "target_url": "https://example.com"}
 
 
 def _summary():

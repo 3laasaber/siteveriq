@@ -37,9 +37,11 @@ SITE_WIDE = {"headers", "csp", "cors", "cookies", "tls", "exposure", "sri"}
 def with_fingerprint(f: dict) -> dict:
     """Identify a security/performance finding. Numbers in titles (days, counts) change between runs, so they are left out."""
     if "fingerprint" not in f:
-        page = "" if f.get("category") in SITE_WIDE else path_of(f.get("url") or "")
+        # The query is left out: /?lang=ar and /?lang=en are the same template with the same fault.
+        page = "" if f.get("category") in SITE_WIDE else urlsplit(f.get("url") or "").path
         f["fingerprint"] = fingerprint(f["kind"], re.sub(r"\b\d+\b", "#", f["title"]), page,
                                        (f.get("evidence") or {}).get("resource_url", ""))
+        f["evidence"] = {**(f.get("evidence") or {}), "engine": f.get("engine"), "category": f.get("category")}
     return f
 
 

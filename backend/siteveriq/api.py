@@ -5,11 +5,13 @@ from __future__ import annotations
 import hashlib
 import json
 import html
+import logging
 import ipaddress
 import re
 import sqlite3
 import threading
 import time
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,16 +44,20 @@ from .orchestrator import RunContext
 from .privacy_api import PrivacyDeps, register_privacy_routes
 from .prefs import DEFAULT_PREFS, PrefsError, validate_brand_accent, validate_prefs
 from . import domains as dom
-from . import images
+from . import images, solutions
+from .comparison import engine_scores
 from .accounts_api import Deps, register_account_routes
 from .billing import CostRates
 from .billing_api import Billing, BillingDeps, register_billing_routes
+from .assistant_api import AssistantDeps, register_assistant_routes
 from .ai_status import AIDeps, register_ai_routes
 from .monitoring_api import MonitoringDeps, MonitorScheduler, Monitoring, register_monitoring_routes
 from .mailer import make_mailer
-from .score import POINTS, run_score
+from .score import POINTS, run_score, score
 from .scope import ScopeError, validate_target
 from .brand import BRAND
+
+log = logging.getLogger(__name__)
 
 ARTIFACT_NAME = re.compile(r"^(step|focus|mobile)-\d{3}\.jpg$")
 RUN_ID = re.compile(r"^[0-9a-f]{32}$")
@@ -70,6 +76,16 @@ class RunRequest(BaseModel):
     authorization_confirmed: bool = Field(
         description="Caller confirms they own or are authorized to test the target."
     )
+
+
+class ScheduleRequest(BaseModel):
+    domain: str = Field(min_length=3, max_length=2048)  # a host name or a full address
+    cron_expr: Literal["every 1h", "every 6h", "every 12h", "every 24h", "every 7d"] = "every 24h"
+    authorization_confirmed: bool = False
+
+
+class DemoShopRequest(BaseModel):
+    fixed: bool
 
 
 class RegisterRequest(BaseModel):
@@ -228,8 +244,7 @@ def _build_findings_summary(findings: list[dict]) -> dict:
         sev = f.get("severity", "info")
         by_severity[sev] = by_severity.get(sev, 0) + 1
     total = len(findings)
-    score = max(0, 100 - by_severity.get("high", 0) * 15 - by_severity.get("medium", 0) * 5 - by_severity.get("low", 0) * 1)
-    return {"total": total, "by_severity": by_severity, "score": score}
+    return {"total": total, "by_severity": by_severity, "score": score(f.get("severity", "info") for f in findings)}
 
 
 def _client_ip(request: Request) -> str:
@@ -386,6 +401,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
                                                    verified_admin=verified_admin), monitoring)
     app.state.monitoring = monitoring
     register_ai_routes(app, AIDeps(settings=settings, admin=admin, owner=owner, billing=billing))
+    register_assistant_routes(app, AssistantDeps(settings=settings, db=db, current=current, run_for=run_for))
     if settings.monitor_scheduler:
         app.state.monitor_scheduler = MonitorScheduler(monitoring)
         app.state.monitor_scheduler.start()
@@ -448,9 +464,12 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         if not ok or not membership:
             throttle.failure(keys[0])
             ip_throttle.failure(keys[1])
+            if user and (m := db.primary_membership(user["id"])):
+                audit_mod.log_event("user.login_failed", org_id=m["org_id"], user_id=user["id"], ip=_client_ip(request))
             raise HTTPException(401, "Email or password is incorrect.")
         throttle.success(keys[0])
         set_session(response, user["id"], membership["org_id"])
+        audit_mod.log_event(audit_mod.USER_LOGIN, org_id=membership["org_id"], user_id=user["id"], ip=_client_ip(request))
         return me_for(user["id"], membership["org_id"])
 
     @app.post("/api/auth/logout")
@@ -611,6 +630,9 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         db.record_domain_check(p.org_id, domain_id, result.ok, req.method, result.detail, settings.domain_proof_ttl_s)
         if not result.ok:
             runner.revoke_unauthorized(p.org_id)
+        audit_mod.log_event(audit_mod.DOMAIN_VERIFIED if result.ok else "domain.verification_failed", org_id=p.org_id,
+                            user_id=p.user_id, resource_type="domain", resource_id=domain_id,
+                            detail=f"{d['hostname']} ({req.method})")
         return domain_view(domain_for(domain_id, p))
 
     @app.delete("/api/domains/{domain_id}")
@@ -645,12 +667,16 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
 
     @app.post("/api/runs", status_code=201)
     def create_run(req: RunRequest, p: Principal = Depends(verified)):
+        return start_run(req, p.org_id, p.user_id)
+
+    def start_run(req: RunRequest, org_id: str, user_id: str, via: str = "manual") -> dict:
+        """Every scan starts here, by hand or on a schedule, and passes the same ownership, scope and plan checks."""
         if not req.authorization_confirmed:
             raise HTTPException(400, "You must confirm you own or are authorized to test this website.")
         if req.planner == "ai" and not settings.ai.configured:
             raise HTTPException(409, {"message": "AI planner is not configured.", "missing": settings.ai.missing})
         # Capacity first: cheap, and it avoids resolving targets for requests that cannot run.
-        if db.count_active(p.org_id) >= settings.max_active_runs_per_org:
+        if db.count_active(org_id) >= settings.max_active_runs_per_org:
             raise HTTPException(429, "Your organization already has the maximum number of active runs.")
         if db.count_active() >= settings.max_concurrent_runs + settings.max_queued_runs:
             raise HTTPException(429, "Too many active runs. Try again later.")
@@ -660,31 +686,31 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             raise HTTPException(400, "This preview only reaches its built-in demo shop; other sites are not contacted.")
         must_verify = settings.require_domain_verification and dom.fixture_port(host, settings) is None
         resolvable_name = bool(host) and not dom.is_ip(host) and not dom.is_local_name(host)
-        if must_verify and resolvable_name and not dom.covers(db.verified_hostnames(p.org_id), host):
+        if must_verify and resolvable_name and not dom.covers(db.verified_hostnames(org_id), host):
             raise HTTPException(403, not_verified(host))
         try:
             limits = BudgetLimits.validated(req.max_steps, req.max_seconds, req.max_ai_cost_usd, settings)
             target = validate_target(req.target_url, settings)
         except (BudgetError, ScopeError) as exc:
             raise HTTPException(400, str(exc)) from exc
-        if must_verify and not target.private_allowed and not dom.covers(db.verified_hostnames(p.org_id), target.host):
+        if must_verify and not target.private_allowed and not dom.covers(db.verified_hostnames(org_id), target.host):
             raise HTTPException(403, not_verified(target.host))  # e.g. a public IP literal: never verifiable
         if req.planner == "ai" and limits.max_ai_cost_usd <= 0:
             raise HTTPException(400, "AI planner needs max_ai_cost_usd > 0.")
         # Entitlement check and charge commit together (BEGIN IMMEDIATE): concurrent requests, in this process
         # or another, cannot both spend the last run or the same AI budget.
         with db.transaction():
-            source = billing.reserve_run(p.org_id, limits.max_steps, limits.max_seconds, limits.max_ai_cost_usd)
-            run_id = db.create_run(org_id=p.org_id, created_by=p.user_id, target_url=target.url,
+            source = billing.reserve_run(org_id, limits.max_steps, limits.max_seconds, limits.max_ai_cost_usd)
+            run_id = db.create_run(org_id=org_id, created_by=user_id, target_url=target.url,
                                    origin=target.origin, planner=req.planner, limits=limits)
-            db.add_charge(run_id, p.org_id, source, limits.max_ai_cost_usd)
+            db.add_charge(run_id, org_id, source, limits.max_ai_cost_usd)
         db.add_event(run_id, "info", "Run accepted", {
             "origin": target.origin, "resolved": list(target.addresses), "approved_local_fixture": target.private_allowed,
         })
         ctx = RunContext(run_id, target, limits, req.planner, settings, db, ai_client=runner.ai_client)
-        ctx.org_id = p.org_id
+        ctx.org_id = org_id
         if must_verify and not target.private_allowed:
-            org_id, run_host = p.org_id, target.host
+            run_host = target.host
 
             def authorize() -> str | None:
                 if dom.covers(db.verified_hostnames(org_id), run_host):
@@ -692,8 +718,10 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
                 return f"{run_host} is no longer verified for this organization (removed, re-check failed or expired)."
 
             ctx.authorize = authorize
+        audit_mod.log_event(audit_mod.SCAN_STARTED, org_id=org_id, user_id=user_id, resource_type="scan",
+                            resource_id=run_id, detail=f"{target.origin}; {via}; authorization confirmed")
         runner.submit(ctx)
-        return db.get_run_for_org(run_id, p.org_id)
+        return db.get_run_for_org(run_id, org_id)
 
     @app.get("/api/overview")
     def overview(p: Principal = Depends(current)):
@@ -707,7 +735,9 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     def get_run(run_id: str, p: Principal = Depends(current)):
         run = run_for(run_id, p)
         findings = db.findings(run_id)
-        return {**run, "steps": db.steps(run_id), "findings": findings, "events": db.events(run_id),
+        for f in findings:
+            f["code"] = solutions.for_kind(f["kind"])
+        return {**run, "engine_scores": engine_scores(findings), "steps": db.steps(run_id), "findings": findings, "events": db.events(run_id),
                 "score": run_score(run, (f["severity"] for f in findings)), "score_points": POINTS}
 
     @app.post("/api/runs/{run_id}/cancel")
@@ -794,41 +824,44 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             "summary": summary,
         }
 
-    @app.post("/api/runs/{run_id}/assistant")
-    async def assistant_chat(run_id: str, request: Request, p: Principal = Depends(current)):
-        run = run_for(run_id, p)
-        body = await request.json()
-        question = body.get("question", "")
-        lang = body.get("lang", "en")
-        finding_fp = body.get("finding_fingerprint")
-
-        from siteveriq.assistant import answer_question
-        findings = db.findings(run_id)
-        ctx: dict = {"findings": findings, "run": run}
-        if finding_fp:
-            match = next((f for f in findings if f["fingerprint"] == finding_fp), None)
-            if match:
-                ctx["finding"] = match
-
-        result = answer_question(question, ctx, lang)
-        return result
+    def client_report(run: dict, p: Principal, lang: str, embed: bool) -> str:
+        from .assistant_api import previous_run
+        from .comparison import compare_runs
+        from .defense import generate_recommendations
+        from .intelligence import correlate_findings
+        from .report_pdf import generate_report_html
+        findings = db.findings(run["id"])
+        old = previous_run(db, p.org_id, run)
+        return generate_report_html(
+            run, findings, defense_recs=generate_recommendations(findings), correlations=correlate_findings(findings),
+            lang=lang, artifact_base_url=f"/api/runs/{run['id']}/artifacts",
+            artifact_dir=settings.data_dir / "artifacts" / run["id"] if embed else None,
+            comparison=compare_runs(db.findings(old["id"]), findings, old, run) if old else None,
+            org=db.get_org(p.org_id), demo=settings.fixture_only)
 
     @app.get("/api/runs/{run_id}/report-pro.html")
     def report_professional(run_id: str, lang: Literal["en", "ar"] = "en", p: Principal = Depends(current)):
-        run = run_for(run_id, p)
-        findings = db.findings(run_id)
-        from siteveriq.defense import generate_recommendations
-        from siteveriq.intelligence import correlate_findings
-        from siteveriq.report_pdf import generate_report_html
-        recs = generate_recommendations(findings)
-        correlations = correlate_findings(findings)
-        artifact_url = f"/api/runs/{run_id}/artifacts"
-        doc = generate_report_html(run, findings, defense_recs=recs, correlations=correlations, lang=lang, artifact_base_url=artifact_url)
+        doc = client_report(run_for(run_id, p), p, lang, embed=False)
         return HTMLResponse(doc, headers={
-            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; "
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src data:; "
                                        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
             "Content-Disposition": f'inline; filename="ironeye-{run_id}.html"',
         })
+
+    @app.get("/api/runs/{run_id}/report.pdf")
+    def report_pdf(run_id: str, lang: Literal["en", "ar"] = "en", p: Principal = Depends(current)):
+        from .pdf_render import PdfError, render_pdf
+        run = run_for(run_id, p)
+        if run["status"] not in TERMINAL:
+            raise HTTPException(409, "The report is ready when the scan ends.")
+        try:
+            data = render_pdf(client_report(run, p, lang, embed=True))
+        except PdfError as exc:
+            log.warning("PDF report failed for %s: %s", run_id, exc)
+            raise HTTPException(503, "The PDF could not be made now. Try again, or print the web report.") from exc
+        return Response(data, media_type="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="ironeye-{run_id[:8]}-{lang}.pdf"',
+                                 "Cache-Control": "private, no-store"})
 
     @app.get("/api/runs/{run_id}/compare/{other_id}")
     def compare_runs_endpoint(run_id: str, other_id: str, lang: Literal["en", "ar"] = "en", p: Principal = Depends(current)):
@@ -840,8 +873,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         result = compare_runs(old_findings, new_findings, run_old, run_new)
         text = generate_comparison_text(result, lang)
         return {
-            "old_run": {"id": other_id, "target": run_old.get("target"), "created_at": run_old.get("created_at")},
-            "new_run": {"id": run_id, "target": run_new.get("target"), "created_at": run_new.get("created_at")},
+            "old_run": {"id": other_id, "target": run_old["target_url"], "created_at": run_old.get("created_at")},
+            "new_run": {"id": run_id, "target": run_new["target_url"], "created_at": run_new.get("created_at")},
             "summary": result["summary"],
             "score_change": result["score_change"],
             "text": text,
@@ -849,8 +882,9 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             "resolved_issues": len(result["resolved"]),
             "regressed_issues": len(result["regressed"]),
             "improved_issues": len(result["improved"]),
-            "new_findings": result["new"][:20],
-            "resolved_findings": result["resolved"][:20],
+            "persisted_findings": result["persisted"][:50],
+            "new_findings": result["new"][:50],
+            "resolved_findings": result["resolved"][:50],
             "regressed_findings": result["regressed"][:20],
         }
 
@@ -858,7 +892,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     def run_history(run_id: str, p: Principal = Depends(current)):
         run = run_for(run_id, p)
         all_runs = db.list_runs(p.org_id, limit=100)
-        same_target = [r for r in all_runs if r.get("target") == run.get("target") and r["id"] != run_id and r["status"] == "completed"]
+        same_target = [r for r in all_runs if r["target_url"] == run["target_url"] and r["id"] != run_id and r["status"] == "completed"]
         return {"runs": same_target[:10]}
 
     @app.get("/api/runs/{run_id}/artifacts/{name}")
@@ -872,88 +906,48 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             raise HTTPException(404, "Artifact not found.")
         return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
 
-    # ── Standalone chatbot (no run required) ──────────────────────────
-    @app.post("/api/assistant/chat")
-    async def assistant_chat_standalone(request: Request, p: Principal = Depends(current)):
-        body = await request.json()
-        question = body.get("question", "")
-        lang = body.get("lang", "en")
-        history = body.get("history", [])
-        run_id = body.get("run_id")
-
-        from siteveriq.assistant import answer_question, answer_general, answer_with_history, answer_comparison
-
-        if run_id:
-            run = run_for(run_id, p)
-            findings = db.findings(run_id)
-            finding_fp = body.get("finding_fingerprint")
-            ctx: dict = {"findings": findings, "run": run}
-            if finding_fp:
-                match = next((f for f in findings if f["fingerprint"] == finding_fp), None)
-                if match:
-                    ctx["finding"] = match
-
-            # "what changed" detection — auto-compare with previous run
-            q_lower = question.lower()
-            if any(w in q_lower for w in ["changed", "تغير", "difference", "فرق", "compared", "مقارنة", "last scan", "الفحص السابق", "previous"]):
-                all_runs = db.list_runs(p.org_id, limit=50)
-                same_target = [r for r in all_runs if r.get("target") == run.get("target") and r["id"] != run_id and r["status"] == "completed"]
-                if same_target:
-                    from siteveriq.comparison import compare_runs, generate_comparison_text
-                    old_run = same_target[0]
-                    old_findings = db.findings(old_run["id"])
-                    comp = compare_runs(old_findings, findings, old_run, run)
-                    comp["text"] = generate_comparison_text(comp, lang)
-                    result = answer_comparison(question, comp, lang)
-                else:
-                    no_prev = "No previous scan found for this target to compare against." if lang == "en" else "لا يوجد فحص سابق لهذا الهدف للمقارنة."
-                    result = {"answer": no_prev, "source": "template", "confidence": 0.7}
-            elif history:
-                result = answer_with_history(question, history, ctx, lang)
-            else:
-                result = answer_question(question, ctx, lang)
-        elif history:
-            result = answer_with_history(question, history, {}, lang)
-        else:
-            result = answer_general(question, lang)
-
-        return result
-
     # ── Dashboard stats ───────────────────────────────────────────────
     @app.get("/api/dashboard")
     def dashboard_stats(p: Principal = Depends(current)):
-        runs = db.list_runs(p.org_id, limit=100)
-        completed = [r for r in runs if r["status"] == "completed"]
-        total_findings = 0
-        severity_counts: dict[str, int] = {}
-        engine_counts: dict[str, int] = {}
-        for r in completed[:10]:
-            findings = db.findings(r["id"])
-            total_findings += len(findings)
-            for f in findings:
-                sev = f.get("severity", "info")
-                severity_counts[sev] = severity_counts.get(sev, 0) + 1
-                ev = f.get("evidence", {})
-                eng = ev.get("engine", "unknown")
-                engine_counts[eng] = engine_counts.get(eng, 0) + 1
-
-        recent_runs = []
-        for r in runs[:5]:
-            recent_runs.append({
-                "id": r["id"],
-                "target": r.get("target"),
-                "status": r["status"],
-                "created_at": r.get("created_at"),
-                "finding_count": len(db.findings(r["id"])) if r["status"] == "completed" else None,
+        """The executive view: the latest finished scan of each site, and how its score moved. Stored results only."""
+        runs = db.list_runs(p.org_id, limit=200)
+        by_site: dict[str, list[dict]] = {}
+        for r in reversed(runs):  # oldest first
+            if r["status"] == "completed":
+                by_site.setdefault(r["target_url"], []).append(r)
+        sites, severities, engines, fixed = [], {}, {"functional": 0, "security": 0, "performance": 0}, 0
+        for target, history in by_site.items():
+            history = history[-10:]
+            found = [db.findings(r["id"]) for r in history]
+            scores = [run_score(r, (f["severity"] for f in fs)) for r, fs in zip(history, found)]
+            for f in found[-1]:
+                severities[f["severity"]] = severities.get(f["severity"], 0) + 1
+                engines[f["engine"]] += 1
+            resolved = 0
+            if len(found) > 1:
+                now = {f["fingerprint"] for f in found[-1]}
+                resolved = sum(f["fingerprint"] not in now for f in found[-2])
+            fixed += resolved
+            sites.append({
+                "target": target, "run_id": history[-1]["id"], "scanned_at": history[-1]["created_at"],
+                "previous_run_id": history[-2]["id"] if len(history) > 1 else None,
+                "score": scores[-1], "previous_score": scores[-2] if len(scores) > 1 else None,
+                "engine_scores": engine_scores(found[-1]), "open": len(found[-1]), "resolved": resolved,
+                "urgent": [{"title": f["title"], "text": f["text"], "severity": f["severity"], "engine": f["engine"],
+                            "fingerprint": f["fingerprint"], "kind": f["kind"]}
+                           for f in found[-1] if f["severity"] in ("critical", "high")][:3],
+                "history": [{"run_id": r["id"], "at": r["created_at"], "score": sc}
+                            for r, sc in zip(history, scores)],
             })
-
+        sites.sort(key=lambda x: -x["scanned_at"])
+        usage = [r["usage"] for r in runs]
         return {
-            "total_runs": len(runs),
-            "completed_runs": len(completed),
-            "total_findings_last_10": total_findings,
-            "severity_breakdown": severity_counts,
-            "engine_breakdown": engine_counts,
-            "recent_runs": recent_runs,
+            "total_runs": len(runs), "completed_runs": sum(r["status"] == "completed" for r in runs),
+            "sites": sites, "severity_breakdown": severities, "engine_breakdown": engines, "resolved": fixed,
+            "pages_observed": sum(u.get("pages_observed") or 0 for u in usage),
+            "checks": {"links": sum(u.get("links_checked") or 0 for u in usage),
+                       "blocked": sum(u.get("blocked_requests") or 0 for u in usage)},
+            "demo": settings.fixture_only,
         }
 
     # ── Dependency vulnerability check ───────────────────────────────
@@ -982,29 +976,87 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         from siteveriq import scheduler
         return {"schedules": scheduler.list_schedules(p.org_id)}
 
-    @app.post("/api/schedules")
-    async def create_schedule(request: Request, p: Principal = Depends(current)):
-        from siteveriq import scheduler, audit
-        body = await request.json()
-        domain = body.get("domain", "")
-        cron_expr = body.get("cron_expr", "every 24h")
-        scan_config = body.get("scan_config", {})
-        if not domain:
-            raise HTTPException(400, "domain required")
-        s = scheduler.create_schedule(p.org_id, domain, cron_expr, scan_config)
-        audit.log_event(audit.SETTINGS_CHANGED, org_id=p.org_id, user_id=p.user_id,
-                        resource_type="schedule", resource_id=s["id"], detail=f"created for {domain}")
+    @app.post("/api/schedules", status_code=201)
+    def create_schedule(req: ScheduleRequest, p: Principal = Depends(verified_admin)):
+        if not req.authorization_confirmed:
+            raise HTTPException(400, "You must confirm you own or are authorized to test this website.")
+        target = req.domain.strip()
+        if "://" not in target:
+            target = f"https://{target}/"
+        host = (urlsplit(target).hostname or "").rstrip(".").lower()
+        if dom.fixture_port(host, settings) is None and (
+                settings.fixture_only or not dom.covers(db.verified_hostnames(p.org_id), host)):
+            raise HTTPException(403, not_verified(host))
+        if len(scheduler_mod.list_schedules(p.org_id)) >= 20:
+            raise HTTPException(409, "Your organization already has 20 schedules.")
+        s = scheduler_mod.create_schedule(p.org_id, target, req.cron_expr, {
+            "created_by": p.user_id, "authorization_confirmed_at": time.time()})
+        audit_mod.log_event(audit_mod.SETTINGS_CHANGED, org_id=p.org_id, user_id=p.user_id, resource_type="schedule",
+                            resource_id=s["id"], detail=f"created for {target}; authorization confirmed")
         return s
 
     @app.delete("/api/schedules/{schedule_id}")
-    def delete_schedule(schedule_id: str, p: Principal = Depends(current)):
-        from siteveriq import scheduler, audit
-        ok = scheduler.delete_schedule(schedule_id, p.org_id)
-        if not ok:
+    def delete_schedule(schedule_id: str, p: Principal = Depends(admin)):
+        if not scheduler_mod.delete_schedule(schedule_id, p.org_id):
             raise HTTPException(404, "schedule not found")
-        audit.log_event(audit.SETTINGS_CHANGED, org_id=p.org_id, user_id=p.user_id,
-                        resource_type="schedule", resource_id=schedule_id, detail="deleted")
+        audit_mod.log_event(audit_mod.SETTINGS_CHANGED, org_id=p.org_id, user_id=p.user_id, resource_type="schedule",
+                            resource_id=schedule_id, detail="deleted")
         return {"ok": True}
+
+    def run_due_schedules() -> int:
+        """Start the scans that are due. The checks of a manual scan apply again every time."""
+        started = 0
+        for s in scheduler_mod.get_due_schedules():
+            scheduler_mod.mark_run(s["id"], s["cron_expr"])  # first, so that a failure is not retried in a loop
+            user = s["scan_config"].get("created_by")
+            if not user:
+                scheduler_mod.record_result(s["id"], None, "This schedule predates authorization records. Create it again.")
+                continue
+            member = db.membership(user, s["org_id"])
+            if not member or member["role"] not in ("owner", "admin"):
+                scheduler_mod.record_result(s["id"], None, "The person who authorized this schedule is no longer an admin.")
+                continue
+            try:
+                run = start_run(RunRequest(target_url=s["domain"], authorization_confirmed=True), s["org_id"], user,
+                                via="scheduled")
+                scheduler_mod.record_result(s["id"], run["id"], None)
+                started += 1
+            except HTTPException as exc:
+                detail = exc.detail["message"] if isinstance(exc.detail, dict) else str(exc.detail)
+                scheduler_mod.record_result(s["id"], None, detail)
+            except Exception:  # one broken schedule must not stop the others
+                log.exception("scheduled scan failed to start")
+                scheduler_mod.record_result(s["id"], None, "Could not start.")
+        return started
+
+    app.state.run_due_schedules = run_due_schedules
+    if settings.monitor_scheduler:
+        scheduler_mod.start(run_due_schedules)
+
+    # ── Demo mode: the built-in synthetic shop, with its faults or repaired ──
+    def demo_shop(method: str, fixed: bool | None = None) -> bool:
+        body = None if fixed is None else json.dumps({"fixed": fixed}).encode()
+        req = urllib.request.Request(f"http://{settings.allowed_private_targets[0]}/__fixture/repair", data=body,
+                                     headers={"Content-Type": "application/json"}, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as res:
+                return bool(json.load(res)["fixed"])
+        except (OSError, ValueError, KeyError) as exc:
+            raise HTTPException(503, "The demo shop is not running.") from exc
+
+    @app.get("/api/demo")
+    def demo_state(p: Principal = Depends(current)):
+        if not settings.fixture_only or not settings.allowed_private_targets:
+            return {"enabled": False}
+        return {"enabled": True, "shop_url": f"http://{settings.allowed_private_targets[0]}/", "fixed": demo_shop("GET")}
+
+    @app.post("/api/demo/shop")
+    def set_demo_shop(req: DemoShopRequest, p: Principal = Depends(admin)):
+        if not settings.fixture_only or not settings.allowed_private_targets:
+            raise HTTPException(404, "Demo mode is off.")
+        if db.count_active():
+            raise HTTPException(409, "Wait until the running scan ends.")
+        return {"enabled": True, "fixed": demo_shop("POST", req.fixed)}
 
     # ── Phase 4: Queue status ────────────────────────────────────
     @app.get("/api/queue")

@@ -1,17 +1,7 @@
-"""Engine 07 – AI Security Assistant: the owl chatbot that explains findings.
+"""Built-in assistant answers: fixed, bilingual texts filled with the scan's own findings.
 
-Works in two modes:
-1. Template-based (always available): pre-written explanations for known finding kinds.
-2. AI-enhanced (when provider configured): free-form Q&A about security topics.
-
-Supports:
-- Per-finding explanations with bilingual why/fix
-- Scan summary with severity breakdown
-- Security concept explanations (what-is)
-- Fix guidance for specific finding kinds
-- Priority recommendations
-- General security Q&A
-- Conversation history (stateless per request, client manages history)
+They always work, without any model, and are what people get when no model is configured or it cannot answer
+(see assistant_api.py).
 """
 
 from __future__ import annotations
@@ -187,21 +177,6 @@ def answer_question(question: str, context: dict, lang: str = "en") -> dict:
         if key in q:
             return {"answer": texts[l], "source": "template", "confidence": 0.9}
 
-    # ── AI-enhanced fallback: try provider if configured ──
-    from siteveriq.ai_provider import is_configured, ask as ai_ask
-    if is_configured():
-        ctx_text = ""
-        findings = context.get("findings", [])
-        if findings:
-            top = _top_issues(findings, 5)
-            ctx_text = "\n".join(
-                f"- [{f.get('severity','info')}] {f.get('text',{}).get('en',{}).get('title', f.get('kind',''))}"
-                for f in top
-            )
-        result = ai_ask(question, context=ctx_text, lang=lang)
-        if result:
-            return result
-
     fallback = TEMPLATES["fallback"][l]
     kind_example = "missing_hsts"
     if context.get("findings"):
@@ -210,14 +185,8 @@ def answer_question(question: str, context: dict, lang: str = "en") -> dict:
 
 
 def answer_general(question: str, lang: str = "en") -> dict:
-    """Answer a general security question without scan context."""
-    from siteveriq.ai_provider import is_configured, ask as ai_ask
-    result = answer_question(question, {}, lang)
-    if result["confidence"] <= 0.3 and is_configured():
-        ai_result = ai_ask(question, lang=lang)
-        if ai_result:
-            return ai_result
-    return result
+    """Answer a general question without scan context."""
+    return answer_question(question, {}, lang)
 
 
 def answer_comparison(question: str, comparison_data: dict, lang: str = "en") -> dict:

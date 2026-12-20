@@ -74,7 +74,9 @@ def test_full_run_finds_every_seeded_defect_and_nothing_invented(api, shop_url):
     d = wait(c, start(c, shop_url + "/"))
     assert d["status"] == "completed", d["error"]
     # The shop really has none of these protections; the security engine reports them without a seeded defect.
-    hardening = {"missing_csp", "missing_hsts", "missing_xcto", "missing_xfo", "missing_permissions_policy",
+    # HSTS is not among them: browsers ignore it over HTTP (RFC 6797, 7.2), and this fixture is loopback HTTP.
+    assert "missing_hsts" not in {f["kind"] for f in d["findings"]}
+    hardening = {"missing_csp", "missing_xcto", "missing_xfo", "missing_permissions_policy",
                  "missing_referrer_policy", "form_no_csrf", "missing_sri", "robots_missing"}
     assert hardening <= {f["kind"] for f in d["findings"]}
     assert sum(f["kind"] == "missing_sri" for f in d["findings"]) == 1  # one script, however many pages load it
@@ -201,3 +203,28 @@ def test_removing_the_domain_stops_a_running_run_mid_command(fixture_settings, s
     assert time.time() - t0 < 10
     with pytest.raises(ProcessLookupError):
         os.kill(pid, 0)
+
+
+def test_repairing_the_shop_shows_in_the_second_scan(api, shop_url):
+    """The story of the demo: scan, repair, scan again, compare. Every number comes from the two scans."""
+    c, _ = api
+
+    def repair(fixed):
+        req = urllib.request.Request(shop_url + "/__fixture/repair", data=json.dumps({"fixed": fixed}).encode(),
+                                     headers={"Content-Type": "application/json"})
+        assert json.loads(urllib.request.urlopen(req).read())["fixed"] is fixed
+
+    old = wait(c, start(c, shop_url + "/"))
+    repair(True)
+    try:
+        new = wait(c, start(c, shop_url + "/"))
+    finally:
+        repair(False)
+    assert old["status"] == new["status"] == "completed", (old["error"], new["error"])
+    left = [(f["kind"], f["severity"], f["title"]) for f in new["findings"] if f["severity"] != "info"]
+    cmp = c.get(f"/api/runs/{new['id']}/compare/{old['id']}").json()
+    score = cmp["score_change"]["overall"]
+    print("SCORES", cmp["score_change"], "LEFT", left, "NEW", [f["title"] for f in cmp["new_findings"]])
+    assert score["new"] > score["old"] and cmp["resolved_issues"] >= 15, left
+    assert not [f for f in left if f[1] in ("critical", "high")], left
+    assert not [f for f in cmp["new_findings"] if f["severity"] != "info"], left

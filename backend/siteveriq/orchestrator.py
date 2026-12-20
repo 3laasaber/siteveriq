@@ -220,7 +220,12 @@ class RunContext:
             self.paths_probed_origins.add(origin)
             paths_to_probe = [p for p, _desc in security_checks.SENSITIVE_PATHS]
             try:
-                probe_res = self.call({"cmd": "probe_paths", "base_url": origin, "paths": paths_to_probe})
+                # Many sites answer 200 to every address. An address that cannot exist tells them apart.
+                control = self.call({"cmd": "probe_paths", "base_url": origin,
+                                     "paths": [f"ironeye-missing-{self.run_id[:8]}"]})
+                answers_everything = any((r.get("status") or 500) < 400 for r in control.get("results", []))
+                probe_res = {"ok": False} if answers_everything else \
+                    self.call({"cmd": "probe_paths", "base_url": origin, "paths": paths_to_probe})
                 if probe_res.get("ok"):
                     accessible = []
                     for r in probe_res.get("results", []):

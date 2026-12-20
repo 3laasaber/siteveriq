@@ -10,6 +10,12 @@ import re
 
 # kind -> lang -> (why it matters, how to fix it)
 FIXES: dict[str, dict[str, tuple[str, str]]] = {
+    "no_https": {
+        "en": ("Passwords, names and orders travel in readable form, and browsers mark the site as not secure.",
+               "Install a free certificate (Let's Encrypt) and redirect every http:// address to https://."),
+        "ar": ("كلمات المرور والأسماء والطلبات تنتقل بشكل مقروء، والمتصفح يصنف الموقع غير آمن.",
+               "ركّب شهادة مجانية (Let's Encrypt) وحوّل كل عنوان http:// إلى https://."),
+    },
     "business_logic_line_total": {
         "en": ("Customers are quoted the wrong amount.",
                "Compute the line as unit price × quantity on the server, in a decimal type (not floating point), and show that same value."),

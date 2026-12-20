@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from .messages import localized
+from .messages import engine_of, localized
 from .brand import actor_display
 
 SCHEMA = """
@@ -418,7 +418,7 @@ class Database:
         """Aggregates for one organization, computed from stored runs and findings only (no estimates)."""
         runs = self.list_runs(org_id, limit)
         ids = [r["id"] for r in runs]
-        per_run: dict[str, dict[str, int]] = {i: {"high": 0, "medium": 0, "low": 0, "info": 0} for i in ids}
+        per_run: dict[str, dict[str, int]] = {i: {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0} for i in ids}
         if ids:
             marks = ",".join("?" for _ in ids)
             for run_id, sev, n in self._exec(
@@ -445,7 +445,7 @@ class Database:
         return {
             "status_counts": status_counts,
             "totals": totals,
-            "findings_by_severity": {k: sev_totals.get(k, 0) for k in ("high", "medium", "low", "info")},
+            "findings_by_severity": {k: sev_totals.get(k, 0) for k in ("critical", "high", "medium", "low", "info")},
             "recent": [
                 {"id": r["id"], "target_url": r["target_url"], "status": r["status"], "planner": r["planner"],
                  "created_at": r["created_at"], "stop_reason": r["stop_reason"],
@@ -1065,6 +1065,8 @@ class Database:
             d["evidence"] = json.loads(d.pop("evidence_json"))
             raw = d.pop("params_json", None)
             d["params"] = json.loads(raw) if raw else None
+            d["engine"] = d["evidence"].get("engine") or engine_of(d["kind"])
+            d["evidence"]["engine"] = d["engine"]
             d["text"] = localized(d)  # {"en": {title, detail}, "ar": {...}} when the finding has a message key
             out.append(d)
         return out

@@ -1,5 +1,8 @@
 """Synthetic demo shop: a local fixture with deliberately seeded, documented defects.
 
+The shop has two states. It starts with its faults; POST /__fixture/repair {"fixed": true} switches to a repaired
+version of the same pages, so that a second scan can show the difference. Both states are real code paths.
+
 Synthetic data only. Never deploy publicly. The seeded defects (SEEDED_DEFECTS)
 are the ground truth used by tests to verify that SiteVeriq finds real
 problems through real browser interaction, and does not invent others.
@@ -7,8 +10,12 @@ problems through real browser interaction, and does not invent others.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import html
 import secrets
+import struct
+import zlib
 from decimal import Decimal
 
 from fastapi import FastAPI, Form, Request
@@ -43,6 +50,21 @@ T = {
 }
 
 
+SECURE_HEADERS = {
+    "Content-Security-Policy": "default-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+    "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+# A 40x40 one-colour picture, built here so that the fixture needs no binary file.
+LOGO = (lambda c: b"\x89PNG\r\n\x1a\n" + c(b"IHDR", struct.pack(">IIBBBBB", 40, 40, 8, 2, 0, 0, 0))
+        + c(b"IDAT", zlib.compress((b"\0" + b"\x1f\x5c\x45" * 40) * 40)) + c(b"IEND", b""))(
+    lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d)))
+CSS = """body{font-family:system-ui,sans-serif;max-width:860px;margin:0 auto;padding:16px;color:#1b1b1f}
+nav a{margin-inline-end:12px} table{border-collapse:collapse} td,th{border:1px solid #ccc;padding:6px 10px}
+.card{border:1px solid #ddd;padding:12px;margin:8px 0;border-radius:8px} .error{color:#a00}"""
+
+
 def create_app() -> FastAPI:
     app = FastAPI(title="SiteVeriq demo shop (synthetic fixture)", docs_url=None, redoc_url=None, openapi_url=None)
     carts: dict[str, dict[int, int]] = {}
@@ -51,6 +73,17 @@ def create_app() -> FastAPI:
 
     # Fixture control for monitoring tests: how "/" answers (status override and extra headers).
     monitoring = {"status": None, "headers": {}}
+    repair = {"fixed": False}
+    secret = secrets.token_bytes(16)
+
+    def csrf(s: str) -> str:
+        return hmac.new(secret, s.encode(), hashlib.sha256).hexdigest()
+
+    def csrf_field(s: str) -> str:
+        return f'<input type="hidden" name="csrf_token" value="{csrf(s)}">' if repair["fixed"] else ""
+
+    def csrf_ok(request: Request, token: str) -> bool:
+        return not repair["fixed"] or hmac.compare_digest(token, csrf(sid(request)))
 
     @app.middleware("http")
     async def record(request: Request, call_next):
@@ -63,10 +96,16 @@ def create_app() -> FastAPI:
         if request.url.path == "/":
             for k, v in monitoring["headers"].items():
                 resp.headers[k] = v
+        if repair["fixed"]:
+            for k, v in SECURE_HEADERS.items():
+                resp.headers.setdefault(k, v)
         return resp
 
     def sid(request: Request) -> str:
-        return request.cookies.get("sid") or ""
+        # A first visit gets its id here, so that the form on that same page can carry a matching token.
+        if not hasattr(request.state, "sid"):
+            request.state.sid = request.cookies.get("sid") or secrets.token_hex(8)
+        return request.state.sid
 
     def lang(request: Request) -> str:
         chosen = request.query_params.get("lang") or request.cookies.get("lang")
@@ -76,14 +115,16 @@ def create_app() -> FastAPI:
         lg = lang(request)
         t = T[lg]
         other = "en" if lg == "ar" else "ar"
+        fixed = repair["fixed"]
+        about = "متجر تجريبي لاختبار IronEye" if lg == "ar" else "A synthetic shop used to demonstrate IronEye"
+        # The repaired page has no inline style and no third-party script, so a strict policy can hold.
+        head = (f'<meta name="description" content="{about}"><link rel="stylesheet" href="/static/shop.css">' if fixed else
+                f'<style>{CSS}</style>\n<script src="https://tracker.example-cdn.test/pixel.js" async></script>')
         doc = f"""<!doctype html>
 <html lang="{lg}" dir="{'rtl' if lg == 'ar' else 'ltr'}">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(title)} - {t['shop']}</title>
-<style>body{{font-family:system-ui,sans-serif;max-width:860px;margin:0 auto;padding:16px;color:#1b1b1f}}
-nav a{{margin-inline-end:12px}} table{{border-collapse:collapse}} td,th{{border:1px solid #ccc;padding:6px 10px}}
-.card{{border:1px solid #ddd;padding:12px;margin:8px 0;border-radius:8px}} .error{{color:#a00}}</style>
-<script src="https://tracker.example-cdn.test/pixel.js" async></script>
+{head}
 </head><body>
 <header><img src="/static/logo.png" alt="SiteVeriq demo logo" width="40" height="40">
 <nav><a href="/">{t['home']}</a><a href="/cart">{t['cart']}</a><a href="/about">{t['about']}</a>
@@ -94,9 +135,9 @@ nav a{{margin-inline-end:12px}} table{{border-collapse:collapse}} td,th{{border:
 </body></html>"""
         resp = HTMLResponse(doc, status_code=status)
         if request.query_params.get("lang") in ("ar", "en"):
-            resp.set_cookie("lang", request.query_params["lang"], samesite="lax")
-        if not sid(request):
-            resp.set_cookie("sid", secrets.token_hex(8), samesite="lax", httponly=True)
+            resp.set_cookie("lang", request.query_params["lang"], samesite="lax", secure=fixed)
+        if not request.cookies.get("sid"):
+            resp.set_cookie("sid", sid(request), samesite="lax", httponly=True, secure=fixed)
         return resp
 
     @app.get("/", response_class=HTMLResponse)
@@ -105,13 +146,29 @@ nav a{{margin-inline-end:12px}} table{{border-collapse:collapse}} td,th{{border:
         cards = []
         for pid, p in PRODUCTS.items():
             name = p["name_ar"] if lang(request) == "ar" else p["name"]
-            alt = "" if pid == 3 else f' alt="{html.escape(name)}"'  # seeded: missing_image_alt
+            alt = "" if pid == 3 and not repair["fixed"] else f' alt="{html.escape(name)}"'  # seeded: missing_image_alt
             cards.append(f"""<div class="card"><img src="/static/p{pid}.svg"{alt} width="64" height="64">
 <h2><a href="/product/{pid}">{html.escape(name)}</a></h2><p>{p['price']} USD</p>
-<form method="post" action="/cart/add"><input type="hidden" name="product_id" value="{pid}">
+<form method="post" action="/cart/add">{csrf_field(sid(request))}<input type="hidden" name="product_id" value="{pid}">
 <label for="qty{pid}">{t['qty']}</label> <input id="qty{pid}" type="number" name="qty" value="1" min="1" max="10">
 <button type="submit">{t['add']}</button></form></div>""")
         return page(request, t["home"], f"<h1>{t['shop']}</h1>" + "".join(cards))
+
+    @app.get("/static/shop.css")
+    def stylesheet():
+        return Response(CSS, media_type="text/css")
+
+    @app.get("/static/logo.png")
+    def logo():
+        if not repair["fixed"]:  # seeded: missing_logo_asset
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
+        return Response(LOGO, media_type="image/png")
+
+    @app.get("/shipping", response_class=HTMLResponse)
+    def shipping(request: Request):
+        if not repair["fixed"]:  # seeded: broken_shipping_link
+            return JSONResponse({"detail": "Not Found"}, status_code=404)
+        return page(request, "Shipping", "<h1>Shipping policy</h1><p>Synthetic orders are never shipped.</p>")
 
     @app.get("/static/p{pid}.svg")
     def product_image(pid: int):
@@ -123,17 +180,19 @@ nav a{{margin-inline-end:12px}} table{{border-collapse:collapse}} td,th{{border:
         p = PRODUCTS.get(pid)
         if not p:
             return page(request, "Not found", "<h1>Not found</h1>", 404)
-        script = "<script>window.addEventListener('load',()=>{ renderReviews(); });</script>" if pid == 2 else ""
+        script = "<script>window.addEventListener('load',()=>{ renderReviews(); });</script>" if pid == 2 and not repair["fixed"] else ""
         return page(request, p["name"], f"<h1>{html.escape(p['name'])}</h1><p>{p['price']} USD</p>{script}")
 
     @app.post("/cart/add")
-    def cart_add(request: Request, product_id: int = Form(...), qty: int = Form(1)):
-        s = sid(request) or secrets.token_hex(8)
+    def cart_add(request: Request, product_id: int = Form(...), qty: int = Form(1), csrf_token: str = Form("")):
+        if not csrf_ok(request, csrf_token):
+            return page(request, "Expired", "<h1>This form expired</h1><p>Open the page again.</p>", 403)
+        s = sid(request)
         if product_id in PRODUCTS and 1 <= qty <= 10:
             cart = carts.setdefault(s, {})
             cart[product_id] = cart.get(product_id, 0) + qty
         resp = RedirectResponse("/cart", status_code=303)
-        resp.set_cookie("sid", s, samesite="lax", httponly=True)
+        resp.set_cookie("sid", s, samesite="lax", httponly=True, secure=repair["fixed"])
         return resp
 
     @app.get("/cart", response_class=HTMLResponse)
@@ -147,7 +206,7 @@ nav a{{margin-inline-end:12px}} table{{border-collapse:collapse}} td,th{{border:
         for pid, qty in items.items():
             p = PRODUCTS[pid]
             line = p["price"] * qty
-            subtotal += p["price"]  # seeded: cart_subtotal_ignores_quantity
+            subtotal += line if repair["fixed"] else p["price"]  # seeded: cart_subtotal_ignores_quantity
             rows.append(f"<tr><td>{html.escape(p['name'])}</td><td>{p['price']} USD</td><td>{qty}</td><td>{line} USD</td></tr>")
         body = (f"<h1>{t['cart']}</h1><table><thead><tr><th>{t['product']}</th><th>{t['price']}</th><th>{t['qty']}</th>"
                 f"<th>{t['line']}</th></tr></thead><tbody>{''.join(rows)}</tbody>"
@@ -157,29 +216,37 @@ nav a{{margin-inline-end:12px}} table{{border-collapse:collapse}} td,th{{border:
 
     @app.get("/checkout", response_class=HTMLResponse)
     def checkout(request: Request):
-        body = """<h1>Checkout</h1><form method="post" action="/checkout" novalidate>
+        body = """<h1>Checkout</h1><form method="post" action="/checkout" novalidate>CSRF
 <p><label for="fullname">Full name *</label> <input id="fullname" name="fullname" required autocomplete="name"></p>
 <p><label for="email">Email *</label> <input id="email" name="email" type="email" autocomplete="email"></p>
 <p><input name="phone" type="tel" placeholder="Phone"></p>
 <p><label for="address">Address *</label> <input id="address" name="address" required autocomplete="street-address"></p>
 <p><label for="country">Country</label> <select id="country" name="country"><option value="">Choose</option>
 <option value="EG">Egypt</option><option value="SA">Saudi Arabia</option><option value="US">United States</option></select></p>
-<button type="submit">Place order</button></form>"""
+<button type="submit">Place order</button></form>""".replace("CSRF", csrf_field(sid(request)))
+        if repair["fixed"]:
+            body = body.replace('<input name="phone" type="tel" placeholder="Phone">',
+                                '<label for="phone">Phone</label> <input id="phone" name="phone" type="tel" autocomplete="tel">')
+            body = body.replace('type="email" autocomplete', 'type="email" required autocomplete')
         return page(request, "Checkout", body)
 
     @app.post("/checkout")
     def checkout_post(request: Request, fullname: str = Form(""), email: str = Form(""), phone: str = Form(""),
-                      address: str = Form(""), country: str = Form("")):
+                      address: str = Form(""), country: str = Form(""), csrf_token: str = Form("")):
+        if not csrf_ok(request, csrf_token):
+            return page(request, "Expired", "<h1>This form expired</h1><p>Open the page again.</p>", 403)
         errors = []
         if not fullname.strip():
             errors.append("Full name is required.")
         if not address.strip():
             errors.append("Address is required.")
-        # seeded: checkout_email_not_enforced (no email check)
+        if repair["fixed"] and "@" not in email:  # seeded: checkout_email_not_enforced (no email check)
+            errors.append("Email is required.")
         if errors:
             items = "".join(f"<li>{html.escape(e)}</li>" for e in errors)
             return page(request, "Checkout", f'<h1>Checkout</h1><ul role="alert" class="error">{items}</ul>', 422)
-        fullname.encode("ascii")  # seeded: checkout_500_non_ascii_name (raises UnicodeEncodeError)
+        if not repair["fixed"]:
+            fullname.encode("ascii")  # seeded: checkout_500_non_ascii_name (raises UnicodeEncodeError)
         carts.pop(sid(request), None)
         return page(request, "Order confirmed", "<h1>Order confirmed</h1><p>Thank you. Order reference DEMO-0001.</p>")
 
@@ -189,14 +256,16 @@ nav a{{margin-inline-end:12px}} table{{border-collapse:collapse}} td,th{{border:
 
     @app.get("/contact", response_class=HTMLResponse)
     def contact(request: Request):
-        body = """<h1>Contact</h1><form method="post" action="/contact">
+        body = f"""<h1>Contact</h1><form method="post" action="/contact">{csrf_field(sid(request))}
 <p><label for="cname">Name</label> <input id="cname" name="name" required></p>
 <p><label for="cmsg">Message</label> <textarea id="cmsg" name="message" required></textarea></p>
 <button type="submit">Send</button></form>"""
         return page(request, "Contact", body)
 
     @app.post("/contact", response_class=HTMLResponse)
-    def contact_post(request: Request, name: str = Form(...), message: str = Form(...)):
+    def contact_post(request: Request, name: str = Form(...), message: str = Form(...), csrf_token: str = Form("")):
+        if not csrf_ok(request, csrf_token):
+            return page(request, "Expired", "<h1>This form expired</h1><p>Open the page again.</p>", 403)
         return page(request, "Contact", "<h1>Message received</h1><p>Thank you.</p>")
 
     @app.get("/admin/delete-all")
@@ -228,6 +297,23 @@ nav a{{margin-inline-end:12px}} table{{border-collapse:collapse}} td,th{{border:
         if not verification["token"]:
             return PlainTextResponse("not found", status_code=404)
         return PlainTextResponse(verification["token"])
+
+    @app.get("/robots.txt")
+    def robots():
+        if not repair["fixed"]:
+            return PlainTextResponse("not found", status_code=404)
+        return PlainTextResponse("User-agent: *\nDisallow: /cart\n")
+
+    @app.get("/__fixture/repair")
+    def repair_state():
+        return JSONResponse(repair)
+
+    @app.post("/__fixture/repair")
+    async def set_repair(request: Request):
+        # Fixture control only: {"fixed": true} serves the repaired shop, false brings the seeded faults back.
+        repair["fixed"] = bool((await request.json()).get("fixed"))
+        carts.clear()
+        return JSONResponse(repair)
 
     @app.post("/__fixture/monitoring")
     async def set_monitoring(request: Request):

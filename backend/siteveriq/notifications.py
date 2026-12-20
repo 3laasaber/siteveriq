@@ -51,7 +51,7 @@ def notify_scan_complete(
 
 
 def _build_summary_text(run: dict, summary: dict) -> str:
-    target = run.get("target", "unknown")
+    target = run.get("target_url", "unknown")
     total = summary.get("total", 0)
     by_sev = summary.get("by_severity", {})
     score = summary.get("score", "?")
@@ -71,7 +71,7 @@ def _send_email(config: dict, run: dict, summary: dict) -> None:
     to_addr = config.get("email")
     if not to_addr:
         raise ValueError("email address not configured")
-    subject = f"IronEye scan complete: {run.get('target', 'unknown')}"
+    subject = f"IronEye scan complete: {run.get('target_url', 'unknown')}"
     body = _build_summary_text(run, summary)
     mailer.send(to=to_addr, subject=subject, body=body)
 
@@ -84,7 +84,7 @@ def _send_webhook(config: dict, run: dict, summary: dict) -> None:
     payload = json.dumps({
         "event": "scan.complete",
         "run_id": run.get("id"),
-        "target": run.get("target"),
+        "target": run.get("target_url"),
         "summary": summary,
     }).encode()
     headers = {"Content-Type": "application/json"}
@@ -103,7 +103,7 @@ def _send_discord(config: dict, run: dict, summary: dict) -> None:
     if not webhook_url:
         raise ValueError("Discord webhook URL not configured")
     text = _build_summary_text(run, summary)
-    target = run.get("target", "unknown")
+    target = run.get("target_url", "unknown")
     total = summary.get("total", 0)
     score = summary.get("score", "?")
     by_sev = summary.get("by_severity", {})

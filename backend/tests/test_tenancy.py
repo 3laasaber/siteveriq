@@ -72,7 +72,8 @@ def test_every_run_route_hides_other_tenants_runs(app, two_tenants):
         if path.endswith("/cancel"):
             continue
         body = {"question": "What is wrong?"} if path.endswith("/assistant") else None
-        assert a.request(method, fill(path, rid), json=body).status_code == 200, (method, path)
+        expected = 409 if path.endswith("/report.pdf") else 200  # the PDF waits for the scan to end
+        assert a.request(method, fill(path, rid), json=body).status_code == expected, (method, path)
     assert a.post(f"/api/runs/{rid}/cancel").status_code == 200
 
 

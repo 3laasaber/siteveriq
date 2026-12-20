@@ -8,6 +8,7 @@ Raw page data (error messages, URLs, field names) is passed through untranslated
 from __future__ import annotations
 
 import string
+from urllib.parse import urlsplit
 
 from .fixes import advice
 
@@ -229,8 +230,8 @@ MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
         "ar": ("محتوى مختلط: {type} عبر HTTP", "صفحة HTTPS تحمّل {type} من {resource}."),
     },
     "sensitive_path_exposed": {
-        "en": ("Sensitive file accessible: {path}", "{description} is publicly accessible (HTTP {status})."),
-        "ar": ("ملف حساس متاح: {path}", "{description} متاح للعامة (HTTP {status})."),
+        "en": ("Sensitive file accessible: {path}", "{path} is open to any visitor (HTTP {status})."),
+        "ar": ("ملف حساس متاح: {path}", "{path} متاح لأي زائر (HTTP {status})."),
     },
     "secret_in_source": {
         "en": ("Possible secret in page source", "{pattern} detected in page source."),
@@ -338,6 +339,94 @@ MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
         "en": ("Images not lazy-loaded", "Only {lazy} of {total} images use lazy loading."),
         "ar": ("صور بدون تحميل كسول", "فقط {lazy} من {total} صورة تستخدم التحميل الكسول."),
     },
+    "cert_expiring": {
+        "en": ("SSL certificate expires in {days} days", "Renew it before {not_after}."),
+        "ar": ("شهادة SSL تنتهي خلال {days} يومًا", "جدّدها قبل {not_after}."),
+    },
+    "cert_verification_failed": {
+        "en": ("SSL certificate verification failed", "Certificate verification error: {error}"),
+        "ar": ("فشل التحقق من شهادة SSL", "خطأ التحقق من الشهادة: {error}"),
+    },
+    "weak_tls_protocol": {
+        "en": ("Weak TLS protocol: {protocol}", "The server uses {protocol}, which is deprecated and insecure."),
+        "ar": ("بروتوكول TLS ضعيف: {protocol}", "الخادم يستخدم {protocol} وهو قديم وغير آمن."),
+    },
+    "no_https": {
+        "en": ("The site is served without HTTPS", "{path} was opened over plain HTTP, so anyone on the network can read or change it."),
+        "ar": ("الموقع يعمل بدون HTTPS", "فُتحت {path} عبر HTTP غير المشفر، فيمكن لأي شخص على الشبكة قراءتها أو تغييرها."),
+    },
+    "cookie_broad_domain": {
+        "en": ("Session cookie '{cookie}' set on a broad domain", "The cookie is shared with every subdomain of {domain}."),
+        "ar": ("كوكي الجلسة '{cookie}' على نطاق واسع", "الكوكي مشترك مع كل النطاقات الفرعية لـ {domain}."),
+    },
+    "cors_wildcard_credentials": {
+        "en": ("CORS: wildcard origin with credentials", "The server answers with Access-Control-Allow-Origin: {acao} and allows credentials."),
+        "ar": ("CORS: السماح لأي مصدر مع بيانات الدخول", "الخادم يرد بـ Access-Control-Allow-Origin: {acao} ويسمح ببيانات الدخول."),
+    },
+    "cors_null_origin": {
+        "en": ("CORS allows the null origin with credentials", "The 'null' origin can be forged from a sandboxed frame."),
+        "ar": ("CORS يسمح بالمصدر null مع بيانات الدخول", "يمكن تزوير المصدر 'null' من إطار معزول."),
+    },
+    "cors_third_party_credentials": {
+        "en": ("CORS allows credentials to another origin", "Credentials are shared with {acao}, which is not the page's own origin."),
+        "ar": ("CORS يشارك بيانات الدخول مع مصدر آخر", "بيانات الدخول متاحة لـ {acao} وهو ليس مصدر الصفحة نفسها."),
+    },
+    "csp_no_default_src": {
+        "en": ("CSP has no default-src", "Resource types that the policy does not name are not restricted on {path}."),
+        "ar": ("سياسة CSP بدون default-src", "أنواع الموارد غير المذكورة في السياسة غير مقيدة في {path}."),
+    },
+    "csp_no_object_src": {
+        "en": ("CSP does not restrict object-src", "Plugin content is not blocked by the policy on {path}."),
+        "ar": ("سياسة CSP لا تقيد object-src", "محتوى الإضافات غير محظور في سياسة {path}."),
+    },
+    "csp_no_base_uri": {
+        "en": ("CSP does not restrict base-uri", "An injected <base> tag could redirect the relative links of {path}."),
+        "ar": ("سياسة CSP لا تقيد base-uri", "وسم <base> محقون قد يغيّر وجهة الروابط النسبية في {path}."),
+    },
+    "csp_no_frame_ancestors": {
+        "en": ("CSP does not set frame-ancestors", "The policy on {path} does not say which sites may frame the page."),
+        "ar": ("سياسة CSP بدون frame-ancestors", "سياسة {path} لا تحدد المواقع المسموح لها بوضع الصفحة داخل إطار."),
+    },
+    "csp_permissive_script_src": {
+        "en": ("CSP script-src allows dangerous sources", "script-src includes {sources}."),
+        "ar": ("script-src في سياسة CSP يسمح بمصادر خطرة", "يتضمن script-src القيم {sources}."),
+    },
+    "csp_permissive_default_src": {
+        "en": ("CSP default-src allows dangerous sources", "default-src includes {sources}."),
+        "ar": ("default-src في سياسة CSP يسمح بمصادر خطرة", "يتضمن default-src القيم {sources}."),
+    },
+    "csp_permissive_object_src": {
+        "en": ("CSP object-src allows dangerous sources", "object-src includes {sources}."),
+        "ar": ("object-src في سياسة CSP يسمح بمصادر خطرة", "يتضمن object-src القيم {sources}."),
+    },
+    "deprecated_xss_protection": {
+        "en": ("Deprecated X-XSS-Protection header", "The header is set to '{value}'. Current browsers ignore it, and old ones can be abused through it."),
+        "ar": ("رأس X-XSS-Protection قديم", "قيمة الرأس '{value}'. المتصفحات الحديثة تتجاهله، والقديمة قد تُستغل من خلاله."),
+    },
+    "missing_sri": {
+        "en": ("Third-party {type} without an integrity check", "{resource} is loaded without an integrity attribute."),
+        "ar": ("ملف {type} خارجي بدون التحقق من سلامته", "يُحمّل {resource} بدون خاصية integrity."),
+    },
+    "open_redirect_risk": {
+        "en": ("Possible open redirect through '{param}'", "A link passes an outside address in '{param}'. Not confirmed: the redirect itself was not tested."),
+        "ar": ("احتمال إعادة توجيه مفتوحة عبر '{param}'", "رابط يمرر عنوانًا خارجيًا في '{param}'. غير مؤكد: لم تُختبر إعادة التوجيه نفسها."),
+    },
+    "password_autocomplete": {
+        "en": ("Password field '{field}' does not name its purpose", "autocomplete is '{autocomplete}'."),
+        "ar": ("حقل كلمة المرور '{field}' لا يوضح غرضه", "قيمة autocomplete هي '{autocomplete}'."),
+    },
+    "payment_over_http": {
+        "en": ("Payment form without HTTPS", "A form with payment fields is served over plain HTTP on {path}."),
+        "ar": ("نموذج دفع بدون HTTPS", "نموذج يحتوي على حقول دفع يعمل عبر HTTP غير المشفر في {path}."),
+    },
+    "sql_error_disclosure": {
+        "en": ("Database error shown to visitors", "{path} prints a database error message."),
+        "ar": ("خطأ قاعدة البيانات ظاهر للزوار", "تعرض {path} رسالة خطأ من قاعدة البيانات."),
+    },
+    "stack_trace_disclosure": {
+        "en": ("Stack trace shown to visitors", "{path} prints internal error details."),
+        "ar": ("تفاصيل الخطأ الداخلي ظاهرة للزوار", "تعرض {path} تفاصيل داخلية عن الخطأ."),
+    },
 }
 
 LANGS = ("en", "ar")
@@ -358,9 +447,63 @@ def render(msg: str, params: dict, lang: str) -> tuple[str, str]:
     return title.format_map(values), detail.format_map(values)
 
 
+# evidence key -> message parameter, where the names differ
+_EVIDENCE_PARAMS = {
+    "dom_depth": "depth", "dom_elements": "elements", "max_age": "age", "resource_url": "resource",
+    "resource_type": "type", "oversized_count": "count", "resource_count": "count", "render_blocking_count": "count",
+    "url_count": "count",
+}
+_COUNT_FROM_TOTAL = {"robots_sensitive_paths": "total", "sitemap_sensitive_urls": "urls"}
+
+PERFORMANCE_KINDS = frozenset((
+    "slow_lcp slow_fcp slow_ttfb slow_page_load high_cls heavy_page too_many_requests render_blocking_resources "
+    "large_dom deep_dom images_missing_dimensions images_oversized images_not_lazy").split())
+SECURITY_KINDS = frozenset((
+    "missing_hsts weak_hsts missing_csp missing_xcto missing_xfo missing_referrer_policy missing_permissions_policy "
+    "deprecated_xss_protection server_version_disclosure powered_by_disclosure cookie_no_secure cookie_no_httponly "
+    "cookie_no_samesite cookie_broad_domain cert_expired cert_expiring_soon cert_expiring cert_verification_failed "
+    "weak_tls_protocol no_https mixed_content sensitive_path_exposed secret_in_source form_insecure_action "
+    "password_over_http payment_over_http form_no_csrf password_autocomplete missing_sri sql_error_disclosure "
+    "stack_trace_disclosure open_redirect_risk robots_missing robots_sensitive_paths robots_allows_all "
+    "sitemap_sensitive_urls sitemap_enumeration insecure_form insecure_password").split())
+
+
+def engine_of(kind: str) -> str:
+    """functional, security or performance. The kind decides, so runs stored before engines were recorded agree."""
+    if kind in PERFORMANCE_KINDS:
+        return "performance"
+    if kind in SECURITY_KINDS or kind.startswith(("csp_", "cors_")):
+        return "security"
+    return "functional"
+
+
+def params_from_evidence(finding: dict) -> dict:
+    """Message parameters of a security/performance finding. Those engines record evidence, not parameters."""
+    kind, ev = finding.get("kind") or "", finding.get("evidence") or {}
+    url = urlsplit(finding.get("url") or "")
+    params = {"path": (url.path or "/") + (f"?{url.query}" if url.query else "")}
+    params |= {_EVIDENCE_PARAMS.get(k, k): v for k, v in ev.items() if isinstance(v, (str, int, float))}
+    if "max_age" in ev:
+        params["days"] = int(ev["max_age"]) // 86400
+    if "days_remaining" in ev:
+        params["days"] = abs(int(ev["days_remaining"]))
+    if "dangerous_sources" in ev:
+        params["sources"] = ", ".join(map(str, ev["dangerous_sources"]))
+    if kind in _COUNT_FROM_TOTAL:
+        value = ev.get(_COUNT_FROM_TOTAL[kind])
+        params["count"] = len(value) if isinstance(value, list) else value
+    if "total_bytes" in ev:
+        params["total_kb"] = int(ev["total_bytes"]) // 1024
+    if kind == "sensitive_path_exposed":
+        params["path"] = "/" + str(ev.get("path", "")).lstrip("/")
+    return params
+
+
 def localized(finding: dict) -> dict:
-    """{lang: {title, detail, why, fix}} for a stored finding; empty when it predates message keys."""
+    """{lang: {title, detail, why, fix}} for a stored finding; empty when no template covers it."""
     msg, params = finding.get("msg"), finding.get("params")
+    if not msg and finding.get("kind") in MESSAGES and engine_of(finding["kind"]) != "functional":
+        msg, params = finding["kind"], params_from_evidence(finding)
     if not msg or msg not in MESSAGES or not isinstance(params, dict):
         return {}
     kind = finding.get("kind") or msg.split(".")[0]

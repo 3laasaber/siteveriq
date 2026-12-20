@@ -1,13 +1,14 @@
-"""Phase 4 — Scheduled scan automation.
+"""Scheduled scans: stores the schedules, and a background thread starts the ones that are due.
 
-Stores scan schedules per org/domain and provides a tick function
-that the background worker calls periodically to check for due scans.
+Starting goes through the same function as a manual scan (api.py), so ownership, scope, plan and capacity are
+checked again every time.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import threading
 import time
 import uuid
 from typing import Any
@@ -33,6 +34,10 @@ def init(db_module: Any) -> None:
             updated_at REAL NOT NULL
         )
     """)
+    have = {r[1] for r in _db.conn().execute("PRAGMA table_info(scan_schedules)").fetchall()}
+    for col in ("last_run_id", "last_error"):
+        if col not in have:
+            _db.conn().execute(f"ALTER TABLE scan_schedules ADD COLUMN {col} TEXT")
     _db.conn().execute("""
         CREATE INDEX IF NOT EXISTS idx_sched_next ON scan_schedules (enabled, next_run)
     """)
@@ -71,7 +76,7 @@ def create_schedule(
 
 def list_schedules(org_id: str) -> list[dict]:
     rows = _db.conn().execute(
-        "SELECT id, domain, cron_expr, next_run, enabled, scan_config, created_at FROM scan_schedules WHERE org_id = ? ORDER BY created_at DESC",
+        "SELECT id, domain, cron_expr, next_run, enabled, scan_config, created_at, last_run_id, last_error FROM scan_schedules WHERE org_id = ? ORDER BY created_at DESC",
         (org_id,),
     ).fetchall()
     return [
@@ -79,6 +84,7 @@ def list_schedules(org_id: str) -> list[dict]:
             "id": r[0], "domain": r[1], "cron_expr": r[2],
             "next_run": r[3], "enabled": bool(r[4]),
             "scan_config": json.loads(r[5] or "{}"), "created_at": r[6],
+            "last_run_id": r[7], "last_error": r[8],
         }
         for r in rows
     ]
@@ -141,6 +147,28 @@ def mark_run(schedule_id: str, cron_expr: str) -> None:
         (next_run, time.time(), schedule_id),
     )
     _db.conn().commit()
+
+
+def record_result(schedule_id: str, run_id: str | None, error: str | None) -> None:
+    """What the last firing did: the scan it started, or why it did not start."""
+    _db.conn().execute("UPDATE scan_schedules SET last_run_id = COALESCE(?, last_run_id), last_error = ? WHERE id = ?",
+                       (run_id, error, schedule_id))
+    _db.conn().commit()
+
+
+def start(run_due, every_s: float = 60.0) -> threading.Event:
+    """Call ``run_due`` every minute. Schedules missed while the computer was off start once, not once per miss."""
+    stop = threading.Event()
+
+    def loop() -> None:
+        while not stop.wait(every_s):
+            try:
+                run_due()
+            except Exception:
+                log.exception("schedule tick failed")
+
+    threading.Thread(target=loop, daemon=True, name="ironeye-schedules").start()
+    return stop
 
 
 def _next_run_from_cron(cron_expr: str, after: float) -> float:

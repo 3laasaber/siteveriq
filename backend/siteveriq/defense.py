@@ -302,6 +302,17 @@ RECOMMENDATIONS: dict[str, dict] = {
 }
 
 
+# Kinds that the engines report, mapped to the template that covers them.
+ALIASES = {
+    "slow_lcp": "lcp_slow", "high_cls": "cls_high", "layout_shift": "cls_high", "deep_dom": "dom_too_deep",
+    "large_dom": "dom_too_deep", "images_oversized": "image_unoptimized", "image_oversized": "image_unoptimized",
+    "images_not_lazy": "image_unoptimized", "heavy_page": "resource_large", "render_blocking_resources": "resource_large",
+    "weak_hsts": "missing_hsts", "csp_unsafe_inline": "csp_permissive_script_src",
+    "csp_unsafe_eval": "csp_permissive_script_src", "cert_expired": "cert_expiring_soon",
+    "cert_expiring": "cert_expiring_soon",
+}
+
+
 def generate_recommendations(findings: list[dict]) -> list[dict]:
     """Generate defense recommendations from a list of findings.
 
@@ -313,7 +324,7 @@ def generate_recommendations(findings: list[dict]) -> list[dict]:
 
     for f in findings:
         kind = f.get("kind", "")
-        tmpl = RECOMMENDATIONS.get(kind)
+        tmpl = RECOMMENDATIONS.get(ALIASES.get(kind, kind))
         if not tmpl or tmpl["id"] in seen:
             continue
         seen.add(tmpl["id"])
