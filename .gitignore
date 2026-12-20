@@ -14,6 +14,8 @@ out/
 next-env.d.ts
 web/test-results/
 web/playwright-report/
+# Copies of the database made by windows/ironeye.ps1
+backups/
 # Secrets
 .env
 .env.*

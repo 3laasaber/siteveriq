@@ -1,4 +1,4 @@
-﻿# Production image: the API with its isolated browser worker, and the web app. No demo shop, no demo accounts.
+# Production image: the API with its isolated browser worker, and the web app. No demo shop, no demo accounts.
 # Build from the repository root (normally through compose.yaml, which passes the build arguments).
 
 FROM node:22-bookworm-slim AS web
@@ -19,17 +19,20 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 NEXT_TELEMET
 COPY --from=web /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app/backend
 COPY backend/pyproject.toml ./
+# Libraries first: they are downloaded again only when pyproject.toml changes, not on every code change.
+RUN python3 -m venv --without-pip /opt/venv && python3 -c "import tomllib; p = tomllib.load(open('pyproject.toml', 'rb')); print('\\n'.join(p['project']['dependencies'] + p['build-system']['requires']))" > /tmp/requirements.txt \
+    && pip --python /opt/venv/bin/python install --retries 10 --timeout 60 -r /tmp/requirements.txt && rm /tmp/requirements.txt
 COPY backend/siteveriq ./siteveriq
 # pyproject lists the demo shop as a package; it is needed to install and then removed.
 COPY backend/demo_shop ./demo_shop
-RUN python3 -m venv --without-pip /opt/venv && pip --python /opt/venv/bin/python install . \
+RUN pip --python /opt/venv/bin/python install --no-deps --no-build-isolation . \
     && rm -rf build *.egg-info demo_shop /opt/venv/lib/python3*/site-packages/demo_shop
 COPY --from=web /app/web/.next /app/web/.next
 COPY --from=web /app/web/public /app/web/public
 COPY --from=web /app/web/node_modules /app/web/node_modules
 COPY --from=web /app/web/package.json /app/web/next.config.ts /app/web/
 COPY deploy/production/start.sh /app/start.sh
-RUN mkdir -p /data /backups && chown pwuser /data /backups && chmod 0755 /app/start.sh
+RUN sed -i 's/\r$//' /app/start.sh && mkdir -p /data /backups && chown pwuser /data /backups && chmod 0755 /app/start.sh
 USER pwuser
 VOLUME ["/data", "/backups"]
 EXPOSE 3000
