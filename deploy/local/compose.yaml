@@ -21,6 +21,7 @@ services:
       SITEVERIQ_MAIL_BACKEND: outbox
       SITEVERIQ_DEV_OUTBOX: "true"
       SITEVERIQ_FIXTURE_ONLY: "false"
+      SITEVERIQ_LOCAL_MODE: "true"
     volumes:
       - ironeye-data:/data
       - ironeye-backups:/backups

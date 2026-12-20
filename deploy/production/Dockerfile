@@ -1,10 +1,10 @@
-# Production image: the API with its isolated browser worker, and the web app. No demo shop, no demo accounts.
+﻿# Production image: the API with its isolated browser worker, and the web app. No demo shop, no demo accounts.
 # Build from the repository root (normally through compose.yaml, which passes the build arguments).
 
 FROM node:22-bookworm-slim AS web
 WORKDIR /app/web
 COPY web/package.json web/package-lock.json ./
-RUN npm ci --no-audit --no-fund
+RUN npm config set fetch-retries 5 && npm config set fetch-retry-mintimeout 20000 && npm config set fetch-retry-maxtimeout 120000 && npm ci --no-audit --no-fund --maxsockets 5
 COPY web/ ./
 # Shown on the legal pages; fixed at build time.
 ARG NEXT_PUBLIC_LEGAL_NAME="" NEXT_PUBLIC_SUPPORT_EMAIL="" NEXT_PUBLIC_LEGAL_APPROVED=""
@@ -35,3 +35,4 @@ VOLUME ["/data", "/backups"]
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
 CMD ["/app/start.sh"]
+

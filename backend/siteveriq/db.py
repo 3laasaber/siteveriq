@@ -329,6 +329,9 @@ class Database:
         self._conn.execute("CREATE INDEX IF NOT EXISTS runs_org_created ON runs(org_id, created_at)")
         self._conn.execute("CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)")
 
+    def conn(self) -> sqlite3.Connection:
+        return self._conn
+
     @contextmanager
     def transaction(self):
         """One atomic unit across statements: BEGIN IMMEDIATE takes SQLite's write lock up front, so a

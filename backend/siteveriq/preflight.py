@@ -42,6 +42,9 @@ def problems(s: Settings) -> list[str]:
 
 
 def main() -> int:
+    if os.environ.get("SITEVERIQ_LOCAL_MODE", "").strip().lower() in ("1", "true", "yes"):
+        print("Local mode: preflight checks skipped.")
+        return 0
     found = problems(load_settings())
     for p in found:
         print(f"NOT READY: {p}", file=sys.stderr)
