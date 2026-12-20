@@ -226,8 +226,10 @@ export function Shell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (isOpen || isLanding) return;
-    if (status === "anon" && pathname === "/" && !hadSession.current) {
-      router.replace("/welcome"); // signed-out visitors to the root see the product, not a sign-in form
+    if ((status === "anon" || status === "error") && pathname === "/" && !hadSession.current) {
+      // Signed-out visitors to the root see the product, not a sign-in form. So do visitors when the API cannot be
+      // reached (a web-only deployment, or an outage): the landing works from its committed snapshot.
+      router.replace("/welcome");
     } else if (status === "anon" && !isPublic) {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     } else if (status === "authed" && isPublic) {

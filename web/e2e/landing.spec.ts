@@ -41,6 +41,20 @@ test("signed-out visitors to / see the landing page; its numbers come from the r
   await ctx.close();
 });
 
+test("with no API behind the web app (a web-only deployment), / still shows the landing from the recorded run", async ({ browser }) => {
+  const { ctx, page } = await visitor(browser);
+  // What a failed rewrite to a missing API looks like to the browser.
+  await ctx.route("**/api/**", (route) => route.fulfill({ status: 502, body: "Bad Gateway" }));
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/welcome$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Prove every bug");
+  const caught = snap.defects.filter((d: { found: boolean }) => d.found).length;
+  await expect(page.getByTestId("demo-caught")).toHaveText(`${caught}/${snap.defects.length}`);
+  await expect(page.getByTestId("timeline-step")).toHaveCount(snap.steps.length);
+  await expect(page.getByText("Cannot reach the IronEye API")).toHaveCount(0);
+  await ctx.close();
+});
+
 test("the demo timeline is keyboard operable and drives the evidence viewer", async ({ browser }) => {
   const { ctx, page } = await visitor(browser);
   await page.goto("/welcome");
