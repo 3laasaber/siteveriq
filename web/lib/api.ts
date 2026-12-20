@@ -95,6 +95,13 @@ export type ScanComparison = {
 };
 
 export type AssistantStatus = { provider: string; model: string | null; ready: boolean; local: boolean; reason: string | null };
+export type AssistantModels = {
+  choice: string | null;
+  default: string | null;
+  options: { id: string; provider: "ollama" | "anthropic" | "none"; name: string | null; bytes?: number; parameters?: string | null; compression?: string | null }[];
+  processor: { model: string; gpu_percent: number } | null;
+  status: AssistantStatus;
+};
 export type AssistantEvent =
   | { type: "start"; source: string; model: string | null; local: boolean; reason?: string | null; solution: CodeSnippet[] }
   | { type: "text"; text: string }
@@ -466,6 +473,9 @@ export const api = {
     request<ScanComparison>(`/api/runs/${encodeURIComponent(id)}/compare/${encodeURIComponent(otherId)}`),
   history: (id: string) => request<{ runs: Run[] }>(`/api/runs/${encodeURIComponent(id)}/history`),
   reportPdfUrl: (id: string, lang: string) => `/api/runs/${encodeURIComponent(id)}/report.pdf?lang=${lang === "ar" ? "ar" : "en"}`,
+  assistantModels: () => request<AssistantModels>("/api/assistant/models"),
+  chooseModel: (choice: string | null) =>
+    request<AssistantModels>("/api/assistant/models", { method: "PUT", body: JSON.stringify({ choice }) }),
   assistantStatus: () => request<AssistantStatus>("/api/assistant/status"),
   /** The answer as it is written: one JSON event per line. */
   assistantStream: async function* (body: Record<string, unknown>, signal: AbortSignal): AsyncGenerator<AssistantEvent> {

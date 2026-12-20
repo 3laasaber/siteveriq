@@ -3,6 +3,8 @@
 #   demo       http://localhost:3100   docker compose -f deploy/local/compose.yaml --profile demo up -d
 #   share      temporary public address of the DEMO only, started by windows/ironeye.ps1 after a question
 #
+# Every value below has a default, so the file works by itself. The start scripts for Windows and Linux set the
+# limits to fit the computer, and add compose.gpu.yaml when Docker can use an NVIDIA card.
 # Networks: the local AI model has no internet access at all, and the tunnel can reach the demo and nothing else.
 name: local
 
@@ -20,8 +22,8 @@ services:
       dockerfile: deploy/production/Dockerfile
     env_file: .env
     environment:
-      SITEVERIQ_PUBLIC_URL: http://localhost:3000
-      SITEVERIQ_CORS_ORIGINS: http://localhost:3000,http://127.0.0.1:3000,${REMOTE_ORIGIN:-}
+      SITEVERIQ_PUBLIC_URL: http://localhost:${IRONEYE_PORT:-3000}
+      SITEVERIQ_CORS_ORIGINS: http://localhost:${IRONEYE_PORT:-3000},http://127.0.0.1:${IRONEYE_PORT:-3000},${REMOTE_ORIGIN:-}
       SITEVERIQ_COOKIE_SECURE: "false"
       SITEVERIQ_ALLOW_SIGNUP: "true"
       SITEVERIQ_REQUIRE_VERIFIED_EMAIL: "true"
@@ -42,7 +44,7 @@ services:
       - ironeye-backups:/backups
     networks: [default, ai]
     ports:
-      - "127.0.0.1:3000:3000" # the inbox shows every email, so never open this to the network
+      - "127.0.0.1:${IRONEYE_PORT:-3000}:3000" # the inbox shows every email, so never open this to the network
     shm_size: 1gb
     restart: unless-stopped
     healthcheck:
@@ -53,7 +55,7 @@ services:
       retries: 3
     deploy:
       resources:
-        limits: { memory: 3g, cpus: "3.0" }
+        limits: { memory: 3g, cpus: "${IRONEYE_APP_CPUS:-3.0}" }
 
   # The free local AI model. No port is published, and its only network has no way out.
   ollama:
@@ -69,7 +71,7 @@ services:
     restart: unless-stopped
     deploy:
       resources:
-        limits: { memory: 4500m, cpus: "3.5" }
+        limits: { memory: "${IRONEYE_AI_MEMORY:-4500m}", cpus: "${IRONEYE_AI_CPUS:-3.5}" }
 
   # Demo mode: its own database and the built-in synthetic shop. It cannot scan anything else.
   demo:
@@ -80,8 +82,8 @@ services:
       context: ../..
       dockerfile: deploy/local/demo.Dockerfile
     environment:
-      SITEVERIQ_PUBLIC_URL: ${DEMO_PUBLIC_URL:-http://localhost:3100}
-      SITEVERIQ_CORS_ORIGINS: http://localhost:3100,http://127.0.0.1:3100,${DEMO_PUBLIC_URL:-}
+      SITEVERIQ_PUBLIC_URL: ${DEMO_PUBLIC_URL:-http://localhost:${IRONEYE_DEMO_PORT:-3100}}
+      SITEVERIQ_CORS_ORIGINS: http://localhost:${IRONEYE_DEMO_PORT:-3100},http://127.0.0.1:${IRONEYE_DEMO_PORT:-3100},${DEMO_PUBLIC_URL:-}
       SITEVERIQ_COOKIE_SECURE: ${DEMO_COOKIE_SECURE:-false}
       # Empty on this computer only. The share command always sets a password.
       SITEVERIQ_PREVIEW_PASSWORD: ${DEMO_GATE_PASSWORD:-}
@@ -94,7 +96,7 @@ services:
       - ironeye-demo-data:/data
     networks: [share, ai]
     ports:
-      - "127.0.0.1:3100:3000"
+      - "127.0.0.1:${IRONEYE_DEMO_PORT:-3100}:3000"
     shm_size: 512mb
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
@@ -104,7 +106,7 @@ services:
       retries: 3
     deploy:
       resources:
-        limits: { memory: 2g, cpus: "2.0" }
+        limits: { memory: 2g, cpus: "${IRONEYE_DEMO_CPUS:-2.0}" }
 
   # A free, temporary Cloudflare address. It shares a network with the demo only.
   tunnel:
@@ -125,11 +127,11 @@ networks:
 
 volumes:
   ironeye-data:
-    name: ironeye-data
+    name: ${IRONEYE_PREFIX:-ironeye}-data
   ironeye-backups:
-    name: ironeye-backups
+    name: ${IRONEYE_PREFIX:-ironeye}-backups
   ironeye-ollama:
-    name: ironeye-ollama
+    name: ${IRONEYE_PREFIX:-ironeye}-ollama
     external: true
   ironeye-demo-data:
-    name: ironeye-demo-data
+    name: ${IRONEYE_PREFIX:-ironeye}-demo-data

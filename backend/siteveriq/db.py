@@ -325,7 +325,7 @@ class Database:
         if "params_json" not in fcols:
             self._conn.execute("ALTER TABLE findings ADD COLUMN params_json TEXT")
         ocols = {r[1] for r in self._conn.execute("PRAGMA table_info(orgs)")}
-        for col in ("logo_file", "logo_sha256"):
+        for col in ("logo_file", "logo_sha256", "ai_model"):
             if col not in ocols:
                 self._conn.execute(f"ALTER TABLE orgs ADD COLUMN {col} TEXT")
         ucols = {r[1] for r in self._conn.execute("PRAGMA table_info(users)")}
@@ -540,7 +540,7 @@ class Database:
         return d
 
     def update_org(self, org_id: str, **fields: Any) -> None:
-        allowed = {"name", "brand_accent", "report_footer", "white_label", "logo_file", "logo_sha256"}
+        allowed = {"name", "brand_accent", "report_footer", "white_label", "logo_file", "logo_sha256", "ai_model"}
         if not fields or set(fields) - allowed:
             raise ValueError("Unsupported organization fields.")
         cols = ", ".join(f"{k}=?" for k in fields)

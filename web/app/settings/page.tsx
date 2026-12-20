@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { ApiError, api, type AIStatus } from "@/lib/api";
-import { formatTime, formatUsd } from "../ui";
+import { ApiError, api, type AIStatus, type AssistantModels } from "@/lib/api";
+import { formatNumber, formatPercent, formatTime, formatUsd } from "../ui";
 import { useSession } from "@/lib/session";
 import { checkAccent } from "@/lib/contrast";
 import { DayNightSwitch } from "@/components/DayNightSwitch";
@@ -272,6 +272,68 @@ function BrandingCard() {
   );
 }
 
+/** Which model answers in the assistant, for the whole organization. */
+function ModelCard() {
+  const { t, lang } = usePrefs();
+  const { me } = useSession();
+  const [data, setData] = useState<AssistantModels | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const isAdmin = me?.org.role === "owner" || me?.org.role === "admin";
+  useEffect(() => {
+    if (isAdmin) api.assistantModels().then(setData, () => setNote({ ok: false, text: t("apiDown") }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin]);
+  if (!isAdmin) return null;
+
+  async function choose(choice: string) {
+    setBusy(true);
+    setNote(null);
+    try {
+      setData(await api.chooseModel(choice || null));
+      setNote({ ok: true, text: t("saved") });
+    } catch (e) {
+      setNote({ ok: false, text: e instanceof ApiError ? e.message : t("apiDown") });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function label(o: AssistantModels["options"][number]): string {
+    if (o.provider === "none") return t("model.none");
+    if (o.provider === "anthropic") return `${o.name} (${t("model.paid")})`;
+    const size = o.bytes ? `${formatNumber(Math.round(o.bytes / 1e8) / 10, lang)} GB` : "";
+    return [o.name, o.parameters, o.compression, size].filter(Boolean).join(" · ");
+  }
+
+  const missing = data?.choice && !data.options.some((o) => o.id === data.choice);
+  const gpu = data?.processor?.gpu_percent;
+  return (
+    <section className="card span-12" style={{ ["--i" as string]: 6, gridColumn: "1 / -1" }} aria-labelledby="model-h" data-testid="model-card">
+      <div className="card-head">
+        <h2 id="model-h">{t("model.title")}</h2>
+        {data && <span className={`badge ${data.status.ready ? "ok" : "pending"}`}>{t(data.status.ready ? "ai.ready" : "ai.builtin")}</span>}
+      </div>
+      <p className="help">{t("model.lead")}</p>
+      {data && (
+        <div className="field">
+          <label htmlFor="model-choice">{t("ai.model")}</label>
+          <select id="model-choice" value={data.choice ?? ""} disabled={busy} onChange={(e) => choose(e.target.value)}>
+            <option value="">{t("model.default").replace("{model}", data.default ?? t("ai.builtin"))}</option>
+            {missing && <option value={data.choice!}>{data.choice!.replace("ollama:", "")} ({t("model.missing")})</option>}
+            {data.options.map((o) => <option key={o.id} value={o.id}>{label(o)}</option>)}
+          </select>
+          <p className="help" data-testid="model-processor">
+            {gpu === undefined ? t("model.idle") : gpu === 0 ? t("model.cpu") : gpu === 100 ? t("model.gpu") : t("model.mixed").replace("{n}", formatPercent(gpu, lang))}
+          </p>
+          <p className="help">{t("model.add")}</p>
+        </div>
+      )}
+      {note && <p className={note.ok ? "help" : "alert"} role={note.ok ? "status" : "alert"} data-testid="model-note">{note.text}</p>}
+    </section>
+  );
+}
+
 function AICard() {
   const { t, lang } = usePrefs();
   const { me } = useSession();
@@ -446,6 +508,7 @@ export default function SettingsPage() {
         </section>
         <AccountCard />
         <BrandingCard />
+        <ModelCard />
         <AICard />
         <DataCard />
       </div>

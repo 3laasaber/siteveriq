@@ -5,7 +5,7 @@ then scans again to show what changed. Everything runs on one computer with Dock
 
 The Python package is still called `siteveriq`, the project's first name.
 
-## Run it on Windows
+## Run it on Windows or Linux
 
 Open the `windows` folder and double-click:
 
@@ -15,9 +15,16 @@ Open the `windows` folder and double-click:
 | `Start demo` | Starts a separate copy at http://localhost:3100/demo with a synthetic shop and sample accounts |
 | `Stop IronEye` | Stops everything and keeps the data |
 | `Backup`, `Restore` | Save the data to `backups`, or bring a saved copy back |
+| `Setup IronEye` | Installs everything on a new computer |
+| `Export to new computer` | Puts data, accounts, settings, models and images in one folder for another computer |
+| `AI model` | Downloads another local model, to choose in Settings |
 | `Update IronEye` | Backs up, rebuilds from this folder and restarts |
 
-Full guide in Arabic: [deploy/local/README.md](deploy/local/README.md).
+On Linux the same commands are in one script: `bash linux/ironeye.sh start` (also `setup`, `stop`, `demo`, `backup`, `restore`, `export`, `model`, `update`, `status`).
+
+The model uses an NVIDIA card when Docker can reach one, and the processor when not.
+
+Full guide in Arabic: [deploy/local/README.md](deploy/local/README.md). Moving to another computer: [deploy/local/MOVE.md](deploy/local/MOVE.md).
 
 ## What is inside
 

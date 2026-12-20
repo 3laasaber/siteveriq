@@ -19,8 +19,8 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import solutions
-from .ai_provider import AssistantSettings, Unavailable, make_provider
+from . import audit, solutions
+from .ai_provider import AssistantSettings, Choices, Unavailable, make_provider
 from .assistant import answer_comparison, answer_question, answer_with_history
 from .comparison import compare_runs, generate_comparison_text
 from .rate_limit import RateLimiter
@@ -55,11 +55,16 @@ class ChatRequest(BaseModel):
     history: list[Turn] = Field(default_factory=list, max_length=20)
 
 
+class ModelChoice(BaseModel):
+    choice: str | None = Field(None, max_length=200)
+
+
 @dataclass
 class AssistantDeps:
     settings: Any
     db: Any
     current: Callable
+    admin: Callable
     run_for: Callable
 
 
@@ -124,17 +129,43 @@ def register_assistant_routes(app: FastAPI, d: AssistantDeps) -> None:
     app.state.assistant_provider = make_provider(conf, d.settings.ai, d.db)
     limiter = RateLimiter(requests_per_minute=12, requests_per_hour=120)
 
-    def status() -> dict:
-        provider = app.state.assistant_provider
+    choices = app.state.assistant_choices = Choices(conf, d.settings.ai, d.db)
+
+    def provider_for(p):
+        return choices.provider((d.db.get_org(p.org_id) or {}).get("ai_model"), app.state.assistant_provider)
+
+    def status(provider) -> dict:
         if provider is None:
             return {"provider": "none", "model": None, "ready": False, "local": True, "reason": "not_configured"}
         problem = provider.problem()
-        return {"provider": conf.provider, "model": provider.model, "ready": problem is None,
+        return {"provider": getattr(provider, "name", conf.provider), "model": provider.model, "ready": problem is None,
                 "local": provider.local, "reason": problem}
 
     @app.get("/api/assistant/status")
     def assistant_status(p=Depends(d.current)):
-        return status()
+        return status(provider_for(p))
+
+    def models(p) -> dict:
+        default = app.state.assistant_provider
+        return {"choice": (d.db.get_org(p.org_id) or {}).get("ai_model"),
+                "default": default.model if default else None,
+                "options": choices.options(),
+                "processor": choices.ollama.processor() if choices.ollama else None,
+                "status": status(provider_for(p))}
+
+    @app.get("/api/assistant/models")
+    def assistant_models(p=Depends(d.admin)):
+        return models(p)
+
+    @app.put("/api/assistant/models")
+    def choose_model(body: ModelChoice, p=Depends(d.admin)):
+        # Only what is installed or configured on the server: a name typed by a user never reaches the model server.
+        if body.choice and body.choice not in {o["id"] for o in choices.options()}:
+            raise HTTPException(400, "That model is not installed on this computer.")
+        d.db.update_org(p.org_id, ai_model=body.choice or None)
+        audit.log_event(audit.SETTINGS_CHANGED, org_id=p.org_id, user_id=p.user_id, resource_type="assistant",
+                        detail=f"model={body.choice or 'default'}")
+        return models(p)
 
     def prepare(req: ChatRequest, p) -> tuple[dict, dict, str]:
         """(built-in answer, details for the page, scan data for the model)"""
@@ -166,12 +197,13 @@ def register_assistant_routes(app: FastAPI, d: AssistantDeps) -> None:
 
     def answer(req: ChatRequest, p) -> Iterator[dict]:
         builtin, details, data = prepare(req, p)
-        provider, st = app.state.assistant_provider, status()
+        provider = provider_for(p)
+        st = status(provider)
 
         def events() -> Iterator[dict]:
             reason = st["reason"]
             if st["ready"]:
-                yield {"type": "start", "source": conf.provider, "model": st["model"], "local": st["local"], **details}
+                yield {"type": "start", "source": st["provider"], "model": st["model"], "local": st["local"], **details}
                 turns = [{"role": t.role, "content": clean(t.text, 400)} for t in req.history[-4:]]
                 while turns and turns[0]["role"] != "user":
                     turns.pop(0)

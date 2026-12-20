@@ -7,6 +7,7 @@ Both stream text. Claude costs money, so every answer is metered against a daily
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import threading
@@ -58,20 +59,50 @@ class AssistantSettings:
 class Ollama:
     """One answer at a time: a second one on the same CPU would make both slower."""
 
-    local = True
+    local, name = True, "ollama"
 
     def __init__(self, s: AssistantSettings):
         self.s, self.model = s, s.ollama_model
         self._one = threading.Lock()
         self._status: tuple[float, str | None] = (0.0, None)
 
+    def using(self, model: str) -> "Ollama":
+        """The same server with another model. The lock stays shared: one answer at a time for all of them."""
+        other = copy.copy(self)
+        other.model, other._status = model, (0.0, None)
+        return other
+
+    def _get(self, path: str) -> list[dict]:
+        with urllib.request.urlopen(self.s.ollama_url + path, timeout=3) as r:
+            return json.load(r).get("models") or []
+
+    def installed(self) -> list[dict]:
+        """The models on this computer. Empty when the server does not answer."""
+        try:
+            return [{"name": m["name"], "bytes": int(m.get("size") or 0),
+                     "parameters": (m.get("details") or {}).get("parameter_size"),
+                     "compression": (m.get("details") or {}).get("quantization_level")}
+                    for m in self._get("/api/tags") if m.get("name")]
+        except (OSError, ValueError):
+            return []
+
+    def processor(self) -> dict | None:
+        """Where the loaded model runs, as Ollama reports it. None while no model is loaded."""
+        try:
+            loaded = self._get("/api/ps")
+        except (OSError, ValueError):
+            return None
+        if not loaded or not loaded[0].get("size"):
+            return None
+        share = round(100 * min(1, (loaded[0].get("size_vram") or 0) / loaded[0]["size"]))
+        return {"model": loaded[0].get("name"), "gpu_percent": share}
+
     def problem(self) -> str | None:
         at, known = self._status
         if at and time.monotonic() - at < STATUS_TTL_S:
             return known
         try:
-            with urllib.request.urlopen(self.s.ollama_url + "/api/tags", timeout=3) as r:
-                names = {m.get("name") for m in json.load(r).get("models", [])}
+            names = {m.get("name") for m in self._get("/api/tags")}
             wanted = self.model if ":" in self.model else self.model + ":latest"
             found = None if wanted in names else "model_missing"
         except (OSError, ValueError):
@@ -109,7 +140,7 @@ class Ollama:
 
 
 class Claude:
-    local = False
+    local, name = False, "anthropic"
 
     def __init__(self, s: AssistantSettings, ai: AISettings, db, client_factory=None):
         self.s, self.ai, self.db, self.model = s, ai, db, ai.model
@@ -169,3 +200,31 @@ def make_provider(s: AssistantSettings, ai: AISettings, db):
     if s.provider == "anthropic":
         return Claude(s, ai, db)
     return None
+
+
+class Choices:
+    """What an organization can pick in Settings: a model installed here, Claude when the server has a key, or no model.
+
+    A choice is stored as ``ollama:NAME``, ``anthropic`` or ``none``; nothing stored means the server's default.
+    """
+
+    def __init__(self, s: AssistantSettings, ai: AISettings, db):
+        self.ollama = Ollama(s) if s.provider == "ollama" or os.environ.get("SITEVERIQ_OLLAMA_URL") else None
+        self.claude = Claude(s, ai, db) if ai.api_key_present else None
+        self._models: dict[str, Ollama] = {}
+
+    def options(self) -> list[dict]:
+        out = [{"id": f"ollama:{m['name']}", "provider": "ollama", **m} for m in self.ollama.installed()] if self.ollama else []
+        if self.claude:
+            out.append({"id": "anthropic", "provider": "anthropic", "name": self.claude.model})
+        return [*out, {"id": "none", "provider": "none", "name": None}]
+
+    def provider(self, choice: str | None, default):
+        if not choice:
+            return default
+        if choice == "anthropic" and self.claude:
+            return self.claude
+        if choice.startswith("ollama:") and self.ollama:
+            name = choice.removeprefix("ollama:")
+            return self._models.setdefault(name, self.ollama.using(name))
+        return None

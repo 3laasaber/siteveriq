@@ -402,7 +402,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
                                                    verified_admin=verified_admin), monitoring)
     app.state.monitoring = monitoring
     register_ai_routes(app, AIDeps(settings=settings, admin=admin, owner=owner, billing=billing))
-    register_assistant_routes(app, AssistantDeps(settings=settings, db=db, current=current, run_for=run_for))
+    register_assistant_routes(app, AssistantDeps(settings=settings, db=db, current=current, admin=admin, run_for=run_for))
     if settings.monitor_scheduler:
         app.state.monitor_scheduler = MonitorScheduler(monitoring)
         app.state.monitor_scheduler.start()
