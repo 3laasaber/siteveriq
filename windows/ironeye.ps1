@@ -79,7 +79,7 @@ function Set-Limits {
     $limits = @{
         IRONEYE_APP_CPUS = [Math]::Min(3, $cpus).ToString("0.0", $c)
         IRONEYE_DEMO_CPUS = [Math]::Min(2, $cpus).ToString("0.0", $c)
-        IRONEYE_AI_CPUS = [Math]::Max(1, $cpus / 2 - 0.5).ToString("0.0", $c)
+        IRONEYE_AI_CPUS = [Math]::Max(1, $cpus - 1).ToString("0.0", $c)  # whole processors: a fraction makes the model slower
         IRONEYE_AI_MEMORY = "$([int][Math]::Max(4500, $gb * 1024 * 0.6))m"
     }
     foreach ($k in $limits.Keys) { if (-not (Get-Setting $k "")) { [Environment]::SetEnvironmentVariable($k, $limits[$k]) } }
@@ -114,7 +114,12 @@ function Start-Ai {
 
 # The running model container has no internet access, so a short-lived one looks after the downloaded models.
 function Invoke-Model($action, $name) {
-    & docker run --rm -v "${Prefix}-ollama:/root/.ollama" -v "$(Join-Path $Local 'model.sh'):/model.sh:ro" --entrypoint bash ollama/ollama:latest /model.sh $action $name | Out-Host
+    # The fixed name allows one download at a time: two would write to the same files.
+    $only = @(); if ($action -eq "pull") {
+        $only = @("--name", "$Prefix-model-download")
+        if (& docker ps -q --filter "name=^$Prefix-model-download$") { Write-Host "Another window is already downloading a model. Wait for it to finish."; return $false }
+    }
+    & docker run --rm @only -v "${Prefix}-ollama:/root/.ollama" -v "$(Join-Path $Local 'model.sh'):/model.sh:ro" --entrypoint bash ollama/ollama:latest /model.sh $action $name | Out-Host
     return $LASTEXITCODE -eq 0
 }
 

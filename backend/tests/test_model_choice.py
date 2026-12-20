@@ -2,12 +2,14 @@
 
 import json
 import threading
+import time
 from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
 from siteveriq.api import create_app
+from siteveriq.assistant_api import pick_findings
 
 from .conftest import tenant_client
 
@@ -89,3 +91,24 @@ def test_it_says_where_the_model_runs(server, vram, percent):
     state["ps"] = [{"name": "gemma3:4b", "size": 4_000, "size_vram": vram}]
     got = tenant_client(app, "a@example.com").get("/api/assistant/models").json()
     assert got["processor"] == {"model": "gemma3:4b", "gpu_percent": percent}
+
+
+def test_opening_the_assistant_loads_the_model_once(server):
+    app, state = server
+    a = tenant_client(app, "a@example.com")
+    assert a.get("/api/assistant/status").json()["ready"]
+    for _ in range(100):
+        if state["asked"]:
+            break
+        time.sleep(0.02)
+    a.get("/api/assistant/status")
+    time.sleep(0.1)
+    assert state["asked"] == ["gemma3:4b"]
+
+
+def test_common_words_do_not_change_the_order_of_importance():
+    def f(severity, title):
+        return {"kind": title, "title": title, "severity": severity}
+    found = [f("medium", "Missing policy for what the site loads"), f("high", "Cart total is wrong"), f("low", "Cookie without flag")]
+    assert [x["severity"] for x in pick_findings(found, "What should I fix first, and why?")] == ["high", "medium", "low"]
+    assert pick_findings(found, "Tell me about the cookie")[0]["severity"] == "low"

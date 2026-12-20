@@ -59,7 +59,7 @@ prepare() {
   export IRONEYE_APP_CPUS IRONEYE_DEMO_CPUS IRONEYE_AI_CPUS IRONEYE_AI_MEMORY
   IRONEYE_APP_CPUS="$(setting IRONEYE_APP_CPUS "$((cpus < 3 ? cpus : 3)).0")"
   IRONEYE_DEMO_CPUS="$(setting IRONEYE_DEMO_CPUS "$((cpus < 2 ? cpus : 2)).0")"
-  IRONEYE_AI_CPUS="$(setting IRONEYE_AI_CPUS "$(awk -v c="$cpus" 'BEGIN{x=c/2-0.5; printf "%.1f", (x<1?1:x)}')")"
+  IRONEYE_AI_CPUS="$(setting IRONEYE_AI_CPUS "$((cpus > 2 ? cpus - 1 : 1)).0")" # whole processors: a fraction makes the model slower
   IRONEYE_AI_MEMORY="$(setting IRONEYE_AI_MEMORY "$(awk -v m="$mem" 'BEGIN{x=m/1048576*0.6; printf "%dm", (x<4500?4500:x)}')")"
 }
 
@@ -67,7 +67,14 @@ has_gpu() { # IRONEYE_GPU in deploy/local/.env: auto (default), on, off
   [ "$(setting IRONEYE_GPU auto)" != off ] || return 1
   docker run --rm --network none --gpus all --entrypoint nvidia-smi ollama/ollama:latest >/dev/null 2>&1
 }
-model_tool() { docker run --rm --security-opt label=disable -v "$prefix-ollama:/root/.ollama" -v "$local_dir/model.sh:/model.sh:ro" --entrypoint bash ollama/ollama:latest /model.sh "$@"; }
+model_tool() {
+  local only=()
+  if [ "$1" = pull ]; then # the fixed name allows one download at a time: two would write to the same files
+    only=(--name "$prefix-model-download")
+    if [ -n "$(docker ps -q --filter "name=^$prefix-model-download\$")" ]; then echo "Another window is already downloading a model. Wait for it to finish."; return 1; fi
+  fi
+  docker run --rm "${only[@]}" --security-opt label=disable -v "$prefix-ollama:/root/.ollama" -v "$local_dir/model.sh:/model.sh:ro" --entrypoint bash ollama/ollama:latest /model.sh "$@"
+}
 
 start_ai() { # the app works without the model, so a failed download never stops anything else
   if [ "$(setting IRONEYE_AI on)" = off ]; then say "The local AI model is switched off in deploy/local/.env."; return 0; fi

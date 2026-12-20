@@ -17,7 +17,7 @@ test("AI provider card: no key in the test environment, a free check says so, no
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
   const r = await new AxeBuilder({ page }).include("[data-testid=ai-card]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(r.violations.map((v) => v.id)).toEqual([]);
-  await page.getByTestId("lang-toggle").click();
+  await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/me/prefs") && r.request().method() === "PUT"), page.getByTestId("lang-toggle").click()]);
   await expect(card.getByTestId("ai-state")).toHaveText("غير مُعد");
   await resetPrefs(page);
 });
@@ -36,7 +36,7 @@ test("assistant model: the choice is saved, works in Arabic and returns to the d
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
   const r = await new AxeBuilder({ page }).include("[data-testid=model-card]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
   expect(r.violations.map((v) => v.id)).toEqual([]);
-  await page.getByTestId("lang-toggle").click();
+  await Promise.all([page.waitForResponse((r) => r.url().endsWith("/api/me/prefs") && r.request().method() === "PUT"), page.getByTestId("lang-toggle").click()]);
   await expect(card).toContainText("نموذج المساعد");
   await card.locator("select").selectOption("");
   await expect(card.locator("select")).toHaveValue("");

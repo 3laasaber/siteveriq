@@ -6,9 +6,11 @@ Last updated: 20 December 2026. Only results that were measured on the owner's c
 
 | Suite | Result |
 |---|---|
-| Backend, without a browser | 616 passed, 0 failed |
+| Backend, without a browser | 627 passed, 0 failed |
 | Backend, with a real browser | 12 passed, 0 failed |
-| Web interface (Playwright, with accessibility checks) | 42 passed, 0 failed |
+| Web interface (Playwright, with accessibility checks) | 43 passed, 0 failed |
+
+The last full web run had 43 passes. After it, only the direction of Arabic paragraphs in the assistant changed, and the product, AI, run and landing tests were repeated.
 
 The tests run in Linux containers. All scans were of the synthetic shop in this repository. **No external website has been scanned.**
 
@@ -25,6 +27,21 @@ The tests run in Linux containers. All scans were of the synthetic shop in this 
 | Password gate for online showing | Every page and API route answers 401 without the password |
 | Opening the Cloudflare address | **Not tested.** It needs the owner's decision |
 
+## Moving to another computer
+
+| Check | Result |
+|---|---|
+| Windows: export, then setup from the transfer folder as a new installation | Passed. Both test accounts signed in with their old passwords; every file matched its checksum and every row count was equal |
+| Windows: import over existing data | Passed. The existing data was backed up first |
+| Damaged file or unfinished folder | Refused; current data untouched |
+| Linux: setup, start, stop, status, backup, restore, export, demo | Passed on a separate Docker 28 engine in an Alpine Linux container. Setup and the daily commands ran with no internet |
+| Demo with no network at all | Passed. A new scan ran, the score went from 0 to 100 after the repair, and the pages made no outside request |
+| Choosing the AI model in Settings | Passed, in English and Arabic |
+| Falling back to the processor without a graphics card | Passed |
+| Running the model on a graphics card | **Not tested.** This computer has no usable card |
+| Installing Docker itself from Setup (winget or apt) | **Not tested.** Docker was already installed |
+| A full Linux desktop such as Ubuntu, and the Dell Precision 5550 | **Not tested** |
+
 ## Repair scenario (synthetic shop, faults put there on purpose)
 
 | | Before | After |
@@ -38,7 +55,18 @@ The tests run in Linux containers. All scans were of the synthetic shop in this 
 
 ## Local AI model
 
-Not tested yet: the download (about 3.4 GB for Ollama, then 3.3 GB for `gemma3:4b`) was still running when this was written. Until it is installed the assistant answers from fixed rules and says so; that path is tested.
+`gemma3:4b` (compressed, Q4_K_M, 3.4 GB) on the processor of this computer (i7-7700), asked about the scan of the synthetic shop:
+
+| Measure | Result |
+|---|---|
+| First words, model already loaded | 15 to 16 seconds in two questions |
+| Whole answer | 38 to 56 seconds |
+| First question after a start | Longer, because the model is read from disk. Opening the assistant page now starts loading it |
+| Memory | Up to about 4 GB while loaded; it leaves memory after 10 minutes without questions |
+| Internet access of the model container | None, checked |
+| Moving the model to another computer | Every file matched its checksum and the model was listed again |
+
+Early answers put problems in the wrong order and changed reviewed code. Both were corrected: the model now receives the problems in order of importance and is told not to write code when the page shows reviewed code. It is a small model and can still word things badly, for example calling a "high" problem "critical". The page says that AI wrote the answer and that it needs review.
 
 ## Resource use
 

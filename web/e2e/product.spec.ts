@@ -85,6 +85,8 @@ test("the assistant answers about a chosen scan and says where the answer came f
   await page.locator("#ai-q").fill("أصلح إيه الأول؟");
   await page.locator(".chat-form button[type=submit]").click();
   await expect(page.getByTestId("msg-assistant")).toContainText(/[\u0600-\u06FF]/);
+  expect(await page.getByTestId("msg-assistant").locator("p, li").evaluateAll((els) =>
+    els.filter((e) => /[\u0600-\u06FF]/.test(e.textContent ?? "") && getComputedStyle(e).direction !== "rtl").length)).toBe(0);
   await noSidewaysScroll(page);
   await axe(page);
 });

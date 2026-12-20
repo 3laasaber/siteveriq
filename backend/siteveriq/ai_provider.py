@@ -65,11 +65,12 @@ class Ollama:
         self.s, self.model = s, s.ollama_model
         self._one = threading.Lock()
         self._status: tuple[float, str | None] = (0.0, None)
+        self._warm_after = 0.0
 
     def using(self, model: str) -> "Ollama":
         """The same server with another model. The lock stays shared: one answer at a time for all of them."""
         other = copy.copy(self)
-        other.model, other._status = model, (0.0, None)
+        other.model, other._status, other._warm_after = model, (0.0, None), 0.0
         return other
 
     def _get(self, path: str) -> list[dict]:
@@ -85,6 +86,25 @@ class Ollama:
                     for m in self._get("/api/tags") if m.get("name")]
         except (OSError, ValueError):
             return []
+
+    def warm(self) -> None:
+        """Load the model in the background when someone opens the assistant, so the first answer waits less."""
+        if self._one.locked() or time.monotonic() < self._warm_after or (self.processor() or {}).get("model") == self.model:
+            return
+        self._warm_after = time.monotonic() + 60
+
+        def load() -> None:
+            # The same context size as the questions: another size would make Ollama load the model again.
+            body = json.dumps({"model": self.model, "keep_alive": self.s.keep_alive,
+                               "options": {"num_ctx": self.s.context_tokens}}).encode()
+            try:
+                urllib.request.urlopen(urllib.request.Request(
+                    self.s.ollama_url + "/api/generate", data=body,
+                    headers={"Content-Type": "application/json"}), timeout=240).close()
+            except OSError:
+                pass  # the question itself reports the problem
+
+        threading.Thread(target=load, daemon=True, name="assistant-warm").start()
 
     def processor(self) -> dict | None:
         """Where the loaded model runs, as Ollama reports it. None while no model is loaded."""

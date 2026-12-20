@@ -12,6 +12,7 @@ path="${name%%:*}"; [[ "$path" == */* ]] || path="library/$path"
 case "$1" in
   has) test -f "/root/.ollama/models/manifests/registry.ollama.ai/$path/${name##*:}" ;;
   pull)
+    export OLLAMA_NOPRUNE=1
     ollama serve >/dev/null 2>&1 &
     sleep 4
     # A download that breaks continues from where it stopped.

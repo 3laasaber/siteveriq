@@ -52,6 +52,8 @@ function inline(text: string): ReactNode[] {
         : <Fragment key={i}>{p}</Fragment>);
 }
 
+/** Arabic text stays right-to-left even when it starts with an English word such as a header name. */
+const direction = (text: string) => (/[\u0600-\u06FF]/.test(text) ? "rtl" : "ltr");
 const ITEM = /^\s*(?:[-*•]|\d+[.)])\s+/;
 
 /** A small, safe subset of Markdown. Model output becomes React text only: no HTML, links or images. */
@@ -69,12 +71,12 @@ export function RichText({ text }: { text: string }) {
             const List = /^\s*\d/.test(lines[0]) ? "ol" : "ul";
             return (
               <List key={`${i}.${j}`} start={List === "ol" ? parseInt(lines[0], 10) : undefined}>
-                {lines.map((l, k) => <li key={k} dir="auto">{inline(l.replace(ITEM, ""))}</li>)}
+                {lines.map((l, k) => <li key={k} dir={direction(l)}>{inline(l.replace(ITEM, ""))}</li>)}
               </List>
             );
           }
           return (
-            <p key={`${i}.${j}`} dir="auto">
+            <p key={`${i}.${j}`} dir={direction(lines.join(" "))}>
               {lines.map((l, k) => <Fragment key={k}>{k > 0 && <br />}{inline(l.replace(/^#{1,4}\s+/, ""))}</Fragment>)}
             </p>
           );

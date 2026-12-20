@@ -65,13 +65,14 @@ services:
       OLLAMA_NUM_PARALLEL: "1"
       OLLAMA_MAX_LOADED_MODELS: "1"
       OLLAMA_NO_CLOUD: "1"
+      OLLAMA_NOPRUNE: "1"  # never delete a model that is still downloading
     volumes:
       - ironeye-ollama:/root/.ollama
     networks: [ai]
     restart: unless-stopped
     deploy:
       resources:
-        limits: { memory: "${IRONEYE_AI_MEMORY:-4500m}", cpus: "${IRONEYE_AI_CPUS:-3.5}" }
+        limits: { memory: "${IRONEYE_AI_MEMORY:-4500m}", cpus: "${IRONEYE_AI_CPUS:-3.0}" }
 
   # Demo mode: its own database and the built-in synthetic shop. It cannot scan anything else.
   demo:
