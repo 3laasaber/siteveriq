@@ -1,5 +1,7 @@
 # IronEye — Development Roadmap
 
+> Ticked items mean code exists. They do not mean it was tested on real websites. OpenAI and Google are not supported, and "Auto Defense" only recommends. Current state: [PROJECT_STATUS.md](PROJECT_STATUS.md).
+
 ## Phase 1: Security Assessment Engine ✅ (Current)
 
 **Goal:** Turn IronEye from a functional testing tool into a security-aware platform.

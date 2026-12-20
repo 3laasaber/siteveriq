@@ -1,5 +1,7 @@
 # IronEye — Project Audit
 
+> Historical snapshot of 12 December 2026. Several statements are out of date. Current state: [PROJECT_STATUS.md](PROJECT_STATUS.md).
+
 **Date:** 2026-12-12
 **Branch:** `owl/commercial-product`
 **Backup:** `backup/pre-platform-expansion`

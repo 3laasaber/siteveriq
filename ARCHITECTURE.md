@@ -1,5 +1,7 @@
 # IronEye — Architecture
 
+Short overview. Details: [docs/architecture.md](docs/architecture.md) and [docs/testing-engine.md](docs/testing-engine.md).
+
 ## System Overview
 
 ```
@@ -43,8 +45,8 @@
 | 03 Functional Testing | `checks.py` + `checks_audit.py` + `audit.js` + `observe.js` | **Implemented** |
 | 04 Performance Intelligence | `performance_checks.py` + `performance_observe.js` | **Implemented** |
 | 05 Continuous Monitoring | `monitoring.py` + `monitoring_api.py` | **Implemented** (uptime + periodic + header drift + perf regression) |
-| 06 Auto Defense | `defense.py` | **Implemented** (20+ recommendation templates) |
-| 07 AI Security Assistant | `assistant.py` | **Implemented** (template-based chat) |
+| 06 Auto Defense | `defense.py` | **Recommendations only** (20+ templates; nothing is applied automatically) |
+| 07 AI Security Assistant | `assistant.py` | **Implemented** (Ollama or Anthropic, with fixed answers as fallback) |
 
 ## Security Assessment (Engine 02) — Checks
 
@@ -109,11 +111,11 @@ Rule-based finding correlation and severity prioritization. 5 correlation chains
 
 ## AI Security Assistant (Engine 07)
 
-Template-based chatbot on the run detail page. Answers "explain this finding", "give me a summary", and "what is X?" questions. Falls back to guided prompts for unrecognized questions. Ready for AI-enhanced free-form Q&A when a provider is configured.
+`assistant_api.py` sends the question and a short, fenced summary of one scan to a language model and streams the answer. Without a model, `assistant.py` gives fixed answers and the page says so.
 
-## AI Architecture (Provider-Agnostic)
+## AI providers
 
-Configurable via `ai_status.py`. Supports Anthropic, OpenAI, and Google as planner backends. AI is optional — all deterministic checks work without it.
+Two are supported, in `ai_provider.py`: **Ollama** (local, `gemma3:4b` by default) and **Anthropic** (paid, needs the owner's key, daily cap). OpenAI and Google are not supported. Admins choose the model in Settings. Engine 01 and Engine 06 use fixed rules, not a model, and Engine 06 changes nothing on a customer's site.
 
 ## Deployment
 

@@ -1,4 +1,6 @@
-# SiteVeriq architecture (Milestone 1 vertical slice)
+# IronEye (SiteVeriq) architecture
+
+The scan rules and their known defects are in [testing-engine.md](testing-engine.md).
 
 ```
 web (Next.js, :3000) --/api rewrite--> API (FastAPI, :8000) --JSON lines--> worker process (Playwright/Chromium)
@@ -141,6 +143,18 @@ Monitoring observes; it never changes a customer's site or DNS, and it never pro
 
   `tests/test_demo_snapshot.py` fails if a committed image no longer matches its hash.
 
+## Local deployment and the assistant
+`deploy/local/compose.yaml` runs the app (API on 127.0.0.1:8000 inside the container, Next.js on port 3000, published to
+this computer only), SQLite in a Docker volume, and Ollama on an internal network with no internet access. The demo is a
+separate service with its own database and can scan only the synthetic shop.
+
+| Part | Where |
+|---|---|
+| Model back ends, daily cap for Anthropic | `ai_provider.py` |
+| Grounded answers and the model choice per organization | `assistant_api.py` |
+| Scheduled scans, started through the same checks as a manual scan | `scheduler.py` |
+| Backup, restore and moving to another computer | `backup.py`, `deploy/local/*.sh`, `windows/`, `linux/` |
+
 ## Known limits
 - Single-node: runs execute in API threads; no external queue. SQLite only.
 - Sign-up is open unless `SITEVERIQ_ALLOW_SIGNUP=false`. A user can belong to several organizations and switch.
@@ -150,8 +164,8 @@ Monitoring observes; it never changes a customer's site or DNS, and it never pro
   run against Stripe's servers (no account is configured). Taxes, invoices and receipts are not implemented.
 - Monitoring runs in the API process (one scheduler thread per process, checks in sequence within a pass,
   claims shared through the database); a large number of monitors would need a separate worker. DNS observations are not exercised against public DNS in CI.
-- The AI provider has not been called with a real key (none is configured and spending needs owner approval).
-  The SDK is exercised over real HTTP against a local stand-in for the API.
+- Anthropic has not been called with a real key (none is configured and spending needs owner approval); the SDK is
+  exercised over real HTTP against a local stand-in. The assistant was used for real with the local Ollama model.
 - Accessibility checks are an automated subset, not a WCAG audit.
 - Identical forms (same action and field names) are exercised once per run.
 - Worker RSS reported is the Python worker process only, not Chromium child processes.

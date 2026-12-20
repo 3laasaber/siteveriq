@@ -1,6 +1,71 @@
 # IronEye: project status
 
-Last updated: 20 December 2026. Only results that were measured on the owner's computer are recorded here.
+Last updated: 20 December 2026. Results were measured on the owner's computer unless a line says otherwise. This is a
+working local product under development. It is not deployed and has no customers.
+
+## Implemented features
+
+| Feature | State |
+|---|---|
+| Accounts, organizations, roles, invitations, separate data per organization | Working, automated tests |
+| Domain ownership by DNS or file | Working, automated tests |
+| Browser scans with evidence, score, fixes, comparison and PDF, in Arabic and English | Working, tested on the synthetic shop |
+| Assistant with a local model, chosen in Settings | Working, used for real on the processor |
+| Uptime monitoring and scheduled scans | Working in tests; not observed over a long period |
+| Local Docker install, backup, restore, moving to another computer | Working, tables below |
+| Offline demo with a synthetic shop | Working |
+
+## AI provider and Ollama
+
+| Item | State |
+|---|---|
+| Ollama, `gemma3:4b` | **Integrated and used for real**, on the processor only |
+| Anthropic | Code exists and is tested against a stand-in. **Never called with a real key** |
+| OpenAI and Google | **Not supported**, although older documents said so |
+| What the model does | Words the assistant's answers. It does not find or grade problems |
+| Optional AI planner for scans | Anthropic only, off, never run for real |
+
+## Testing engine
+
+It covers function, accessibility, security configuration and speed in a real browser. Every check, limit and known
+defect is in [docs/testing-engine.md](docs/testing-engine.md). It does not test for injection, XSS or access control.
+**It submits forms with synthetic data**, so a contact form on a live site may send real messages.
+
+## Incomplete or simulated
+
+| Part | Truth |
+|---|---|
+| Payments | Simulated in an internal sandbox. Stripe's servers were never contacted |
+| "AI Security Intelligence" | Five fixed rules, no AI |
+| "Auto Defense" | Recommendations only. Nothing is applied or blocked |
+| Email | Kept in a local inbox. Real sending was never tested |
+| Known-vulnerability lookup | Partly broken (see bugs) and never checked against the real service |
+| Demo shop and landing page demo | Synthetic, with faults put there on purpose |
+| Public hosting, mobile app, Slack and webhooks | Do not exist |
+
+## Known bugs
+
+1. Server versions are never looked up for known vulnerabilities; only `X-Powered-By` is.
+2. A normal `/admin`, `/dashboard` or sign-in page can be reported as a high problem.
+3. The TLS check always uses port 443 and does its own DNS lookup outside the isolated worker.
+4. The general API rate limiter exists but is not applied to the API routes.
+5. Failed path or robots.txt probes are not mentioned in the report.
+
+## Differences from GitHub
+
+This branch contains all of `main` and of pull request 13. It does **not** contain the last 8 commits of
+`claude/m8-ironeye-reconcile` (pull request 16): the WebKit job, release gates, test plans, live-demo API and several
+fixes. A trial comparison showed conflicts, so nothing was merged.
+
+## Local setup
+
+1. Install Docker Desktop (Windows) or Docker Engine (Linux).
+2. Windows: run `windows/Start IronEye`. Linux: `bash linux/ironeye.sh start`. The first start needs internet and
+   downloads about 3.4 GB for the model.
+3. Open http://localhost:3000, create an account, and confirm it at http://localhost:3000/inbox.
+4. Optional paid model: put the key in `deploy/local/.env` only. That file is ignored by Git.
+
+Guides: [deploy/local/README.md](deploy/local/README.md) and [deploy/local/MOVE.md](deploy/local/MOVE.md).
 
 ## Tests
 
@@ -12,7 +77,11 @@ Last updated: 20 December 2026. Only results that were measured on the owner's c
 
 The last full web run had 43 passes. After it, only the direction of Arabic paragraphs in the assistant changed, and the product, AI, run and landing tests were repeated.
 
-The tests run in Linux containers. All scans were of the synthetic shop in this repository. **No external website has been scanned.**
+The tests run in Linux containers. They scan only the synthetic shop in this repository.
+CI for this branch is reported in its pull request, not here.
+
+Outside the tests, the local app holds one completed scan of a verified external domain, started from a user account and
+not by the developer. Its findings were not reviewed for accuracy and are not published.
 
 ## Checked by hand on Windows
 
