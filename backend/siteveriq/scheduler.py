@@ -156,6 +156,11 @@ def record_result(schedule_id: str, run_id: str | None, error: str | None) -> No
     _db.conn().commit()
 
 
+def started(run_id: str) -> bool:
+    """Did a schedule start this scan?"""
+    return _db.conn().execute("SELECT 1 FROM scan_schedules WHERE last_run_id = ?", (run_id,)).fetchone() is not None
+
+
 def start(run_due, every_s: float = 60.0) -> threading.Event:
     """Call ``run_due`` every minute. Schedules missed while the computer was off start once, not once per miss."""
     stop = threading.Event()

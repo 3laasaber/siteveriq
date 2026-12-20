@@ -199,18 +199,6 @@ class Runner:
                             detail=f"status={run.get('status', '?')}")
         except Exception:  # noqa: BLE001
             pass
-        # Notifications
-        try:
-            from . import notifications
-            run = self.db.get_run(ctx.run_id)
-            if run and run.get("status") == "completed":
-                findings = self.db.findings(ctx.run_id)
-                summary = _build_findings_summary(findings)
-                channels = self.db.notification_channels(ctx.org_id) if hasattr(self.db, "notification_channels") else []
-                if channels:
-                    notifications.notify_scan_complete(ctx.org_id, run, summary, channels)
-        except Exception:  # noqa: BLE001
-            pass
 
     def revoke_unauthorized(self, org_id: str) -> list[str]:
         """Stop this organization's running runs whose target is no longer verified (e.g. domain removed)."""
@@ -238,15 +226,6 @@ class Runner:
         return {"active": active, "max_concurrent": self.settings.max_concurrent_runs}
 
 
-def _build_findings_summary(findings: list[dict]) -> dict:
-    by_severity: dict[str, int] = {}
-    for f in findings:
-        sev = f.get("severity", "info")
-        by_severity[sev] = by_severity.get(sev, 0) + 1
-    total = len(findings)
-    return {"total": total, "by_severity": by_severity, "score": score(f.get("severity", "info") for f in findings)}
-
-
 def _client_ip(request: Request) -> str:
     """Peer address; behind the local Next.js proxy (loopback peer) use the first X-Forwarded-For hop."""
     peer = request.client.host if request.client else "unknown"
@@ -267,7 +246,29 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     runner = Runner(settings, db, ai_client=ai_client)
     mailer = make_mailer(settings.mail_backend, db)
     billing = Billing(db, settings, CostRates.from_env())
-    runner.on_finish = billing.after_run
+
+    def scan_finished(run_id: str) -> None:
+        billing.after_run(run_id)
+        mail_scheduled_result(run_id)
+
+    def mail_scheduled_result(run_id: str) -> None:
+        """Nobody is watching a scheduled scan, so owners and admins get its result by email."""
+        from .assistant_api import previous_run
+        from .comparison import compare_runs
+        from .mailer import scan_mail
+        run = db.get_run(run_id)
+        if not run or run["status"] not in ("completed", "failed") or not scheduler_mod.started(run_id):
+            return
+        findings, old = db.findings(run_id), previous_run(db, run["org_id"], run)
+        diff = compare_runs(db.findings(old["id"]), findings, old, run) if old else {"new": [], "resolved": []}
+        for to in db.alert_recipients(run["org_id"]):
+            try:
+                mailer.send(scan_mail(to, run, findings, diff["new"], diff["resolved"], bool(old),
+                                      f"{settings.public_url}/runs/{run_id}"))
+            except Exception as exc:  # a mail problem never affects the scan
+                log.warning("scheduled scan mail failed: %s", exc.__class__.__name__)
+
+    runner.on_finish = scan_finished
     billing.recover_after_restart()
     throttle = LoginThrottle(max_failures=10)  # per email
     ip_throttle = LoginThrottle(max_failures=50)  # per client address (shared NATs need headroom)
@@ -991,16 +992,16 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             raise HTTPException(409, "Your organization already has 20 schedules.")
         s = scheduler_mod.create_schedule(p.org_id, target, req.cron_expr, {
             "created_by": p.user_id, "authorization_confirmed_at": time.time()})
-        audit_mod.log_event(audit_mod.SETTINGS_CHANGED, org_id=p.org_id, user_id=p.user_id, resource_type="schedule",
-                            resource_id=s["id"], detail=f"created for {target}; authorization confirmed")
+        audit_mod.log_event(audit_mod.SCHEDULE_CREATED, org_id=p.org_id, user_id=p.user_id, resource_type="schedule",
+                            resource_id=s["id"], detail=f"{target}; authorization confirmed")
         return s
 
     @app.delete("/api/schedules/{schedule_id}")
     def delete_schedule(schedule_id: str, p: Principal = Depends(admin)):
         if not scheduler_mod.delete_schedule(schedule_id, p.org_id):
             raise HTTPException(404, "schedule not found")
-        audit_mod.log_event(audit_mod.SETTINGS_CHANGED, org_id=p.org_id, user_id=p.user_id, resource_type="schedule",
-                            resource_id=schedule_id, detail="deleted")
+        audit_mod.log_event(audit_mod.SCHEDULE_DELETED, org_id=p.org_id, user_id=p.user_id, resource_type="schedule",
+                            resource_id=schedule_id)
         return {"ok": True}
 
     def run_due_schedules() -> int:

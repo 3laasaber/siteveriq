@@ -303,7 +303,7 @@ class Worker:
     def probe_paths(self, base_url: str, paths: list[str]) -> dict:
         """Check which sensitive paths are accessible via HEAD requests."""
         urls = [f"{base_url.rstrip('/')}/{p}" for p in paths if p]
-        urls = [u for u in urls if self._in_scope(u)][:30]
+        urls = [u for u in urls if self._in_scope(u)][:60]
         results = self.page.evaluate(
             """async (urls) => {
                 const out = [];

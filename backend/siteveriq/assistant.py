@@ -134,7 +134,7 @@ def answer_question(question: str, context: dict, lang: str = "en") -> dict:
         tmpl = TEMPLATES["summary"][l]
         answer = tmpl.format(
             total=len(findings),
-            high=by_sev.get("high", 0),
+            high=by_sev.get("high", 0) + by_sev.get("critical", 0),
             medium=by_sev.get("medium", 0),
             low=by_sev.get("low", 0),
         )

@@ -162,6 +162,31 @@ def test_due_schedule_starts_a_scan_and_records_refusals(settings):
     assert actions.count("scan.started") == 1
 
 
+def test_scheduled_scan_mails_its_result_and_a_manual_one_does_not(app, owner):
+    old, new = make_run(app, owner, [HSTS, CSP]), make_run(app, owner, [HSTS])
+    run = app.state.db.get_run(new)
+    app.state.runner.on_finish(new)
+    outbox = lambda: [m for m in app.state.db.outbox() if m["kind"] == "scan"]  # noqa: E731
+    assert outbox() == []
+    conn = app.state.db.conn()
+    conn.execute("INSERT INTO scan_schedules (id, org_id, domain, cron_expr, next_run, created_at, updated_at, last_run_id)"
+                 " VALUES ('s', ?, 'x', 'every 1d', 9e9, 0, 0, ?)", (run["org_id"], new))
+    app.state.runner.on_finish(new)
+    (mail,) = outbox()
+    assert "0 new, 1 resolved" in mail["body"] and "1 تم حلها" in mail["body"] and f"/runs/{new}" in mail["body"]
+    assert old not in mail["body"]
+
+
+def test_every_sensitive_path_is_probed():
+    import inspect
+    import re
+
+    from siteveriq import security_checks
+    from siteveriq.worker import main
+    cap = int(re.search(r"_in_scope\(u\)\]\[:(\d+)\]", inspect.getsource(main)).group(1))
+    assert len(security_checks.SENSITIVE_PATHS) <= cap
+
+
 def test_demo_controls_exist_only_in_demo_mode(app, owner, settings, shop_url):
     assert owner.get("/api/demo").json() == {"enabled": False}
     assert owner.post("/api/demo/shop", json={"fixed": True}).status_code == 404
