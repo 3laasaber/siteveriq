@@ -1,0 +1,8 @@
+# Added by the start scripts when Docker can use an NVIDIA card. Ollama keeps on the processor what does not fit the card.
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - { driver: nvidia, count: all, capabilities: [gpu] }

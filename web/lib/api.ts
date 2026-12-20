@@ -1,0 +1,560 @@
+export type Usage = Record<string, unknown> & {
+  steps?: number;
+  ai_cost_usd?: number;
+  skipped?: { url?: string; form?: string; reason: string }[];
+};
+
+export type Run = {
+  id: string;
+  target_url: string;
+  origin: string;
+  planner: "heuristic" | "ai";
+  status: "queued" | "running" | "completed" | "cancelled" | "failed";
+  stop_reason: string | null;
+  error: string | null;
+  max_steps: number;
+  max_seconds: number;
+  max_ai_cost_usd: number;
+  usage: Usage;
+  created_at: number;
+  started_at: number | null;
+  finished_at: number | null;
+  cancel_requested: boolean;
+};
+
+export type Finding = {
+  fingerprint: string;
+  kind: string;
+  severity: "critical" | "high" | "medium" | "low" | "info";
+  title: string;
+  detail: string;
+  url: string | null;
+  step_idx: number | null;
+  evidence: Record<string, unknown>;
+  occurrences: number;
+  /** Reviewed fix code for this kind of problem. */
+  code?: CodeSnippet[];
+  /** Server-rendered text per language (same parameters, one catalogue). Absent for legacy findings. */
+  text?: Partial<Record<"en" | "ar", { title: string; detail: string; why?: string; fix?: string }>>;
+};
+
+export type Step = {
+  idx: number;
+  action: Record<string, unknown>;
+  planner: string;
+  rationale: string;
+  outcome: {
+    ok: boolean;
+    error: string | null;
+    passed_checks: string[];
+    new_findings: number;
+    candidate_id: string;
+    kind: string;
+    title?: string;
+  };
+  url: string | null;
+  status_code: number | null;
+  screenshot: string | null;
+  /** SHA-256 of the screenshot, recorded when it was captured. */
+  screenshot_sha256?: string | null;
+  duration_ms: number;
+};
+
+export type RunEvent = { seq: number; at: number; level: string; message: string; data: Record<string, unknown> };
+export type CodeSnippet = {
+  technology: string;
+  language: string;
+  code: string;
+};
+
+export type DefenseRec = {
+  id: string;
+  priority: number;
+  severity: string;
+  effort: "quick" | "moderate" | "significant";
+  impact: "high" | "medium" | "low";
+  text: Partial<Record<"en" | "ar", { title: string; detail: string }>>;
+  finding_kind: string;
+  snippets?: CodeSnippet[];
+};
+
+export type Engine = "functional" | "security" | "performance";
+export type EngineScores = Record<Engine | "overall", number>;
+
+export type ComparedFinding = Pick<Finding, "fingerprint" | "kind" | "severity" | "title" | "text">;
+export type ScanComparison = {
+  old_run: { id: string; created_at: number };
+  new_run: { id: string; created_at: number };
+  summary: { new_issues: number; resolved_issues: number; persisted_issues: number };
+  score_change: Record<Engine | "overall", { old: number; new: number; delta: number }>;
+  new_issues: number;
+  resolved_issues: number;
+  new_findings: ComparedFinding[];
+  resolved_findings: ComparedFinding[];
+  persisted_findings: ComparedFinding[];
+};
+
+export type AssistantStatus = { provider: string; model: string | null; ready: boolean; local: boolean; reason: string | null };
+export type AssistantModels = {
+  choice: string | null;
+  default: string | null;
+  options: { id: string; provider: "ollama" | "anthropic" | "none"; name: string | null; bytes?: number; parameters?: string | null; compression?: string | null }[];
+  processor: { model: string; gpu_percent: number } | null;
+  status: AssistantStatus;
+};
+export type AssistantEvent =
+  | { type: "start"; source: string; model: string | null; local: boolean; reason?: string | null; solution: CodeSnippet[] }
+  | { type: "text"; text: string }
+  | { type: "ping" }
+  | { type: "done"; interrupted?: boolean; reason?: string };
+
+export type DemoState = { enabled: false } | { enabled: true; shop_url: string; fixed: boolean };
+
+export type Dashboard = {
+  completed_runs: number;
+  sites: {
+    target: string; run_id: string; scanned_at: number; previous_run_id: string | null;
+    score: number | null; previous_score: number | null; engine_scores: EngineScores; open: number; resolved: number;
+    urgent: (ComparedFinding & { engine: Engine })[];
+    history: { run_id: string; at: number; score: number | null }[];
+  }[];
+  severity_breakdown: Partial<SeverityCounts>;
+  resolved: number;
+  pages_observed: number;
+  checks: { links: number; blocked: number };
+  demo: boolean;
+};
+
+export function findingEngine(f: Finding): Engine {
+  const e = (f.evidence as Record<string, unknown>)?.engine;
+  if (e === "security") return "security";
+  if (e === "performance") return "performance";
+  return "functional";
+}
+
+export type RunDetail = Run & {
+  steps: Step[]; findings: Finding[]; events: RunEvent[];
+  /** 100 minus fixed points per problem; null unless the run finished and saw a page. */
+  score: number | null;
+  engine_scores: EngineScores;
+  score_points: Record<"high" | "medium" | "low" | "info", number>;
+};
+
+/** Public price list entry (GET /api/public/plans). */
+export type PublicPlan = {
+  code: string; kind: "trial" | "plan" | "pack"; price_cents: number; runs: number; period_days: number;
+  max_steps: number; max_seconds: number; monitoring_domains: number; ai_budget_usd: number;
+};
+
+export type ApiConfig = {
+  ai: { provider: string; model: string; configured: boolean; missing: string[] };
+  limits: { max_steps: number; max_seconds: number; max_ai_cost_usd: number; max_active_runs_per_org?: number };
+  dev_outbox?: boolean;
+};
+
+export type ServerPrefs = {
+  lang: "en" | "ar";
+  palette: "owl" | "ironeye" | "forest" | "standard" | "enterprise";
+  appearance: "system" | "light" | "dark" | "oled";
+  accentLight: string | null;
+  accentDark: string | null;
+  motion: "system" | "reduce";
+};
+
+export type Org = {
+  id: string;
+  name: string;
+  role: "owner" | "admin" | "member";
+  brand_accent: string | null;
+  report_footer: string;
+  white_label: boolean;
+  logo: string | null;
+};
+
+export type Me = {
+  user: { email: string; display_name: string; email_verified: boolean };
+  org: Org;
+  orgs: { id: string; name: string; role: Org["role"] }[];
+  prefs: ServerPrefs | null;
+};
+export type Member = {
+  user_id: string;
+  email: string;
+  display_name: string;
+  role: Org["role"];
+  joined_at: number;
+  email_verified: boolean;
+};
+export type Invitation = { id: string; email: string; role: "admin" | "member"; created_at: number; expires_at: number; accept_url?: string };
+
+export type SeverityCounts = { critical?: number; high: number; medium: number; low: number; info: number };
+export type Overview = {
+  status_counts: Record<string, number>;
+  totals: { runs: number; steps: number; browser_seconds: number; ai_cost_usd: number; ai_calls: number; links_checked: number; blocked_requests: number };
+  findings_by_severity: SeverityCounts;
+  recent: { id: string; target_url: string; status: Run["status"]; planner: string; created_at: number; stop_reason: string | null; steps: number; ai_cost_usd: number; findings: SeverityCounts }[];
+};
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public code?: string) {
+    super(message);
+  }
+}
+
+export type Entitlement = {
+  plan: string;
+  status: "trialing" | "active" | "canceled" | "expired";
+  live: boolean;
+  period_start: number;
+  period_end: number;
+  runs_quota: number;
+  runs_used: number;
+  runs_left: number;
+  credit_runs_left: number;
+  ai_budget_usd: number;
+  ai_spent_usd: number;
+  ai_left_usd: number;
+  max_steps: number;
+  max_seconds: number;
+  monitoring_domains: number;
+};
+export type Quote = {
+  code: string;
+  kind: "plan" | "pack";
+  price_usd: number;
+  runs: number;
+  ai_budget_usd: number;
+  period_days: number;
+  max_steps: number;
+  max_seconds: number;
+  monitoring_domains: number;
+  estimated_cost_usd: number;
+  per_run_cost_usd: number;
+  cost_basis: "measured" | "worst_case";
+  measured_runs: number;
+  target_margin: number;
+  minimum_price_usd: number;
+  margin_ok: boolean;
+  worst_case_cost_usd: number;
+  margin_ok_worst_case: boolean;
+  cost_breakdown: { runs_usd: number; ai_budget_usd: number; email_usd: number; monitoring_usd: number; payment_fee_usd: number };
+  recurring_cost_per_30d_usd?: number;
+  covers_days_at_margin?: number | null;
+};
+export type Payment = {
+  id: string;
+  item: string;
+  amount_cents: number;
+  currency: string;
+  provider: string;
+  status: "open" | "paid" | "failed" | "refunded";
+  refunded_cents: number | null;
+  created_at: number;
+  completed_at: number | null;
+  refunded_at: number | null;
+};
+
+export type Domain = {
+  id: string;
+  hostname: string;
+  status: "pending" | "verified" | "expired";
+  method: "dns" | "http" | null;
+  created_at: number;
+  verified_at: number | null;
+  proof_expires_at: number | null;
+  last_checked_at: number | null;
+  last_result: string | null;
+  approved_local_fixture: boolean;
+  instructions: { dns: { type: "TXT"; name: string; value: string }; http: { url: string; body: string } };
+};
+
+export type MonitorStatus = "pending" | "up" | "degraded" | "down" | "paused" | "unverified" | "over_limit";
+export type Severity3 = "info" | "warning" | "critical";
+
+export interface MonitorSummary {
+  id: string;
+  domain: string;
+  interval_min: number;
+  enabled: boolean;
+  status: MonitorStatus;
+  created_at: number;
+  last_check_at: number | null;
+  next_check_at: number;
+  open_alerts: number;
+  worst: Severity3 | null;
+  open_recommendations: number;
+  response_ms: number | null;
+  http_status: number | null;
+  tls_not_after: number | null;
+}
+
+export interface MonitorAlert {
+  id: string;
+  key: string;
+  severity: Severity3;
+  params: Record<string, unknown>;
+  opened_at: number;
+  last_seen_at: number;
+  resolved_at: number | null;
+}
+
+export type RecStatus = "proposed" | "approved" | "dismissed" | "verified" | "rolled_back";
+
+export interface Recommendation {
+  id: string;
+  key: string;
+  status: RecStatus;
+  created_at: number;
+  updated_at: number;
+  proposal: { change?: string; rollback?: string; note?: string };
+  events: {
+    action: string;
+    from_status: RecStatus | null;
+    to_status: RecStatus;
+    actor_user_id: string | null;
+    actor_name: string | null;
+    note: string | null;
+    at: number;
+  }[];
+}
+
+export interface MonitorDetail {
+  monitor: MonitorSummary & { baseline: Record<string, string[]> | null };
+  checks: { at: number; status: MonitorStatus; http_status: number | null; response_ms: number | null; trigger: string }[];
+  latest: {
+    at: number;
+    http: { url: string; status: number | null; response_ms: number | null; headers: Record<string, string>; error: string | null;
+      tls: { not_after?: number; issuer?: string; version?: string; error?: string } | null };
+    dns: Record<string, string[]> | null;
+    issues: { key: string; severity: Severity3; params: Record<string, unknown> }[];
+  } | null;
+  alerts: MonitorAlert[];
+  recommendations: Recommendation[];
+  actions: Record<string, RecStatus[]>;
+}
+
+export interface AIStatus {
+  provider: string;
+  model: string;
+  effort: string;
+  efforts: string[];
+  configured: boolean;
+  missing: string[];
+  key_source: "environment" | "file" | "none";
+  price_in_per_mtok: number | null;
+  price_out_per_mtok: number | null;
+  max_output_tokens: number;
+  max_ai_cost_per_run_usd: number;
+  plan_ai_budget_usd: number;
+  plan_ai_left_usd: number;
+  last_check: { ok: boolean; reason: string; message: string; at: number; display_name?: string } | null;
+}
+
+export type RecAction = "approve" | "dismiss" | "reopen" | "rollback";
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    ...init,
+    credentials: "same-origin",
+    // The API refuses state-changing requests without this header (CSRF defence in depth).
+    headers: { "Content-Type": "application/json", "X-Requested-With": "siteveriq", ...(init?.headers ?? {}) },
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    let message = `HTTP ${res.status}`;
+    let code: string | undefined;
+    try {
+      const body = await res.json();
+      const d = body.detail;
+      message = typeof d === "string" ? d : d?.message ? `${d.message} ${(d.missing ?? []).join("; ")}`.trim() : JSON.stringify(d);
+      code = typeof d === "object" && d && typeof d.code === "string" ? d.code : undefined;
+    } catch {
+      /* keep status text */
+    }
+    throw new ApiError(res.status, message, code);
+  }
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  authOptions: () => request<{ signup: boolean }>("/api/auth/options"),
+  me: () => request<Me>("/api/auth/me"),
+  login: (email: string, password: string) =>
+    request<Me>("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
+  register: (body: { email: string; password: string; display_name: string; org_name: string }) =>
+    request<Me>("/api/auth/register", { method: "POST", body: JSON.stringify(body) }),
+  logout: () => request<{ ok: boolean }>("/api/auth/logout", { method: "POST" }),
+  savePrefs: (prefs: ServerPrefs) =>
+    request<{ prefs: ServerPrefs; stored: boolean }>("/api/me/prefs", { method: "PUT", body: JSON.stringify(prefs) }),
+  updateOrg: (body: Partial<Pick<Org, "name" | "brand_accent" | "report_footer" | "white_label">> & { clear_brand_accent?: boolean }) =>
+    request<Org>("/api/org", { method: "PUT", body: JSON.stringify(body) }),
+  uploadLogo: (file: Blob) =>
+    request<Org>("/api/org/logo", { method: "PUT", body: file, headers: { "Content-Type": "application/octet-stream" } }),
+  deleteLogo: () => request<Org>("/api/org/logo", { method: "DELETE" }),
+  logoUrl: (version: string) => `/api/org/logo?v=${encodeURIComponent(version)}`,
+  reportHtmlUrl: (id: string, lang: string) => `/api/runs/${encodeURIComponent(id)}/report.html?lang=${lang === "ar" ? "ar" : "en"}`,
+  config: () => request<ApiConfig>("/api/config"),
+  verifyEmail: (token: string) => request<{ verified: boolean }>("/api/auth/verify-email", { method: "POST", body: JSON.stringify({ token }) }),
+  resendVerification: () => request<{ sent: boolean }>("/api/auth/resend-verification", { method: "POST" }),
+  requestReset: (email: string) => request<{ accepted: boolean }>("/api/auth/password-reset", { method: "POST", body: JSON.stringify({ email }) }),
+  confirmReset: (token: string, password: string) =>
+    request<{ reset: boolean }>("/api/auth/password-reset/confirm", { method: "POST", body: JSON.stringify({ token, password }) }),
+  switchOrg: (org_id: string) => request<Me>("/api/auth/switch-org", { method: "POST", body: JSON.stringify({ org_id }) }),
+  createOrg: (name: string) => request<Me>("/api/orgs", { method: "POST", body: JSON.stringify({ name }) }),
+  members: () => request<{ members: Member[]; invitations: Invitation[] }>("/api/org/members"),
+  invite: (email: string, role: "admin" | "member") =>
+    request<Invitation>("/api/org/invitations", { method: "POST", body: JSON.stringify({ email, role }) }),
+  revokeInvite: (id: string) => request<{ revoked: boolean }>(`/api/org/invitations/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  setRole: (userId: string, role: Org["role"]) =>
+    request<{ members: Member[] }>(`/api/org/members/${encodeURIComponent(userId)}`, { method: "PUT", body: JSON.stringify({ role }) }),
+  removeMember: (userId: string) => request<{ removed: boolean; left: boolean }>(`/api/org/members/${encodeURIComponent(userId)}`, { method: "DELETE" }),
+  lookupInvite: (token: string) =>
+    request<{ org_name: string; email: string; role: string; account_exists: boolean }>("/api/invitations/lookup", { method: "POST", body: JSON.stringify({ token }) }),
+  acceptInvite: (body: { token: string; display_name?: string; password?: string }) =>
+    request<Me>("/api/invitations/accept", { method: "POST", body: JSON.stringify(body) }),
+  billing: () =>
+    request<{ entitlement: Entitlement; catalogue: Quote[]; payments: Payment[]; provider: string; test_mode: boolean }>("/api/billing"),
+  checkout: (item: string) =>
+    request<{ payment: Payment; checkout_url: string }>("/api/billing/checkout", { method: "POST", body: JSON.stringify({ item }) }),
+  payment: (id: string) => request<Payment>(`/api/billing/payments/${encodeURIComponent(id)}`),
+  sandboxComplete: (id: string, outcome: "succeed" | "decline") =>
+    request<{ payment: Payment; entitlement: Entitlement }>(`/api/billing/sandbox/${encodeURIComponent(id)}/complete`, {
+      method: "POST",
+      body: JSON.stringify({ outcome }),
+    }),
+  refund: (id: string) =>
+    request<{ payment: Payment; entitlement: Entitlement }>(`/api/billing/payments/${encodeURIComponent(id)}/refund`, { method: "POST" }),
+  domains: () => request<{ domains: Domain[]; required: boolean }>("/api/domains"),
+  addDomain: (domain: string) => request<Domain>("/api/domains", { method: "POST", body: JSON.stringify({ domain }) }),
+  verifyDomain: (id: string, method: "dns" | "http") =>
+    request<Domain>(`/api/domains/${encodeURIComponent(id)}/verify`, { method: "POST", body: JSON.stringify({ method }) }),
+  deleteDomain: (id: string) => request<{ deleted: boolean }>(`/api/domains/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  monitors: () =>
+    request<{ monitors: MonitorSummary[]; allowed: number; used: number; intervals: number[]; verified_domains: string[] }>("/api/monitors"),
+  addMonitor: (domain: string, interval_min: number) =>
+    request<MonitorDetail>("/api/monitors", { method: "POST", body: JSON.stringify({ domain, interval_min }) }),
+  monitor: (id: string) => request<MonitorDetail>(`/api/monitors/${encodeURIComponent(id)}`),
+  updateMonitor: (id: string, body: { enabled?: boolean; interval_min?: number }) =>
+    request<MonitorDetail>(`/api/monitors/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(body) }),
+  deleteMonitor: async (id: string) => {
+    const res = await fetch(`/api/monitors/${encodeURIComponent(id)}`, {
+      method: "DELETE", credentials: "same-origin", headers: { "X-Requested-With": "siteveriq" },
+    });
+    if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);
+  },
+  checkMonitor: (id: string) => request<MonitorDetail>(`/api/monitors/${encodeURIComponent(id)}/check`, { method: "POST" }),
+  acceptBaseline: (id: string) => request<MonitorDetail>(`/api/monitors/${encodeURIComponent(id)}/baseline`, { method: "POST" }),
+  recAction: (id: string, action: RecAction, note?: string) =>
+    request<MonitorDetail>(`/api/recommendations/${encodeURIComponent(id)}/${action}`, {
+      method: "POST",
+      body: JSON.stringify({ note: note || null }),
+    }),
+  outbox: (to: string) =>
+    request<{ messages: { subject: string; body: string; kind: string; created_at: number }[] }>(
+      `/api/dev/outbox?to=${encodeURIComponent(to)}`,
+    ),
+  publicPlans: () => request<{ plans: PublicPlan[]; currency: string; test_mode: boolean }>("/api/public/plans"),
+  exportUrl: "/api/org/export",
+  deleteAccount: (password: string) =>
+    request<{ deleted: boolean }>("/api/me/delete", { method: "POST", body: JSON.stringify({ password }) }),
+  health: () => request<{ status: string; version: string; demo_inbox?: boolean; fixture_only?: boolean }>("/api/health"),
+  aiStatus: () => request<AIStatus>("/api/ai/status"),
+  aiCheck: () => request<AIStatus>("/api/ai/check", { method: "POST" }),
+  overview: () => request<Overview>("/api/overview"),
+  runs: () => request<{ runs: Run[] }>("/api/runs"),
+  run: (id: string) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}`),
+  create: (body: Record<string, unknown>) => request<Run>("/api/runs", { method: "POST", body: JSON.stringify(body) }),
+  cancel: (id: string) => request<Run>(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+  artifactUrl: (id: string, name: string) => `/api/runs/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(name)}`,
+  reportUrl: (id: string) => `/api/runs/${encodeURIComponent(id)}/report.json`,
+  defense: (id: string) => request<{ recommendations: DefenseRec[]; count: number }>(`/api/runs/${encodeURIComponent(id)}/defense`),
+  intelligence: (id: string) => request<{ correlations: unknown[]; prioritized_order: string[]; summary: { text: Record<string, string>; stats: Record<string, unknown> } }>(`/api/runs/${encodeURIComponent(id)}/intelligence`),
+  compare: (id: string, otherId: string) =>
+    request<ScanComparison>(`/api/runs/${encodeURIComponent(id)}/compare/${encodeURIComponent(otherId)}`),
+  history: (id: string) => request<{ runs: Run[] }>(`/api/runs/${encodeURIComponent(id)}/history`),
+  reportPdfUrl: (id: string, lang: string) => `/api/runs/${encodeURIComponent(id)}/report.pdf?lang=${lang === "ar" ? "ar" : "en"}`,
+  assistantModels: () => request<AssistantModels>("/api/assistant/models"),
+  chooseModel: (choice: string | null) =>
+    request<AssistantModels>("/api/assistant/models", { method: "PUT", body: JSON.stringify({ choice }) }),
+  assistantStatus: () => request<AssistantStatus>("/api/assistant/status"),
+  /** The answer as it is written: one JSON event per line. */
+  assistantStream: async function* (body: Record<string, unknown>, signal: AbortSignal): AsyncGenerator<AssistantEvent> {
+    const res = await fetch("/api/assistant/stream", {
+      method: "POST", credentials: "same-origin", signal, body: JSON.stringify(body),
+      headers: { "Content-Type": "application/json", "X-Requested-With": "siteveriq" },
+    });
+    if (!res.ok || !res.body) throw new ApiError(res.status, `HTTP ${res.status}`);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let rest = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      rest += decoder.decode(value, { stream: !done });
+      const lines = rest.split("\n");
+      rest = lines.pop() ?? "";
+      for (const line of lines) if (line.trim()) yield JSON.parse(line) as AssistantEvent;
+      if (done) return;
+    }
+  },
+  dashboard: () => request<Dashboard>("/api/dashboard"),
+  demo: () => request<DemoState>("/api/demo"),
+  setDemoShop: (fixed: boolean) => request<DemoState>("/api/demo/shop", { method: "POST", body: JSON.stringify({ fixed }) }),
+  monitorTimeline: (mid: string) => request<{
+    monitor_id: string; domain: string; total_alerts: number; open_alerts: number;
+    events: { type: string; at: number; key?: string; severity?: string; status?: string; by?: string; note?: string; trigger?: string; response_ms?: number; http_status?: number; params?: Record<string, unknown> }[];
+  }>(`/api/monitors/${encodeURIComponent(mid)}/timeline`),
+  vulnerabilities: (runId: string) => request<{
+    technologies: { name: string; version: string; ecosystem: string; source: string }[];
+    vulnerabilities: { technology: string; ecosystem: string; count: number; vulnerabilities: { id: string; cve: string | null; summary: string; severity: string; cvss_score: number | null; references: string[] }[] }[];
+    total_vulns: number; high_count: number; medium_count: number; low_count: number;
+  }>(`/api/runs/${encodeURIComponent(runId)}/vulnerabilities`),
+
+  // Phase 4: Schedules
+  schedules: () => request<{ schedules: Schedule[] }>("/api/schedules"),
+  createSchedule: (body: { domain: string; cron_expr: string; authorization_confirmed: boolean }) =>
+    request<Schedule>("/api/schedules", { method: "POST", body: JSON.stringify(body) }),
+  deleteSchedule: async (id: string) => {
+    const res = await fetch(`/api/schedules/${encodeURIComponent(id)}`, {
+      method: "DELETE", credentials: "same-origin", headers: { "X-Requested-With": "siteveriq" },
+    });
+    if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);
+  },
+
+  // Phase 4: Audit log
+  auditLog: (params?: { action?: string; limit?: number; offset?: number }) => {
+    const qs = new URLSearchParams();
+    if (params?.action) qs.set("action", params.action);
+    if (params?.limit) qs.set("limit", String(params.limit));
+    if (params?.offset) qs.set("offset", String(params.offset));
+    return request<{ events: AuditEvent[]; count: number }>(`/api/audit?${qs}`);
+  },
+
+  // Phase 4: Queue status
+  queueStatus: () => request<{ active: number; max_concurrent: number; org_active: number; max_per_org: number }>("/api/queue"),
+};
+
+export type Schedule = {
+  id: string;
+  org_id: string;
+  domain: string;
+  cron_expr: string;
+  next_run: number;
+  enabled: boolean;
+  created_at: number;
+  last_run_id: string | null;
+  /** Why the last firing did not start a scan. */
+  last_error: string | null;
+};
+
+export type AuditEvent = {
+  id: string;
+  ts: number;
+  action: string;
+  user_id: string | null;
+  resource_type: string | null;
+  resource_id: string | null;
+  detail: string | null;
+  ip: string | null;
+};
+
+export const ACTIVE = new Set(["queued", "running"]);

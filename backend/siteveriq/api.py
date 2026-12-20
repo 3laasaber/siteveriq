@@ -1,0 +1,1188 @@
+"""HTTP API for SiteVeriq: accounts, tenant-scoped runs, evidence and reports."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import html
+import logging
+import ipaddress
+import re
+import sqlite3
+import threading
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+from datetime import datetime, timezone
+from typing import Literal
+from urllib.parse import urlsplit
+
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from pydantic import BaseModel, Field
+
+from . import __version__
+from .auth import (
+    AuthError,
+    LoginThrottle,
+    burn_password_check,
+    check_password_policy,
+    clean_name,
+    hash_password,
+    new_session_token,
+    normalize_email,
+    token_hash,
+    verify_password,
+)
+from .budget import BudgetError, BudgetLimits
+from .config import Settings, load_settings
+from .db import TERMINAL, Database
+from .orchestrator import RunContext
+from .privacy_api import PrivacyDeps, register_privacy_routes
+from .prefs import DEFAULT_PREFS, PrefsError, validate_brand_accent, validate_prefs
+from . import domains as dom
+from . import images, solutions
+from .comparison import engine_scores
+from .accounts_api import Deps, register_account_routes
+from .billing import CostRates
+from .billing_api import Billing, BillingDeps, register_billing_routes
+from .assistant_api import AssistantDeps, register_assistant_routes
+from .ai_status import AIDeps, register_ai_routes
+from .monitoring_api import MonitoringDeps, MonitorScheduler, Monitoring, register_monitoring_routes
+from .mailer import make_mailer
+from .score import POINTS, run_score, score
+from .scope import ScopeError, validate_target
+from .brand import BRAND
+
+log = logging.getLogger(__name__)
+
+ARTIFACT_NAME = re.compile(r"^(step|focus|mobile)-\d{3}\.jpg$")
+RUN_ID = re.compile(r"^[0-9a-f]{32}$")
+OBJ_ID = RUN_ID
+SESSION_COOKIE = "sv_session"
+CSRF_HEADER, CSRF_VALUE = "x-requested-with", "siteveriq"
+UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
+
+
+class RunRequest(BaseModel):
+    target_url: str = Field(max_length=2048)
+    planner: Literal["heuristic", "ai"] = "heuristic"
+    max_steps: int = 20
+    max_seconds: int = 180
+    max_ai_cost_usd: float = 0.0
+    authorization_confirmed: bool = Field(
+        description="Caller confirms they own or are authorized to test the target."
+    )
+
+
+class ScheduleRequest(BaseModel):
+    domain: str = Field(min_length=3, max_length=2048)  # a host name or a full address
+    cron_expr: Literal["every 1h", "every 6h", "every 12h", "every 24h", "every 7d"] = "every 24h"
+    authorization_confirmed: bool = False
+
+
+class DemoShopRequest(BaseModel):
+    fixed: bool
+
+
+class RegisterRequest(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=256)
+    display_name: str = Field(max_length=80)
+    org_name: str = Field(max_length=80)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=256)
+
+
+class OrgUpdate(BaseModel):
+    name: str | None = Field(default=None, max_length=80)
+    brand_accent: str | None = Field(default=None, max_length=7)
+    clear_brand_accent: bool = False
+    report_footer: str | None = Field(default=None, max_length=200)
+    white_label: bool | None = None
+
+
+class DomainRequest(BaseModel):
+    domain: str = Field(max_length=300)
+
+
+class VerifyRequest(BaseModel):
+    method: Literal["dns", "http"]
+
+
+DOMAIN_CHECK_INTERVAL_S = 10.0
+
+
+@dataclass(frozen=True)
+class Principal:
+    user_id: str
+    org_id: str
+    role: str
+    email: str
+    display_name: str
+    org_name: str
+    email_verified: bool = True
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role in ("owner", "admin")
+
+
+class Runner:
+    MAX_RETRIES = 2
+    RETRY_DELAY_S = 5.0
+
+    def __init__(self, settings: Settings, db: Database, ai_client=None):
+        self.settings = settings
+        self.db = db
+        self.ai_client = ai_client
+        self.pool = ThreadPoolExecutor(max_workers=settings.max_concurrent_runs, thread_name_prefix="run")
+        self.active: dict[str, RunContext] = {}
+        self.lock = threading.Lock()
+        self.on_finish = None  # called with the run id after every run (billing refunds)
+
+    def submit(self, ctx: RunContext) -> None:
+        with self.lock:
+            self.active[ctx.run_id] = ctx
+
+        def job():
+            try:
+                if self.db.cancel_requested(ctx.run_id):
+                    self.db.update_run(ctx.run_id, status="cancelled", stop_reason="cancelled")
+                    return
+                reason = ctx.authorize() if ctx.authorize else None
+                if reason:
+                    self.db.add_event(ctx.run_id, "warning", "Run not started: ownership is no longer verified.",
+                                      {"reason": reason})
+                    self.db.update_run(ctx.run_id, status="cancelled", stop_reason="authorization_revoked",
+                                       finished_at=time.time())
+                    return
+                self._run_with_retry(ctx)
+            finally:
+                with self.lock:
+                    self.active.pop(ctx.run_id, None)
+                self._on_complete(ctx)
+
+        self.pool.submit(job)
+
+    def _run_with_retry(self, ctx: RunContext) -> None:
+        from .worker_client import WorkerError
+        for attempt in range(1, self.MAX_RETRIES + 1):
+            try:
+                ctx.run()
+                return
+            except WorkerError as exc:
+                if attempt >= self.MAX_RETRIES:
+                    raise
+                ctx.event("warning", f"Worker failed (attempt {attempt}/{self.MAX_RETRIES}), retrying",
+                          error=str(exc))
+                time.sleep(self.RETRY_DELAY_S * attempt)
+
+    def _on_complete(self, ctx: RunContext) -> None:
+        if self.on_finish is not None:
+            try:
+                self.on_finish(ctx.run_id)
+            except Exception:  # noqa: BLE001
+                pass
+        # Audit log
+        try:
+            from . import audit
+            run = self.db.get_run(ctx.run_id)
+            audit.log_event(audit.SCAN_COMPLETED, org_id=ctx.org_id,
+                            resource_type="scan", resource_id=ctx.run_id,
+                            detail=f"status={run.get('status', '?')}")
+        except Exception:  # noqa: BLE001
+            pass
+
+    def revoke_unauthorized(self, org_id: str) -> list[str]:
+        """Stop this organization's running runs whose target is no longer verified (e.g. domain removed)."""
+        with self.lock:
+            ctxs = [c for c in self.active.values() if c.org_id == org_id and c.authorize is not None]
+        stopped = []
+        for c in ctxs:
+            reason = c.authorize()
+            if reason:
+                c.revoke(reason)
+                stopped.append(c.run_id)
+        return stopped
+
+    def cancel(self, run_id: str) -> bool:
+        ok = self.db.request_cancel(run_id)
+        with self.lock:
+            ctx = self.active.get(run_id)
+        if ok and ctx is not None:
+            ctx.kill_worker()  # stop immediately, even mid-command
+        return ok
+
+    def queue_status(self) -> dict:
+        with self.lock:
+            active = len(self.active)
+        return {"active": active, "max_concurrent": self.settings.max_concurrent_runs}
+
+
+def _client_ip(request: Request) -> str:
+    """Peer address; behind the local Next.js proxy (loopback peer) use the first X-Forwarded-For hop."""
+    peer = request.client.host if request.client else "unknown"
+    try:
+        loopback = ipaddress.ip_address(peer).is_loopback
+    except ValueError:
+        loopback = False
+    if loopback:
+        fwd = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+        if fwd:
+            return fwd
+    return peer
+
+
+def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
+    settings = settings or load_settings()
+    db = Database(settings.data_dir / "siteveriq.sqlite3")
+    runner = Runner(settings, db, ai_client=ai_client)
+    mailer = make_mailer(settings.mail_backend, db)
+    billing = Billing(db, settings, CostRates.from_env())
+
+    def scan_finished(run_id: str) -> None:
+        billing.after_run(run_id)
+        mail_scheduled_result(run_id)
+
+    def mail_scheduled_result(run_id: str) -> None:
+        """Nobody is watching a scheduled scan, so owners and admins get its result by email."""
+        from .assistant_api import previous_run
+        from .comparison import compare_runs
+        from .mailer import scan_mail
+        run = db.get_run(run_id)
+        if not run or run["status"] not in ("completed", "failed") or not scheduler_mod.started(run_id):
+            return
+        findings, old = db.findings(run_id), previous_run(db, run["org_id"], run)
+        diff = compare_runs(db.findings(old["id"]), findings, old, run) if old else {"new": [], "resolved": []}
+        for to in db.alert_recipients(run["org_id"]):
+            try:
+                mailer.send(scan_mail(to, run, findings, diff["new"], diff["resolved"], bool(old),
+                                      f"{settings.public_url}/runs/{run_id}"))
+            except Exception as exc:  # a mail problem never affects the scan
+                log.warning("scheduled scan mail failed: %s", exc.__class__.__name__)
+
+    runner.on_finish = scan_finished
+    billing.recover_after_restart()
+    throttle = LoginThrottle(max_failures=10)  # per email
+    ip_throttle = LoginThrottle(max_failures=50)  # per client address (shared NATs need headroom)
+    from .rate_limit import RateLimiter
+    api_limiter = RateLimiter(requests_per_minute=60, requests_per_hour=600)
+    # Initialize Phase 4 modules
+    from . import audit as audit_mod, scheduler as scheduler_mod
+    audit_mod.init(db)
+    scheduler_mod.init(db)
+    app = FastAPI(title=f"{BRAND} API", version=__version__)
+    app.state.settings, app.state.db, app.state.runner, app.state.throttle = settings, db, runner, (throttle, ip_throttle)
+    app.state.api_limiter = api_limiter
+    # Verification checks are replaceable in tests (no real DNS in CI).
+    app.state.check_dns, app.state.check_http = dom.check_dns, dom.check_http
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
+        allow_headers=["Content-Type", "X-Requested-With"],
+    )
+
+    @app.exception_handler(json.JSONDecodeError)
+    async def invalid_json(request: Request, exc: json.JSONDecodeError):
+        return JSONResponse({"detail": "The request body must be valid JSON."}, status_code=400)
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        # CSRF defence in depth (cookie is also SameSite=Lax): state-changing requests must carry a custom
+        # header (cross-site pages cannot add it without a CORS preflight we refuse) and, when the browser
+        # states an origin, it must be one we serve.
+        # Provider webhooks are authenticated by their signature, not by cookies, so the CSRF checks do not apply.
+        if (request.method in UNSAFE and request.url.path.startswith("/api/")
+                and not request.url.path.startswith("/api/billing/webhook/")):
+            origin = request.headers.get("origin")
+            if request.headers.get(CSRF_HEADER, "").lower() != CSRF_VALUE:
+                return JSONResponse({"detail": "Missing request header."}, status_code=403)
+            if origin and origin not in settings.cors_origins:
+                return JSONResponse({"detail": "Origin not allowed."}, status_code=403)
+            if request.headers.get("sec-fetch-site") == "cross-site":
+                return JSONResponse({"detail": "Cross-site request refused."}, status_code=403)
+        resp = await call_next(request)
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["X-Frame-Options"] = "DENY"
+        resp.headers["Referrer-Policy"] = "no-referrer"
+        resp.headers["Cache-Control"] = resp.headers.get("Cache-Control", "no-store")
+        resp.headers.setdefault("Content-Security-Policy", "default-src 'none'; img-src 'self'; frame-ancestors 'none'")
+        return resp
+
+    def current(request: Request) -> Principal:
+        token = request.cookies.get(SESSION_COOKIE)
+        s = db.session(token_hash(token)) if token and len(token) <= 128 else None
+        if not s:
+            raise HTTPException(401, "Sign in required.")
+        return Principal(s["user_id"], s["org_id"], s["role"], s["email"], s["display_name"], s["org_name"],
+                         s["email_verified_at"] is not None)
+
+    def optional_current(request: Request) -> Principal | None:
+        try:
+            return current(request)
+        except HTTPException:
+            return None
+
+    def verified(p: Principal = Depends(current)) -> Principal:
+        if settings.require_verified_email and not p.email_verified:
+            raise HTTPException(403, {"message": "Confirm your email address first. We sent you a link.",
+                                      "code": "email_not_verified"})
+        return p
+
+    def verified_admin(p: Principal = Depends(verified)) -> Principal:
+        return admin(p)
+
+    def owner(p: Principal = Depends(current)) -> Principal:
+        if p.role != "owner":
+            raise HTTPException(403, "Only organization owners can do this.")
+        return p
+
+    def clear_session(request: Request) -> None:
+        token = request.cookies.get(SESSION_COOKIE)
+        if token and len(token) <= 128:
+            db.delete_session(token_hash(token))
+
+    def admin(p: Principal = Depends(current)) -> Principal:
+        if not p.is_admin:
+            raise HTTPException(403, "Only organization owners and admins can change this.")
+        return p
+
+    def run_for(run_id: str, p: Principal) -> dict:
+        """The only way handlers reach a run: unknown and other-tenant runs are indistinguishable (404)."""
+        run = db.get_run_for_org(run_id, p.org_id) if RUN_ID.match(run_id) else None
+        if not run:
+            raise HTTPException(404, "Run not found.")
+        return run
+
+    def set_session(resp: Response, user_id: str, org_id: str) -> None:
+        token, digest = new_session_token()
+        db.create_session(digest, user_id, org_id, settings.session_ttl_s)
+        resp.set_cookie(SESSION_COOKIE, token, max_age=int(settings.session_ttl_s), httponly=True,
+                        secure=settings.cookie_secure, samesite="lax", path="/")
+
+    def me_for(user_id: str, org_id: str) -> dict:
+        user = db.get_user(user_id) or {}
+        m = db.membership(user_id, org_id) or {}
+        return me_payload(Principal(user_id, org_id, m.get("role", "member"), user.get("email", ""),
+                                    user.get("display_name", ""), "", user.get("email_verified_at") is not None))
+
+    def me_payload(p: Principal) -> dict:
+        org = db.get_org(p.org_id) or {}
+        return {
+            "user": {"email": p.email, "display_name": p.display_name, "email_verified": p.email_verified},
+            "orgs": [{"id": m["org_id"], "name": m["name"], "role": m["role"]} for m in db.memberships_of(p.user_id)],
+            "org": {"id": p.org_id, "name": org.get("name", p.org_name), "role": p.role,
+                    "brand_accent": org.get("brand_accent"), "report_footer": org.get("report_footer", ""),
+                    "white_label": org.get("white_label", False),
+                    "logo": (org.get("logo_sha256") or "")[:16] or None},
+            "prefs": db.get_prefs(p.user_id),
+        }
+
+    register_account_routes(app, Deps(
+        db=db, settings=settings, mailer=mailer, current=current, optional_current=optional_current, admin=admin,
+        verified_admin=verified_admin, set_session=set_session, clear_session=clear_session, me_for=me_for,
+        client_ip=_client_ip,
+    ))
+
+    register_billing_routes(app, BillingDeps(db=db, settings=settings, current=current, admin=admin,
+                                             verified_admin=verified_admin, owner=owner), billing)
+    app.state.billing = billing
+    monitoring = Monitoring(db, settings, billing, mailer)
+    register_monitoring_routes(app, MonitoringDeps(db=db, settings=settings, current=current, admin=admin,
+                                                   verified_admin=verified_admin), monitoring)
+    app.state.monitoring = monitoring
+    register_ai_routes(app, AIDeps(settings=settings, admin=admin, owner=owner, billing=billing))
+    register_assistant_routes(app, AssistantDeps(settings=settings, db=db, current=current, admin=admin, run_for=run_for))
+    if settings.monitor_scheduler:
+        app.state.monitor_scheduler = MonitorScheduler(monitoring)
+        app.state.monitor_scheduler.start()
+
+    register_privacy_routes(app, PrivacyDeps(db=db, settings=settings, current=current, owner=owner,
+                                             rates=billing.rates))
+
+    # ---------- public ----------
+    @app.get("/api/health")
+    def health():
+        return {"status": "ok", "version": __version__,
+                "demo_inbox": settings.dev_outbox and settings.mail_backend == "outbox",
+                "fixture_only": settings.fixture_only, "signup": settings.allow_signup,
+                "ai": settings.ai.provider != "none"}
+
+    @app.get("/api/auth/options")
+    def auth_options():
+        return {"signup": settings.allow_signup}
+
+    # ---------- accounts ----------
+    @app.post("/api/auth/register", status_code=201)
+    def register(req: RegisterRequest, response: Response):
+        if not settings.allow_signup:
+            raise HTTPException(403, "Sign-up is closed. Ask an organization owner for access.")
+        try:
+            email = normalize_email(req.email)
+            check_password_policy(req.password)
+            display = clean_name(req.display_name, "Name")
+            org_name = clean_name(req.org_name, "Organization name")
+        except AuthError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        try:
+            ids = db.create_account(email=email, password_hash=hash_password(req.password),
+                                    display_name=display, org_name=org_name)
+        except sqlite3.IntegrityError as exc:
+            raise HTTPException(409, "An account with this email already exists. Sign in instead.") from exc
+        set_session(response, ids["user_id"], ids["org_id"])
+        try:
+            app.state.send_verification(ids["user_id"], email)
+        except HTTPException:
+            pass  # the account exists; the user can ask for another email from the app
+        return me_for(ids["user_id"], ids["org_id"])
+
+    @app.post("/api/auth/login")
+    def login(req: LoginRequest, request: Request, response: Response):
+        try:
+            email = normalize_email(req.email)
+        except AuthError:
+            email = (req.email or "").strip().lower()[:254]
+        keys = (f"email:{email}", f"ip:{_client_ip(request)}")
+        if throttle.blocked(keys[0]) or ip_throttle.blocked(keys[1]):
+            raise HTTPException(429, "Too many sign-in attempts. Wait 15 minutes and try again.")
+        user = db.user_by_email(email)
+        if user is None:
+            burn_password_check(req.password)
+            ok = False
+        else:
+            ok = verify_password(req.password, user["password_hash"])
+        membership = db.primary_membership(user["id"]) if ok and user else None
+        if not ok or not membership:
+            throttle.failure(keys[0])
+            ip_throttle.failure(keys[1])
+            if user and (m := db.primary_membership(user["id"])):
+                audit_mod.log_event("user.login_failed", org_id=m["org_id"], user_id=user["id"], ip=_client_ip(request))
+            raise HTTPException(401, "Email or password is incorrect.")
+        throttle.success(keys[0])
+        set_session(response, user["id"], membership["org_id"])
+        audit_mod.log_event(audit_mod.USER_LOGIN, org_id=membership["org_id"], user_id=user["id"], ip=_client_ip(request))
+        return me_for(user["id"], membership["org_id"])
+
+    @app.post("/api/auth/logout")
+    def logout(request: Request, response: Response):
+        token = request.cookies.get(SESSION_COOKIE)
+        if token and len(token) <= 128:
+            db.delete_session(token_hash(token))
+        response.delete_cookie(SESSION_COOKIE, path="/", secure=settings.cookie_secure, httponly=True,
+                               samesite="lax")
+        return {"ok": True}
+
+    @app.get("/api/auth/me")
+    def me(p: Principal = Depends(current)):
+        return me_payload(p)
+
+    @app.get("/api/me/prefs")
+    def get_prefs(p: Principal = Depends(current)):
+        return {"prefs": db.get_prefs(p.user_id) or DEFAULT_PREFS, "stored": db.get_prefs(p.user_id) is not None}
+
+    @app.put("/api/me/prefs")
+    def put_prefs(body: dict, p: Principal = Depends(current)):
+        try:
+            prefs = validate_prefs(body)
+        except PrefsError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        db.set_prefs(p.user_id, prefs)
+        return {"prefs": prefs, "stored": True}
+
+    @app.get("/api/org")
+    def get_org(p: Principal = Depends(current)):
+        return me_payload(p)["org"]
+
+    @app.put("/api/org")
+    def update_org(body: OrgUpdate, p: Principal = Depends(admin)):
+        fields: dict = {}
+        try:
+            if body.name is not None:
+                fields["name"] = clean_name(body.name, "Organization name")
+            if body.clear_brand_accent:
+                fields["brand_accent"] = None
+            elif body.brand_accent is not None:
+                fields["brand_accent"] = validate_brand_accent(body.brand_accent.lower())
+            if body.report_footer is not None:
+                footer = " ".join(body.report_footer.split())
+                if any(ord(ch) < 32 for ch in footer):
+                    raise AuthError("Report footer contains control characters.")
+                fields["report_footer"] = footer
+            if body.white_label is not None:
+                fields["white_label"] = int(body.white_label)
+        except (AuthError, PrefsError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if fields:
+            db.update_org(p.org_id, **fields)
+        return me_payload(p)["org"]
+
+    # ---------- organization logo ----------
+    logo_dir = settings.data_dir / "logos"
+
+    def logo_path(org: dict) -> Path | None:
+        name = org.get("logo_file") or ""
+        # Stored names are generated here from the org id and the sniffed type; re-checked before use.
+        if not re.fullmatch(r"[0-9a-f]{32}\.(png|jpeg|webp)", name):
+            return None
+        path = logo_dir / name
+        return path if path.is_file() else None
+
+    @app.put("/api/org/logo")
+    async def upload_logo(request: Request, p: Principal = Depends(admin)):
+        data = bytearray()
+        async for chunk in request.stream():
+            data.extend(chunk)
+            if len(data) > images.MAX_BYTES:
+                raise HTTPException(413, f"The logo must be at most {images.MAX_BYTES // 1024} KB.")
+        try:
+            info = images.identify(bytes(data))
+        except images.ImageError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        logo_dir.mkdir(parents=True, exist_ok=True)
+        org = db.get_org(p.org_id) or {}
+        old = logo_path(org)
+        name = f"{p.org_id}.{info.kind}"
+        tmp = logo_dir / f".{name}.tmp"
+        tmp.write_bytes(bytes(data))
+        tmp.replace(logo_dir / name)
+        if old and old.name != name:
+            old.unlink(missing_ok=True)
+        db.update_org(p.org_id, logo_file=name, logo_sha256=hashlib.sha256(bytes(data)).hexdigest())
+        return me_payload(p)["org"] | {"logo_size": [info.width, info.height]}
+
+    @app.get("/api/org/logo")
+    def get_logo(p: Principal = Depends(current)):
+        org = db.get_org(p.org_id) or {}
+        path = logo_path(org)
+        if not path:
+            raise HTTPException(404, "No logo.")
+        kind = path.suffix[1:]
+        return FileResponse(path, media_type=f"image/{kind}", headers={
+            "Cache-Control": "private, max-age=3600", "Content-Disposition": "inline",
+            "Content-Security-Policy": "default-src 'none'; sandbox"})
+
+    @app.delete("/api/org/logo")
+    def delete_logo(p: Principal = Depends(admin)):
+        org = db.get_org(p.org_id) or {}
+        path = logo_path(org)
+        if path:
+            path.unlink(missing_ok=True)
+        db.update_org(p.org_id, logo_file=None, logo_sha256=None)
+        return me_payload(p)["org"]
+
+    # ---------- runs (always scoped to the caller's organization) ----------
+    # ---------- domains (ownership verification) ----------
+    def domain_view(d: dict) -> dict:
+        out = {k: d[k] for k in ("id", "hostname", "status", "method", "created_at", "verified_at",
+                                 "last_checked_at", "last_result", "proof_expires_at")}
+        if d["status"] == "verified" and (d["proof_expires_at"] or 0) <= time.time():
+            out["status"] = "expired"  # the proof must be checked again before runs or monitors use it
+        out["instructions"] = dom.instructions(d["hostname"], d["token"], settings)
+        out["approved_local_fixture"] = dom.fixture_port(d["hostname"], settings) is not None
+        return out
+
+    def domain_for(domain_id: str, p: Principal) -> dict:
+        d = db.get_domain(p.org_id, domain_id) if OBJ_ID.match(domain_id) else None
+        if not d:
+            raise HTTPException(404, "Domain not found.")
+        return d
+
+    @app.get("/api/domains")
+    def list_domains(p: Principal = Depends(current)):
+        return {"domains": [domain_view(d) for d in db.list_domains(p.org_id)],
+                "required": settings.require_domain_verification}
+
+    @app.post("/api/domains", status_code=201)
+    def add_domain(req: DomainRequest, p: Principal = Depends(verified_admin)):
+        try:
+            host = dom.normalize_domain(req.domain, settings)
+        except dom.DomainError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if len(db.list_domains(p.org_id)) >= 50:
+            raise HTTPException(429, "Your organization has reached the domain limit.")
+        try:
+            d = db.add_domain(p.org_id, host, dom.new_token(), p.user_id)
+        except ValueError as exc:
+            raise HTTPException(409, f"{host} is already in your list.") from exc
+        return domain_view(d)
+
+    @app.post("/api/domains/{domain_id}/verify")
+    def verify_domain(domain_id: str, req: VerifyRequest, p: Principal = Depends(verified_admin)):
+        d = domain_for(domain_id, p)
+        # Verified domains can be re-checked: a pass renews the proof, a failure revokes it.
+        if d["last_checked_at"] and time.time() - d["last_checked_at"] < DOMAIN_CHECK_INTERVAL_S:
+            raise HTTPException(429, "Please wait a few seconds before checking again.")
+        if req.method == "dns" and settings.fixture_only:
+            raise HTTPException(409, "DNS lookups are turned off in this preview. Use the HTTP file method.")
+        if req.method == "dns":
+            result = app.state.check_dns(d["hostname"], d["token"])
+        else:
+            result = app.state.check_http(d["hostname"], d["token"], settings)
+        db.record_domain_check(p.org_id, domain_id, result.ok, req.method, result.detail, settings.domain_proof_ttl_s)
+        if not result.ok:
+            runner.revoke_unauthorized(p.org_id)
+        audit_mod.log_event(audit_mod.DOMAIN_VERIFIED if result.ok else "domain.verification_failed", org_id=p.org_id,
+                            user_id=p.user_id, resource_type="domain", resource_id=domain_id,
+                            detail=f"{d['hostname']} ({req.method})")
+        return domain_view(domain_for(domain_id, p))
+
+    @app.delete("/api/domains/{domain_id}")
+    def delete_domain(domain_id: str, p: Principal = Depends(admin)):
+        d = domain_for(domain_id, p)
+        db.delete_domain(p.org_id, domain_id)
+        # Monitoring stops for hosts that no remaining verified domain covers.
+        remaining = db.verified_hostnames(p.org_id)
+        for m in db.monitors_for_domain(p.org_id, d["hostname"]):
+            if not dom.covers(remaining, m["domain"]):
+                db.delete_monitor(p.org_id, m["id"])
+        stopped = runner.revoke_unauthorized(p.org_id)
+        return {"deleted": True, "stopped_runs": stopped}
+
+    @app.get("/api/config")
+    def config(p: Principal = Depends(current)):
+        ai = settings.ai
+        return {
+            "ai": {"provider": ai.provider, "model": ai.model, "configured": ai.configured, "missing": ai.missing,
+                   "price_in_per_mtok": ai.price_in_per_mtok, "price_out_per_mtok": ai.price_out_per_mtok},
+            "limits": {"max_steps": settings.max_steps_cap, "max_seconds": settings.max_seconds_cap,
+                       "max_ai_cost_usd": settings.max_ai_cost_cap_usd,
+                       "max_concurrent_runs": settings.max_concurrent_runs,
+                       "max_active_runs_per_org": settings.max_active_runs_per_org},
+            "allowed_private_targets": settings.allowed_private_targets,
+            "dev_outbox": settings.dev_outbox and settings.mail_backend == "outbox",
+        }
+
+    def not_verified(host: str) -> dict:
+        return {"message": f"Verify that your organization owns {host} before testing it (Settings → Domains).",
+                "code": "domain_not_verified", "host": host}
+
+    @app.post("/api/runs", status_code=201)
+    def create_run(req: RunRequest, p: Principal = Depends(verified)):
+        return start_run(req, p.org_id, p.user_id)
+
+    def start_run(req: RunRequest, org_id: str, user_id: str, via: str = "manual") -> dict:
+        """Every scan starts here, by hand or on a schedule, and passes the same ownership, scope and plan checks."""
+        if not req.authorization_confirmed:
+            raise HTTPException(400, "You must confirm you own or are authorized to test this website.")
+        if req.planner == "ai" and not settings.ai.configured:
+            raise HTTPException(409, {"message": "AI planner is not configured.", "missing": settings.ai.missing})
+        # Capacity first: cheap, and it avoids resolving targets for requests that cannot run.
+        if db.count_active(org_id) >= settings.max_active_runs_per_org:
+            raise HTTPException(429, "Your organization already has the maximum number of active runs.")
+        if db.count_active() >= settings.max_concurrent_runs + settings.max_queued_runs:
+            raise HTTPException(429, "Too many active runs. Try again later.")
+        # Ownership before any network work: an unverified hostname is never resolved or contacted.
+        host = (urlsplit(req.target_url.strip()).hostname or "").rstrip(".").lower()
+        if settings.fixture_only and dom.fixture_port(host, settings) is None:
+            raise HTTPException(400, "This preview only reaches its built-in demo shop; other sites are not contacted.")
+        must_verify = settings.require_domain_verification and dom.fixture_port(host, settings) is None
+        resolvable_name = bool(host) and not dom.is_ip(host) and not dom.is_local_name(host)
+        if must_verify and resolvable_name and not dom.covers(db.verified_hostnames(org_id), host):
+            raise HTTPException(403, not_verified(host))
+        try:
+            limits = BudgetLimits.validated(req.max_steps, req.max_seconds, req.max_ai_cost_usd, settings)
+            target = validate_target(req.target_url, settings)
+        except (BudgetError, ScopeError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+        if must_verify and not target.private_allowed and not dom.covers(db.verified_hostnames(org_id), target.host):
+            raise HTTPException(403, not_verified(target.host))  # e.g. a public IP literal: never verifiable
+        if req.planner == "ai" and limits.max_ai_cost_usd <= 0:
+            raise HTTPException(400, "AI planner needs max_ai_cost_usd > 0.")
+        # Entitlement check and charge commit together (BEGIN IMMEDIATE): concurrent requests, in this process
+        # or another, cannot both spend the last run or the same AI budget.
+        with db.transaction():
+            source = billing.reserve_run(org_id, limits.max_steps, limits.max_seconds, limits.max_ai_cost_usd)
+            run_id = db.create_run(org_id=org_id, created_by=user_id, target_url=target.url,
+                                   origin=target.origin, planner=req.planner, limits=limits)
+            db.add_charge(run_id, org_id, source, limits.max_ai_cost_usd)
+        db.add_event(run_id, "info", "Run accepted", {
+            "origin": target.origin, "resolved": list(target.addresses), "approved_local_fixture": target.private_allowed,
+        })
+        ctx = RunContext(run_id, target, limits, req.planner, settings, db, ai_client=runner.ai_client)
+        ctx.org_id = org_id
+        if must_verify and not target.private_allowed:
+            run_host = target.host
+
+            def authorize() -> str | None:
+                if dom.covers(db.verified_hostnames(org_id), run_host):
+                    return None
+                return f"{run_host} is no longer verified for this organization (removed, re-check failed or expired)."
+
+            ctx.authorize = authorize
+        audit_mod.log_event(audit_mod.SCAN_STARTED, org_id=org_id, user_id=user_id, resource_type="scan",
+                            resource_id=run_id, detail=f"{target.origin}; {via}; authorization confirmed")
+        runner.submit(ctx)
+        return db.get_run_for_org(run_id, org_id)
+
+    @app.get("/api/overview")
+    def overview(p: Principal = Depends(current)):
+        return db.overview(p.org_id)
+
+    @app.get("/api/runs")
+    def list_runs(p: Principal = Depends(current)):
+        return {"runs": db.list_runs(p.org_id)}
+
+    @app.get("/api/runs/{run_id}")
+    def get_run(run_id: str, p: Principal = Depends(current)):
+        run = run_for(run_id, p)
+        findings = db.findings(run_id)
+        for f in findings:
+            f["code"] = solutions.for_kind(f["kind"])
+        return {**run, "engine_scores": engine_scores(findings), "steps": db.steps(run_id), "findings": findings, "events": db.events(run_id),
+                "score": run_score(run, (f["severity"] for f in findings)), "score_points": POINTS}
+
+    @app.post("/api/runs/{run_id}/cancel")
+    def cancel_run(run_id: str, p: Principal = Depends(current)):
+        run = run_for(run_id, p)
+        if run["status"] in TERMINAL:
+            raise HTTPException(409, f"Run already {run['status']}.")
+        runner.cancel(run_id)
+        return db.get_run_for_org(run_id, p.org_id)
+
+    def artifact_integrity(run_id: str, steps: list[dict], findings: list[dict]) -> list[dict]:
+        recorded = {s["screenshot"]: s["screenshot_sha256"] for s in steps if s.get("screenshot")}
+        for f in findings:  # close-ups and phone pictures carry their own hash
+            spot = f["evidence"].get("spot") or {}
+            if spot.get("sha256"):
+                recorded[spot["shot"]] = spot["sha256"]
+        out = []
+        art_dir = settings.data_dir / "artifacts" / run_id
+        for name, digest in recorded.items():
+            path = art_dir / name
+            actual = hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
+            out.append({"name": name, "sha256_recorded": digest, "sha256_current": actual, "intact": actual == digest})
+        return out
+
+    @app.get("/api/runs/{run_id}/report.json")
+    def report(run_id: str, p: Principal = Depends(current)):
+        run = run_for(run_id, p)
+        steps, findings = db.steps(run_id), db.findings(run_id)
+        org = db.get_org(p.org_id) or {}
+        body = {
+            "schema": "siteveriq.report.v1",
+            "generator": None if org.get("white_label") else f"siteveriq {__version__}",
+            "organization": {"name": org.get("name"), "brand_accent": org.get("brand_accent"),
+                             "report_footer": org.get("report_footer", "")},
+            "run": run,
+            "score": {"value": run_score(run, (f["severity"] for f in findings)), "points_per_problem": POINTS,
+                      "note": "100 minus the points of each different problem found in this run; not a certification."},
+            "findings": findings,
+            "steps": steps,
+            "events": db.events(run_id),
+            "artifacts": artifact_integrity(run_id, steps, findings),
+            "notes": [
+                "Findings are derived deterministically from browser observations; each carries its evidence.",
+                "Speed values are one lab load from our machine, without third-party files; visitors' times differ.",
+                "Accessibility checks are an automated subset (WCAG 1.1.1, 1.3.1, 1.4.3, 1.4.4, 2.4.2, 3.1.1, 4.1.2), not a full audit.",
+            ],
+        }
+        return JSONResponse(body, headers={"Content-Disposition": f'attachment; filename="siteveriq-{run_id}.json"'})
+
+    @app.get("/api/runs/{run_id}/report.html")
+    def report_html(run_id: str, lang: Literal["en", "ar"] = "en", p: Principal = Depends(current)):
+        run = run_for(run_id, p)
+        org = db.get_org(p.org_id) or {}
+        steps, findings = db.steps(run_id), db.findings(run_id)
+        doc = render_report(run, findings, steps, artifact_integrity(run_id, steps, findings), org, lang)
+        return HTMLResponse(doc, headers={
+            "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; "
+                                       "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+            "Content-Disposition": f'inline; filename="siteveriq-{run_id}.html"',
+        })
+
+    @app.get("/api/runs/{run_id}/defense")
+    def defense(run_id: str, p: Principal = Depends(current)):
+        run_for(run_id, p)
+        from siteveriq.defense import generate_recommendations
+        from siteveriq.remediation import get_snippets
+        findings = db.findings(run_id)
+        recs = generate_recommendations(findings)
+        for rec in recs:
+            rec["snippets"] = get_snippets(rec["id"])
+        return {"recommendations": recs, "count": len(recs)}
+
+    @app.get("/api/runs/{run_id}/intelligence")
+    def intelligence(run_id: str, p: Principal = Depends(current)):
+        run_for(run_id, p)
+        from siteveriq.intelligence import correlate_findings, prioritize_findings, generate_executive_summary
+        findings = db.findings(run_id)
+        correlations = correlate_findings(findings)
+        prioritized = prioritize_findings(findings)
+        summary = generate_executive_summary(findings, correlations)
+        return {
+            "correlations": correlations,
+            "prioritized_order": [f["fingerprint"] for f in prioritized],
+            "summary": summary,
+        }
+
+    def client_report(run: dict, p: Principal, lang: str, embed: bool) -> str:
+        from .assistant_api import previous_run
+        from .comparison import compare_runs
+        from .defense import generate_recommendations
+        from .intelligence import correlate_findings
+        from .report_pdf import generate_report_html
+        findings = db.findings(run["id"])
+        old = previous_run(db, p.org_id, run)
+        return generate_report_html(
+            run, findings, defense_recs=generate_recommendations(findings), correlations=correlate_findings(findings),
+            lang=lang, artifact_base_url=f"/api/runs/{run['id']}/artifacts",
+            artifact_dir=settings.data_dir / "artifacts" / run["id"] if embed else None,
+            comparison=compare_runs(db.findings(old["id"]), findings, old, run) if old else None,
+            org=db.get_org(p.org_id), demo=settings.fixture_only)
+
+    @app.get("/api/runs/{run_id}/report-pro.html")
+    def report_professional(run_id: str, lang: Literal["en", "ar"] = "en", p: Principal = Depends(current)):
+        doc = client_report(run_for(run_id, p), p, lang, embed=False)
+        return HTMLResponse(doc, headers={
+            "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src data:; "
+                                       "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+            "Content-Disposition": f'inline; filename="ironeye-{run_id}.html"',
+        })
+
+    @app.get("/api/runs/{run_id}/report.pdf")
+    def report_pdf(run_id: str, lang: Literal["en", "ar"] = "en", p: Principal = Depends(current)):
+        from .pdf_render import PdfError, render_pdf
+        run = run_for(run_id, p)
+        if run["status"] not in TERMINAL:
+            raise HTTPException(409, "The report is ready when the scan ends.")
+        try:
+            data = render_pdf(client_report(run, p, lang, embed=True))
+        except PdfError as exc:
+            log.warning("PDF report failed for %s: %s", run_id, exc)
+            raise HTTPException(503, "The PDF could not be made now. Try again, or print the web report.") from exc
+        return Response(data, media_type="application/pdf",
+                        headers={"Content-Disposition": f'attachment; filename="ironeye-{run_id[:8]}-{lang}.pdf"',
+                                 "Cache-Control": "private, no-store"})
+
+    @app.get("/api/runs/{run_id}/compare/{other_id}")
+    def compare_runs_endpoint(run_id: str, other_id: str, lang: Literal["en", "ar"] = "en", p: Principal = Depends(current)):
+        run_new = run_for(run_id, p)
+        run_old = run_for(other_id, p)
+        from siteveriq.comparison import compare_runs, generate_comparison_text
+        new_findings = db.findings(run_id)
+        old_findings = db.findings(other_id)
+        result = compare_runs(old_findings, new_findings, run_old, run_new)
+        text = generate_comparison_text(result, lang)
+        return {
+            "old_run": {"id": other_id, "target": run_old["target_url"], "created_at": run_old.get("created_at")},
+            "new_run": {"id": run_id, "target": run_new["target_url"], "created_at": run_new.get("created_at")},
+            "summary": result["summary"],
+            "score_change": result["score_change"],
+            "text": text,
+            "new_issues": len(result["new"]),
+            "resolved_issues": len(result["resolved"]),
+            "regressed_issues": len(result["regressed"]),
+            "improved_issues": len(result["improved"]),
+            "persisted_findings": result["persisted"][:50],
+            "new_findings": result["new"][:50],
+            "resolved_findings": result["resolved"][:50],
+            "regressed_findings": result["regressed"][:20],
+        }
+
+    @app.get("/api/runs/{run_id}/history")
+    def run_history(run_id: str, p: Principal = Depends(current)):
+        run = run_for(run_id, p)
+        all_runs = db.list_runs(p.org_id, limit=100)
+        same_target = [r for r in all_runs if r["target_url"] == run["target_url"] and r["id"] != run_id and r["status"] == "completed"]
+        return {"runs": same_target[:10]}
+
+    @app.get("/api/runs/{run_id}/artifacts/{name}")
+    def artifact(run_id: str, name: str, p: Principal = Depends(current)):
+        run_for(run_id, p)
+        if not ARTIFACT_NAME.match(name):
+            raise HTTPException(404, "Artifact not found.")
+        base = (settings.data_dir / "artifacts" / run_id).resolve()
+        path = (base / name).resolve()
+        if path.parent != base or not path.is_file():
+            raise HTTPException(404, "Artifact not found.")
+        return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+    # ── Dashboard stats ───────────────────────────────────────────────
+    @app.get("/api/dashboard")
+    def dashboard_stats(p: Principal = Depends(current)):
+        """The executive view: the latest finished scan of each site, and how its score moved. Stored results only."""
+        runs = db.list_runs(p.org_id, limit=200)
+        by_site: dict[str, list[dict]] = {}
+        for r in reversed(runs):  # oldest first
+            if r["status"] == "completed":
+                by_site.setdefault(r["target_url"], []).append(r)
+        sites, severities, engines, fixed = [], {}, {"functional": 0, "security": 0, "performance": 0}, 0
+        for target, history in by_site.items():
+            history = history[-10:]
+            found = [db.findings(r["id"]) for r in history]
+            scores = [run_score(r, (f["severity"] for f in fs)) for r, fs in zip(history, found)]
+            for f in found[-1]:
+                severities[f["severity"]] = severities.get(f["severity"], 0) + 1
+                engines[f["engine"]] += 1
+            resolved = 0
+            if len(found) > 1:
+                now = {f["fingerprint"] for f in found[-1]}
+                resolved = sum(f["fingerprint"] not in now for f in found[-2])
+            fixed += resolved
+            sites.append({
+                "target": target, "run_id": history[-1]["id"], "scanned_at": history[-1]["created_at"],
+                "previous_run_id": history[-2]["id"] if len(history) > 1 else None,
+                "score": scores[-1], "previous_score": scores[-2] if len(scores) > 1 else None,
+                "engine_scores": engine_scores(found[-1]), "open": len(found[-1]), "resolved": resolved,
+                "urgent": [{"title": f["title"], "text": f["text"], "severity": f["severity"], "engine": f["engine"],
+                            "fingerprint": f["fingerprint"], "kind": f["kind"]}
+                           for f in found[-1] if f["severity"] in ("critical", "high")][:3],
+                "history": [{"run_id": r["id"], "at": r["created_at"], "score": sc}
+                            for r, sc in zip(history, scores)],
+            })
+        sites.sort(key=lambda x: -x["scanned_at"])
+        usage = [r["usage"] for r in runs]
+        return {
+            "total_runs": len(runs), "completed_runs": sum(r["status"] == "completed" for r in runs),
+            "sites": sites, "severity_breakdown": severities, "engine_breakdown": engines, "resolved": fixed,
+            "pages_observed": sum(u.get("pages_observed") or 0 for u in usage),
+            "checks": {"links": sum(u.get("links_checked") or 0 for u in usage),
+                       "blocked": sum(u.get("blocked_requests") or 0 for u in usage)},
+            "demo": settings.fixture_only,
+        }
+
+    # ── Dependency vulnerability check ───────────────────────────────
+    @app.get("/api/runs/{run_id}/vulnerabilities")
+    def dependency_vulns(run_id: str, p: Principal = Depends(current)):
+        run_for(run_id, p)
+        findings = db.findings(run_id)
+        from siteveriq.vuln_tracker import check_dependencies
+        return check_dependencies(findings)
+
+    # ── Phase 4: Audit log ─────────────────────────────────────────
+    @app.get("/api/audit")
+    def audit_log(
+        action: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+        p: Principal = Depends(current),
+    ):
+        from siteveriq import audit
+        events = audit.query(p.org_id, action=action, limit=min(limit, 200), offset=offset)
+        return {"events": events, "count": len(events)}
+
+    # ── Phase 4: Scan schedules ──────────────────────────────────
+    @app.get("/api/schedules")
+    def list_schedules(p: Principal = Depends(current)):
+        from siteveriq import scheduler
+        return {"schedules": scheduler.list_schedules(p.org_id)}
+
+    @app.post("/api/schedules", status_code=201)
+    def create_schedule(req: ScheduleRequest, p: Principal = Depends(verified_admin)):
+        if not req.authorization_confirmed:
+            raise HTTPException(400, "You must confirm you own or are authorized to test this website.")
+        target = req.domain.strip()
+        if "://" not in target:
+            target = f"https://{target}/"
+        host = (urlsplit(target).hostname or "").rstrip(".").lower()
+        if dom.fixture_port(host, settings) is None and (
+                settings.fixture_only or not dom.covers(db.verified_hostnames(p.org_id), host)):
+            raise HTTPException(403, not_verified(host))
+        if len(scheduler_mod.list_schedules(p.org_id)) >= 20:
+            raise HTTPException(409, "Your organization already has 20 schedules.")
+        s = scheduler_mod.create_schedule(p.org_id, target, req.cron_expr, {
+            "created_by": p.user_id, "authorization_confirmed_at": time.time()})
+        audit_mod.log_event(audit_mod.SCHEDULE_CREATED, org_id=p.org_id, user_id=p.user_id, resource_type="schedule",
+                            resource_id=s["id"], detail=f"{target}; authorization confirmed")
+        return s
+
+    @app.delete("/api/schedules/{schedule_id}")
+    def delete_schedule(schedule_id: str, p: Principal = Depends(admin)):
+        if not scheduler_mod.delete_schedule(schedule_id, p.org_id):
+            raise HTTPException(404, "schedule not found")
+        audit_mod.log_event(audit_mod.SCHEDULE_DELETED, org_id=p.org_id, user_id=p.user_id, resource_type="schedule",
+                            resource_id=schedule_id)
+        return {"ok": True}
+
+    def run_due_schedules() -> int:
+        """Start the scans that are due. The checks of a manual scan apply again every time."""
+        started = 0
+        for s in scheduler_mod.get_due_schedules():
+            scheduler_mod.mark_run(s["id"], s["cron_expr"])  # first, so that a failure is not retried in a loop
+            user = s["scan_config"].get("created_by")
+            if not user:
+                scheduler_mod.record_result(s["id"], None, "This schedule predates authorization records. Create it again.")
+                continue
+            member = db.membership(user, s["org_id"])
+            if not member or member["role"] not in ("owner", "admin"):
+                scheduler_mod.record_result(s["id"], None, "The person who authorized this schedule is no longer an admin.")
+                continue
+            try:
+                run = start_run(RunRequest(target_url=s["domain"], authorization_confirmed=True), s["org_id"], user,
+                                via="scheduled")
+                scheduler_mod.record_result(s["id"], run["id"], None)
+                started += 1
+            except HTTPException as exc:
+                detail = exc.detail["message"] if isinstance(exc.detail, dict) else str(exc.detail)
+                scheduler_mod.record_result(s["id"], None, detail)
+            except Exception:  # one broken schedule must not stop the others
+                log.exception("scheduled scan failed to start")
+                scheduler_mod.record_result(s["id"], None, "Could not start.")
+        return started
+
+    app.state.run_due_schedules = run_due_schedules
+    if settings.monitor_scheduler:
+        scheduler_mod.start(run_due_schedules)
+
+    # ── Demo mode: the built-in synthetic shop, with its faults or repaired ──
+    def demo_shop(method: str, fixed: bool | None = None) -> bool:
+        body = None if fixed is None else json.dumps({"fixed": fixed}).encode()
+        req = urllib.request.Request(f"http://{settings.allowed_private_targets[0]}/__fixture/repair", data=body,
+                                     headers={"Content-Type": "application/json"}, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as res:
+                return bool(json.load(res)["fixed"])
+        except (OSError, ValueError, KeyError) as exc:
+            raise HTTPException(503, "The demo shop is not running.") from exc
+
+    @app.get("/api/demo")
+    def demo_state(p: Principal = Depends(current)):
+        if not settings.fixture_only or not settings.allowed_private_targets:
+            return {"enabled": False}
+        return {"enabled": True, "shop_url": f"http://{settings.allowed_private_targets[0]}/", "fixed": demo_shop("GET")}
+
+    @app.post("/api/demo/shop")
+    def set_demo_shop(req: DemoShopRequest, p: Principal = Depends(admin)):
+        if not settings.fixture_only or not settings.allowed_private_targets:
+            raise HTTPException(404, "Demo mode is off.")
+        if db.count_active():
+            raise HTTPException(409, "Wait until the running scan ends.")
+        return {"enabled": True, "fixed": demo_shop("POST", req.fixed)}
+
+    # ── Phase 4: Queue status ────────────────────────────────────
+    @app.get("/api/queue")
+    def queue_status(p: Principal = Depends(current)):
+        status = runner.queue_status()
+        org_active = db.count_active(p.org_id)
+        return {**status, "org_active": org_active, "max_per_org": settings.max_active_runs_per_org}
+
+    # ── Phase 4: Rate limit info ─────────────────────────────────
+    @app.get("/api/rate-limit")
+    def rate_limit_info(p: Principal = Depends(current)):
+        ok, info = api_limiter.check(p.org_id)
+        return {"allowed": ok, **info}
+
+    return app
+
+
+REPORT_TEXT = {
+    "en": {"title": "Quality report", "target": "Target", "status": "Status", "started": "Created",
+           "findings": "Findings", "none": "No findings recorded.", "steps": "Steps", "evidence": "Evidence",
+           "why": "Why it matters", "fix": "How to fix it", "score": "Score", "where": "Where it is",
+           "score_note": "100 minus {high} points per high, {medium} per medium and {low} per low problem found in this run. "
+                         "It sums up this run only and is not a certification.",
+           "intact": "intact", "altered": "ALTERED", "missing": "missing", "generated": f"Generated by {BRAND}",
+           "severity": {"high": "High", "medium": "Medium", "low": "Low", "info": "Info"},
+           "note": "Findings are derived deterministically from browser observations; each carries its evidence."},
+    "ar": {"title": "تقرير الجودة", "target": "الهدف", "status": "الحالة", "started": "أُنشئ",
+           "findings": "النتائج", "none": "لم تُسجَّل أي نتائج.", "steps": "الخطوات", "evidence": "الدليل",
+           "why": "لماذا يهم", "fix": "طريقة الإصلاح", "score": "الدرجة", "where": "مكان المشكلة",
+           "score_note": "100 ناقص {high} نقطة لكل مشكلة عالية و{medium} لكل متوسطة و{low} لكل منخفضة في هذا الفحص. "
+                         "تلخّص هذا الفحص فقط وليست شهادة اعتماد.",
+           "intact": "سليم", "altered": "مُعدَّل", "missing": "مفقود", "generated": f"أُنشئ بواسطة {BRAND}",
+           "severity": {"high": "عالية", "medium": "متوسطة", "low": "منخفضة", "info": "معلومة"},
+           "note": "النتائج مستمدة بشكل حتمي من ملاحظات المتصفح؛ وكل نتيجة مرفقة بدليلها."},
+}
+
+
+def _advice_html(txt: dict, t: dict, e) -> str:
+    if not txt.get("fix"):
+        return ""
+    return f'<p><b>{e(t["why"])}:</b> {e(txt["why"])}</p><p class="fix"><b>{e(t["fix"])}:</b> {e(txt["fix"])}</p>'
+
+
+def _spot_html(f: dict, t: dict, e) -> str:
+    """The recorded screenshot with a frame around the element. Only numbers reach the style attribute."""
+    s = f["evidence"].get("spot") or {}
+    if not ARTIFACT_NAME.match(str(s.get("shot", ""))):
+        return ""
+    x, y, w, h = (min(1.0, max(0.0, float(s.get(k, 0)))) * 100 for k in ("x", "y", "w", "h"))
+    phone = " phone" if s.get("device") == "phone" else ""
+    return (f'<div class="spot{phone}" dir="ltr"><img src="artifacts/{e(s["shot"])}" alt="{e(t["where"])}">'
+            f'<i style="left:{x:.2f}%;top:{y:.2f}%;width:{w:.2f}%;height:{h:.2f}%"></i></div>')
+
+
+def render_report(run: dict, findings: list[dict], steps: list[dict], artifacts: list[dict], org: dict,
+                  lang: str) -> str:
+    """Self-contained, printable HTML report. Every dynamic value is escaped; no scripts are emitted."""
+    t = REPORT_TEXT[lang]
+    e = lambda v: html.escape("" if v is None else str(v), quote=True)  # noqa: E731
+    accent = org.get("brand_accent") or ""
+    accent = accent if re.fullmatch(r"#[0-9a-f]{6}", accent) else "#1f5c45"  # only validated hex reaches CSS
+    when = datetime.fromtimestamp(run["created_at"], tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    integrity = {a["name"]: a for a in artifacts}
+    rows = []
+    for f in findings:
+        txt = (f.get("text") or {}).get(lang) or {"title": f["title"], "detail": f["detail"]}
+        rows.append(
+            f'<li class="f"><span class="sev sev-{e(f["severity"])}">{e(t["severity"].get(f["severity"], f["severity"]))}'
+            f'</span> <strong>{e(txt["title"])}</strong><p>{e(txt["detail"])}</p>'
+            f'{_advice_html(txt, t, e)}<p class="m" dir="ltr">{e(f.get("url"))}</p>{_spot_html(f, t, e)}</li>'
+        )
+    step_rows = []
+    for s in steps:
+        shot = ""
+        if s.get("screenshot"):
+            a = integrity.get(s["screenshot"], {})
+            state = t["intact"] if a.get("intact") else (t["missing"] if a.get("sha256_current") is None else t["altered"])
+            shot = (f'<a href="artifacts/{e(s["screenshot"])}"><img src="artifacts/{e(s["screenshot"])}" alt="" '
+                    f'width="160"></a><br><span class="m">sha256 {e((s.get("screenshot_sha256") or "")[:16])}… '
+                    f'{e(state)}</span>')
+        step_rows.append(
+            f'<tr><td>{s["idx"]}</td><td dir="ltr" class="m">{e(s.get("url"))}</td>'
+            f'<td>{e(s.get("status_code"))}</td><td>{e(s.get("rationale"))}</td><td>{shot}</td></tr>'
+        )
+    brand = e(org.get("name") or "")
+    footer = e(org.get("report_footer") or "")
+    sha = org.get("logo_sha256") or ""
+    logo = (f'<img src="/api/org/logo?v={sha[:16]}" alt="{e(org.get("name") or "")}" '
+            'style="max-height:48px;max-width:200px;display:block;margin-bottom:8px">') if re.fullmatch(r"[0-9a-f]{64}", sha) else ""
+    generated = "" if org.get("white_label") else f'<p class="m">{e(t["generated"])} {e(__version__)}</p>'
+    value = run_score(run, (f["severity"] for f in findings))
+    score_row = "" if value is None else (
+        f'<dt>{e(t["score"])}</dt><dd><strong class="score">{value}/100</strong><br>'
+        f'<span class="m">{e(t["score_note"].format(**POINTS))}</span></dd>')
+    dir_ = "rtl" if lang == "ar" else "ltr"
+    font = '"IBM Plex Sans Arabic", Tahoma, sans-serif' if lang == "ar" else "Inter, system-ui, sans-serif"
+    return f"""<!doctype html>
+<html lang="{lang}" dir="{dir_}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{e(t["title"])} — {brand}</title>
+<style>
+body{{font-family:{font};color:#15291f;background:#fff;margin:0 auto;max-width:960px;padding:32px 20px;line-height:1.5}}
+header{{border-bottom:4px solid {accent};padding-bottom:12px;margin-bottom:20px}}
+h1{{margin:0;font-size:1.6rem}} h2{{font-size:1.15rem;margin:28px 0 10px;color:{accent}}}
+.m{{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem;overflow-wrap:anywhere;color:#4a5e53}}
+ul{{list-style:none;padding:0}} .f{{border:1px solid #d6dfd5;border-radius:10px;padding:10px 14px;margin:8px 0}}
+.f{{break-inside:avoid}} .f p{{margin:4px 0}} .score{{font-size:1.6rem}} .f .fix{{background:#f3f6f3;border-radius:8px;padding:8px 10px}}
+.spot{{position:relative;display:inline-block;margin:6px 0;border:1px solid #d6dfd5;line-height:0}} .spot img{{width:420px;max-width:100%;height:auto}}
+.spot.phone img{{width:190px}} .spot i{{position:absolute;border:3px solid #d23a28;border-radius:6px;box-shadow:0 0 0 2px #fff}} .sev{{display:inline-block;border:1px solid currentColor;border-radius:99px;padding:0 8px;font-size:.8rem;font-weight:700}}
+.sev-high{{color:#a8261b}} .sev-medium{{color:#7f4a00}} .sev-low{{color:#1d5a8f}} .sev-info{{color:#4a5e53}}
+table{{width:100%;border-collapse:collapse;font-size:.9rem}} td,th{{border-bottom:1px solid #d6dfd5;padding:6px;text-align:start;vertical-align:top}}
+dl{{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px}} dt{{color:#4a5e53}} dd{{margin:0}}
+footer{{margin-top:32px;border-top:1px solid #d6dfd5;padding-top:12px}}
+@media print{{a{{color:inherit;text-decoration:none}}}}
+</style></head><body>
+<header>{logo}<p class="m">{brand}</p><h1>{e(t["title"])}</h1></header>
+<dl><dt>{e(t["target"])}</dt><dd dir="ltr" class="m">{e(run["target_url"])}</dd>
+{score_row}<dt>{e(t["status"])}</dt><dd>{e(run["status"])}</dd><dt>{e(t["started"])}</dt><dd dir="ltr">{e(when)}</dd></dl>
+<h2>{e(t["findings"])} ({len(findings)})</h2>
+{"<ul>" + "".join(rows) + "</ul>" if rows else f"<p>{e(t['none'])}</p>"}
+<h2>{e(t["steps"])} ({len(steps)})</h2>
+<table><thead><tr><th>#</th><th>URL</th><th>HTTP</th><th></th><th>{e(t["evidence"])}</th></tr></thead>
+<tbody>{"".join(step_rows)}</tbody></table>
+<footer><p>{e(t["note"])}</p>{f"<p>{footer}</p>" if footer else ""}{generated}</footer>
+</body></html>"""
+
+
+def app_factory() -> FastAPI:  # uvicorn --factory siteveriq.api:app_factory
+    return create_app()

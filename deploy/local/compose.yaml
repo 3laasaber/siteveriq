@@ -1,0 +1,138 @@
+# IronEye on this computer. Normally started with the files in the "windows" folder.
+#   main app   http://localhost:3000   docker compose -f deploy/local/compose.yaml up -d
+#   demo       http://localhost:3100   docker compose -f deploy/local/compose.yaml --profile demo up -d
+#   share      temporary public address of the DEMO only, started by windows/ironeye.ps1 after a question
+#
+# Every value below has a default, so the file works by itself. The start scripts for Windows and Linux set the
+# limits to fit the computer, and add compose.gpu.yaml when Docker can use an NVIDIA card.
+# Networks: the local AI model has no internet access at all, and the tunnel can reach the demo and nothing else.
+name: local
+
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  init: true
+  logging: { driver: json-file, options: { max-size: 5m, max-file: "2" } }
+
+services:
+  app:
+    <<: *hardening
+    image: ironeye-app
+    build:
+      context: ../..
+      dockerfile: deploy/production/Dockerfile
+    env_file: .env
+    environment:
+      SITEVERIQ_PUBLIC_URL: http://localhost:${IRONEYE_PORT:-3000}
+      SITEVERIQ_CORS_ORIGINS: http://localhost:${IRONEYE_PORT:-3000},http://127.0.0.1:${IRONEYE_PORT:-3000},${REMOTE_ORIGIN:-}
+      SITEVERIQ_COOKIE_SECURE: "false"
+      SITEVERIQ_ALLOW_SIGNUP: "true"
+      SITEVERIQ_REQUIRE_VERIFIED_EMAIL: "true"
+      SITEVERIQ_REQUIRE_DOMAIN_VERIFICATION: "true"
+      SITEVERIQ_MAX_CONCURRENT_RUNS: "2"
+      SITEVERIQ_MAX_ACTIVE_RUNS_PER_ORG: "2"
+      SITEVERIQ_MAX_QUEUED_RUNS: "10"
+      SITEVERIQ_MAIL_BACKEND: outbox # confirmation links appear in the app's own inbox: no SMTP service needed
+      SITEVERIQ_DEV_OUTBOX: "true"
+      SITEVERIQ_FIXTURE_ONLY: "false"
+      SITEVERIQ_LOCAL_MODE: "true"
+      SITEVERIQ_ASSISTANT_PROVIDER: ${SITEVERIQ_ASSISTANT_PROVIDER:-ollama}
+      SITEVERIQ_OLLAMA_URL: http://ollama:11434
+      SITEVERIQ_OLLAMA_MODEL: ${SITEVERIQ_OLLAMA_MODEL:-gemma3:4b}
+      IRONEYE_BACKUP_KEEP: "7"
+    volumes:
+      - ironeye-data:/data
+      - ironeye-backups:/backups
+    networks: [default, ai]
+    ports:
+      - "127.0.0.1:${IRONEYE_PORT:-3000}:3000" # the inbox shows every email, so never open this to the network
+    shm_size: 1gb
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 90s
+      retries: 3
+    deploy:
+      resources:
+        limits: { memory: 3g, cpus: "${IRONEYE_APP_CPUS:-3.0}" }
+
+  # The free local AI model. No port is published, and its only network has no way out.
+  ollama:
+    <<: *hardening
+    image: ollama/ollama:latest
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_NOPRUNE: "1"  # never delete a model that is still downloading
+    volumes:
+      - ironeye-ollama:/root/.ollama
+    networks: [ai]
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits: { memory: "${IRONEYE_AI_MEMORY:-4500m}", cpus: "${IRONEYE_AI_CPUS:-3.0}" }
+
+  # Demo mode: its own database and the built-in synthetic shop. It cannot scan anything else.
+  demo:
+    <<: *hardening
+    profiles: [demo]
+    image: ironeye-demo
+    build:
+      context: ../..
+      dockerfile: deploy/local/demo.Dockerfile
+    environment:
+      SITEVERIQ_PUBLIC_URL: ${DEMO_PUBLIC_URL:-http://localhost:${IRONEYE_DEMO_PORT:-3100}}
+      SITEVERIQ_CORS_ORIGINS: http://localhost:${IRONEYE_DEMO_PORT:-3100},http://127.0.0.1:${IRONEYE_DEMO_PORT:-3100},${DEMO_PUBLIC_URL:-}
+      SITEVERIQ_COOKIE_SECURE: ${DEMO_COOKIE_SECURE:-false}
+      # Empty on this computer only. The share command always sets a password.
+      SITEVERIQ_PREVIEW_PASSWORD: ${DEMO_GATE_PASSWORD:-}
+      SITEVERIQ_PREVIEW_ALLOW_OPEN: "1"
+      SITEVERIQ_MAX_CONCURRENT_RUNS: "1"
+      SITEVERIQ_ASSISTANT_PROVIDER: ollama
+      SITEVERIQ_OLLAMA_URL: http://ollama:11434
+      SITEVERIQ_OLLAMA_MODEL: ${SITEVERIQ_OLLAMA_MODEL:-gemma3:4b}
+    volumes:
+      - ironeye-demo-data:/data
+    networks: [share, ai]
+    ports:
+      - "127.0.0.1:${IRONEYE_DEMO_PORT:-3100}:3000"
+    shm_size: 512mb
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 180s
+      retries: 3
+    deploy:
+      resources:
+        limits: { memory: 2g, cpus: "${IRONEYE_DEMO_CPUS:-2.0}" }
+
+  # A free, temporary Cloudflare address. It shares a network with the demo only.
+  tunnel:
+    <<: *hardening
+    profiles: [share]
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "--url", "http://demo:3000"]
+    networks: [share]
+    restart: "no"
+    deploy:
+      resources:
+        limits: { memory: 256m, cpus: "0.5" }
+
+networks:
+  ai:
+    internal: true
+  share: {}
+
+volumes:
+  ironeye-data:
+    name: ${IRONEYE_PREFIX:-ironeye}-data
+  ironeye-backups:
+    name: ${IRONEYE_PREFIX:-ironeye}-backups
+  ironeye-ollama:
+    name: ${IRONEYE_PREFIX:-ironeye}-ollama
+    external: true
+  ironeye-demo-data:
+    name: ${IRONEYE_PREFIX:-ironeye}-demo-data

@@ -1,19 +1,152 @@
-# Project status
-Baseline: repository initialized, product charter committed. No application, tests, CI, deployment, integrations or paid services verified yet.
+# IronEye: project status
 
-## Required evidence per milestone
-- PR and commit links
-- Actual commands and test results, including failures
-- Screenshots/traces of real workflows with synthetic data
-- Measured token, browser and worker usage
-- Known gaps and next steps
-- Staging URL only when deployed and verified
+Last updated: 20 December 2026. Results were measured on the owner's computer unless a line says otherwise. This is a
+working local product under development. It is not deployed and has no customers.
 
-## Release gates
-- Functional QA and deterministic evidence verified
-- Budget reservation, enforcement, cancellation and refund tests
-- Tenant isolation and SSRF/scope enforcement tests
-- Arabic/English and accessible theme tests
-- Payment sandbox webhook/idempotency tests
-- Defensive monitoring shadow-mode and rollback tests
-- Privacy/terms, operational support and owner approval
+## Implemented features
+
+| Feature | State |
+|---|---|
+| Accounts, organizations, roles, invitations, separate data per organization | Working, automated tests |
+| Domain ownership by DNS or file | Working, automated tests |
+| Browser scans with evidence, score, fixes, comparison and PDF, in Arabic and English | Working, tested on the synthetic shop |
+| Assistant with a local model, chosen in Settings | Working, used for real on the processor |
+| Uptime monitoring and scheduled scans | Working in tests; not observed over a long period |
+| Local Docker install, backup, restore, moving to another computer | Working, tables below |
+| Offline demo with a synthetic shop | Working |
+
+## AI provider and Ollama
+
+| Item | State |
+|---|---|
+| Ollama, `gemma3:4b` | **Integrated and used for real**, on the processor only |
+| Anthropic | Code exists and is tested against a stand-in. **Never called with a real key** |
+| OpenAI and Google | **Not supported**, although older documents said so |
+| What the model does | Words the assistant's answers. It does not find or grade problems |
+| Optional AI planner for scans | Anthropic only, off, never run for real |
+
+## Testing engine
+
+It covers function, accessibility, security configuration and speed in a real browser. Every check, limit and known
+defect is in [docs/testing-engine.md](docs/testing-engine.md). It does not test for injection, XSS or access control.
+**It submits forms with synthetic data**, so a contact form on a live site may send real messages.
+
+## Incomplete or simulated
+
+| Part | Truth |
+|---|---|
+| Payments | Simulated in an internal sandbox. Stripe's servers were never contacted |
+| "AI Security Intelligence" | Five fixed rules, no AI |
+| "Auto Defense" | Recommendations only. Nothing is applied or blocked |
+| Email | Kept in a local inbox. Real sending was never tested |
+| Known-vulnerability lookup | Partly broken (see bugs) and never checked against the real service |
+| Demo shop and landing page demo | Synthetic, with faults put there on purpose |
+| Public hosting, mobile app, Slack and webhooks | Do not exist |
+
+## Known bugs
+
+1. Server versions are never looked up for known vulnerabilities; only `X-Powered-By` is.
+2. A normal `/admin`, `/dashboard` or sign-in page can be reported as a high problem.
+3. The TLS check always uses port 443 and does its own DNS lookup outside the isolated worker.
+4. The general API rate limiter exists but is not applied to the API routes.
+5. Failed path or robots.txt probes are not mentioned in the report.
+
+## Differences from GitHub
+
+This branch contains all of `main` and of pull request 13. It does **not** contain the last 8 commits of
+`claude/m8-ironeye-reconcile` (pull request 16): the WebKit job, release gates, test plans, live-demo API and several
+fixes. A trial comparison showed conflicts, so nothing was merged.
+
+## Local setup
+
+1. Install Docker Desktop (Windows) or Docker Engine (Linux).
+2. Windows: run `windows/Start IronEye`. Linux: `bash linux/ironeye.sh start`. The first start needs internet and
+   downloads about 3.4 GB for the model.
+3. Open http://localhost:3000, create an account, and confirm it at http://localhost:3000/inbox.
+4. Optional paid model: put the key in `deploy/local/.env` only. That file is ignored by Git.
+
+Guides: [deploy/local/README.md](deploy/local/README.md) and [deploy/local/MOVE.md](deploy/local/MOVE.md).
+
+## Tests
+
+| Suite | Result |
+|---|---|
+| Backend, without a browser | 627 passed, 0 failed |
+| Backend, with a real browser | 12 passed, 0 failed |
+| Web interface (Playwright, with accessibility checks) | 43 passed, 0 failed |
+
+The last full web run had 43 passes. After it, only the direction of Arabic paragraphs in the assistant changed, and the product, AI, run and landing tests were repeated.
+
+The tests run in Linux containers. They scan only the synthetic shop in this repository.
+CI for this branch is reported in its pull request, not here.
+
+Outside the tests, the local app holds one completed scan of a verified external domain, started from a user account and
+not by the developer. Its findings were not reviewed for accuracy and are not published.
+
+## Checked by hand on Windows
+
+| Action | Result |
+|---|---|
+| Update | Backs up, rebuilds, restarts; existing account kept |
+| Backup | Archive saved in `backups` |
+| Restore, good archive | Data returned to the earlier state, database integrity check passed |
+| Restore, damaged archive | Refused; current data untouched |
+| Demo and demo reset | Ready in about 25 seconds, first real scan included shortly after |
+| Local activation | New account confirmed from `/inbox` without a mail service |
+| Password gate for online showing | Every page and API route answers 401 without the password |
+| Opening the Cloudflare address | **Not tested.** It needs the owner's decision |
+
+## Moving to another computer
+
+| Check | Result |
+|---|---|
+| Windows: export, then setup from the transfer folder as a new installation | Passed. Both test accounts signed in with their old passwords; every file matched its checksum and every row count was equal |
+| Windows: import over existing data | Passed. The existing data was backed up first |
+| Damaged file or unfinished folder | Refused; current data untouched |
+| Linux: setup, start, stop, status, backup, restore, export, demo | Passed on a separate Docker 28 engine in an Alpine Linux container. Setup and the daily commands ran with no internet |
+| Demo with no network at all | Passed. A new scan ran, the score went from 0 to 100 after the repair, and the pages made no outside request |
+| Choosing the AI model in Settings | Passed, in English and Arabic |
+| Falling back to the processor without a graphics card | Passed |
+| Running the model on a graphics card | **Not tested.** This computer has no usable card |
+| Installing Docker itself from Setup (winget or apt) | **Not tested.** Docker was already installed |
+| A full Linux desktop such as Ubuntu, and the Dell Precision 5550 | **Not tested** |
+
+## Repair scenario (synthetic shop, faults put there on purpose)
+
+| | Before | After |
+|---|---|---|
+| Overall | 0 | 100 |
+| Function | 29 | 100 |
+| Security | 45 | 100 |
+| Speed | 100 | 100 |
+
+20 problems were no longer found, none were new, and 1 informational note remained. A scan took about 23 seconds.
+
+## Local AI model
+
+`gemma3:4b` (compressed, Q4_K_M, 3.4 GB) on the processor of this computer (i7-7700), asked about the scan of the synthetic shop:
+
+| Measure | Result |
+|---|---|
+| First words, model already loaded | 15 to 16 seconds in two questions |
+| Whole answer | 38 to 56 seconds |
+| First question after a start | Longer, because the model is read from disk. Opening the assistant page now starts loading it |
+| Memory | Up to about 4 GB while loaded; it leaves memory after 10 minutes without questions |
+| Internet access of the model container | None, checked |
+| Moving the model to another computer | Every file matched its checksum and the model was listed again |
+
+Early answers put problems in the wrong order and changed reviewed code. Both were corrected: the model now receives the problems in order of importance and is told not to write code when the page shows reviewed code. It is a small model and can still word things badly, for example calling a "high" problem "critical". The page says that AI wrote the answer and that it needs review.
+
+## Resource use
+
+Idle: the app uses about 90 MB and the demo about 165 MB. Limits: 3 GB for the app, 2 GB for the demo, 4.5 GB for the AI model.
+
+## Known limits
+
+- Scans and monitoring run only while the computer and Docker are running.
+- Payments are in test mode. No real payment has been taken.
+- There are no customers yet.
+- Scheduled-scan results are sent by mail only. Slack, Discord and webhooks are not offered, because addresses typed by users could be used to reach internal services.
+- The speed check did not find a fault in the test shop, so its score does not show an improvement.
+- The score covers what IronEye checks. It is not a security certificate and does not replace a penetration test.
+- Terms, privacy text and pricing need a lawyer's and the owner's review before any commercial use.

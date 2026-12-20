@@ -1,0 +1,100 @@
+# Testing engine
+
+Written from the code on 20 December 2026. File names are relative to `backend/siteveriq/`.
+Test results and what was never tested are in [PROJECT_STATUS.md](../PROJECT_STATUS.md).
+
+## What it is
+
+A scan drives a real Chromium browser over one website and applies fixed rules to what the browser observed. It is
+not a penetration test, a vulnerability exploiter or a load tester. The language model plays no part in deciding what
+is a finding.
+
+## A scan, step by step
+
+1. `POST /api/runs` (`api.py`) checks consent, plan and budget limits, and that the organization has verified the
+   exact hostname. `scope.py` validates the address and refuses private networks, except approved local fixtures.
+2. `orchestrator.py` starts a separate worker process (`worker/main.py`) with no API keys in its environment.
+3. The worker opens the page, takes a screenshot and reports links, forms, tables, console and network signals.
+4. `planner.build_candidates` lists the allowed next actions. The default `HeuristicPlanner` takes the highest score,
+   so the same site gives the same order. An optional paid planner may only pick from that list.
+5. Checks run and findings are stored with a fingerprint, evidence and, where possible, the position on a screenshot.
+6. The loop ends when nothing is left to do, or on the step limit, time limit, cancellation, lost ownership or error.
+
+## Actions it can take on a site
+
+| Action | Detail |
+|---|---|
+| Open pages | Same scheme, host and port only |
+| **Submit forms** | Valid synthetic values, then Arabic values, then up to four submissions with one required field empty |
+| Check links | Up to 60 per run, without cookies |
+| Probe fixed paths | 35 names such as `.env`, `.git/config`, `admin`, with `HEAD`; skipped when the site answers 200 to a made-up path |
+| Read `robots.txt` and up to 3 sitemaps | Same origin only |
+| Open a TLS connection | Port 443, reads the certificate and protocol |
+| Phone layout | Checks the page again at phone size |
+
+**Form submission is not passive.** On a live site a contact form may really send a message, and a guest order form
+without payment fields may create an order. Forms with password, card or similar fields are skipped, and so are links
+and forms whose words look destructive. That is a word list, not a guarantee. Use a staging copy when there is one.
+
+## Checks
+
+| Group | File | Checks |
+|---|---|---|
+| Function | `checks.py` | Broken links and resources, HTTP errors, JavaScript and console errors, form submission errors, required fields not enforced, table and cart arithmetic |
+| Accessibility and quality | `checks.py`, `checks_audit.py` | Field labels, image text, language, title, unnamed controls, contrast, placeholder text, phone overflow and zoom, basic search tags |
+| Security | `security_checks.py` | Response headers, CSP directives, CORS, cookies, TLS certificate, mixed content, missing SRI, form protection, secrets and error text in page source, exposed paths, robots and sitemap disclosure, redirect-like parameters |
+| Speed | `performance_checks.py` | LCP, FCP, CLS, TTFB, load time, weight, request count, render-blocking files, DOM size, images |
+
+Speed is one laboratory visit from this computer, not field data from visitors.
+
+## After the checks
+
+| Part | File | Nature |
+|---|---|---|
+| Score | `score.py` | 100 less 25, 15, 6 or 2 per different problem by severity. Not a certificate |
+| Fix text and code | `fixes.py`, `solutions.py`, `remediation.py` | Written in advance. Nothing is applied to the customer's site |
+| Correlation ("AI Security Intelligence") | `intelligence.py` | Five fixed rules. **No AI model is used** |
+| Defence ("Auto Defense") | `defense.py` | Recommendations only. **Nothing is blocked or changed automatically** |
+| Comparison | `comparison.py` | Matches findings of two scans of the same address |
+| Known vulnerabilities | `vuln_tracker.py` | Sends a product name and version to the public OSV.dev service when the list is opened |
+| Assistant | `assistant_api.py`, `ai_provider.py` | Ollama or Anthropic words the answer from stored findings; fixed answers without a model |
+
+## Limits
+
+| Limit | Default |
+|---|---|
+| Steps and time per run, server maximum | 60 steps, 600 seconds (a plan can be lower) |
+| Runs at once / queued | 2 / 10 |
+| Active runs per organization | 3 |
+| Ownership proof | 30 days, one exact hostname; read again before every step |
+
+## Safeguards
+
+- The browser can resolve only the target; requests to other origins, downloads and service workers are blocked.
+  Resources on a separate CDN therefore do not load, which can change how a page looks and scores.
+- Page text is treated as data. The assistant has no tools and the scan data is fenced.
+- Cancelling or losing the ownership proof kills the worker.
+
+## Known defects and gaps
+
+Found by reading the code and, where marked, reproduced with made-up input. None is fixed yet.
+
+1. **Server versions are never looked up for known vulnerabilities** (reproduced). `vuln_tracker.py` expects
+   `server_disclosure`, but the check writes `server_version_disclosure`. Only `X-Powered-By` is used. Some package
+   names in its table may also not match OSV.dev, and a failed request looks the same as "nothing found".
+2. **Ordinary pages can be reported as high** (reproduced). Any answer below 400 for `admin`, `dashboard` or
+   `wp-login.php` becomes "Sensitive file accessible", even for a normal sign-in page, because redirects are followed.
+3. **The TLS check always uses port 443**, and runs in the API process with its own DNS lookup, outside the worker's
+   pinned address.
+4. **The general API rate limiter is not applied to the API routes.** Only its status route calls it. Sign-in, domain
+   checks, monitoring and the assistant have their own limits, and runs are capped.
+5. Missing CSRF tokens and redirect parameters are suspicions from the page alone; the server may be safe.
+6. No signed-in areas are tested, because credential forms are never filled.
+7. No injection, XSS, access-control or brute-force testing is done.
+8. A failure while probing paths or reading robots.txt is dropped silently, so the report does not say it was skipped.
+
+## Tests
+
+`backend/tests/test_e2e.py` scans a synthetic shop with eight documented defects and requires each to be found and
+every non-informational finding to match a known defect. This says nothing about accuracy on real websites: no
+accuracy figure has been measured there.
