@@ -317,7 +317,8 @@ def amounts(obs: dict) -> list[tuple[str, Decimal, str]]:
             m = money[-1]
             label = line[:m.start()].strip(" :|\t") or (prev if len(line) == len(m.group().strip()) or not line[:m.start()].strip() else "")
             v = parse_money(m.group())
-            if label and v is not None:
+            # A long label or more words after the amount: a sentence ("free on orders of $100 or more"), not a row of a bill.
+            if label and v is not None and len(label) <= 45 and len(line[m.end():].split()) <= 1:
                 neg = bool(re.match(r"\s*[-−–]", m.group())) or bool(re.search(r"[-−–]\s*$", line[:m.start()]))
                 out.append((label, -abs(v) if neg else v, raw))
         prev = line
@@ -406,10 +407,11 @@ BAD = re.compile(r"error|invalid|required|must|please|cannot|can't|failed|not va
                  r"خطأ|غير صالح|غير صحيح|مطلوب|يجب|يرجى|فشل|الرجاء|لا يمكن", re.I)
 
 
-def refused(before: dict, after: dict, act: dict) -> bool:
-    """The site turned the input down: the browser or the page said so, or the server answered 4xx."""
+def refused(before: dict, after: dict, act: dict, fields: list[str] | None = None) -> bool:
+    """The site turned the input down: the browser or the page said so, or the server answered 4xx.
+    `fields`: names in the form that was sent. An empty newsletter field in the footer is not about this form."""
     here = urlsplit(after["url"]).path == urlsplit(before["url"]).path  # an empty field on the next page is no refusal
-    if (after.get("invalid") and here) or any((r["status"] or 0) in range(400, 500) for r in act.get("requests", [])):
+    if (here and any(fields is None or i["name"] in fields for i in after.get("invalid") or [])) or any((r["status"] or 0) in range(400, 500) for r in act.get("requests", [])):
         return True
     old = {fold(x) for x in before.get("lines", [])}
     return any(BAD.search(x) for x in [*after.get("messages", []), *after.get("lines", [])] if fold(x) not in old)

@@ -61,6 +61,10 @@ class Outcome:
     facts: list = field(default_factory=list)
 
 
+# These send something away; their fields are expected to start again.
+SENDS = re.compile(r"\b(add|buy|send|search|subscribe|order|book|post|create|invite|sign|log|register|apply)\b|أضف|اضافة|إضافة|اشتر|إرسال|ارسال|أرسل|اشترك|بحث|احجز|إنشاء|دعوة|دخول", re.I)
+
+
 class AgentRun(RunContext):
     def __init__(self, *args, agent, accounts=(), goal: str = "", lang: str = "en", model=None, **kw):
         super().__init__(*args, **kw)
@@ -774,7 +778,8 @@ class AgentRun(RunContext):
         self._fill(values)
         act = self.do("click", el)
         after = self.look()
-        no = oracles.refused(before, after, act)
+        mine = [f["name"] for f in fields_of(before, el["group"])]
+        no = oracles.refused(before, after, act, mine)
         chosen = [(f["field_name"], f["name"], [r["name"] for r in fields_of(before, f["group"]) if r["field_name"] == f["field_name"] and r is not f])
                   for f, _ in values if f["type"] == "radio"]
         chosen += [(f["name"], o["text"], [x["text"] for x in f["options"] if x is not o]) for f, v in values if f["role"] == "select" for o in f["options"] if o["value"] == v]
@@ -786,7 +791,7 @@ class AgentRun(RunContext):
             suspects = wrong
         elif lost := oracles.check_choices(chosen, after):
             suspects = lost
-        elif edits and (act.get("requests") or after["state"] != before["state"]):
+        elif edits and not SENDS.search(el["name"]) and urlsplit(after["url"]).path == urlsplit(before["url"]).path and (act.get("requests") or after["state"] != before["state"]):
             later, _ = self.go(t["place"])
             if find(t["el"], later):
                 message = next(iter(after.get("messages", [])), "")
@@ -805,11 +810,12 @@ class AgentRun(RunContext):
         t["value"] = t["bad"] or "(empty)"
         t["expect"] = t["expect"] or f"The site refuses {t['why']} in \"{f['name']}\" and explains why."
         sent = any(r["method"] not in ("GET", "HEAD", "OPTIONS") and 200 <= (r["status"] or 0) < 400 for r in act.get("requests", []))
-        if sent and not oracles.refused(before, after, act) and after["state"] != before["state"]:
+        no = oracles.refused(before, after, act, [f["name"] for f in fields_of(before, el["group"])])
+        if sent and not no and after["state"] != before["state"]:
             return Outcome(before, after, act, [suspect(
                 "agent_invalid_accepted", "medium", {"field": f["name"], "entered": t["bad"]},
                 t["expect"], f"The form was accepted. Now shown: {' / '.join(oracles.added_lines(before, after, 3))[:200]}")])
-        return Outcome(before, after, act, [], ["The site refused the wrong value." if oracles.refused(before, after, act) else "Nothing was sent."])
+        return Outcome(before, after, act, [], ["The site refused the wrong value." if no else "Nothing was sent."])
 
     def _markup(self, t: dict, el: dict, before: dict) -> Outcome | None:
         """Does typed text become part of the page's code? Local copies only (see plan_page)."""

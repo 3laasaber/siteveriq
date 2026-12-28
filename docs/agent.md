@@ -1,0 +1,64 @@
+# The autonomous agent
+
+Start a scan with `planner: "agent"`. Code: `backend/siteveriq/agent/`.
+
+## Who does what
+
+| Part | Decides |
+|---|---|
+| The model (`brain.py`, `model.py`) | What the site is for, the missions, which tests matter on each page, the test data, whether a result makes sense, whether two customers' pages should be separate |
+| The code (`runner.py`, `actions.py`) | What is allowed, every click and key press, the order when the model has not answered yet, all limits |
+| The oracles (`oracles.py`) | Whether a result is wrong, where it can be calculated: search, filters, sorting, pages, sums, discounts, saved data, chosen options |
+
+The model never gets a free command. It picks from a numbered list of tests that the code built for that page, so it cannot
+leave the site, exceed the limits or press something the code calls destructive.
+
+## How a problem becomes a finding
+
+1. A test or the model raises a suspicion.
+2. The agent opens a **new** browser session and repeats the steps. If that fails, it tries once more after the changes made
+   earlier in the scan, such as a filled cart.
+3. Only a problem that shows again becomes a finding. The others are listed as unconfirmed suspicions and do not touch the score.
+
+`evidence.proof` says how it was proven: `measured` (read from the page), `reproduced` (repeated in a new session) or
+`ai_reviewed` (a judgement by the model, with a quote that the code found on the page).
+
+## The browser does not wait for the model
+
+A local model needs from seconds to minutes per answer. Questions go to a queue in the background, and the browser keeps
+testing. Each answer is used as soon as it arrives. The report counts tests chosen by the model and tests run for coverage apart.
+
+## What it learns
+
+- **Per organization** (`agent_memory`): plans, results that were fine and reviewed answers. They are reused while the page
+  has the same structure and nearly the same text, at most five times, and only for the same model, language and goal. Stored
+  as hashes and short plans, never page text. Deleting a domain deletes its memory.
+- **Across customers** (`agent_skill`): two numbers per kind of test, how often it ran and how often it found something. No
+  site, page or customer is recorded. Kinds that find more run earlier.
+
+Every test still runs in every scan. Only the questions to the model are saved. The model itself is not trained.
+
+## Limits
+
+- On a site that is not a local lab, forms are not sent and the tests only read.
+- Test accounts are given per scan, held in memory, never stored, logged, streamed or sent to the model.
+- Steps, seconds, tokens and cost have hard limits outside the model. Pause, stop and taking over work during the scan.
+
+## Settings
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SITEVERIQ_AGENT_PROVIDER` | `none` (local setup: `ollama`) | `none`, `ollama` or `anthropic` |
+| `SITEVERIQ_AGENT_MODEL` | `qwen3-vl:4b-instruct` | Must be able to read pictures, unless they are `off` |
+| `SITEVERIQ_AGENT_VISION` | `first` with Ollama, `always` with Anthropic | When the model gets page pictures: `off`, `first` (understanding the site and second looks) or `always` (every page plan too) |
+| `SITEVERIQ_AGENT_MAX_SECONDS` | `3600` | Longest scan |
+| `SITEVERIQ_AGENT_MAX_STEPS` | `400` | Most steps in one scan |
+
+An agent scan uses these limits instead of the plan's. Every agent scan still counts as one scan of the plan, and its model
+cost counts against the plan's AI budget.
+
+## Measuring it
+
+`python -m labs.bench store lms admin saas roles --out DIR` scans five synthetic sites with known defects. The agent is never
+told what they are. Scoring uses keywords, and findings that match no known defect are listed for a person to judge.
+The store lab was used to improve the agent, so its result is not a blind one. The other four were not looked at.

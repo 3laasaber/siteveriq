@@ -59,4 +59,5 @@ pictures a second. Must be labelled as a recording, never as live.
 `planner: "agent"`, `lang: en|ar` (language of the texts the model writes), `goal` (optional, ≤300 characters: what the
 owner cares about most), `accounts` (optional, ≤4): `[{role, username, password, login_url?}]`. Passwords are kept in
 memory for this run only: never stored, logged, streamed or sent to the model. `GET /api/config` → `agent:
-{available, provider, model, local, reason, max_seconds}`.
+{available, provider, model, local, reason, max_seconds, max_steps}`. `usage.ai_calls_saved` counts the questions answered from memory.
+More: [agent.md](agent.md).

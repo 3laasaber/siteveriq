@@ -180,3 +180,13 @@ def test_pages_with_the_same_controls_are_one_kind():
     assert a.shape(mug) == a.shape(lamp) and len(a.shape(mug)) == 2
     assert a.template("http://x/product/mug", {"/product"}) == a.template("http://x/product/lamp", {"/product"}) == "/product/#"
     assert a.template("http://x/help/mug", {"/product"}) == "/help/mug"
+
+
+def test_a_footer_field_and_a_sentence_do_not_confuse_the_bill():
+    act = {"requests": [], "dialogs": []}
+    footer = page(invalid=[{"name": "One email a month"}])
+    assert not o.refused(page(), footer, act, ["Discount code"]) and o.refused(page(), footer, act, ["One email a month"])
+    bill = page(text="Subtotal $50.00\nDelivery $5.00\nTotal $60.00\nStandard delivery is $5.00, or free when the subtotal is $100 or more.")
+    assert kinds(o.check_money(bill)) and len([r for r in o.amounts(bill) if o.SUB.search(r[0])]) == 1
+    right = page(text="Free delivery on orders of $100 or more\nSubtotal $778.00\nDiscount (TRAIL10) -$77.80\nTotal $700.20")
+    assert o.check_money(right) == []
