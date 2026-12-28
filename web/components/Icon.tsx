@@ -32,6 +32,17 @@ const PATHS: Record<string, ReactNode> = {
   schedules: <path d="M4 6h16v14H4zM4 10.5h16M8 3.5V7M16 3.5V7M12 13.5v2.5l2 1" />,
   audit: <path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h3" />,
   demo: <path d="M4 5h16v11H4zM9 20h6M12 16v4M10.5 8.5v4l3.5-2z" />,
+  alert: <path d="M12 5v9M12 18.5h.01" strokeWidth={2.6} />,
+  minus: <path d="M6 12h12" strokeWidth={2.6} />,
+  stop: <path d="M7 7h10v10H7z" />,
+  pointer: <path d="M6 3.5l12.5 9.3-6 .9-3 5.8z" />,
+  release: <path d="M9 14l-5-5 5-5M4 9h9a6 6 0 0 1 0 12h-2" />,
+  expand: <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />,
+  shrink: <path d="M20 10h-6V4M14 10l6-6M4 14h6v6M10 14l-6 6" />,
+  zoomIn: <path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20M8 10.5h5M10.5 8v5" />,
+  zoomOut: <path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20M8 10.5h5" />,
+  up: <path d="M12 19V5M6 11l6-6 6 6" />,
+  down: <path d="M12 5v14M6 13l6 6 6-6" />,
   report: <path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6" />,
 };
 
