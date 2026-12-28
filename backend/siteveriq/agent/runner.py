@@ -841,6 +841,15 @@ class AgentRun(RunContext):
         after = self.look()
         crashed = self._crashed(after, act)
         no = oracles.refused(before, after, act, [f["name"] for f in fields_of(before, el["group"])])
+        if crashed or no:  # is it the letters? An address already registered, or a bag now empty, is refused with plain data as well
+            again, _ = self.go(t["place"])
+            if (btn := find(t["el"], again)) is None:
+                return None
+            self._fill(good_values(again, btn["group"]))
+            plain = self.do("click", btn)
+            then = self.look()
+            if self._crashed(then, plain) or oracles.refused(again, then, plain, [f["name"] for f in fields_of(again, btn["group"])]):
+                return Outcome(before, after, act, [], ["The form refuses plain data now as well, so this says nothing about letters."])
         s = [suspect("agent_letters", "high", {"field": names[0], "entered": "ليلى حسن Zoë"}, "The form takes a name in any alphabet, as it took a plain one.",
                      "The server failed." if crashed else "The form refused it.")] if crashed or no else []
         return Outcome(before, after, act, s, ["Arabic and accented letters were accepted."])

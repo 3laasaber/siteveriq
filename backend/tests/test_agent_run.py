@@ -28,7 +28,7 @@ def site(log: list, state: dict) -> FastAPI:
     saved = {"city": "Cairo"}
 
     def html(body, who=""):
-        menu = '<a href="/">Home</a> <a href="/settings">Settings</a> <a href="https://elsewhere.example/">Partner</a>'
+        menu = '<a href="/">Home</a> <a href="/settings">Settings</a> <a href="/join">Join</a> <a href="https://elsewhere.example/">Partner</a>'
         menu += ' <a href="/admin/people">People</a>' if who == "admin" else ""
         return HTMLResponse(f"<!doctype html><html lang=en><head><title>Shop</title></head><body><nav>{menu}</nav><main>{body}</main></body></html>")
 
@@ -56,6 +56,18 @@ def site(log: list, state: dict) -> FastAPI:
         if not state["defects"]:
             saved["city"] = city
         return html("<h1>Settings</h1><p role=status>Your settings were saved</p>")
+
+    @app.get("/join")
+    def join():
+        return html("""<h1>Join</h1><form method=post action="/join"><label>Full name <input name=name></label><label>Email <input name=email type=email></label>
+          <button>Join</button></form>""")
+
+    @app.post("/join")
+    def joined(name: str = Form(""), email: str = Form("")):
+        if email in saved:  # the second attempt with one address is refused, whatever the name looks like
+            return html("<h1>Join</h1><p role=alert>This email is already registered</p>")
+        saved[email] = name
+        return html("<h1>Welcome</h1><p>Your account is ready</p>")
 
     @app.post("/wipe")
     def wipe():
