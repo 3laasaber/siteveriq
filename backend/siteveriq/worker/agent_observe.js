@@ -87,7 +87,10 @@
     return clean((h && clean(h.innerText).length > 1 && h.innerText) || (e.innerText || "").trim().split("\n")[0], 100);
   };
   const link = (e) => { const a = e.matches("a[href]") ? e : e.querySelector("a[href]"); return a ? a.href : null; };
-  const cells = (tr) => [...tr.cells].map((c) => clean(c.innerText, 80));
+  const cells = (tr) => [...tr.cells].map((c) => {  // a quantity is often a field inside its cell
+    const f = c.querySelector("input:not([type=hidden]):not([type=password]):not([type=checkbox]):not([type=radio]),select");
+    return clean(c.innerText, 80) && !f ? clean(c.innerText, 80) : clean(f ? (f.tagName === "SELECT" ? f.selectedOptions[0]?.text : f.value) : "", 80);
+  });
   for (const t of document.querySelectorAll("table")) {
     if (!visible(t)) continue;
     const rows = [...t.rows].filter((r) => visible(r) && r.querySelector("td"));

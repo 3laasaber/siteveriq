@@ -191,3 +191,14 @@ def test_a_footer_field_and_a_sentence_do_not_confuse_the_bill():
     assert kinds(o.check_money(bill)) and len([r for r in o.amounts(bill) if o.SUB.search(r[0])]) == 1
     right = page(text="Free delivery on orders of $100 or more\nSubtotal $778.00\nDiscount (TRAIL10) -$77.80\nTotal $700.20")
     assert o.check_money(right) == []
+
+
+def test_cart_lines_and_subtotal_are_multiplied_and_added():
+    heads = ["Product", "Unit price", "Quantity", "Line total"]
+    def cart(rows, sub):
+        return page([" | ".join(r) for r in rows], kind="table", headers=heads, cells=[*rows, ["Subtotal", sub]], text=f"Subtotal\t{sub}")
+    ok = [["Mug", "12.50 USD", "3", "37.50 USD"], ["Tote", "18.00 USD", "1", "18.00 USD"]]
+    assert o.check_lines(cart(ok, "55.50 USD")) == []
+    wrong = o.check_lines(cart(ok, "30.50 USD"))
+    assert kinds(wrong) == ["agent_sum_wrong"] and wrong[0]["params"]["expected"] == "55.50"
+    assert o.check_lines(cart([["Mug", "12.50 USD", "3", "12.50 USD"]], "12.50 USD"))[0]["params"]["expected"] == "37.50"

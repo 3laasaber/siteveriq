@@ -111,7 +111,7 @@ class Scripted:
 def scan(settings, tmp_path):
     servers = []
 
-    def go(model, defects=True, accounts=(), steps=60, seconds=150, lab=True, then=None):
+    def go(model, defects=True, accounts=(), steps=60, seconds=150, lab=True, then=None, opinions=False):
         """`then`: the state of the site for a second scan by the same organization; returns that scan's results."""
         log, state = [], {"defects": defects}
         port = _free_port()
@@ -120,7 +120,7 @@ def scan(settings, tmp_path):
         servers.append(server)
         while not server.started:
             pass
-        s = replace(settings, allowed_private_targets=[f"127.0.0.1:{port}"], allowed_ports=[port], agent=AgentSettings(provider="ollama"))
+        s = replace(settings, allowed_private_targets=[f"127.0.0.1:{port}"], allowed_ports=[port], agent=AgentSettings(provider="ollama", opinions=opinions))
         db = Database(tmp_path / f"{port}.sqlite")
         target = validate_target(f"http://127.0.0.1:{port}/", s)
         limits = BudgetLimits(steps, seconds, 0.0)
@@ -145,7 +145,7 @@ def scan(settings, tmp_path):
 def test_finds_and_proves_defects_without_touching_what_is_off_limits(scan):
     model = Scripted(claims=[{"title": "Prices are missing", "quote": "Nice Red mug for the house", "expected": "a price", "severity": "medium"},
                              {"title": "Page says error 500", "quote": "Error 500", "expected": "no error", "severity": "high"}])
-    run, findings, log, db, ctx = scan(model)
+    run, findings, log, db, ctx = scan(model, opinions=True)
     assert run["status"] == "completed", run["error"]
     found = {f["kind"]: f for f in findings if f["kind"].startswith("agent_")}
     assert {"agent_search_variant", "agent_dead_control", "agent_not_saved", "agent_judged"} <= set(found)
@@ -171,11 +171,14 @@ def test_reports_nothing_of_its_own_on_the_correct_site(scan):
 
 @pytest.mark.browser
 def test_says_so_when_it_cannot_sign_in(scan):
-    model = Scripted()
+    model = Scripted(claims=[{"title": "Prices are unclear", "quote": "Nice Red mug for the house", "expected": "a price", "severity": "medium"}])
     accounts = [Account("admin", "admin", "admin-secret-pw"), Account("customer", "sam", "sam-secret-pw")]
     run, findings, log, db, ctx = scan(model, accounts=accounts)
     assert ("POST", "/login") not in log  # the home page offers no way to sign in: said, not guessed
     assert any("Signing in did not work" in e["message"] for e in db.events(run["id"]))
+    # What only a small model believes stays an opinion: shown to the person, never a finding.
+    assert [x["status"] for x in run["agent"]["suspects"] if x["title"] == "Prices are unclear"] == ["suspected"]
+    assert not any(f["kind"] == "agent_judged" for f in findings)
 
 
 @pytest.mark.browser

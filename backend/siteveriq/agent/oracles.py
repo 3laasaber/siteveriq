@@ -354,6 +354,35 @@ def check_money(obs: dict) -> list[dict]:
     return out
 
 
+def check_lines(obs: dict) -> list[dict]:
+    """A table with price, quantity and line total: each line is price times quantity, and the subtotal is their sum."""
+    for c in obs.get("collections", []):
+        heads = [fold(h) for h in c.get("headers") or []]
+        col = lambda rx: [i for i, h in enumerate(heads) if re.search(rx, h)]  # noqa: E731
+        qty, line = col(r"quantity|qty|الكميه|الكمية"), col(r"total|amount|الاجمالي|الإجمالي|المجموع")
+        price = [i for i in col(r"price|unit|سعر") if i not in line + qty]
+        if c["kind"] != "table" or not (len(qty) == len(line) == len(price) == 1):
+            continue
+        sums, whole = Decimal(0), True
+        for row in c["cells"]:
+            if len(row) != len(heads):
+                whole = whole and bool(SUB.search(row[0]) or TOTAL.search(row[0])) if row else whole
+                continue
+            q, p, t = (parse_money(row[i].translate(ARABIC_DIGITS)) for i in (qty[0], price[0], line[0]))
+            if q is None or p is None or t is None:
+                whole = False
+                continue
+            sums += t
+            if abs(q * p - t) > TOL:
+                return [suspect("agent_sum_wrong", "high", {"label": row[0], "shown": str(t), "expected": str(q * p), "parts": f"{p} × {q}"},
+                                f"{q} × {p} is {q * p}.", f"The line of '{row[0]}' shows {t}.", row[line[0]])]
+        sub = [r for r in amounts(obs) if SUB.search(r[0])] or [r for r in amounts(obs) if TOTAL.search(r[0])]
+        if whole and sums and c["count"] < 60 and len(sub) == 1 and SUB.search(sub[0][0]) and abs(sub[0][1] - sums) > TOL:
+            return [suspect("agent_sum_wrong", "high", {"label": sub[0][0], "shown": str(sub[0][1]), "expected": str(sums), "parts": "the sum of the lines"},
+                            f"The lines add up to {sums}.", f"The page shows {sub[0][0]} {sub[0][1]}.", sub[0][2])]
+    return []
+
+
 def check_percent(obs: dict) -> list[dict]:
     """"3 of 8 lessons … 37%" in one entry or line must agree (any rounding is accepted)."""
     texts = [i for c in obs.get("collections", []) for i in c["items"]] + obs.get("lines", [])

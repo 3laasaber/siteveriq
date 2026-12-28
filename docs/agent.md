@@ -23,6 +23,10 @@ leave the site, exceed the limits or press something the code calls destructive.
 `evidence.proof` says how it was proven: `measured` (read from the page), `reproduced` (repeated in a new session) or
 `ai_reviewed` (a judgement by the model, with a quote that the code found on the page).
 
+A problem that only a local model believes in, without a measurement, is never a finding: small models often call normal
+behaviour a fault and then agree with themselves. It is listed as an opinion to look at. `SITEVERIQ_AGENT_OPINIONS=1` (the
+default with Anthropic) lets such opinions count after a second look.
+
 ## The browser does not wait for the model
 
 A local model needs from seconds to minutes per answer. Questions go to a queue in the background, and the browser keeps
@@ -51,6 +55,7 @@ Every test still runs in every scan. Only the questions to the model are saved. 
 | `SITEVERIQ_AGENT_PROVIDER` | `none` (local setup: `ollama`) | `none`, `ollama` or `anthropic` |
 | `SITEVERIQ_AGENT_MODEL` | `qwen3-vl:4b-instruct` | Must be able to read pictures, unless they are `off` |
 | `SITEVERIQ_AGENT_VISION` | `first` with Ollama, `always` with Anthropic | When the model gets page pictures: `off`, `first` (understanding the site and second looks) or `always` (every page plan too) |
+| `SITEVERIQ_AGENT_OPINIONS` | `0` with Ollama, `1` with Anthropic | Whether the model's opinions can become findings |
 | `SITEVERIQ_AGENT_MAX_SECONDS` | `3600` | Longest scan |
 | `SITEVERIQ_AGENT_MAX_STEPS` | `400` | Most steps in one scan |
 

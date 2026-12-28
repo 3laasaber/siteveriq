@@ -525,7 +525,8 @@ class AgentRun(RunContext):
             observed = s["observed"]
         if not out.suspects:
             observed = next((f for f in out.facts if f), "") or " / ".join(oracles.added_lines(out.before, out.after, 2))[:160] or "nothing new on the page"
-            if t["type"] not in ("markup", "pages"):
+            invented = t["type"] == "form" and any(f["type"] == "password" for f in fields_of(out.before, t.get("group"))) and SENDS.search(t["el"]["name"])
+            if t["type"] not in ("markup", "pages") and not invented:  # an account that does not exist is rightly refused
                 text = brain.result(t, out.before, out.after, out.act, out.facts)
                 if not self.recall("fine", self.role, _portless(text, self.target.origin)):
                     self.unjudged.append({"t": t, "idx": idx, "before": out.before, "after": out.after, "facts": out.facts,
@@ -783,7 +784,8 @@ class AgentRun(RunContext):
         facts = [f"Data sent: {', '.join(f['name'] + '=' + ('***' if f['type'] == 'password' else v[:30]) for f, v in values[:8])}."]
         suspects = []
         if no:
-            facts.append("The site did not accept this data. Decide whether refusing it was right.")
+            facts.append("This account was invented for the test and does not exist: refusing it is right." if any(f["type"] == "password" for f, _ in values)
+                         else "The site did not accept this data. Decide whether refusing it was right.")
         elif used and (wrong := oracles.check_code(code, after)):
             suspects = wrong
         elif lost := oracles.check_choices(chosen, after):
@@ -838,11 +840,14 @@ class AgentRun(RunContext):
     # ---------- proving ----------
     def numbers(self, obs: dict) -> list[dict]:
         row = self.rows.get(normalize_url(obs["url"]))
-        return [*oracles.check_money(obs), *oracles.check_percent(obs), *oracles.check_promise(obs, self.promised),
+        return [*(oracles.check_lines(obs) or oracles.check_money(obs)), *oracles.check_percent(obs), *oracles.check_promise(obs, self.promised),
                 *(oracles.check_detail(*row, obs) if row else [])]
 
     def claim(self, c: dict, t: dict, idx: int, *seen: dict) -> bool:
         """A problem the model says it sees. Without words that are really on the page it goes no further."""
+        if t["type"] == "form" and re.search(r"missing|empty|without|required|invalid|فارغ|بدون|ناقص|مطلوب", fold(c["title"])):
+            self.usage["claims_without_quote"] += 1  # every field was filled in with good data, so the claim is about something that did not happen
+            return False
         if not oracles.quoted(c["quote"], *seen):
             self.usage["claims_without_quote"] += 1
             return False
@@ -874,6 +879,11 @@ class AgentRun(RunContext):
             def use(ans: dict | None) -> None:
                 decision = ans["decision"] if ans else "not_sure"
                 entry.update(status={"real_problem": "confirmed", "not_a_problem": "rejected"}.get(decision, "suspected"), reason=ans["reason"] if ans else "")
+                if entry["status"] == "confirmed" and s["kind"] == "agent_judged" and not self.agent.opinions:
+                    # A small model often calls normal behaviour a fault, and agrees with itself on a second look.
+                    entry["status"] = "suspected"
+                    entry["reason"] = ("رأي نموذج الذكاء الاصطناعي ولم يثبته أي قياس. راجعه بنفسك. " if self.lang == "ar"
+                                       else "The AI model's opinion; nothing measured proves it. Please look at it yourself. ") + entry["reason"]
                 self.usage["suspects_rejected"] += entry["status"] == "rejected"
                 self.close_suspect(entry, s, t, idx, again, "ai_reviewed")
             looked = [ident, s["quote"]]
