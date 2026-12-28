@@ -313,6 +313,7 @@ def analyze_tls(target: Target, timeout: float = 10.0) -> list[dict]:
     Returns findings about certificate issues. This is a non-destructive,
     read-only check using a standard TLS handshake. It connects only to the
     address scope validation accepted: the name is never resolved again.
+    Raises OSError when no connection could be made: that is not a finding.
     """
     findings: list[dict] = []
     url = target.origin
@@ -402,9 +403,6 @@ def analyze_tls(target: Target, timeout: float = 10.0) -> list[dict]:
             "evidence": {"error": str(e)},
             "confidence": "verified",
         })
-    except (socket.timeout, socket.gaierror, ConnectionRefusedError, OSError):
-        # Connection issues are not security findings — they belong in monitoring.
-        pass
 
     return findings
 

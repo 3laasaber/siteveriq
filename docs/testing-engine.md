@@ -99,7 +99,10 @@ test.
 5. Missing CSRF tokens and redirect parameters are suspicions from the page alone; the server may be safe.
 6. No signed-in areas are tested, because credential forms are never filled.
 7. No injection, XSS, access-control or brute-force testing is done.
-8. A failure while probing paths or reading robots.txt is dropped silently, so the report does not say it was skipped.
+8. Fixed (#22): failures while probing paths, robots.txt, sitemaps or TLS were dropped silently, and an unreadable
+   robots.txt was reported as missing. Each skipped or failed check now writes a run event and is listed under "Checks
+   that did not run" in the JSON, HTML and PDF reports (`not_run.py`, `test_security_audit.py`). Pages that no check
+   reached because the scan ended first are not listed.
 
 ## Tests
 

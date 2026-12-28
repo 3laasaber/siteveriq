@@ -14,7 +14,7 @@ import traceback
 from pathlib import Path
 from typing import Callable
 
-from . import checks, checks_audit, performance_checks, security_checks, security_probes
+from . import checks, checks_audit, not_run, performance_checks, security_checks, security_probes
 from .budget import BudgetLimits, BudgetMeter
 from .config import Settings
 from .db import Database
@@ -172,12 +172,15 @@ class RunContext:
         status = (obs.get("signals") or {}).get("main_status")
         path = checks.path_of(obs.get("url", ""))
         if "observe_error" in obs or not obs.get("url", "").startswith("http") or (status or 200) >= 400 \
-                or path in self.security_audited or self.meter.remaining_seconds < 5:
+                or path in self.security_audited:
             return []
         self.security_audited.add(path)
+        if self.meter.remaining_seconds < 5:
+            not_run.record(self, "security_page", "time", [obs["url"]])
+            return []
         res = self.call({"cmd": "security_scan"})
         if not res.get("ok"):
-            self.event("warning", "Security scan did not run on this page.", url=obs.get("url"), error=res.get("error"))
+            not_run.record(self, "security_page", "failed", [obs["url"]], res.get("error"))
             return []
         sec = res["security"]
         findings: list[dict] = []
@@ -214,36 +217,13 @@ class RunContext:
         if self.target.scheme == "https" and same_origin(obs.get("url", ""), self.target) \
                 and self.target.host not in self.tls_checked_hosts:
             self.tls_checked_hosts.add(self.target.host)
-            findings += security_checks.analyze_tls(self.target)
-        # Sensitive path probing (once per origin)
+            findings += security_probes.check_tls(self)
+        # Well-known addresses, robots.txt and sitemaps (once per origin)
         origin = f"{parsed.scheme}://{parsed.netloc}"
-        if origin not in self.paths_probed_origins and self.meter.remaining_seconds > 10:
+        if origin not in self.paths_probed_origins:
             self.paths_probed_origins.add(origin)
-            try:
-                findings += security_probes.probe_paths(self, origin)
-            except Exception:
-                pass  # non-critical — don't fail the scan
-            # robots.txt + sitemap analysis (once per origin)
-            try:
-                robots_res = self.call({"cmd": "fetch_text", "url": origin + "/robots.txt"})
-                if robots_res.get("ok") and robots_res.get("body"):
-                    robots_findings, sitemap_urls = security_checks.analyze_robots_txt(
-                        robots_res["body"], origin
-                    )
-                    findings += robots_findings
-                    for smap_url in sitemap_urls[:3]:
-                        try:
-                            sm_res = self.call({"cmd": "fetch_text", "url": smap_url})
-                            if sm_res.get("ok") and sm_res.get("body"):
-                                findings += security_checks.analyze_sitemap(
-                                    sm_res["body"], smap_url, origin
-                                )
-                        except Exception:
-                            pass
-                else:
-                    findings += security_checks.analyze_robots_txt("", origin)[0]
-            except Exception:
-                pass
+            findings += security_probes.probe_paths(self, origin)
+            findings += security_probes.read_robots(self, origin)
         # Tag each finding with step index
         for f in findings:
             f["step_idx"] = idx
