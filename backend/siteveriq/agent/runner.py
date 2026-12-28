@@ -683,7 +683,8 @@ class AgentRun(RunContext):
                 break
             act = self.put(el, opt["value"])
             after = self.look()
-            if after["state"] == now["state"] and submit_of(now, el["group"]):
+            same = (main_list(after) or {}).get("items") == (main_list(now) or {}).get("items")
+            if after["url"] == now["url"] and same and submit_of(now, el["group"]):
                 act = self._enter(el, now)
                 after = self.look()
             s, f = oracles.check_sort(opt["text"], after)
@@ -1035,7 +1036,9 @@ def _grouped(found: list[dict]) -> list[dict]:
     """Ten pictures without a description on one kind of page are one problem to fix, not ten."""
     out, first = [], {}
     for f in found:
-        if not f["kind"].startswith("a11y_"):
+        if f["kind"] == "js_error":  # one faulty script on ten product pages
+            out.append({**f, "fingerprint": checks.fingerprint("js_error", f["detail"])})
+        elif not f["kind"].startswith("a11y_"):
             out.append(f)
         elif (k := (f["kind"], template(f.get("url") or ""))) in first:
             first[k]["evidence"].setdefault("more", []).append(str(f["evidence"].get("selector") or f["detail"])[:160])

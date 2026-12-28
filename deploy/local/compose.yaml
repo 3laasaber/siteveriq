@@ -38,6 +38,8 @@ services:
       SITEVERIQ_ASSISTANT_PROVIDER: ${SITEVERIQ_ASSISTANT_PROVIDER:-ollama}
       SITEVERIQ_OLLAMA_URL: http://ollama:11434
       SITEVERIQ_OLLAMA_MODEL: ${SITEVERIQ_OLLAMA_MODEL:-gemma3:4b}
+      SITEVERIQ_AGENT_PROVIDER: ${SITEVERIQ_AGENT_PROVIDER:-ollama}  # the model that leads a scan; it needs to read pictures
+      SITEVERIQ_AGENT_MODEL: ${SITEVERIQ_AGENT_MODEL:-qwen3-vl:4b-instruct}
       IRONEYE_BACKUP_KEEP: "7"
     volumes:
       - ironeye-data:/data
@@ -93,6 +95,8 @@ services:
       SITEVERIQ_ASSISTANT_PROVIDER: ollama
       SITEVERIQ_OLLAMA_URL: http://ollama:11434
       SITEVERIQ_OLLAMA_MODEL: ${SITEVERIQ_OLLAMA_MODEL:-gemma3:4b}
+      SITEVERIQ_AGENT_PROVIDER: ${SITEVERIQ_AGENT_PROVIDER:-ollama}  # the model that leads a scan; it needs to read pictures
+      SITEVERIQ_AGENT_MODEL: ${SITEVERIQ_AGENT_MODEL:-qwen3-vl:4b-instruct}
     volumes:
       - ironeye-demo-data:/data
     networks: [share, ai]

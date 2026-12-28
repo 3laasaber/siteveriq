@@ -20,6 +20,7 @@ function Get-Setting($name, $default) {
     if ($value) { return $value } else { return $default }
 }
 $Model = Get-Setting "SITEVERIQ_OLLAMA_MODEL" "gemma3:4b"
+$AgentModel = Get-Setting "SITEVERIQ_AGENT_MODEL" "qwen3-vl:4b-instruct"
 $Prefix = Get-Setting "IRONEYE_PREFIX" "ironeye"
 $AppUrl = "http://localhost:" + (Get-Setting "IRONEYE_PORT" "3000")
 $DemoUrl = "http://localhost:" + (Get-Setting "IRONEYE_DEMO_PORT" "3100")
@@ -103,6 +104,10 @@ function Start-Ai {
     if (-not (Invoke-Model has $Model)) {
         Say "Downloading the free AI model $Model (one time only)."
         if (-not (Invoke-Model pull $Model)) { Write-Host "The model was not downloaded. The app works; the assistant uses its built-in answers." -ForegroundColor Yellow }
+    }
+    if ((Get-Setting "SITEVERIQ_AGENT_PROVIDER" "ollama") -eq "ollama" -and -not (Invoke-Model has $AgentModel)) {
+        Say "Downloading the free AI model that leads the scans, $AgentModel (about 3.3 GB, one time only)."
+        if (-not (Invoke-Model pull $AgentModel)) { Write-Host "Not downloaded. The other scans work; run 'Start IronEye' again to retry." -ForegroundColor Yellow }
     }
     if (Test-Gpu) {
         if (Test-Run compose -f $ComposeFile -f (Join-Path $Local "compose.gpu.yaml") up -d ollama) { Say "AI model: $Model, on the graphics card where it fits."; return }

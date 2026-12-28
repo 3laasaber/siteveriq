@@ -43,7 +43,8 @@ def main_list(obs: dict) -> dict | None:
 
 def next_control(obs: dict, page: int = 1) -> dict | None:
     """The control for the next page: one that says so, or the number after `page`."""
-    usable = [e for e in obs.get("elements", []) if not e.get("disabled") and e["role"] in ("link", "button", "clickable")]
+    inputs = {e.get("group") for e in obs.get("elements", []) if e["role"] == "field"} - {None}  # "More" beside a quantity is not a next page
+    usable = [e for e in obs.get("elements", []) if not e.get("disabled") and e["role"] in ("link", "button", "clickable") and e.get("group") not in inputs]
     numbers = {e["name"].strip().translate(ARABIC_DIGITS): e for e in usable if re.fullmatch(r"[\d٠-٩]{1,3}", e["name"].strip())}
     return next((e for e in usable if NEXT.match(e["name"].strip())), None) or (numbers.get(str(page + 1)) if len(numbers) >= 2 or page > 1 else None)
 

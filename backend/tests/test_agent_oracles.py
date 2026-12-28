@@ -144,3 +144,16 @@ def test_a_page_that_asks_for_sign_in_is_not_a_dead_end():
     from siteveriq import checks
     seen = {s: [f["kind"] for f in checks.analyze_page({"url": "http://x/a", "signals": {"main_status": s}}, 1, is_form_submit=False)[0]] for s in (401, 404)}
     assert "http_4xx_page" in seen[404] and "http_4xx_page" not in seen[401]
+
+
+def test_more_beside_a_quantity_is_not_a_next_page():
+    els = [{"role": "field", "name": "Quantity", "group": 5}, {"role": "button", "name": "More", "group": 5}]
+    assert o.next_control(page(elements=els)) is None
+    assert o.next_control(page(elements=[*els, {"role": "button", "name": "More", "group": 7}]))["group"] == 7
+
+
+def test_one_form_on_many_pages_is_one_csrf_finding():
+    from siteveriq import checks, security_checks
+    form = {"action": "http://x/cart/add", "method": "post", "fields": [{"name": "size", "type": "text"}, {"name": "qty", "type": "number"}]}
+    found = [checks.with_fingerprint(f) for u in ("http://x/p/mug", "http://x/p/lamp") for f in security_checks.analyze_form_security([form], u) if f["kind"] == "form_no_csrf"]
+    assert len(found) == 2 and len({f["fingerprint"] for f in found}) == 1

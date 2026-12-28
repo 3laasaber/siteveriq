@@ -686,7 +686,8 @@ def analyze_form_security(forms: list[dict], page_url: str) -> list[dict]:
                 "detail": "A POST form with sensitive fields has no visible CSRF token.",
                 "fix": "Add a CSRF token to protect against cross-site request forgery.",
                 "url": page_url,
-                "evidence": {"form_index": i, "method": "POST", "field_count": len(fields)},
+                "evidence": {"form_index": i, "method": "POST", "field_count": len(fields),
+                             "form_action": urlsplit(action).path[:200]},
                 "confidence": "suspected",
             })
 

@@ -39,6 +39,7 @@ def with_fingerprint(f: dict) -> dict:
     if "fingerprint" not in f:
         # The query is left out: /?lang=ar and /?lang=en are the same template with the same fault.
         page = "" if f.get("category") in SITE_WIDE else urlsplit(f.get("url") or "").path
+        page = (f.get("evidence") or {}).get("form_action") or page  # one "add to cart" form stands on every product page
         f["fingerprint"] = fingerprint(f["kind"], re.sub(r"\b\d+\b", "#", f["title"]), page,
                                        (f.get("evidence") or {}).get("resource_url", ""))
         f["evidence"] = {**(f.get("evidence") or {}), "engine": f.get("engine"), "category": f.get("category")}
