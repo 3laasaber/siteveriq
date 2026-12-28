@@ -724,7 +724,7 @@ class AgentRun(RunContext):
         sent = any(r["method"] not in ("GET", "HEAD", "OPTIONS") and 200 <= (r["status"] or 0) < 400 for r in act.get("requests", []))
         if sent and not oracles.refused(before, after, act) and after["state"] != before["state"]:
             return Outcome(before, after, act, [suspect(
-                "agent_invalid_accepted", "medium", {"field": f["name"], "what": t["why"], "entered": t["bad"]},
+                "agent_invalid_accepted", "medium", {"field": f["name"], "entered": t["bad"]},
                 t["expect"], f"The form was accepted. Now shown: {' / '.join(oracles.added_lines(before, after, 3))[:200]}")])
         return Outcome(before, after, act, [], ["The site refused the wrong value." if oracles.refused(before, after, act) else "Nothing was sent."])
 

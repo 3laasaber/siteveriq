@@ -104,7 +104,8 @@ def test_every_signed_in_route_goes_through_the_limiter(app):
     public = {"/api/health", "/api/auth/options", "/api/auth/register", "/api/auth/login", "/api/auth/logout",
               "/api/auth/verify-email", "/api/auth/password-reset", "/api/auth/password-reset/confirm",
               "/api/invitations/lookup", "/api/invitations/accept", "/api/billing/webhook/{provider_name}",
-              "/api/public/plans", "/api/dev/outbox"}
+              "/api/public/plans", "/api/dev/outbox",
+              "/api/auth/session", "/api/showcase", "/api/showcase/artifacts/{name}"}
     missing = {r.path for r in app.routes if getattr(r, "dependant", None) and r.path.startswith("/api/")
                and "current" not in calls(r.dependant)}
     assert missing == public

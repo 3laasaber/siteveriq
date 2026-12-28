@@ -52,8 +52,8 @@ MESSAGES = {
         "ar": ("التعديلات المحفوظة تضيع", "تم تغيير '{field}' إلى '{entered}' وإرساله، وبعد إعادة التحميل أصبح '{found}'."),
     },
     "agent_invalid_accepted": {
-        "en": ("The form accepts wrong input", "'{field}' accepted {what} ('{entered}')."),
-        "ar": ("النموذج يقبل بيانات خاطئة", "الحقل '{field}' قبِل قيمة غير صحيحة ('{entered}')."),
+        "en": ("The form accepts wrong input", "'{field}' accepted a value that should be refused: '{entered}'."),
+        "ar": ("النموذج يقبل بيانات خاطئة", "الحقل '{field}' قبِل قيمة كان يجب رفضها: '{entered}'."),
     },
     "agent_access": {
         "en": ("A page is open to people who should not see it", "'{visitor}' can open {path}, which belongs to '{owner}', by typing its address."),
@@ -139,4 +139,30 @@ FIXES = {
         "en": ("The tester judged that this works against the visitor.", "Repeat the steps in the evidence, and correct what the page shows."),
         "ar": ("رأى المختبِر أن هذا يضر الزائر.", "كرّر الخطوات المذكورة في الدليل، ثم صحّح ما تعرضه الصفحة."),
     },
+}
+
+# (technology, language, code): starting points to adapt; they do not claim to know the site's own code.
+_SEARCH = [("sql", "sql", "-- Trimmed, case-insensitive, over every field people search in\nSELECT * FROM products\nWHERE lower(name) LIKE '%' || lower(trim(:q)) || '%'\n   OR lower(description) LIKE '%' || lower(trim(:q)) || '%';"),
+           ("javascript", "javascript", "const q = input.value.trim().toLocaleLowerCase();\nconst hits = items.filter((i) => `${i.name} ${i.description}`.toLocaleLowerCase().includes(q));")]
+_FILTER = [("sql", "sql", "-- Every chosen condition applies; one that was not chosen (NULL) is skipped\nSELECT * FROM products\nWHERE (:category IS NULL OR category = :category)\n  AND (:min IS NULL OR price >= :min)\n  AND (:max IS NULL OR price <= :max);")]
+_SORT = [("javascript", "javascript", "rows.sort((a, b) => a.price - b.price);                    // numbers\nrows.sort((a, b) => new Date(a.date) - new Date(b.date));   // dates\nrows.sort((a, b) => a.name.localeCompare(b.name));          // text"),
+         ("sql", "sql", "SELECT * FROM products ORDER BY CAST(price AS DECIMAL(10, 2)), id;")]
+_PAGES = [("sql", "sql", "-- A unique last column keeps the order stable; the count uses the same WHERE\nSELECT * FROM orders WHERE status = :s ORDER BY created_at DESC, id DESC\nLIMIT :size OFFSET (:page - 1) * :size;\nSELECT count(*) FROM orders WHERE status = :s;")]
+_ACCESS = [("python", "python", "@app.get(\"/admin/people\")\ndef people(user=Depends(current_user)):\n    if user.role != \"admin\":\n        raise HTTPException(403)\n    return list_people()"),
+           ("node", "javascript", "app.use('/admin', (req, res, next) => req.user?.role === 'admin' ? next() : res.sendStatus(403));")]
+
+CODE = {
+    "agent_search_miss": _SEARCH, "agent_search_variant": _SEARCH, "agent_search_ignored": _SEARCH,
+    "agent_filter_wrong": _FILTER, "agent_filter_drops": _FILTER, "agent_sort_wrong": _SORT,
+    "agent_pages_repeat": _PAGES, "agent_total_mismatch": _PAGES,
+    "agent_sum_wrong": [("python", "python", "from decimal import Decimal, ROUND_HALF_UP\n\nsubtotal = sum(i.price * i.quantity for i in cart)          # Decimal prices, with quantity\ndiscount = (subtotal * rate).quantize(Decimal(\"0.01\"), ROUND_HALF_UP)\ntotal = subtotal - discount + shipping + tax")],
+    "agent_percent_wrong": [("javascript", "javascript", "const percent = total ? Math.round((done / total) * 100) : 0;\nlabel.textContent = `${done} of ${total} (${percent}%)`;")],
+    "agent_dead_control": [("html", "html", "<button type=\"button\" id=\"favourite\">Add to favourites</button>\n<script>\n  document.getElementById('favourite').addEventListener('click', addToFavourites);\n</script>")],
+    "agent_not_saved": [("python", "python", "changed = db.execute(\"UPDATE users SET city = ? WHERE id = ?\", (city, user.id)).rowcount\ndb.commit()\nif changed != 1:\n    raise HTTPException(500, \"Not saved\")   # say \"saved\" only after this")],
+    "agent_invalid_accepted": [("python", "python", "class Order(BaseModel):\n    email: EmailStr\n    quantity: int = Field(ge=1, le=99)"),
+                               ("html", "html", "<!-- Helps the visitor; the server must check as well -->\n<input type=\"number\" name=\"quantity\" min=\"1\" max=\"99\" required>")],
+    "agent_access": _ACCESS,
+    "agent_idor": [("sql", "sql", "SELECT * FROM orders WHERE id = :id AND customer_id = :signed_in_customer;   -- no row: answer 404")],
+    "agent_markup": [("javascript", "javascript", "title.textContent = userText;      // shown as text\n// not: title.innerHTML = userText"),
+                     ("python", "python", "from markupsafe import escape\nheading = f\"<h1>Results for {escape(query)}</h1>\"")],
 }
