@@ -234,7 +234,7 @@ export function Player({ run, moment }: { run: RunDetail; moment: Moment | null 
       </section>
       <div className="player-side">
         <p className="help">{t("rec.lead")}</p>
-        <NowCard action={current.action} thinking={current.thinking} now={() => shown.clock} idle="—" title={t("rec.moment")} />
+        {(current.action || current.thinking) && <NowCard action={current.action} thinking={current.thinking} now={() => shown.clock} idle="—" title={t("rec.moment")} />}
         <PlayerFindings state={current} />
       </div>
     </div>
@@ -253,7 +253,7 @@ function PlayerFindings({ state }: { state: LiveState }) {
         {list.map((f) => (
           <li key={f.fingerprint} data-sev={f.severity}>
             <p className="prob-title" dir="auto">{f.text?.[lang]?.title ?? f.text?.en?.title ?? f.kind}</p>
-            <p className="help">{t(`sev.${f.severity}`)}{f.step !== null && <>, {fill(t("prob.atStep"), { n: formatNumber(f.step, lang) })}</>}</p>
+            <p className="help">{t(`sev.${f.severity}`)}{f.step !== null && <>{lang === "ar" ? "،" : ","} {fill(t("prob.atStep"), { n: formatNumber(f.step, lang) })}</>}</p>
           </li>
         ))}
       </ul>

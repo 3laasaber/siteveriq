@@ -136,7 +136,7 @@ export function MissionList({ missions, site }: { missions: Mission[]; site?: { 
         <span className="muted">{fill(t("plan.progress"), { done: formatNumber(done, lang), all: formatNumber(missions.length, lang) })}</span>
       </h2>
       <div className="panel-scroll" tabIndex={0} role="region" aria-labelledby="plan-h">
-        {site?.purpose && <p className="plan-site" dir="auto"><b>{t("plan.site")}</b> {site.purpose}</p>}
+        {site?.purpose && <p className="plan-site" dir="auto"><b>{t("plan.site")}:</b> {site.purpose}</p>}
         <ol className="missions">
           {missions.map((m) => (
             <li key={m.id} data-status={m.status}>

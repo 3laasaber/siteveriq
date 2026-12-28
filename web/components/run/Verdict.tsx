@@ -19,6 +19,7 @@ export const byWeight = (a: Finding, b: Finding) =>
 export function Verdict({ run, comparison, onOpen }: { run: RunDetail; comparison: ScanComparison | null; onOpen: (fingerprint: string) => void }) {
   const { t, lang } = usePrefs();
   const n = (v: number) => formatNumber(v, lang);
+  const comma = lang === "ar" ? "،" : ",";
   const problems = run.findings.filter((f) => f.severity !== "info").sort(byWeight);
   const count = (...s: Finding["severity"][]) => problems.filter((f) => s.includes(f.severity)).length;
   const complete = run.status === "completed";
@@ -34,8 +35,9 @@ export function Verdict({ run, comparison, onOpen }: { run: RunDetail; compariso
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={`/owl/${pose}.webp`} alt="" width={120} height={120} />
         {run.score !== null && (
-          <p className="score-line" data-testid="score">
-            <strong>{n(run.score)}</strong> <span>/ {n(100)}<span className="visually-hidden"> {t("score")}</span></span>
+          <p className="score-line" dir="ltr" data-testid="score">
+            {/* Western digits in both languages: the Arabic-Indic zero is a single dot, which does not read as a score. */}
+            <strong>{run.score}</strong> <span>/ 100<span className="visually-hidden"> {t("score")}</span></span>
           </p>
         )}
       </div>
@@ -58,7 +60,7 @@ export function Verdict({ run, comparison, onOpen }: { run: RunDetail; compariso
         {since && (
           <p className="verdict-since">
             {fill(t("v.since"), { date: formatTime(since.old_run.created_at, lang) })}:{" "}
-            <b className="good">{t("v.fixed")} {n(since.resolved_issues)}</b>, <b className={since.new_issues ? "bad" : ""}>{t("v.new")} {n(since.new_issues)}</b>, {t("v.open")} {n(since.summary.persisted_issues)}
+            <b className="good">{t("v.fixed")} {n(since.resolved_issues)}</b>{comma} <b className={since.new_issues ? "bad" : ""}>{t("v.new")} {n(since.new_issues)}</b>{comma} {t("v.open")} {n(since.summary.persisted_issues)}
           </p>
         )}
         {run.agent?.site?.purpose && <p className="verdict-site" dir="auto"><b>{t("v.site")}:</b> {run.agent.site.purpose}</p>}

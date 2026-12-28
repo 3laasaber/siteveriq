@@ -57,9 +57,9 @@
 .banner-you .button { background: var(--nav-active-text); border-color: var(--nav-active-text); color: var(--nav-active); }
 .banner-you :focus-visible { outline-color: var(--nav-active-text); }
 
-.stage { position: relative; container-type: size; inline-size: 100%; aspect-ratio: 16 / 10; overflow: hidden; display: grid; place-items: center; background: color-mix(in srgb, var(--nav-bg) 82%, var(--nav-text)); }
+.stage { position: relative; container-type: size; inline-size: 100%; aspect-ratio: 16 / 10; overflow: hidden; display: grid; place-items: center; background: var(--nav-bg); }
 /* The whole window, with its buttons, fits the screen: a flatter stage shows the picture smaller, never cut. */
-@media (min-width: 1081px) { .ops .stage { max-block-size: max(320px, calc(100svh - 332px)); } .ops:has(.banner) .stage { max-block-size: max(320px, calc(100svh - 384px)); } .ops[data-state="you"] .stage { max-block-size: max(320px, calc(100svh - 510px)); } }
+@media (min-width: 1081px) { .ops .stage { max-block-size: max(320px, calc(100svh - 332px)); } .ops:has(.banner) .stage { max-block-size: max(320px, calc(100svh - 384px)); } .ops[data-state="you"] .stage { max-block-size: max(320px, calc(100svh - 446px)); } }
 .stage-picture { position: relative; inline-size: min(100cqw, 100cqh * var(--ratio, 1.6)); aspect-ratio: var(--ratio, 1.6); transform: scale(var(--zoom, 1)); transform-origin: var(--zx, 50%) var(--zy, 50%); transition: transform var(--dur) var(--ease); }
 .stage canvas { display: block; inline-size: 100%; block-size: 100%; }
 .stage[data-dim] canvas { filter: grayscale(0.8) brightness(0.72); }
@@ -86,8 +86,8 @@
 .dock-button:disabled { opacity: 0.5; cursor: default; }
 .dock-ask { flex: 1 1 200px; margin: 0; padding-inline-start: 6px; font-weight: 600; }
 
-.person { display: grid; gap: var(--s2); padding: 10px; border-block-end: 1px solid color-mix(in srgb, var(--nav-text) 16%, transparent); }
-.person .help { color: var(--nav-muted); }
+.person { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; border-block-end: 1px solid color-mix(in srgb, var(--nav-text) 16%, transparent); }
+.person form { flex: 1 1 420px; } .person .help { flex: 1 1 100%; } :is(.person, .dock) .help { color: var(--nav-muted); margin: 0; }
 .person form, .person-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .person input { flex: 1 1 180px; inline-size: auto; min-inline-size: 0; background: var(--surface); color: var(--text); border: 0; border-radius: 10px; min-block-size: 40px; padding-inline: 12px; }
 .person-touch { display: none; }
@@ -164,8 +164,10 @@
   .budget { gap: var(--s3); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .budget-item { grid-template-columns: minmax(0, 1fr); font-size: var(--fs-xs); } .budget dd i { min-inline-size: 0; } .budget dd bdi { text-align: start; }
   .window-bar { gap: var(--s2); min-block-size: 46px; padding-block: 5px; } .window-bar .bar-button, .window-owl { display: none; }
+  .person form, .person-row { flex: 1 1 100%; } .person input { flex: 1 1 100%; } .person :is(form, .person-row) .bar-button { flex: 1 1 auto; }
   .dock { padding: 7px; gap: 6px; flex-wrap: nowrap; } .dock:has(.dock-ask) { flex-wrap: wrap; }
-  .dock-button { padding: 6px 10px; gap: 6px; font-size: var(--fs-sm); flex: 1 1 auto; } .dock-button.end { margin: 0; }
+  .dock-button .icon { inline-size: 15px; block-size: 15px; }
+  .dock-button { padding: 6px; gap: 5px; font-size: var(--fs-sm); flex: 1 1 auto; } .dock-button.end { margin: 0; }
 }
 
 /* ---------- recording ---------- */

@@ -214,7 +214,7 @@ function Graph({ map, runId, chosen, onChoose, name }: {
               <span className="map-name" dir="auto">{name(p)}</span>
               <span className="map-state-line">
                 <span className="visually-hidden">{t(`map.state.${stateOf(p)}`)}. </span>
-                {p.problems > 0 ? <>{t("map.problems")}: {formatNumber(p.problems, lang)}</> : <bdi className="path">{pathOf(p.url)}</bdi>}
+                {p.problems > 0 ? <>{t("map.problems")}: {formatNumber(p.problems, lang)}</> : p.title ? <bdi className="path">{pathOf(p.url)}</bdi> : <span aria-hidden="true">{t(`map.state.${stateOf(p)}`)}</span>}
               </span>
             </button>
           ))}

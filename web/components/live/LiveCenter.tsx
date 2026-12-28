@@ -126,7 +126,6 @@ export function LiveCenter({ run, onGone, onStop, stopping }: {
 
         {you && (
           <div className="person" data-testid="person-tools">
-            <p className="help person-keys">{t("ctl.youKeys")}</p>
             <p className="help person-touch">{t("ctl.youTouch")}</p>
             <form onSubmit={(e) => {
               e.preventDefault();
@@ -177,6 +176,7 @@ export function LiveCenter({ run, onGone, onStop, stopping }: {
                   <Icon name="pointer" size={18} /> {t("ctl.take")}
                 </button>
               )}
+              {you && <p className="help person-keys">{t("ctl.youKeys")}</p>}
               <button type="button" className="dock-button danger end" onClick={() => setAsking(true)} data-testid="stop">
                 <Icon name="stop" size={18} /> {t("ctl.stop")}
               </button>

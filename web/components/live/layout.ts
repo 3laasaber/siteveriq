@@ -1,11 +1,12 @@
 import type { MapEdge, MapNode } from "@/lib/api";
 
-export const NODE = { w: 176, h: 154, gapX: 92, gapY: 26, rows: 5 };
+export const NODE = { w: 176, h: 154, gapX: 92, gapY: 28, rows: 6 };
 export type Placed = MapNode & { x: number; y: number; depth: number };
 
 /**
  * Pages in columns by their distance from the first page. Within a column, a page sits near the pages that lead to it.
- * A long column is split, so a home page with many links stays readable. The same input always gives the same picture.
+ * A long column is split, so a home page with many links stays readable. All columns share the same rows, which keeps
+ * the lanes between them free for long links. The same input always gives the same picture.
  */
 export function layoutMap(nodes: MapNode[], edges: MapEdge[], rtl: boolean): { placed: Placed[]; width: number; height: number } {
   if (!nodes.length) return { placed: [], width: 0, height: 0 };
@@ -50,7 +51,7 @@ export function layoutMap(nodes: MapNode[], edges: MapEdge[], rtl: boolean): { p
   const width = columns.length * (NODE.w + NODE.gapX) - NODE.gapX;
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const placed = columns.flatMap((ids, c) => {
-    const top = (height - (ids.length * (NODE.h + NODE.gapY) - NODE.gapY)) / 2;
+    const top = Math.floor((tall - ids.length) / 2) * (NODE.h + NODE.gapY);
     return ids.map((id, r) => {
       const x = c * (NODE.w + NODE.gapX);
       return { ...byId.get(id)!, depth: depth.get(id)!, x: rtl ? width - NODE.w - x : x, y: top + r * (NODE.h + NODE.gapY) };
@@ -59,7 +60,10 @@ export function layoutMap(nodes: MapNode[], edges: MapEdge[], rtl: boolean): { p
   return { placed, width, height };
 }
 
-/** A curve that leaves one card at its side and enters the other at its side, whichever way they lie. */
+/**
+ * A curve that leaves one card at its side and enters the other at its side, whichever way they lie. A link that passes
+ * other columns runs in the lane beside its target: behind a card it would look like a link of that card.
+ */
 export function edgePath(a: Placed, b: Placed): string {
   const { w, h } = NODE;
   const ay = a.y + h / 2, by = b.y + h / 2;
@@ -69,6 +73,13 @@ export function edgePath(a: Placed, b: Placed): string {
   }
   const right = b.x > a.x;
   const ax = right ? a.x + w : a.x, bx = right ? b.x : b.x + w;
+  const span = Math.round(Math.abs(b.x - a.x) / (w + NODE.gapX));
+  if (span > 1) {
+    const lane = by > ay ? b.y - NODE.gapY / 2 : b.y + h + NODE.gapY / 2;
+    const d = right ? 1 : -1, g = NODE.gapX * d, half = g / 2;
+    const from = ax + g, to = bx - g;
+    return `M${ax} ${ay} C${ax + half} ${ay} ${from - half} ${lane} ${from} ${lane} H${to} C${to + half} ${lane} ${bx - half} ${by} ${bx} ${by}`;
+  }
   const k = Math.max(40, Math.abs(bx - ax) / 2) * (right ? 1 : -1);
   return `M${ax} ${ay} C${ax + k} ${ay} ${bx - k} ${by} ${bx} ${by}`;
 }
