@@ -18,7 +18,7 @@ from .. import checks
 from ..orchestrator import RunContext
 from ..scope import normalize_url, same_origin
 from . import brain, oracles
-from .actions import LOGIN_LINK, fields_of, find, good_values, off_limits, options, page_key, submit_of, template
+from .actions import LOGIN_LINK, SORT, words, fields_of, find, good_values, off_limits, options, page_key, submit_of, template
 from .memory import Memory
 from .model import BudgetSpent, ModelError, make_model
 from .oracles import fold, main_list, suspect
@@ -91,6 +91,8 @@ class AgentRun(RunContext):
         self.unjudged: list[dict] = []
         self.unplanned: list = []  # pages seen before the model had understood the site
         self.memory: Memory | None = None
+        self.promised: list = []  # what the site says about free delivery
+        self.rows: dict[str, tuple[str, str]] = {}  # address -> how a list describes the entry that opens there
         self.quiet = False  # while a problem is being repeated: no model, no new discoveries
         self.pool = ThreadPoolExecutor(1, thread_name_prefix="think")
         self.usage |= {"model_seconds": 0.0, "tests_run": 0, "suspects": 0, "suspects_rejected": 0, "claims_without_quote": 0, "ai_calls_saved": 0}
@@ -638,8 +640,33 @@ class AgentRun(RunContext):
                 self.put(f, v)
         act = self._enter(hi or lo, before)
         after = self.look()
+        bounds = low if lo else None, high if hi else None
         t["value"] = f"{low if lo else '…'} - {high if hi else '…'}"
-        return Outcome(before, after, act, oracles.check_range(low if lo else None, high if hi else None, after))
+        suspects = oracles.check_range(*bounds, after)
+        if suspects:
+            return Outcome(before, after, act, suspects)
+        # The same range together with another condition, then with a price that is not a whole number.
+        for extra in ("both", "decimal"):
+            page, _ = self.go(t["place"])
+            lo, hi = find(t["lo"], page) if t["lo"] else None, find(t["hi"], page) if t["hi"] else None
+            other = next((e for e in page["elements"] if e["role"] == "select" and e["group"] == (hi or lo or {"group": -1})["group"] and not SORT.search(words(e))), None)
+            pick = self._choose(other, "") if other and extra == "both" else None
+            if not (lo or hi) or (extra == "both" and not pick):
+                continue
+            if pick:
+                self.put(other, pick["value"])
+            for f, v in ((lo, low), (hi, high)):
+                if f:
+                    self.put(f, v if extra == "both" else f"{int(v) - 1}.50" if f is hi else f"{v}.50")
+            act2 = self._enter(hi or lo, page)
+            got = self.look()
+            if extra == "decimal":
+                if (got["signals"].get("main_status") or 200) >= 500 or not main_list(got):
+                    return Outcome(page, got, act2, [], ["A price with cents was entered in the filter."])
+            elif s := oracles.check_range(*bounds, got):
+                s[0]["params"]["filter"] += f" + {pick['text']}"
+                return Outcome(page, got, act2, s)
+        return Outcome(before, after, act, [], ["Every listed price is inside the range."])
 
     def _sort(self, t: dict, el: dict, before: dict) -> Outcome | None:
         last = None
@@ -670,8 +697,8 @@ class AgentRun(RunContext):
 
     def _pages(self, t: dict, el: dict, before: dict) -> Outcome:
         seen, now, act, complete = [before], before, {"requests": [], "dialogs": [], "ok": True}, False
-        for _ in range(7):
-            nxt = oracles.next_control(now)
+        for n in range(1, 8):
+            nxt = oracles.next_control(now, n)
             if nxt is None or off_limits(nxt, self.target):
                 complete = True
                 break
@@ -699,10 +726,15 @@ class AgentRun(RunContext):
         act = self.do("click", el)
         after = self.look()
         no = oracles.refused(before, after, act)
+        chosen = [(f["field_name"], f["name"], [r["name"] for r in fields_of(before, f["group"]) if r["field_name"] == f["field_name"] and r is not f])
+                  for f, _ in values if f["type"] == "radio"]
+        chosen += [(f["name"], o["text"], [x["text"] for x in f["options"] if x is not o]) for f, v in values if f["role"] == "select" for o in f["options"] if o["value"] == v]
         facts = [f"Data sent: {', '.join(f['name'] + '=' + ('***' if f['type'] == 'password' else v[:30]) for f, v in values[:8])}."]
         suspects = []
         if no:
             facts.append("The site did not accept this data. Decide whether refusing it was right.")
+        elif lost := oracles.check_choices(chosen, after):
+            suspects = lost
         elif edits and (act.get("requests") or after["state"] != before["state"]):
             later, _ = self.go(t["place"])
             if find(t["el"], later):
@@ -751,7 +783,9 @@ class AgentRun(RunContext):
 
     # ---------- proving ----------
     def numbers(self, obs: dict) -> list[dict]:
-        return [*oracles.check_money(obs), *oracles.check_percent(obs)]
+        row = self.rows.get(normalize_url(obs["url"]))
+        return [*oracles.check_money(obs), *oracles.check_percent(obs), *oracles.check_promise(obs, self.promised),
+                *(oracles.check_detail(*row, obs) if row else [])]
 
     def claim(self, c: dict, t: dict, idx: int, *seen: dict) -> bool:
         """A problem the model says it sees. Without words that are really on the page it goes no further."""
@@ -875,6 +909,7 @@ class AgentRun(RunContext):
             self.locate(found)
             if speed is not None:
                 found += self.audit_phone(full, idx)
+        found = _grouped(found)
         for f in found:
             f["evidence"].setdefault("proof", "measured")
         n = self.record_findings(found)
@@ -889,7 +924,11 @@ class AgentRun(RunContext):
     def remember(self, obs: dict) -> None:
         if self.quiet:
             return
+        self.promised += [p for p in oracles.promises(obs) if p not in self.promised][:5]
         lst = main_list(obs)
+        for item, title, url in zip(*(lst or {}).get(k, []) for k in ("items", "titles", "links")) if lst else []:
+            if url and same_origin(url, self.target):
+                self.rows.setdefault(normalize_url(url), (item, title))
         if lst and not re.search(r"(^|[?&])(q|query|search|s)=[^&]", urlsplit(obs["url"]).query):
             known = self.corpus.setdefault(template(obs["url"]).split("?")[0], [])
             known += [t for t in lst["titles"] if t not in known][: max(0, 300 - len(known))]
@@ -985,6 +1024,20 @@ class AgentRun(RunContext):
                                             "The site answers 403 or asks to sign in.", f"HTTP 200 with the page's content. {ans['reason']}"),
                                     {"place": Place(addr), "type": "visit", "label": path}, idx, obs, "reproduced")
                         self.save_usage()
+
+
+def _grouped(found: list[dict]) -> list[dict]:
+    """Ten pictures without a description on one kind of page are one problem to fix, not ten."""
+    out, first = [], {}
+    for f in found:
+        if not f["kind"].startswith("a11y_"):
+            out.append(f)
+        elif (k := (f["kind"], template(f.get("url") or ""))) in first:
+            first[k]["evidence"].setdefault("more", []).append(str(f["evidence"].get("selector") or f["detail"])[:160])
+        else:
+            first[k] = {**f, "evidence": dict(f["evidence"]), "fingerprint": checks.fingerprint(*k)}
+            out.append(first[k])
+    return out
 
 
 def _portless(text: str, origin: str) -> str:

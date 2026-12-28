@@ -55,6 +55,18 @@ MESSAGES = {
         "en": ("The form accepts wrong input", "'{field}' accepted a value that should be refused: '{entered}'."),
         "ar": ("النموذج يقبل بيانات خاطئة", "الحقل '{field}' قبِل قيمة كان يجب رفضها: '{entered}'."),
     },
+    "agent_choice_lost": {
+        "en": ("The chosen option is changed", "'{chosen}' was chosen, but the next page shows '{shown}'."),
+        "ar": ("الاختيار يتغير بعد الإرسال", "تم اختيار '{chosen}' لكن الصفحة التالية تعرض '{shown}'."),
+    },
+    "agent_promise_broken": {
+        "en": ("Free delivery is promised but charged", "The site says \"{promise}\", yet with {subtotal} it charges {charged} for delivery."),
+        "ar": ("الموقع يعد بتوصيل مجاني ثم يحسب رسومًا", "الموقع يقول \"{promise}\"، ومع ذلك عند {subtotal} يحسب {charged} للتوصيل."),
+    },
+    "agent_detail_differs": {
+        "en": ("A list and the page it opens show different data", "'{entry}' has {list} in the list and {page} on its own page."),
+        "ar": ("بيانات القائمة لا تطابق صفحة العنصر", "'{entry}' يظهر {list} في القائمة و {page} في صفحته."),
+    },
     "agent_access": {
         "en": ("A page is open to people who should not see it", "'{visitor}' can open {path}, which belongs to '{owner}', by typing its address."),
         "ar": ("صفحة متاحة لمن لا يحق له رؤيتها", "'{visitor}' يستطيع فتح {path} الخاصة بـ '{owner}' بكتابة عنوانها."),
@@ -123,6 +135,18 @@ FIXES = {
         "en": ("Wrong data gets into your orders and reports.", "Check the value on the server and explain the problem next to the field."),
         "ar": ("تدخل بيانات خاطئة إلى طلباتك وتقاريرك.", "تحقق من القيمة على الخادم واشرح الخطأ بجوار الحقل."),
     },
+    "agent_choice_lost": {
+        "en": ("Customers receive something they did not order.", "Pass the chosen value through every step, and compare it with the order before payment."),
+        "ar": ("يستلم العميل شيئًا لم يطلبه.", "مرّر القيمة المختارة في كل خطوة، وقارنها بالطلب قبل الدفع."),
+    },
+    "agent_promise_broken": {
+        "en": ("Customers feel misled at the moment they pay.", "Keep the limit in one setting that both the text and the calculation read."),
+        "ar": ("يشعر العميل بالخداع لحظة الدفع.", "ضع الحد في إعداد واحد يقرأ منه النص والحساب معًا."),
+    },
+    "agent_detail_differs": {
+        "en": ("Nobody knows which of the two is right.", "Read and format the value in one shared function for the list and the page."),
+        "ar": ("لا يعرف أحد أيهما الصحيح.", "اقرأ القيمة ونسّقها بدالة واحدة مشتركة بين القائمة والصفحة."),
+    },
     "agent_access": {
         "en": ("Hiding a link does not protect a page.", "Check the role on the server for every request, and answer 403 when it does not fit."),
         "ar": ("إخفاء الرابط لا يحمي الصفحة.", "تحقق من صلاحية المستخدم على الخادم في كل طلب، وأعد 403 لمن لا يملكها."),
@@ -161,6 +185,10 @@ CODE = {
     "agent_not_saved": [("python", "python", "changed = db.execute(\"UPDATE users SET city = ? WHERE id = ?\", (city, user.id)).rowcount\ndb.commit()\nif changed != 1:\n    raise HTTPException(500, \"Not saved\")   # say \"saved\" only after this")],
     "agent_invalid_accepted": [("python", "python", "class Order(BaseModel):\n    email: EmailStr\n    quantity: int = Field(ge=1, le=99)"),
                                ("html", "html", "<!-- Helps the visitor; the server must check as well -->\n<input type=\"number\" name=\"quantity\" min=\"1\" max=\"99\" required>")],
+    "agent_choice_lost": [("html", "html", "<!-- Send the visitor's choice, not a default -->\n<input type=\"radio\" name=\"size\" value=\"L\" required>"),
+                          ("python", "python", "if form.size not in product.sizes:\n    raise HTTPException(422, \"Choose a size\")   # never fall back to the first one\ncart.add(product, size=form.size)")],
+    "agent_promise_broken": [("python", "python", "FREE_DELIVERY_FROM = Decimal(\"100\")   # the banner and the cart both read this\ndelivery = 0 if subtotal >= FREE_DELIVERY_FROM else DELIVERY_FEE")],
+    "agent_detail_differs": [("javascript", "javascript", "export const showDate = (iso) => new Intl.DateTimeFormat(lang, { dateStyle: 'long' }).format(new Date(iso));\n// use showDate(order.placedAt) in the list and on the order page")],
     "agent_access": _ACCESS,
     "agent_idor": [("sql", "sql", "SELECT * FROM orders WHERE id = :id AND customer_id = :signed_in_customer;   -- no row: answer 404")],
     "agent_markup": [("javascript", "javascript", "title.textContent = userText;      // shown as text\n// not: title.innerHTML = userText"),

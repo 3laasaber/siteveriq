@@ -56,14 +56,17 @@
   const elements = [];
   for (const el of set) {
     if (elements.length >= 150) break;
-    if (!visible(el) || (modal && !modal.contains(el))) continue;
-    const r = el.getBoundingClientRect(), tag = el.tagName.toLowerCase(), type = (el.type || "").toLowerCase();
+    const tag = el.tagName.toLowerCase(), type = (el.type || "").toLowerCase();
+    // A styled choice often hides its input; a person then uses its label.
+    const label = ["radio", "checkbox"].includes(type) && !visible(el) && el.labels && [...el.labels].find(visible);
+    if (!(label || visible(el)) || (modal && !modal.contains(el))) continue;
+    const r = (label || el).getBoundingClientRect();
     const field = el.matches(FIELD);
     const role = el.getAttribute("role") || (tag === "a" ? "link" : tag === "select" ? "select" : field ? (["checkbox", "radio"].includes(type) ? type : "field")
       : tag === "button" || ["submit", "button"].includes(type) ? "button" : "clickable");
     const secret = type === "password";
     elements.push({
-      selector: cssPath(el), role, tag, type, name: named(el), group: groupOf(el),
+      selector: cssPath(label || el), role, tag, type, name: named(el), group: groupOf(el),
       href: tag === "a" ? el.href : null, target: el.target || "",
       value: secret ? (el.value ? "(filled)" : "") : field && !["checkbox", "radio"].includes(type) ? clean(tag === "select" ? (el.selectedOptions[0] || {}).text : el.value, 200) : null,
       checked: ["checkbox", "radio"].includes(type) ? el.checked : el.getAttribute("aria-checked") === "true" || null,
@@ -72,7 +75,7 @@
       required: field ? !!el.required || el.getAttribute("aria-required") === "true" : null,
       min: el.min || "", max: el.max || "", disabled: !!el.disabled || el.getAttribute("aria-disabled") === "true",
       expanded: el.getAttribute("aria-expanded"), current: el.getAttribute("aria-current") || el.getAttribute("aria-selected"),
-      nav: !!el.closest("nav,header,footer,aside,[role=navigation],[role=tablist]"),
+      nav: !!(el.closest("nav,header,footer,[role=navigation],[role=tablist]") || (tag === "a" && el.closest("aside"))),
       submit: type === "submit" || (tag === "button" && !el.getAttribute("type") && !!el.form),
       box: { x: r.left / vw, y: r.top / vh, w: r.width / vw, h: r.height / vh }, in_view: r.top < vh && r.bottom > 0 && r.left < vw && r.right > 0,
     });
@@ -83,6 +86,7 @@
     const h = e.querySelector("h1,h2,h3,h4,h5,a[href],strong,b");
     return clean((h && clean(h.innerText).length > 1 && h.innerText) || (e.innerText || "").trim().split("\n")[0], 100);
   };
+  const link = (e) => { const a = e.matches("a[href]") ? e : e.querySelector("a[href]"); return a ? a.href : null; };
   const cells = (tr) => [...tr.cells].map((c) => clean(c.innerText, 80));
   for (const t of document.querySelectorAll("table")) {
     if (!visible(t)) continue;
@@ -90,7 +94,7 @@
     const head = t.tHead && t.tHead.rows[0] ? cells(t.tHead.rows[0]) : [...t.rows].filter((r) => !r.querySelector("td")).map(cells)[0] || [];
     seen.add(t);
     if (rows.length) collections.push({ kind: "table", selector: cssPath(t), headers: head, count: rows.length, items: rows.slice(0, 60).map((r) => cells(r).join(" | ").slice(0, 300)), cells: rows.slice(0, 60).map(cells),
-      titles: rows.slice(0, 60).map((r) => cells(r).slice(0, 2).join(" ")) });
+      titles: rows.slice(0, 60).map((r) => cells(r).slice(0, 2).join(" ")), links: rows.slice(0, 60).map(link) });
   }
   const parents = new Map();
   for (const el of document.querySelectorAll("body *")) {
@@ -102,11 +106,12 @@
   }
   for (const [p, byKey] of parents) for (const [key, list] of Object.entries(byKey)) {
     const items = list.filter((e) => visible(e) && clean(e.innerText).length > 5);
-    if (items.length < 2 || (key.endsWith(".") && !["LI", "ARTICLE"].includes(items[0].tagName) && items.length < 3)) continue;
+    const lone = items.length === 1 && ["LI", "ARTICLE"].includes(items[0].tagName) && items[0].querySelector("h2,h3,h4,h5");  // one search result
+    if ((items.length < 2 && !lone) || (!lone && key.endsWith(".") && !["LI", "ARTICLE"].includes(items[0].tagName) && items.length < 3)) continue;
     if ([...seen].some((s) => s !== p && s.contains(p))) continue;
     if (items.every((e) => e.tagName === "A" && clean(e.innerText).length < 25)) continue;
     seen.add(p);
-    collections.push({ kind: "list", selector: cssPath(p), headers: [], count: items.length, footer: !!p.closest("footer,header"), items: items.slice(0, 60).map((e) => clean(e.innerText, 300)), titles: items.slice(0, 60).map(lead) });
+    collections.push({ kind: "list", selector: cssPath(p), headers: [], count: items.length, footer: !!p.closest("footer,header"), items: items.slice(0, 60).map((e) => clean(e.innerText, 300)), titles: items.slice(0, 60).map(lead), links: items.slice(0, 60).map(link) });
   }
   collections.sort((a, b) => b.items.join("").length - a.items.join("").length);
   const messages = [...document.querySelectorAll("[role=alert],[role=status],[aria-live],[class*=toast],[class*=flash],[class*=notice],[class*=alert],[class*=error],[class*=success],[class*=message]")]

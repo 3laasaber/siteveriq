@@ -154,7 +154,7 @@ def analyze_page(obs: dict, step_idx: int, *, is_form_submit: bool) -> tuple[lis
         if status >= 500:
             findings.append(_finding("http_5xx", "high", "http_5xx", {"status": status, "path": p},
                                      url, step_idx, {"status": status, "screenshot": shot}, p))
-        elif status >= 400:
+        elif status >= 400 and status != 401:  # 401 asks for a sign-in: not a dead end
             findings.append(_finding("http_4xx_page", "medium", "http_4xx_page",
                                      {"status": status, "path": p}, url, step_idx, {"status": status, "screenshot": shot}, p))
 

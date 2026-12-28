@@ -166,8 +166,10 @@ def good_values(obs: dict, group: int, target_value: str = "", arabic: bool = Fa
                 changed += bool(f["value"])
                 out.append((f, pick["value"]))
         elif f["type"] == "radio":
-            if f["field_name"] not in radios and not any(r["checked"] for r in fields_of(obs, group) if r["field_name"] == f["field_name"]):
-                out.append((f, "true"))
+            if f["field_name"] not in radios:  # the last choice: a form that loses it falls back to the first
+                same = [r for r in fields_of(obs, group) if r["field_name"] == f["field_name"] and not r.get("disabled")]
+                want = next((r for r in same if target_value and fold(r["name"]) == fold(target_value)), same[-1])
+                out += [] if want["checked"] else [(want, "true")]
             radios.add(f["field_name"])
         elif f["role"] in ("checkbox", "switch"):
             if not f["checked"] and (f["required"] or re.search(r"agree|terms|accept|أوافق|الشروط", w, re.I)):

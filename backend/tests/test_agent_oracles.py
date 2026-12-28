@@ -105,3 +105,42 @@ def test_a_quote_must_be_on_the_page():
     assert o.quoted("cart is EMPTY", p)
     assert not o.quoted("Payment failed", p)
     assert not o.quoted("", p)
+
+
+def test_a_list_and_its_detail_page_agree_on_dates_and_amounts():
+    assert o.dates("Placed 7 September 2026, 2026-04-03, May 21, 2026, 25/12/2026, 04/05/2026") == {
+        (2026, 9, 7), (2026, 4, 3), (2026, 5, 21), (2026, 12, 25)}
+    assert o.dates("٣ أبريل 2026") == {(2026, 4, 3)}
+    assert kinds(o.check_detail("NL-1 | April 3, 2026 | $96.95", "NL-1", page(text="Placed March 4, 2026\nTotal $96.95"))) == ["agent_detail_differs"]
+    assert o.check_detail("NL-1 | April 3, 2026 | $96.95", "NL-1", page(text="Placed 3 April 2026\nTotal $96.95")) == []
+    assert kinds(o.check_detail("Mug $5.00", "Mug", page(text="Mug costs $7.00"))) == ["agent_detail_differs"]
+    assert o.check_detail("Mug $5.00", "Mug", page(text="Was $9.00 now $5.00")) == []
+
+
+def test_free_delivery_promise_is_compared_with_the_cart():
+    known = o.promises(page(text="Free delivery on orders over $100\nCall us"))
+    assert [str(k[0]) for k in known] == ["100"]
+    assert kinds(o.check_promise(page(text="Subtotal $120.00\nDelivery $6.00\nTotal $126.00"), known)) == ["agent_promise_broken"]
+    assert o.check_promise(page(text="Subtotal $90.00\nDelivery $6.00\nTotal $96.00"), known) == []
+    assert o.promises(page(text="التوصيل المجاني للطلبات فوق 500 جنيه"))[0][0] == 500
+
+
+def test_a_choice_that_turns_into_another_one():
+    chosen = [("size", "XL", ["S", "M", "L"])]
+    assert kinds(o.check_choices(chosen, page(text="Rain jacket\nSize S, Moss"))) == ["agent_choice_lost"]
+    assert o.check_choices(chosen, page(text="Rain jacket\nSize XL, Moss")) == []
+    assert o.check_choices(chosen, page(text="Added to your bag")) == []
+    form = [{"role": "radio", "name": n} for n in ("S", "M", "L", "XL")]
+    assert o.check_choices(chosen, page(text="Size\nS\nM", elements=form)) == []
+
+
+def test_next_page_by_number():
+    els = [{"role": "link", "name": n} for n in ("1", "2", "3")]
+    assert o.next_control(page(elements=els))["name"] == "2"
+    assert o.next_control(page(elements=els), 3) is None
+
+
+def test_a_page_that_asks_for_sign_in_is_not_a_dead_end():
+    from siteveriq import checks
+    seen = {s: [f["kind"] for f in checks.analyze_page({"url": "http://x/a", "signals": {"main_status": s}}, 1, is_form_submit=False)[0]] for s in (401, 404)}
+    assert "http_4xx_page" in seen[404] and "http_4xx_page" not in seen[401]

@@ -41,9 +41,11 @@ def main_list(obs: dict) -> dict | None:
     return next((c for c in obs.get("collections", []) if not c.get("footer")), None)
 
 
-def next_control(obs: dict) -> dict | None:
-    return next((e for e in obs.get("elements", []) if not e.get("disabled") and e["role"] in ("link", "button", "clickable")
-                 and NEXT.match(e["name"].strip())), None)
+def next_control(obs: dict, page: int = 1) -> dict | None:
+    """The control for the next page: one that says so, or the number after `page`."""
+    usable = [e for e in obs.get("elements", []) if not e.get("disabled") and e["role"] in ("link", "button", "clickable")]
+    numbers = {e["name"].strip().translate(ARABIC_DIGITS): e for e in usable if re.fullmatch(r"[\d٠-٩]{1,3}", e["name"].strip())}
+    return next((e for e in usable if NEXT.match(e["name"].strip())), None) or (numbers.get(str(page + 1)) if len(numbers) >= 2 or page > 1 else None)
 
 
 def has_more_pages(obs: dict) -> bool:
@@ -175,6 +177,80 @@ def check_sort(label: str, after: dict, column: str | None = None) -> tuple[list
 
 
 # ---------- pages of a list ----------
+MONTHS = {m: i for i, names in enumerate((
+    "january jan يناير", "february feb فبراير", "march mar مارس", "april apr ابريل", "may مايو", "june jun يونيو", "july jul يوليو",
+    "august aug اغسطس", "september sep sept سبتمبر", "october oct اكتوبر", "november nov نوفمبر", "december dec ديسمبر"), 1) for m in names.split()}
+_NAMES = "|".join(sorted(MONTHS, key=len, reverse=True))
+
+
+def dates(text: str) -> set[tuple[int, int, int]]:
+    """Dates written out unambiguously. 04/05/2026 is left out: nobody can tell which part is the day."""
+    t = fold(text)
+    out = {(int(y), int(m), int(d)) for y, m, d in re.findall(r"\b(20\d\d)-(\d\d)-(\d\d)\b", t)}
+    out |= {(int(y), MONTHS[m], int(d)) for d, m, y in re.findall(rf"\b(\d{{1,2}})\s+({_NAMES})\.?,?\s+(20\d\d)\b", t)}
+    out |= {(int(y), MONTHS[m], int(d)) for m, d, y in re.findall(rf"\b({_NAMES})\.?\s+(\d{{1,2}}),?\s+(20\d\d)\b", t)}
+    for a, b, y in re.findall(r"\b(\d{1,2})/(\d{1,2})/(20\d\d)\b", t):
+        if int(a) > 12 or a == b:
+            out.add((int(y), int(b), int(a)))
+        elif int(b) > 12:
+            out.add((int(y), int(a), int(b)))
+    return out
+
+
+def prices(text: str) -> set[Decimal]:
+    cur, num = r"(?:[$€£]|egp|usd|eur|sar|aed|جنيه|ريال|ج\.م|ر\.س)", r"\d[\d,٬]*(?:[.٫]\d+)?"
+    return {parse_money(a or b) for a, b in re.findall(rf"{cur}\s*({num})|({num})\s*{cur}", fold(text))}
+
+
+def check_detail(row: str, title: str, detail: dict) -> list[dict]:
+    """An entry in a list and the page it opens must show the same dates and amounts."""
+    for what, read, show in (("date", dates, lambda v: "-".join(f"{x:02d}" for x in v)), ("amount", prices, str)):
+        a, b = read(row), read(detail.get("text", ""))
+        if a and b and not a & b:
+            in_list, in_page = show(sorted(a)[0]), ", ".join(show(v) for v in sorted(b)[:3])
+            return [suspect("agent_detail_differs", "medium", {"entry": title, "list": in_list, "page": in_page},
+                            f"The page of '{title}' should show the same {what} as the list: {in_list}.", f"It shows {in_page}.", title)]
+    return []
+
+
+# ---------- promises ----------
+PROMISE = re.compile(r"(?:free (?:\w+ )?(?:delivery|shipping)[^.!\n]{0,40}?(?:over|above|from|of)|(?:delivery|shipping) is free[^.!\n]{0,30}?(?:over|above|from|of)|"
+                     r"(?:التوصيل|الشحن|توصيل|شحن) (?:ال)?مجان\w*[^.\n]{0,40}?(?:فوق|من|عن))\s*(?:[$€£]|egp|usd|جنيه)?\s*(\d[\d,]*(?:\.\d+)?)", re.I)
+
+
+def promises(obs: dict) -> list[tuple[Decimal, str]]:
+    return [(parse_money(m.group(1)), line) for line in obs.get("lines", []) if (m := PROMISE.search(line.translate(ARABIC_DIGITS)))]
+
+
+def check_promise(obs: dict, known: list[tuple[Decimal, str]]) -> list[dict]:
+    """The site says from which amount delivery is free. Does it keep that where it charges?"""
+    rows = amounts(obs)
+    sub = [r for r in rows if SUB.search(r[0])]
+    ship = [r for r in rows if re.search(r"shipping|delivery|الشحن|التوصيل", r[0], re.I) and not TOTAL.search(r[0]) and r[1] > 0]
+    if len(sub) != 1 or len(ship) != 1:
+        return []
+    for least, words in known:
+        if least and sub[0][1] > least:
+            return [suspect("agent_promise_broken", "high", {"promise": words[:120], "subtotal": str(sub[0][1]), "charged": str(ship[0][1])},
+                            f"The site says: {words[:120]}", f"With {sub[0][1]} it charges {ship[0][1]} for delivery.", ship[0][2])]
+    return []
+
+
+def check_choices(chosen: list[tuple[str, str, list[str]]], after: dict) -> list[dict]:
+    """`chosen`: (group, chosen text, the other options). A page that repeats the choice must repeat the right one."""
+    lines = [fold(x) for x in after.get("lines", [])]
+    has = lambda o: any(re.search(rf"(?<!\w){re.escape(fold(o))}(?!\w)", x) for x in lines)  # noqa: E731
+    controls = {fold(e["name"]) for e in after.get("elements", [])} | {fold(o["text"]) for e in after.get("elements", []) for o in e.get("options") or []}
+    for group, want, others in chosen:
+        if fold(want) in controls or any(fold(o) in controls for o in others) or has(want):
+            continue  # still a form with every option, or the right one is shown
+        if wrong := next((o for o in others if has(o)), None):
+            quote = next(x for x, f in zip(after["lines"], lines) if re.search(rf"(?<!\w){re.escape(fold(wrong))}(?!\w)", f))
+            return [suspect("agent_choice_lost", "high", {"group": group, "chosen": want, "shown": wrong}, f"The choice '{want}' should be kept.",
+                            f"The next page shows '{wrong}' instead: {quote[:120]}", quote[:120])]
+    return []
+
+
 def claimed_total(obs: dict) -> int | None:
     for line in obs.get("lines", []):
         m = re.search(r"\b(?:of|from|من(?: أصل)?|out of)\s+(\d{1,6})\b(?!\s*%)", line.translate(ARABIC_DIGITS))
