@@ -45,7 +45,7 @@ export default function NewRunPage() {
       });
       router.push(`/runs/${run.id}`);
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : String(err));
+      setSubmitError(err instanceof ApiError ? err.message : t("apiDown"));
       setNeedsDomain(err instanceof ApiError && err.code === "domain_not_verified");
       setNeedsBilling(err instanceof ApiError && err.status === 402);
       setBusy(false);

@@ -194,6 +194,8 @@ class Settings:
     # tested, monitored or verified; public targets and DNS verification are refused before any lookup.
     fixture_only: bool = False
     agent: AgentSettings = field(default_factory=AgentSettings)
+    # Public read-only live demo of the seeded synthetic run (landing page). Preview and demo containers only.
+    showcase: bool = False
 
 
 def load_settings() -> Settings:
@@ -251,6 +253,7 @@ def load_settings() -> Settings:
         # Preview deployments: the dev outbox only shows mail addressed to these domains (empty: any).
         dev_outbox_domains=tuple(d.lower() for d in _list("SITEVERIQ_DEV_OUTBOX_DOMAINS", "")),
         fixture_only=os.environ.get("SITEVERIQ_FIXTURE_ONLY", "false").strip().lower() in ("1", "true", "yes"),
+        showcase=os.environ.get("SITEVERIQ_SHOWCASE", "false").strip().lower() in ("1", "true", "yes"),
         ai=ai,
         agent=AgentSettings.from_env(),
         api_rate_per_minute=max(1, _int("SITEVERIQ_API_RATE_PER_MINUTE", 60)),

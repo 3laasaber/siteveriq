@@ -58,6 +58,7 @@ from .monitoring_api import MonitoringDeps, MonitorScheduler, Monitoring, regist
 from .mailer import make_mailer
 from .score import POINTS, run_score, score
 from .scope import ScopeError, same_origin, validate_target
+from .showcase import register_showcase_routes
 from .brand import BRAND
 
 log = logging.getLogger(__name__)
@@ -71,8 +72,8 @@ UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 # Requests that follow a running scan: what the pages poll, screenshots, long-lived streams, and stopping the scan.
 # They have their own, larger allowance, so watching a scan does not use up the normal one, nor the reverse.
 PROGRESS = re.compile(r"GET /api/(runs|overview|demo)"
-                      r"|GET /api/runs/[0-9a-f]{32}(/live|/artifacts/[^/]+|/compare/[0-9a-f]{32})?"
-                      r"|POST /api/runs/[0-9a-f]{32}/cancel")
+                      r"|GET /api/runs/[0-9a-f]{32}(/live|/recording|/artifacts/[^/]+|/compare/[0-9a-f]{32})?"
+                      r"|POST /api/runs/[0-9a-f]{32}/(cancel|control|input)")
 
 
 class TestAccount(BaseModel):
@@ -433,6 +434,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
                                                    verified_admin=verified_admin), monitoring)
     app.state.monitoring = monitoring
     register_ai_routes(app, AIDeps(settings=settings, admin=admin, owner=owner, billing=billing))
+    register_showcase_routes(app, db, settings, billing)
     register_assistant_routes(app, AssistantDeps(settings=settings, db=db, current=current, admin=admin, run_for=run_for))
     if settings.monitor_scheduler:
         app.state.monitor_scheduler = MonitorScheduler(monitoring)
@@ -447,7 +449,13 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         return {"status": "ok", "version": __version__,
                 "demo_inbox": settings.dev_outbox and settings.mail_backend == "outbox",
                 "fixture_only": settings.fixture_only, "signup": settings.allow_signup,
-                "ai": settings.ai.provider != "none"}
+                "ai": settings.ai.provider != "none", "showcase": settings.showcase}
+
+    @app.get("/api/auth/session")
+    def session_state(request: Request):
+        """Like /api/auth/me, but a signed-out visitor gets 200 and `null` instead of a 401 (public pages)."""
+        p = optional_current(request)
+        return {"me": me_payload(p) if p else None}
 
     @app.get("/api/auth/options")
     def auth_options():

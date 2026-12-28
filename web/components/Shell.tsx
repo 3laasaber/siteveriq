@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api } from "@/lib/api";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ApiError, api } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { DayNightSwitch } from "./DayNightSwitch";
 import { DemoInboxLink } from "./DemoInboxLink";
+import { CommandPalette } from "./CommandPalette";
 import { Icon } from "./Icon";
 import { IronEyeMark } from "./IronEyeMark";
 
@@ -202,9 +203,9 @@ function VerifyBanner() {
           onClick={() =>
             api.resendVerification().then(
               () => setState("sent"),
-              (err: Error) => {
+              (err: unknown) => {
                 setState("error");
-                setMsg(err.message);
+                setMsg(err instanceof ApiError ? err.message : t("apiDown"));
               },
             )
           }
@@ -230,6 +231,8 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     api.health().then((h) => setDemo(!!h.fixture_only)).catch(() => {});
   }, []);
+  // The rail and the command palette offer the same destinations.
+  const nav = useMemo(() => NAV.filter((i) => demo || !i.demoOnly), [demo]);
 
   const isLanding = LANDING.has(pathname);
   // Someone who had a session in this tab (and signed out, or whose session ended) goes to sign-in, not to the
@@ -239,8 +242,11 @@ export function Shell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (isOpen || isLanding) return;
-    if (status === "anon" && pathname === "/" && !hadSession.current) {
-      router.replace("/welcome"); // signed-out visitors to the root see the product, not a sign-in form
+    if ((status === "anon" || status === "unavailable") && pathname === "/" && !hadSession.current) {
+      // Signed-out visitors to the root see the product, not a sign-in form. So do visitors where no API is deployed
+      // behind the web app (the host answered instead): the landing works from its committed snapshot. A failed or
+      // cancelled request ("error") does not redirect: it also happens while the page is navigating away.
+      router.replace("/welcome");
     } else if (status === "anon" && !isPublic) {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     } else if (status === "authed" && isPublic) {
@@ -265,7 +271,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <IronEyeMark size={28} />
               <span className="visually-hidden">{t("appName")}</span>
             </Link>
-            {NAV.filter((i) => demo || !i.demoOnly).map((item) => (
+            {nav.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
@@ -297,6 +303,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <p className="lead">{t(heading.lead)}</p>
             </div>
             <div className="appbar-actions">
+              {me && <CommandPalette nav={nav} />}
               {me && <OrgSwitcher />}
               <LangToggle />
               <DayNightSwitch />
@@ -324,7 +331,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 {me && !me.user.email_verified && <VerifyBanner />}
                 {children}
               </>
-            ) : status === "error" ? (
+            ) : status === "error" || status === "unavailable" ? (
               <div className="alert" role="alert">
                 <p>{t("apiDown")}</p>
                 <button type="button" className="button secondary" onClick={() => refresh()}>

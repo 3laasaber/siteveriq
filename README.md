@@ -35,7 +35,7 @@ Full guide in Arabic: [deploy/local/README.md](deploy/local/README.md). Moving t
 - **Monitoring and scheduled scans:** they run while IronEye is running.
 - **Accounts:** confirmation mail appears in the local inbox at `/inbox`, so no mail service is needed.
 
-Measured results and known limits: [PROJECT_STATUS.md](PROJECT_STATUS.md). Design notes: [docs/architecture.md](docs/architecture.md).
+Measured results and known limits: [PROJECT_STATUS.md](PROJECT_STATUS.md). What is proven and where: [docs/release-gates.md](docs/release-gates.md). Design notes: [docs/architecture.md](docs/architecture.md).
 Pitch deck and business plan: [competition](competition).
 
 ## Safety and integrity

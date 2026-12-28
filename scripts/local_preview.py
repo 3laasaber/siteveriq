@@ -61,6 +61,7 @@ def main() -> int:
         "SITEVERIQ_CORS_ORIGINS": f"{public},http://localhost:{args.port}",
         "SITEVERIQ_ALLOWED_PRIVATE_TARGETS": "127.0.0.1:8100",
         "SITEVERIQ_FIXTURE_ONLY": "true",
+        "SITEVERIQ_SHOWCASE": "true",
         "SITEVERIQ_MAIL_BACKEND": "outbox",
         "SITEVERIQ_DEV_OUTBOX": "true",
         "SITEVERIQ_DEV_OUTBOX_DOMAINS": "demo.siteveriq.app",
@@ -94,7 +95,7 @@ def main() -> int:
         spawn([str(PY), "-m", "uvicorn", "siteveriq.api:app_factory", "--factory", "--host", "127.0.0.1",
                "--port", "8000", "--log-level", "warning"], BACKEND, {"SITEVERIQ_ALLOW_SIGNUP": "false"})
         h = wait_http("http://127.0.0.1:8000/api/health")
-        assert h and h["fixture_only"] and not h["signup"] and not h["ai"], h
+        assert h and h["fixture_only"] and not h["signup"] and not h["ai"] and h["showcase"], h
         print("API healthy:", h, flush=True)
 
         node = shutil.which("node") or "node"

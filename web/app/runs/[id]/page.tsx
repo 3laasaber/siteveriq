@@ -88,7 +88,7 @@ export default function RunPage() {
     try {
       await api.cancel(id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(e instanceof ApiError ? e.message : t("apiDown"));
     }
     if (timer.current) clearTimeout(timer.current);
     load();
