@@ -8,6 +8,7 @@ import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { DayNightSwitch } from "./DayNightSwitch";
 import { DemoInboxLink } from "./DemoInboxLink";
+import { CommandPalette } from "./CommandPalette";
 import { Icon } from "./Icon";
 import { IronEyeMark } from "./IronEyeMark";
 
@@ -230,6 +231,7 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     api.health().then((h) => setDemo(!!h.fixture_only)).catch(() => {});
   }, []);
+  // The rail and the command palette offer the same destinations.
   const nav = useMemo(() => NAV.filter((i) => demo || !i.demoOnly), [demo]);
 
   const isLanding = LANDING.has(pathname);
@@ -301,6 +303,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <p className="lead">{t(heading.lead)}</p>
             </div>
             <div className="appbar-actions">
+              {me && <CommandPalette nav={nav} />}
               {me && <OrgSwitcher />}
               <LangToggle />
               <DayNightSwitch />
