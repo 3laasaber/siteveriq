@@ -14,6 +14,8 @@
 cp deploy/production/.env.example deploy/production/.env    # واملاه
 docker compose --env-file deploy/production/.env -f deploy/production/compose.yaml up -d --build
 ```
+**لو السيرفر عليه مشاريع تانية** استخدم `compose.shared.yaml` بدل `compose.yaml`: مش بيفتح أي منفذ للعامة، وله حد أقصى للذاكرة والمعالج، وسيرفر الويب الموجود عندك يحوّل الدومين على `127.0.0.1:3000`. ولو الذاكرة قليلة الفحص الجديد يستنى دوره.
+
 الخدمة بترفض تبدأ لو فيه إعداد مش آمن، وبتكتب اسمه في `docker compose logs app`.
 
 ## قبل ما تفتح التسجيل (`SITEVERIQ_ALLOW_SIGNUP=true`)
@@ -21,7 +23,7 @@ docker compose --env-file deploy/production/.env -f deploy/production/compose.ya
 - [ ] رسالة تأكيد حقيقية وصلت لإيميل خارجي
 - [ ] إثبات ملكية دومين حقيقي وفحص كامل له
 - [ ] رجّعت نسخة احتياطية في مجلد فاضي واشتغلت
-- [ ] مراقبة خارجية على `/api/health` ومساحة القرص (صور الفحوص مش بتتمسح لوحدها)
+- [ ] مراقبة خارجية على `/api/health` ومساحة القرص (صور الفحوص القديمة بتتمسح بعد `SITEVERIQ_ARTIFACT_DAYS` يوم)
 - [ ] الصفحات القانونية معتمدة و`LEGAL_APPROVED` متسجل
 - [ ] الأسعار متراجعة: الموجودة مقترحة ومش معتمدة
 

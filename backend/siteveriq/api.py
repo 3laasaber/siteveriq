@@ -56,6 +56,7 @@ from .assistant_api import AssistantDeps, register_assistant_routes
 from .ai_status import AIDeps, register_ai_routes
 from .edge import register_edge_routes
 from .load import register_load_routes
+from .machine import Caretaker, Machine
 from .monitoring_api import MonitoringDeps, MonitorScheduler, Monitoring, register_monitoring_routes
 from .mailer import make_mailer
 from .score import POINTS, run_score, score
@@ -161,8 +162,11 @@ class Runner:
     MAX_RETRIES = 2
     RETRY_DELAY_S = 5.0
 
+    MEMORY_WAIT_S = 900.0
+
     def __init__(self, settings: Settings, db: Database, ai_client=None):
         self.settings = settings
+        self.machine = Machine(settings.data_dir, settings.memory_per_scan_mb, settings.min_disk_mb)
         self.db = db
         self.ai_client = ai_client
         self.pool = ThreadPoolExecutor(max_workers=settings.max_concurrent_runs, thread_name_prefix="run")
@@ -179,6 +183,8 @@ class Runner:
                 if self.db.cancel_requested(ctx.run_id):
                     self.db.update_run(ctx.run_id, status="cancelled", stop_reason="cancelled")
                     return
+                if not self.wait_for_memory(ctx):
+                    return
                 reason = ctx.authorize() if ctx.authorize else None
                 if reason:
                     self.db.add_event(ctx.run_id, "warning", "Run not started: ownership is no longer verified.",
@@ -193,6 +199,23 @@ class Runner:
                 self._on_complete(ctx)
 
         self.pool.submit(job)
+
+    def wait_for_memory(self, ctx: RunContext) -> bool:
+        """A browser is started only when the machine has room for it; until then the scan stays in the queue."""
+        end, said = time.time() + self.MEMORY_WAIT_S, False
+        while not self.machine.admit():
+            if self.db.cancel_requested(ctx.run_id):
+                self.db.update_run(ctx.run_id, status="cancelled", stop_reason="cancelled", finished_at=time.time())
+                return False
+            if time.time() > end:
+                self.db.add_event(ctx.run_id, "error", "The server had no free memory for another browser. Please try again later.", {})
+                self.db.update_run(ctx.run_id, status="failed", stop_reason="server_busy", error="server_busy", finished_at=time.time())
+                return False
+            if not said:
+                said = True
+                self.db.add_event(ctx.run_id, "info", "Waiting for free memory on the server.", {})
+            time.sleep(2)
+        return True
 
     def _run_with_retry(self, ctx: RunContext) -> None:
         from .worker_client import WorkerError
@@ -410,10 +433,14 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         return me_payload(Principal(user_id, org_id, m.get("role", "member"), user.get("email", ""),
                                     user.get("display_name", ""), "", user.get("email_verified_at") is not None))
 
+    def is_operator(p: Principal) -> bool:
+        return p.email_verified and p.email.lower() in settings.operators
+
     def me_payload(p: Principal) -> dict:
         org = db.get_org(p.org_id) or {}
         return {
-            "user": {"email": p.email, "display_name": p.display_name, "email_verified": p.email_verified},
+            "user": {"email": p.email, "display_name": p.display_name, "email_verified": p.email_verified,
+                     "operator": is_operator(p)},
             "orgs": [{"id": m["org_id"], "name": m["name"], "role": m["role"]} for m in db.memberships_of(p.user_id)],
             "org": {"id": p.org_id, "name": org.get("name", p.org_name), "role": p.role,
                     "brand_accent": org.get("brand_accent"), "report_footer": org.get("report_footer", ""),
@@ -440,6 +467,18 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     register_ai_routes(app, AIDeps(settings=settings, admin=admin, owner=owner, billing=billing))
     register_showcase_routes(app, db, settings, billing)
     register_assistant_routes(app, AssistantDeps(settings=settings, db=db, current=current, admin=admin, run_for=run_for))
+    app.state.caretaker = Caretaker(runner.machine, db, settings.artifact_days)
+    app.state.caretaker.start()
+
+    @app.get("/api/machine")
+    def machine_view(p: Principal = Depends(current)):
+        """For the operators of this service only."""
+        if not is_operator(p):
+            raise HTTPException(404, "Not Found")
+        seen = list(runner.machine.samples)
+        return {"now": runner.machine.sample(), "history": seen[:: max(1, len(seen) // 120)], "scans": runner.queue_status() | {"queued_or_running": db.count_active()},
+                "limits": {"memory_per_scan_mb": settings.memory_per_scan_mb, "min_disk_mb": settings.min_disk_mb, "artifact_days": settings.artifact_days}}
+
     if settings.monitor_scheduler:
         app.state.monitor_scheduler = MonitorScheduler(monitoring)
         app.state.monitor_scheduler.start()
@@ -736,6 +775,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             raise HTTPException(429, "Your organization already has the maximum number of active runs.")
         if db.count_active() >= settings.max_concurrent_runs + settings.max_queued_runs:
             raise HTTPException(429, "Too many active runs. Try again later.")
+        if runner.machine.disk_full():
+            raise HTTPException(503, {"code": "disk_full", "message": "The server is out of storage. Please try again later."})
         # Ownership before any network work: an unverified hostname is never resolved or contacted.
         host = (urlsplit(req.target_url.strip()).hostname or "").rstrip(".").lower()
         if settings.fixture_only and dom.fixture_port(host, settings) is None:

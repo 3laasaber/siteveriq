@@ -1189,6 +1189,7 @@ class AgentRun(RunContext):
         """Open what one account can see as each of the others, by address only. Reading, never changing."""
         roles = [r for r in self.visited if r and self.visited[r]]
         asked: set[tuple] = set()
+        proven: set[str] = set()
         for owner in roles:
             for visitor in [*[r for r in roles if r != owner], ""]:
                 self.call({"cmd": "use_session", "name": visitor})
@@ -1214,6 +1215,9 @@ class AgentRun(RunContext):
                         if not ans or ans["decision"] != "must_be_blocked":
                             continue
                         kind = "agent_idor" if self.template(addr) in own else "agent_access"
+                        if kind == "agent_idor" and self.template(addr) in proven:  # the same hole, seen from the other account
+                            continue
+                        proven.add(self.template(addr))
                         path = checks.path_of(addr)
                         self.role = visitor
                         idx = self.meter.steps + 1

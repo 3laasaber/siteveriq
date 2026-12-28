@@ -100,6 +100,7 @@ export default defineConfig({
         SITEVERIQ_API_PROGRESS_PER_MINUTE: "100000",
         // The landing page's live demo; reconcile.spec.ts records a synthetic run for it and removes it again.
         SITEVERIQ_SHOWCASE: "true",
+        SITEVERIQ_OPERATORS: "operator@e2e.test",
       },
     },
     {

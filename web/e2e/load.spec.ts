@@ -41,3 +41,17 @@ test("load test on phones: runs in growing groups, can be stopped, shows what wa
     await ctx.close();
   }
 });
+
+test("the server page is for operators only", async ({ page }) => {
+  await page.goto("/machine");
+  await expect(page.locator("main").getByRole("alert")).toHaveText("This page is for the operators of this server.");
+  const other = await page.context().browser()!.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 } });
+  const ops = await other.newPage();
+  await ops.goto("/login");
+  await register(ops.request, "operator@e2e.test", "Operators", "Op");
+  await ops.goto("/machine");
+  await expect(ops.getByTestId("machine")).toContainText("GB");
+  const r = await new AxeBuilder({ page: ops }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+  expect(r.violations.map((v) => v.id)).toEqual([]);
+  await other.close();
+});

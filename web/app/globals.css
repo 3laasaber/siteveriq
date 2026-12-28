@@ -364,9 +364,10 @@ code, .mono { font-family: var(--mono); font-size: 0.9em; overflow-wrap: anywher
 
 /* ---------- controls ---------- */
 input, select, button, textarea { font: inherit; color: inherit; }
-input:not([type]), input[type="url"], input[type="number"], input[type="text"], select {
+input:not([type]), input[type="url"], input[type="number"], input[type="text"], .mon-add input[type="password"], select, textarea {
   background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; min-height: 44px; width: 100%;
 }
+textarea { resize: vertical; }
 input:disabled, select:disabled { opacity: 0.6; }
 .form-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }
 .field { display: flex; flex-direction: column; gap: 6px; }
@@ -678,6 +679,8 @@ pre { overflow-x: auto; }
 /* load test */
 .load-bar { display: inline-block; inline-size: 72px; block-size: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; vertical-align: middle; }
 .load-bar > span { display: block; block-size: 100%; background: var(--accent); }
+
+@media (max-width: 480px) { .load-bar { display: none; } }
 
 /* auto defense */
 .def-link { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s2) var(--s3); margin: 0 0 var(--s4); }

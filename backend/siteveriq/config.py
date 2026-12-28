@@ -187,6 +187,11 @@ class Settings:
     monitor_per_org_per_tick: int = 5
     monitor_claim_lease_s: float = 120.0
     domain_proof_ttl_s: float = 30 * 86400.0
+    # The machine, which may be shared with other projects (machine.py). Operators see its numbers; customers do not.
+    operators: tuple[str, ...] = ()
+    memory_per_scan_mb: int = 700
+    min_disk_mb: int = 1024
+    artifact_days: int = 0  # 0 keeps pictures and recordings forever
     # Authorized load tests: visitors at once, duration, and tests at the same time on this machine.
     load_max_visitors: int = 50
     load_max_seconds: int = 120
@@ -268,6 +273,10 @@ def load_settings() -> Settings:
         api_rate_per_hour=max(1, _int("SITEVERIQ_API_RATE_PER_HOUR", 600)),
         api_progress_per_minute=max(1, _int("SITEVERIQ_API_PROGRESS_PER_MINUTE", 600)),
         monitor_cooldown_s=_float("SITEVERIQ_MONITOR_COOLDOWN_S", 60.0),
+        operators=tuple(x.lower() for x in _list("SITEVERIQ_OPERATORS")),
+        memory_per_scan_mb=max(0, int(_float("SITEVERIQ_MEMORY_PER_SCAN_MB", 700))),
+        min_disk_mb=max(0, int(_float("SITEVERIQ_MIN_DISK_MB", 1024))),
+        artifact_days=max(0, int(_float("SITEVERIQ_ARTIFACT_DAYS", 0))),
         load_max_visitors=max(1, int(_float("SITEVERIQ_LOAD_MAX_VISITORS", 50))),
         load_max_seconds=max(20, int(_float("SITEVERIQ_LOAD_MAX_SECONDS", 120))),
         load_max_tests=max(1, int(_float("SITEVERIQ_LOAD_MAX_TESTS", 2))),

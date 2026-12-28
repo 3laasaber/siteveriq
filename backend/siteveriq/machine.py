@@ -1,0 +1,112 @@
+"""The machine this service shares with other projects: what is free, and what the service must not do when little is.
+
+* A scan waits in the queue while memory for another browser is missing, and new scans are refused when the disk is
+  nearly full. The rest of the server keeps working.
+* Pictures and recordings of old scans are deleted after SITEVERIQ_ARTIFACT_DAYS (findings and reports stay).
+* The numbers are shown only to the operators named in SITEVERIQ_OPERATORS, not to customers.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import re
+import shutil
+import threading
+import time
+from collections import deque
+from pathlib import Path
+
+log = logging.getLogger("siteveriq.machine")
+EVERY_S = 30.0
+MB = 1024 * 1024
+
+
+def _number(path: str) -> int | None:
+    try:
+        text = Path(path).read_text().strip()
+    except OSError:
+        return None
+    return int(text) if text.isdigit() else None
+
+
+def memory(proc: Path = Path("/proc/meminfo"), group: str = "/sys/fs/cgroup") -> tuple[int, int] | None:
+    """(total, available) in MB: the smaller of what the machine and this container's limit leave. None: unknown here."""
+    try:
+        text = proc.read_text()
+    except OSError:
+        return None
+    got = {k: int(v) // 1024 for k, v in re.findall(r"^(MemTotal|MemAvailable):\s+(\d+) kB", text, re.M)}
+    if len(got) < 2:
+        return None
+    total, free = got["MemTotal"], got["MemAvailable"]
+    limit, used = _number(f"{group}/memory.max"), _number(f"{group}/memory.current")
+    if limit and used is not None:
+        cache = 0
+        try:  # memory the kernel gives back at once is not used up
+            m = re.search(r"^inactive_file (\d+)", Path(f"{group}/memory.stat").read_text(), re.M)
+            cache = int(m.group(1)) if m else 0
+        except OSError:
+            pass
+        total, free = min(total, limit // MB), min(free, max(0, limit - used + cache) // MB)
+    return total, free
+
+
+class Machine:
+    def __init__(self, data_dir: Path, memory_per_scan_mb: int, min_disk_mb: int, read_memory=memory):
+        self.data_dir, self.need_mb, self.min_disk_mb, self._memory = data_dir, memory_per_scan_mb, min_disk_mb, read_memory
+        self.samples: deque[dict] = deque(maxlen=int(24 * 3600 / EVERY_S))
+        self._starting: list[float] = []  # scans admitted a moment ago, whose browser is not in the numbers yet
+        self._guard = threading.Lock()
+
+    def sample(self) -> dict:
+        mem, disk = self._memory(), shutil.disk_usage(self.data_dir)
+        load = os.getloadavg()[0] if hasattr(os, "getloadavg") else None
+        return {"at": time.time(), "memory_total_mb": mem and mem[0], "memory_free_mb": mem and mem[1], "disk_total_mb": disk.total // MB,
+                "disk_free_mb": disk.free // MB, "load": load and round(load, 2), "cpus": os.cpu_count()}
+
+    def disk_full(self) -> bool:
+        return shutil.disk_usage(self.data_dir).free // MB < self.min_disk_mb
+
+    def admit(self) -> bool:
+        """Is there memory for one more browser now? Counts the ones that were admitted in the last 20 seconds."""
+        mem = self._memory()
+        with self._guard:
+            now = time.time()
+            self._starting = [t for t in self._starting if now - t < 20]
+            if mem and mem[1] < self.need_mb * (len(self._starting) + 1):
+                return False
+            self._starting.append(now)
+            return True
+
+
+def forget_old_media(db, data_dir: Path, days: int, now: float | None = None) -> int:
+    """Deletes pictures and recordings of scans that ended more than `days` days ago; returns how many scans."""
+    before, n = (now or time.time()) - days * 86400, 0
+    for row in db._exec("SELECT id FROM runs WHERE finished_at IS NOT NULL AND finished_at<?", (before,)).fetchall():
+        folder = data_dir / "artifacts" / row[0]
+        if re.fullmatch(r"[0-9a-f]{32}", row[0]) and folder.is_dir():
+            shutil.rmtree(folder, ignore_errors=True)
+            n += 1
+    return n
+
+
+class Caretaker(threading.Thread):
+    """Samples the machine and, once a day, forgets old pictures."""
+
+    def __init__(self, machine: Machine, db, days: int):
+        super().__init__(daemon=True, name="machine")
+        self.machine, self.db, self.days, self.stop = machine, db, days, threading.Event()
+
+    def run(self) -> None:
+        last = 0.0
+        while not self.stop.is_set():
+            try:
+                self.machine.samples.append(self.machine.sample())
+                if self.days and time.time() - last > 86400:
+                    last = time.time()
+                    if n := forget_old_media(self.db, self.machine.data_dir, self.days):
+                        log.info("deleted the pictures of %d old scans", n)
+            except Exception:
+                log.exception("machine check failed")
+            self.stop.wait(EVERY_S)

@@ -205,7 +205,7 @@ export type Org = {
 };
 
 export type Me = {
-  user: { email: string; display_name: string; email_verified: boolean };
+  user: { email: string; display_name: string; email_verified: boolean; operator?: boolean };
   org: Org;
   orgs: { id: string; name: string; role: Org["role"] }[];
   prefs: ServerPrefs | null;
@@ -433,6 +433,13 @@ export type EdgeView = {
   measures: { key: string; header: string; value: string; setting: string; state: string; now: string | null }[]; changes: EdgeChange[];
 };
 
+export type MachineSample = {
+  at: number; memory_total_mb: number | null; memory_free_mb: number | null; disk_total_mb: number; disk_free_mb: number; load: number | null; cpus: number | null;
+};
+export type MachineView = {
+  now: MachineSample; history: MachineSample[]; scans: { active: number; max_concurrent: number; queued_or_running: number };
+  limits: { memory_per_scan_mb: number; min_disk_mb: number; artifact_days: number };
+};
 export type LoadStage = { visitors: number; requests: number; errors: number; p50: number; p95: number; per_second: number; seconds: number };
 export type LoadTest = {
   id: string; hostname: string; pages: string[]; visitors: number; seconds: number; status: "running" | "finished" | "stopped" | "failed"; reason: string | null;
@@ -443,6 +450,7 @@ export type LoadList = { tests: LoadTest[]; max_visitors: number; max_seconds: n
 const edgePath = (host: string) => `/api/edge/${encodeURIComponent(host)}`;
 
 export const api = {
+  machine: () => request<MachineView>("/api/machine"),
   loadTests: () => request<LoadList>("/api/load"),
   startLoad: (body: { host: string; pages: string[]; visitors: number; seconds: number; authorization_confirmed: boolean }) =>
     request<LoadTest>("/api/load", { method: "POST", body: JSON.stringify(body) }),

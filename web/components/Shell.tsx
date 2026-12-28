@@ -20,7 +20,7 @@ const OPEN = new Set(["/verify-email", "/invite", "/inbox"]);
 const LANDING = new Set(["/welcome", "/pricing", "/terms", "/privacy", "/refunds"]);
 
 /** `primary` items stay in the phone bottom bar; the rest move into the "More" sheet there. */
-const NAV: { href: string; key: string; primary: boolean; demoOnly?: boolean }[] = [
+const NAV: { href: string; key: string; primary: boolean; demoOnly?: boolean; operatorOnly?: boolean }[] = [
   { href: "/", key: "overview", primary: true },
   { href: "/runs", key: "runs", primary: true },
   { href: "/runs/new", key: "newRun", primary: true },
@@ -34,6 +34,7 @@ const NAV: { href: string; key: string; primary: boolean; demoOnly?: boolean }[]
   { href: "/load", key: "load", primary: false },
   { href: "/audit", key: "audit", primary: false },
   { href: "/demo", key: "demo", primary: false, demoOnly: true },
+  { href: "/machine", key: "machine", primary: false, operatorOnly: true },
   { href: "/settings", key: "settings", primary: false },
 ];
 
@@ -60,6 +61,7 @@ function pageHeading(pathname: string): { title: string; lead: string } {
   if (pathname === "/assistant") return { title: "chatbot", lead: "chatbotTitleLead" };
   if (pathname === "/dashboard") return { title: "dashboard", lead: "dashboardLead" };
   if (pathname === "/schedules") return { title: "schedules", lead: "schedulesLead" };
+  if (pathname === "/machine") return { title: "machine", lead: "machineLead" };
   if (pathname === "/load") return { title: "load", lead: "loadLead" };
   if (pathname === "/audit") return { title: "audit", lead: "auditLead" };
   if (pathname === "/demo") return { title: "demo", lead: "demoLead" };
@@ -146,10 +148,10 @@ function OrgSwitcher() {
 }
 
 /** Phones only (hidden by CSS on wider screens): the secondary destinations in a sheet above the bar. */
-function MoreMenu({ pathname, demo }: { pathname: string; demo: boolean }) {
+function MoreMenu({ pathname, nav }: { pathname: string; nav: typeof NAV }) {
   const { t } = usePrefs();
   const [open, setOpen] = useState(false);
-  const items = NAV.filter((i) => !i.primary && (demo || !i.demoOnly));
+  const items = nav.filter((i) => !i.primary);
   const active = items.some((i) => isActive(pathname, i.href));
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
@@ -234,7 +236,8 @@ export function Shell({ children }: { children: ReactNode }) {
     api.health().then((h) => setDemo(!!h.fixture_only)).catch(() => {});
   }, []);
   // The rail and the command palette offer the same destinations.
-  const nav = useMemo(() => NAV.filter((i) => demo || !i.demoOnly), [demo]);
+  const operator = !!me?.user.operator;
+  const nav = useMemo(() => NAV.filter((i) => (demo || !i.demoOnly) && (operator || !i.operatorOnly)), [demo, operator]);
 
   const isLanding = LANDING.has(pathname);
   // Someone who had a session in this tab (and signed out, or whose session ended) goes to sign-in, not to the
@@ -285,7 +288,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span className="nav-label">{t(item.key)}</span>
               </Link>
             ))}
-            <MoreMenu pathname={pathname} demo={demo} />
+            <MoreMenu pathname={pathname} nav={nav} />
           </div>
         </nav>
         <div className="content">
