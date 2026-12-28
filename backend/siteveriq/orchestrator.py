@@ -211,9 +211,10 @@ class RunContext:
         # TLS analysis (once per hostname, HTTPS only)
         from urllib.parse import urlparse
         parsed = urlparse(obs.get("url", ""))
-        if parsed.scheme == "https" and parsed.hostname and parsed.hostname not in self.tls_checked_hosts:
-            self.tls_checked_hosts.add(parsed.hostname)
-            findings += security_checks.analyze_tls(parsed.hostname)
+        if self.target.scheme == "https" and same_origin(obs.get("url", ""), self.target) \
+                and self.target.host not in self.tls_checked_hosts:
+            self.tls_checked_hosts.add(self.target.host)
+            findings += security_checks.analyze_tls(self.target)
         # Sensitive path probing (once per origin)
         origin = f"{parsed.scheme}://{parsed.netloc}"
         if origin not in self.paths_probed_origins and self.meter.remaining_seconds > 10:

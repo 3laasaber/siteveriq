@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlsplit
 
+from .scope import Target
+
 
 # ---------------------------------------------------------------------------
 # Security header analysis
@@ -305,19 +307,20 @@ def analyze_cookies(cookies: list[dict], url: str) -> list[dict]:
 # TLS / Certificate analysis
 # ---------------------------------------------------------------------------
 
-def analyze_tls(hostname: str, port: int = 443, timeout: float = 10.0) -> list[dict]:
-    """Check TLS certificate and configuration for a hostname.
+def analyze_tls(target: Target, timeout: float = 10.0) -> list[dict]:
+    """Check TLS certificate and configuration of a validated target.
 
     Returns findings about certificate issues. This is a non-destructive,
-    read-only check using a standard TLS handshake.
+    read-only check using a standard TLS handshake. It connects only to the
+    address scope validation accepted: the name is never resolved again.
     """
     findings: list[dict] = []
-    url = f"https://{hostname}"
+    url = target.origin
 
     try:
         ctx = ssl.create_default_context()
-        with socket.create_connection((hostname, port), timeout=timeout) as sock:
-            with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
+        with socket.create_connection((target.addresses[0], target.port), timeout=timeout) as sock:
+            with ctx.wrap_socket(sock, server_hostname=target.host) as ssock:
                 cert = ssock.getpeercert()
                 protocol = ssock.version()
 

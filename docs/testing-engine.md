@@ -29,7 +29,7 @@ is a finding.
 | Check links | Up to 60 per run, without cookies |
 | Probe fixed paths | 35 names such as `.env`, `.git/config`, `admin`, with `HEAD`; skipped when the site answers 200 to a made-up path |
 | Read `robots.txt` and up to 3 sitemaps | Same origin only |
-| Open a TLS connection | Port 443, reads the certificate and protocol |
+| Open a TLS connection | The target's own port, only to the address accepted by scope validation; reads the certificate and protocol |
 | Phone layout | Checks the page again at phone size |
 
 **Form submission is not passive.** On a live site a contact form may really send a message, and a guest order form
@@ -77,15 +77,16 @@ Speed is one laboratory visit from this computer, not field data from visitors.
 
 ## Known defects and gaps
 
-Found by reading the code and, where marked, reproduced with made-up input. None is fixed yet.
+Found by reading the code and, where marked, reproduced with made-up input. Fixed ones say so and name the
+test.
 
 1. **Server versions are never looked up for known vulnerabilities** (reproduced). `vuln_tracker.py` expects
    `server_disclosure`, but the check writes `server_version_disclosure`. Only `X-Powered-By` is used. Some package
    names in its table may also not match OSV.dev, and a failed request looks the same as "nothing found".
 2. **Ordinary pages can be reported as high** (reproduced). Any answer below 400 for `admin`, `dashboard` or
    `wp-login.php` becomes "Sensitive file accessible", even for a normal sign-in page, because redirects are followed.
-3. **The TLS check always uses port 443**, and runs in the API process with its own DNS lookup, outside the worker's
-   pinned address.
+3. Fixed (#20): the TLS check always used port 443 and looked the name up again. It still runs in the API process, but
+   connects only to the target's port on the address scope validation accepted (`test_security_audit.py`).
 4. **The general API rate limiter is not applied to the API routes.** Only its status route calls it. Sign-in, domain
    checks, monitoring and the assistant have their own limits, and runs are capped.
 5. Missing CSRF tokens and redirect parameters are suspicions from the page alone; the server may be safe.
