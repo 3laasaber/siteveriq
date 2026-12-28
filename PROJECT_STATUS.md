@@ -1,6 +1,6 @@
 # IronEye: project status
 
-Last updated: 20 December 2026. Results were measured on the owner's computer unless a line says otherwise. This is a
+Last updated: 28 December 2026. Results were measured on the owner's computer unless a line says otherwise. This is a
 working local product under development. It is not deployed and has no customers.
 
 ## Implemented features
@@ -14,6 +14,8 @@ working local product under development. It is not deployed and has no customers
 | Uptime monitoring and scheduled scans | Working in tests; not observed over a long period |
 | Local Docker install, backup, restore, moving to another computer | Working, tables below |
 | Offline demo with a synthetic shop | Working |
+| Preview and demo landing page show the instance's own recorded scan | Working, tested; off everywhere else |
+| Command palette (Ctrl or ⌘ K) with every destination | Working, tested on the desktop layout |
 
 ## AI provider and Ollama
 
@@ -53,9 +55,10 @@ defect is in [docs/testing-engine.md](docs/testing-engine.md). It does not test 
 
 ## Differences from GitHub
 
-This branch contains all of `main` and of pull request 13. It does **not** contain the last 8 commits of
-`claude/m8-ironeye-reconcile` (pull request 16): the WebKit job, release gates, test plans, live-demo API and several
-fixes. A trial comparison showed conflicts, so nothing was merged.
+Branch `claude/m9-port16` starts from pull request 17, the owl version, which contains all of `main` and of pull request
+13. The useful changes of the last 8 commits of `claude/m8-ironeye-reconcile` (pull request 16) were ported to it by hand,
+with their tests. [docs/reconciliation-matrix.md](docs/reconciliation-matrix.md) lists every one and what became of it.
+The branch has not been pushed, so GitHub CI has not run on it.
 
 ## Local setup
 
@@ -68,6 +71,19 @@ fixes. A trial comparison showed conflicts, so nothing was merged.
 Guides: [deploy/local/README.md](deploy/local/README.md) and [deploy/local/MOVE.md](deploy/local/MOVE.md).
 
 ## Tests
+
+Which claims are proven, and where: [docs/release-gates.md](docs/release-gates.md).
+
+After the port of pull request 16 (28 December 2026, Linux development container):
+
+| Suite | Result |
+|---|---|
+| Backend, without a browser | 639 passed, 0 failed |
+| Backend, with a real browser | 12 passed, 0 failed |
+| Web interface (Playwright, Chromium, with accessibility checks) | 54 passed, 0 failed |
+| Web interface in WebKit (Safari's engine) | **Not run.** A CI job exists for it and has not run on this code |
+
+Before the port, on the owner's computer (20 December 2026):
 
 | Suite | Result |
 |---|---|

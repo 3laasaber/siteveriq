@@ -1,1 +1,4 @@
+# Scripts and image files run inside Linux containers: keep LF on Windows checkouts (core.autocrlf would break them).
 *.sh text eol=lf
+Dockerfile text eol=lf
+*.Dockerfile text eol=lf
