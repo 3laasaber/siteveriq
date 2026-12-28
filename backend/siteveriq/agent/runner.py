@@ -62,6 +62,8 @@ class Outcome:
 
 
 # These send something away; their fields are expected to start again.
+ADDS = re.compile(r"\badd\b.*\b(bag|cart|basket)\b|أضف.*(سله|سلة|عربه|عربة)|(اضافه|إضافة).*(سله|سلة)", re.I)
+BAG = re.compile(r"\b(bag|cart|basket|checkout)\b|السله|السلة|عربه التسوق|عربة التسوق|الدفع", re.I)
 SENDS = re.compile(r"\b(add|buy|send|search|subscribe|order|book|post|create|invite|sign|log|register|apply)\b|أضف|اضافة|إضافة|اشتر|إرسال|ارسال|أرسل|اشترك|بحث|احجز|إنشاء|دعوة|دخول", re.I)
 
 
@@ -98,6 +100,8 @@ class AgentRun(RunContext):
         self.kinds: set[str] = set()  # folders whose pages are all alike (/product/...)
         self.shapes: dict[str, dict[str, set[str]]] = {}
         self.failed_before: set[str] = set()  # script errors and addresses that failed, already reported
+        self.buys: dict[str, dict] = {}  # kind of page -> its "add to bag" button
+        self.limits_tried: set[str] = set()  # promises such as "free delivery over $100", tested at that amount
         self.accepted: set[str] = set()  # forms that took ordinary data
         self.offered: dict[str, set[str]] = {}  # page -> the tests it has offered so far
         self.codes: list = []  # discount codes the site itself advertises
@@ -315,6 +319,8 @@ class AgentRun(RunContext):
                 since_page += 1
                 if self.usage["tests_run"] % 8 == 0 and not self.thinking_about("next"):
                     self.reorder()
+            elif open_ and (t := self.at_the_limit()):
+                self.run_test(t)
             elif self.unjudged:
                 self.judge_results()
             elif open_ and self.pages:
@@ -413,6 +419,8 @@ class AgentRun(RunContext):
                 self.understanding = True
                 self.later("understand", brain.understand(obs, self.goal, roles), brain.UNDERSTAND, use, obs.get("_image"))
         opts = options(obs, self.target, self.lab)
+        if buy := next((o["el"] for o in opts if o["type"] == "form" and ADDS.search(o["el"]["name"])), None):
+            self.buys.setdefault(self.template(place.url), buy)
         # A filled cart offers other tests than the empty one had.
         name = lambda o: fold(re.sub(r"\d+", "#", f"{o['type']}|{o['el']['name'] if o['type'] in ('form', 'click') else o['label']}"))  # noqa: E731
         before = self.offered.get(f"{self.role}|{key}")
@@ -465,6 +473,22 @@ class AgentRun(RunContext):
         for w in plan["wrong"]:
             self.claim({**w, "observed": w["quote"]}, {"type": "visit", "place": place, "label": f"open {self.template(place.url)}"}, idx, obs)
         self.tests.sort(key=lambda t: t["rank"])
+
+    def at_the_limit(self) -> dict | None:
+        """The site promises something from an amount on ("free delivery over $100"): buy for a little more than that."""
+        for least, words_ in self.promised if self.lab else []:
+            if words_ in self.limits_tried or not least:
+                continue
+            offers = [(url, next(iter(found))) for url, (item, _) in self.rows.items()
+                      if self.template(url) in self.buys and len(found := oracles.prices(item)) == 1]
+            if not (choice := oracles.just_above(least, offers)):
+                continue
+            self.limits_tried.add(words_)
+            url, n = choice
+            return {"id": "", "key": f"limit{len(self.limits_tried)}", "sig": f"limit|{words_}", "type": "limit", "el": self.buys[self.template(url)], "place": Place(url),
+                    "label": f"buy for a little more than {least}: \"{self.rows[url][1]}\" × {n}", "count": n, "value": "", "rank": 0, "by": "coverage", "mission": None,
+                    "expect": words_[:120], "where": self.template(url)}
+        return None
 
     def add_test(self, o: dict, place: Place, rank: int, value: str = "", expect: str = "", mission: int = 0, by: str = "coverage") -> None:
         sig = f"{self.role}|{self.template(place.url)}|{'>'.join(c['name'] for c in place.clicks)}|{o['type']}|{fold(re.sub(r'[0-9]+', '#', o['label']))}"
@@ -557,7 +581,7 @@ class AgentRun(RunContext):
                 if 1 <= p["result"] <= len(batch):
                     b = batch[p["result"] - 1]
                     self.claim({**p, "observed": p["quote"]}, b["t"], b["idx"], b["after"])
-        self.later("judge", brain.judge([b["text"] for b in batch], self.site), brain.JUDGE, use, max_tokens=300)
+        self.later("judge", brain.judge([b["text"] for b in batch], self.site), brain.JUDGE if self.agent.opinions else brain.JUDGE_ONE, use, max_tokens=300)
 
     def follow(self, obs: dict) -> None:
         """Queue the pages this page links to."""
@@ -821,6 +845,41 @@ class AgentRun(RunContext):
             self.accepted.add(self._form_id(t))
         return Outcome(before, after, act, suspects, facts)
 
+    def _limit(self, t: dict, el: dict, before: dict) -> Outcome | None:
+        """An empty bag, a purchase just above the promised amount, then the pages that show what is charged."""
+        own = self.quiet  # a repeat has a clean session already
+        if not own:
+            self.call({"cmd": "new_session", "name": CHECK})
+        try:
+            before, _ = self.go(t["place"])
+            if (el := find(t["el"], before)) is None:
+                return None
+            values = [(f, v) for f, v in good_values(before, el["group"]) if f["type"] != "number"]
+            count = next((f for f in fields_of(before, el["group"]) if f["type"] == "number" or re.search(r"qty|quantity|الكميه|الكمية", words(f), re.I)), None)
+            if count is None and t["count"] > 1:
+                return None
+            if count is not None:
+                many = str(t["count"])
+                if count["role"] == "select" and (many := next((o["value"] for o in count["options"] if o["text"].strip() == many), "")) == "":
+                    return None
+                values = [(f, v) for f, v in values if f is not count] + [(count, many)]
+            self._fill(values)
+            act = self.do("click", el)
+            after, seen = self.look(), set()
+            for _ in range(3):
+                if s := oracles.check_promise(after, self.promised):
+                    return Outcome(before, after, act, s)
+                seen.add(normalize_url(after["url"]))
+                to = next((e for e in after["elements"] if e["role"] == "link" and BAG.search(e["name"]) and (e.get("href") or "").startswith("http")
+                           and normalize_url(e["href"]) not in seen and not off_limits(e, self.target)), None)
+                if to is None:
+                    break
+                after, _ = self.go(Place(to["href"]))
+            return Outcome(before, after, act, [], ["The site charges what it promises at this amount."])
+        finally:
+            if not own:
+                self.call({"cmd": "use_session", "name": self.role})
+
     def _form_id(self, t: dict) -> str:
         return f"{self.template(t['place'].url)}|{fold(t['el']['name'])}"
 
@@ -929,6 +988,10 @@ class AgentRun(RunContext):
         again = self.repeat(s, t)
         if again is None:
             entry.update(status="suspected", reason="It did not happen again in a new session.")
+        elif s["kind"] == "agent_judged" and not self.agent.opinions:
+            # A small model often calls normal behaviour a fault, and agrees with itself on a second look: not worth asking.
+            entry.update(status="suspected", reason="رأي نموذج الذكاء الاصطناعي ولم يثبته أي قياس. راجعه بنفسك." if self.lang == "ar"
+                         else "The AI model's opinion; nothing measured proves it. Please look at it yourself.")
         elif s["kind"] in ("agent_judged", "agent_invalid_accepted"):
             entry["reason"] = "Seen again. A second look is still to come."
             did = t["label"] + (f" ({t.get('value')})" if t.get("value") else "")
@@ -936,11 +999,6 @@ class AgentRun(RunContext):
             def use(ans: dict | None) -> None:
                 decision = ans["decision"] if ans else "not_sure"
                 entry.update(status={"real_problem": "confirmed", "not_a_problem": "rejected"}.get(decision, "suspected"), reason=ans["reason"] if ans else "")
-                if entry["status"] == "confirmed" and s["kind"] == "agent_judged" and not self.agent.opinions:
-                    # A small model often calls normal behaviour a fault, and agrees with itself on a second look.
-                    entry["status"] = "suspected"
-                    entry["reason"] = ("رأي نموذج الذكاء الاصطناعي ولم يثبته أي قياس. راجعه بنفسك. " if self.lang == "ar"
-                                       else "The AI model's opinion; nothing measured proves it. Please look at it yourself. ") + entry["reason"]
                 self.usage["suspects_rejected"] += entry["status"] == "rejected"
                 self.close_suspect(entry, s, t, idx, again, "ai_reviewed")
             looked = [ident, s["quote"]]
@@ -1163,9 +1221,11 @@ def _grouped(found: list[dict]) -> list[dict]:
     for f in found:
         if f["kind"] == "js_error":  # one faulty script on ten product pages
             out.append({**f, "fingerprint": checks.fingerprint("js_error", f["detail"])})
+        elif f["kind"] == "http_5xx":  # one address failing with many values
+            out.append({**f, "fingerprint": checks.fingerprint("http_5xx", urlsplit(template(f.get("url") or "")).path)})
         elif not f["kind"].startswith("a11y_"):
             out.append(f)
-        elif (k := (f["kind"], template(f.get("url") or ""))) in first:
+        elif (k := (f["kind"], template(f.get("url") or "").split("?")[0])) in first:
             first[k]["evidence"].setdefault("more", []).append(str(f["evidence"].get("selector") or f["detail"])[:160])
         else:
             first[k] = {**f, "evidence": dict(f["evidence"]), "fingerprint": checks.fingerprint(*k)}

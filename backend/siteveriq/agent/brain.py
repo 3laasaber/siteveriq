@@ -38,6 +38,7 @@ PAGE = obj(
 )
 # One question about several results: the browser goes on working, and most answers are an empty list.
 JUDGE = obj(problems=arr(obj(result=INT, title=s(80), quote=s(90), expected=s(100), severity=SEVERITY), 3))
+JUDGE_ONE = obj(problems=arr(obj(result=INT, title=s(60), quote=s(70), expected=s(60), severity=SEVERITY), 1))  # short, for a model that writes slowly
 REVIEW = obj(reason=s(160), decision=s(0, ["real_problem", "not_a_problem", "not_sure"]))
 NEXT = obj(reason=s(120), order=arr(s(5), 12))
 ACCESS = obj(reason=s(160), decision=s(0, ["must_be_blocked", "may_be_allowed", "not_sure"]))

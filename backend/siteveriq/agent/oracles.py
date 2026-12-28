@@ -224,6 +224,12 @@ def promises(obs: dict) -> list[tuple[Decimal, str]]:
     return [(parse_money(m.group(1)), line) for line in obs.get("lines", []) if (m := PROMISE.search(line.translate(ARABIC_DIGITS)))]
 
 
+def just_above(least: Decimal, offers: list[tuple[str, Decimal]]) -> tuple[str, int] | None:
+    """(which, how many) for a purchase a little above a limit: a wrong limit shows itself only close to the right one."""
+    best = min(((p * n, n, which) for which, p in offers for n in range(1, 6) if least < p * n <= least * Decimal("1.5")), default=None)
+    return (best[2], best[1]) if best else None
+
+
 def check_promise(obs: dict, known: list[tuple[Decimal, str]]) -> list[dict]:
     """The site says from which amount delivery is free. Does it keep that where it charges?"""
     rows = amounts(obs)

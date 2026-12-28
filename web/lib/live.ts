@@ -336,7 +336,7 @@ export function pathOf(url: string): string {
 
 const FORM = /^form_\w+:\w+ (\S+) \[[^\]]*\](?::(.*))?$/;
 
-const AGENT_TESTS = ["search", "sort", "filter", "range", "column", "pages", "markup", "letters", "form", "bad", "click"];
+const AGENT_TESTS = ["search", "sort", "filter", "range", "column", "pages", "markup", "letters", "limit", "form", "bad", "click"];
 
 /** What a step does and why, in the reader's language. */
 export function describeAction(a: Pick<LiveAction, "kind" | "label" | "reason" | "step" | "test">, t: (k: string) => string): { what: string; path?: string; field?: string; why?: string } {

@@ -112,7 +112,7 @@ class Scripted:
         data = {id(brain.UNDERSTAND): {"type": "shop", "purpose": "sells things", "missions": [{"title": "Find a product", "why": "sales"}]},
                 id(brain.PAGE): {"wrong": self.claims if "Things" in text else [],
                                  "tests": [{"id": "T1", "mission": 1, "value": "mug" if "Search" in text else "", "expect": "mugs"}], "explore": []},
-                id(brain.JUDGE): {"problems": []},
+                id(brain.JUDGE): {"problems": []}, id(brain.JUDGE_ONE): {"problems": []},
                 id(brain.REVIEW): {"reason": "looked again", "decision": self.review},
                 id(brain.NEXT): {"reason": "", "order": []},
                 id(brain.ACCESS): {"reason": "personal phone numbers", "decision": "must_be_blocked"}}[id(schema)]
@@ -175,7 +175,7 @@ def test_finds_and_proves_defects_without_touching_what_is_off_limits(scan):
 @pytest.mark.browser
 def test_reports_nothing_of_its_own_on_the_correct_site(scan):
     model = Scripted(claims=[{"title": "Odd", "quote": "Things", "expected": "x", "severity": "high"}], review="not_a_problem")
-    run, findings, _, _, _ = scan(model, defects=False, accounts=[Account("admin", "admin", "admin-secret-pw", ""), Account("customer", "sam", "sam-secret-pw", "")])
+    run, findings, _, _, _ = scan(model, defects=False, opinions=True, accounts=[Account("admin", "admin", "admin-secret-pw", ""), Account("customer", "sam", "sam-secret-pw", "")])
     assert run["status"] == "completed", run["error"]
     assert [f["kind"] for f in findings if f["kind"].startswith("agent_")] == []
     assert run["agent"]["suspects"][0]["status"] == "rejected"
