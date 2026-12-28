@@ -281,11 +281,16 @@ class AgentRun(RunContext):
             self.home[""] = self.target.url
             self.queue(Place(self.target.url))
         since_page = 0
-        while self.pages or self.tests or self.waiting or self.unjudged:
+        self.unplanned.clear()  # what the last visitor's pages still wanted to ask
+        while True:
             self.settle()
             open_ = self.meter.elapsed < time_end and self.meter.steps < step_end
-            plans = self.thinking_about("page") + len(self.unplanned)
-            if open_ and self.pages and plans < 3 and (not self.tests or since_page >= 3 or self.tests[0]["rank"] > 60 or len(self.visited[self.role]) < 2):
+            if not open_:  # no time left to act on a plan: do not ask for one
+                self.unplanned.clear()
+                self.waiting = [w for w in self.waiting if w[1] not in ("page", "next") or not w[0].cancel()]
+            while self.unplanned and self.missions and self.thinking_about("page") < 2:
+                self.unplanned.pop(0)()
+            if open_ and self.pages and (not self.tests or since_page >= 3 or self.tests[0]["rank"] > 60 or len(self.visited[self.role]) < 2):
                 self.visit(self.pages.pop(0))
                 since_page = 0
             elif open_ and self.tests:
@@ -295,10 +300,12 @@ class AgentRun(RunContext):
                     self.reorder()
             elif self.unjudged:
                 self.judge_results()
+            elif open_ and self.pages:
+                self.visit(self.pages.pop(0))
             elif self.waiting:
                 self.settle(wait=True)
-            else:
-                break
+            elif not (self.unplanned and self.missions):
+                break  # (a remembered plan can have brought new tests: then the loop goes on)
             if len(self.unjudged) >= 5:
                 self.judge_results()
             self.save_usage()
@@ -358,9 +365,6 @@ class AgentRun(RunContext):
                                                                                   "result": "", "page": None, "ran": 0}]
                 self.memory.keep("site", plan, key, roles, text=obs["text"])
                 self.live.publish("plan", site=self.site, missions=self.missions)
-                waiting, self.unplanned = self.unplanned, []
-                for ask in waiting:
-                    ask()
             if known := self.recall("site", key, roles, text=obs["text"]):
                 use(known)
             elif not self.understanding:
@@ -377,7 +381,8 @@ class AgentRun(RunContext):
         for o in opts:
             self.add_test(o, place, base[o["type"]] - self.head_start.get(o["type"], 0) + (15 if o["el"]["nav"] else 0), by="coverage")
         if self.lab:
-            for o in [o for o in opts if o["type"] in ("search", "form")][:2]:
+            for o in [o for o in opts if o["type"] == "search" or (o["type"] == "form" and any(
+                    f["role"] == "field" and f["type"] in ("text", "textarea", "") for f in fields_of(obs, o["group"])))][:2]:
                 self.add_test({**o, "type": "markup", "label": o["label"] + " using text that looks like code"}, place, 52, by="coverage")
         self.tests.sort(key=lambda t: t["rank"])
         image = obs.get("_image") if self.agent.vision == "always" else None
@@ -393,7 +398,7 @@ class AgentRun(RunContext):
                 self.use_plan(plan, obs, place, opts, idx)
             else:
                 self.later("page", brain.page_plan(obs, self.site, self.missions, opts, place.came, self.role, notes), brain.PAGE, use_page, image, 420)
-        ask() if self.missions else self.unplanned.append(ask)
+        self.unplanned.append(ask)
 
     def use_plan(self, plan: dict | None, obs: dict, place: Place, opts: list[dict], idx: int) -> None:
         if not plan:
@@ -926,7 +931,7 @@ class AgentRun(RunContext):
             return
         self.promised += [p for p in oracles.promises(obs) if p not in self.promised][:5]
         lst = main_list(obs)
-        for item, title, url in zip(*(lst or {}).get(k, []) for k in ("items", "titles", "links")) if lst else []:
+        for item, title, url in zip(lst["items"], lst["titles"], lst.get("links", [])) if lst else []:
             if url and same_origin(url, self.target):
                 self.rows.setdefault(normalize_url(url), (item, title))
         if lst and not re.search(r"(^|[?&])(q|query|search|s)=[^&]", urlsplit(obs["url"]).query):
