@@ -20,8 +20,8 @@ const dataDir = process.env.SITEVERIQ_E2E_DATA_DIR ?? path.join(__dirname, "test
 // This is WebKit on Linux, not Safari on a real iPhone; see docs/release-gates.md for what that does not cover.
 // design.spec.ts stays Chromium-only: its pixel snapshots are per engine.
 const webkit = process.env.SITEVERIQ_E2E_WEBKIT === "1";
-const WEBKIT_SPECS = /(landing|reconcile|auth|run|accounts|billing|domains|monitoring|defense|ai|product)\.spec\.ts/;
-const PHONE_SPECS = /(landing|reconcile|monitoring|defense)\.spec\.ts/;
+const WEBKIT_SPECS = /(landing|reconcile|auth|run|accounts|billing|domains|monitoring|defense|load|ai|product)\.spec\.ts/;
+const PHONE_SPECS = /(landing|reconcile|monitoring|defense|load)\.spec\.ts/;
 // Matched against the full title, which includes the project name, so not just "phone".
 const PHONE_TESTS = /phones|Arabic and dark mode|360 px|signed-out visitors to \/|live demo/;
 

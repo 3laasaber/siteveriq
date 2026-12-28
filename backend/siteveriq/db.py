@@ -268,6 +268,22 @@ CREATE TABLE IF NOT EXISTS edge_changes (
   ended_at REAL
 );
 CREATE INDEX IF NOT EXISTS edge_changes_host ON edge_changes(org_id, hostname, created_at);
+CREATE TABLE IF NOT EXISTS load_tests (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL,
+  hostname TEXT NOT NULL,
+  pages_json TEXT NOT NULL,
+  visitors INTEGER NOT NULL,
+  seconds INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('running','finished','stopped','failed')),
+  reason TEXT,
+  stages_json TEXT NOT NULL,
+  by_user TEXT NOT NULL,
+  by_name TEXT NOT NULL,
+  created_at REAL NOT NULL,
+  ended_at REAL
+);
+CREATE INDEX IF NOT EXISTS load_tests_org ON load_tests(org_id, created_at);
 CREATE TABLE IF NOT EXISTS agent_memory (
   org_id TEXT NOT NULL,
   origin TEXT NOT NULL,

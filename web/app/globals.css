@@ -675,6 +675,10 @@ pre { overflow-x: auto; }
 .rec-dismissed { color: var(--muted); } .rec-rolled_back { color: var(--medium); }
 .rec-log ol { margin: var(--s2) 0 0; padding-inline-start: 1.2em; display: grid; gap: 4px; font-size: var(--fs-sm); }
 .rec-log q { margin-inline-start: var(--s2); color: var(--muted); }
+/* load test */
+.load-bar { display: inline-block; inline-size: 72px; block-size: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; vertical-align: middle; }
+.load-bar > span { display: block; block-size: 100%; background: var(--accent); }
+
 /* auto defense */
 .def-link { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s2) var(--s3); margin: 0 0 var(--s4); }
 .def-link .icon { color: var(--ok); flex: none; }

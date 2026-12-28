@@ -53,6 +53,11 @@ def text_of(f: dict) -> str:
     return " ".join(str(p) for p in parts if p).lower()
 
 
+def said(f: dict) -> str:
+    """The finding's own words, without addresses: every address here contains "http://"."""
+    return re.sub(r"https?://\S+", "", " ".join(str(p) for p in (f["title"], f["detail"]) if p)).lower()
+
+
 def places(f: dict) -> list[str]:
     urls = [f.get("url") or ""] + [s[5:] for s in (f.get("evidence") or {}).get("steps") or [] if s.startswith("open ")]
     return [(p.path or "/") + (f"?{p.query}" if p.query else "") for p in map(urlsplit, urls)]
@@ -66,7 +71,7 @@ def matches(f: dict, answer: dict) -> bool:
 def score(findings: list[dict], answers: list[dict], neutral: list[dict], fixed: bool) -> dict:
     found = {} if fixed else {a["id"]: [f["title"] for f in findings if matches(f, a)] for a in answers}
     rest = [f for f in findings if fixed or not any(matches(f, a) for a in answers)]
-    known = [f for f in rest if any(w.lower() in text_of(f) for n in neutral for w in n["any_words"])]
+    known = [f for f in rest if any(w.lower() in said(f) for n in neutral for w in n["any_words"])]
     notes = [f for f in rest if f not in known and f["severity"] == "info"]
     other = [f for f in rest if f not in known and f not in notes]
     show = lambda fs: [{"kind": f["kind"], "severity": f["severity"], "title": f["title"], "detail": f["detail"][:300], "url": f["url"],  # noqa: E731

@@ -1174,6 +1174,17 @@ class AgentRun(RunContext):
         after = self.look()
         return None if any(e["type"] == "password" for e in after["elements"]) else after["url"]
 
+    def private_to(self, owner: str, visitor: str, addr: str, text: str) -> dict | None:
+        """No opinion is needed when the page names the other account, the visitor's own pages of this kind name the
+        visitor, and nothing the visitor was shown links to it."""
+        names = {a.role: fold(a.username) for a in self.accounts}
+        theirs, mine, kind = names.get(owner, ""), names.get(visitor, ""), self.template(addr)
+        if len(theirs) < 5 or len(mine) < 5 or theirs not in fold(text) or mine in fold(text):
+            return None
+        if not any(self.template(u) == kind and mine in fold(p["text"]) and theirs not in fold(p["text"]) for u, p in self.visited.get(visitor, {}).items()):
+            return None
+        return {"decision": "must_be_blocked", "reason": f"الصفحة تعرض بيانات الحساب «{owner}» لحساب آخر." if self.lang == "ar" else f"The page shows the data of the account '{owner}' to another account."}
+
     def check_access(self) -> None:
         """Open what one account can see as each of the others, by address only. Reading, never changing."""
         roles = [r for r in self.visited if r and self.visited[r]]
@@ -1195,7 +1206,7 @@ class AgentRun(RunContext):
                         if seen and not _alike(fold(seen), fold(got["text"])):
                             continue
                         asked.add((visitor, self.template(addr)))
-                        ans = self.recall("access", owner, visitor, self.template(addr), text=got["text"])
+                        ans = self.private_to(owner, visitor, addr, got["text"]) or self.recall("access", owner, visitor, self.template(addr), text=got["text"])
                         if ans is None:
                             ans = self.think("review", brain.access(page["title"], addr, got["text"], owner, visitor or "a visitor who is not signed in"), brain.ACCESS, max_tokens=160)
                             if ans:

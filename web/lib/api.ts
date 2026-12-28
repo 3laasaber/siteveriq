@@ -433,9 +433,20 @@ export type EdgeView = {
   measures: { key: string; header: string; value: string; setting: string; state: string; now: string | null }[]; changes: EdgeChange[];
 };
 
+export type LoadStage = { visitors: number; requests: number; errors: number; p50: number; p95: number; per_second: number; seconds: number };
+export type LoadTest = {
+  id: string; hostname: string; pages: string[]; visitors: number; seconds: number; status: "running" | "finished" | "stopped" | "failed"; reason: string | null;
+  stages: LoadStage[]; verdict: { served: number | null; limit: number | null; why: "errors" | "slow" | null } | null; by_name: string; created_at: number;
+};
+export type LoadList = { tests: LoadTest[]; max_visitors: number; max_seconds: number; verified_domains: string[] };
+
 const edgePath = (host: string) => `/api/edge/${encodeURIComponent(host)}`;
 
 export const api = {
+  loadTests: () => request<LoadList>("/api/load"),
+  startLoad: (body: { host: string; pages: string[]; visitors: number; seconds: number; authorization_confirmed: boolean }) =>
+    request<LoadTest>("/api/load", { method: "POST", body: JSON.stringify(body) }),
+  stopLoad: (id: string) => request<LoadTest>(`/api/load/${encodeURIComponent(id)}/stop`, { method: "POST" }),
   edge: (host: string) => request<EdgeView>(edgePath(host)),
   edgeConnect: (host: string, token: string) => request<EdgeView>(`${edgePath(host)}/connect`, { method: "POST", body: JSON.stringify({ token }) }),
   edgeDisconnect: (host: string) => request<EdgeView>(`${edgePath(host)}/connect`, { method: "DELETE" }),

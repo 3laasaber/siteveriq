@@ -193,6 +193,17 @@ def test_says_so_when_it_cannot_sign_in(scan):
     assert not any(f["kind"] == "agent_judged" for f in findings)
 
 
+def test_a_page_of_another_account_is_proven_without_asking_the_model():
+    run = AgentRun.__new__(AgentRun)
+    run.accounts, run.lang, run.template = [Account("customer 1", "mona@x.example", "p"), Account("customer 2", "omar@x.example", "p")], "en", lambda u: "/orders/#"
+    run.visited = {"customer 2": {"/orders/9": {"text": "Order 9 for omar@x.example"}}}
+    ask = lambda text: run.private_to("customer 1", "customer 2", "/orders/5", text)  # noqa: E731
+    assert ask("Order 5 for Mona@x.example")["decision"] == "must_be_blocked"
+    assert ask("Order 5") is None and ask("Shared by mona@x.example with omar@x.example") is None
+    run.visited["customer 2"]["/orders/9"]["text"] = "Order 9"  # pages of this kind do not say whose they are
+    assert ask("Order 5 for mona@x.example") is None
+
+
 @pytest.mark.browser
 def test_access_matrix(settings, tmp_path, scan, monkeypatch):
     monkeypatch.setattr("siteveriq.agent.runner.MAX_PER_TEMPLATE", 1)
