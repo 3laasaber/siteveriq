@@ -52,6 +52,7 @@ export default defineConfig({
         SITEVERIQ_MAIL_BACKEND: "outbox",
         SITEVERIQ_DEV_OUTBOX: "true",
         SITEVERIQ_PUBLIC_URL: WEB,
+        SITEVERIQ_CORS_ORIGINS: WEB,
         // The suite runs more fixture runs in one organization than a real trial allows.
         SITEVERIQ_TRIAL_RUNS: "200",
         // Lets the monitoring spec run consecutive manual checks (production default: 60 s).
