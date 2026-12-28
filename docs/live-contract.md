@@ -11,7 +11,7 @@ first receives `hello`, then the kept history (plan, mission, action, thinking, 
 | type | fields |
 |---|---|
 | `hello` | `state` |
-| `frame` | `jpeg` (base64; the page as Chromium painted it, 1280×800 scaled). Only sent when the page changes |
+| `frame` | `url` (the page in the picture), `jpeg` (base64; the page as Chromium painted it, 1280×800 scaled). Only sent when the page changes |
 | `cursor` | `kind` move/down/up, `x`, `y` as fractions of the picture. The real pointer; headless Chromium does not draw one, so the web app does |
 | `target` | `box` {x,y,w,h} fractions: the element about to be used |
 | `thinking` | `about` (understand, page, judge, review, next), `model`, `phase` start/done, `seconds` |

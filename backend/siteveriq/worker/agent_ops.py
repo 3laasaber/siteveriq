@@ -51,7 +51,7 @@ class AgentOps:
     def flush_frame(self) -> None:
         now = time.monotonic()
         if self._held and now - self._last_frame_at >= FRAME_GAP_S:
-            self.emit({"event": "frame", "jpeg": self._held})
+            self.emit({"event": "frame", "jpeg": self._held, "url": self.page.url[:500]})
             self._held, self._last_frame_at = None, now
 
     def pump(self) -> None:

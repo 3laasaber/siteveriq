@@ -1,8 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { CSRF, register, uniqueEmail } from "./helpers";
+import { CSRF, register, uniqueEmail, SHOP } from "./helpers";
 
-const SHOP = "http://127.0.0.1:8100";
 
 async function axe(page: Page, label: string) {
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));

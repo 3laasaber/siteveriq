@@ -1,9 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { completedFixtureRun, resetPrefs, setPrefs } from "./helpers";
+import { completedFixtureRun, resetPrefs, setPrefs, SHOP } from "./helpers";
 
 // Dashboard, assistant, before/after comparison, schedules and activity log, against real scans of the local test shop.
-const SHOP = "http://127.0.0.1:8100";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");

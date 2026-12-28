@@ -8,7 +8,7 @@ export type Run = {
   id: string;
   target_url: string;
   origin: string;
-  planner: "heuristic" | "ai";
+  planner: "heuristic" | "ai" | "agent";
   status: "queued" | "running" | "completed" | "cancelled" | "failed";
   stop_reason: string | null;
   error: string | null;
@@ -139,7 +139,31 @@ export function findingEngine(f: Finding): Engine {
   return "functional";
 }
 
+export type SiteInfo = { type?: string; purpose?: string };
+export type Mission = {
+  id: string; title: string; why?: string; status: "pending" | "running" | "passed" | "problem" | "blocked" | "skipped";
+  result?: string | null; page?: string | null;
+};
+export type Suspect = {
+  id: string; title: string; expected?: string; observed?: string;
+  status: "suspected" | "checking" | "confirmed" | "rejected"; severity?: Finding["severity"]; reason?: string | null;
+};
+export type MapNode = { id: string; url: string; title: string; shot: string | null; visits: number; tests: number; problems: number };
+export type MapEdge = { from: string; to: string; label?: string | null };
+export type AgentResult = {
+  model?: { provider: string; name: string } | null; site?: SiteInfo | null; missions?: Mission[];
+  map?: { nodes: MapNode[]; edges: MapEdge[] } | null; suspects?: Suspect[];
+};
+export type LiveControl = { wanted: "running" | "paused" | "user_control"; state: string; mine: boolean };
+export type LiveInput = { kind: "click" | "move" | "text" | "key" | "scroll" | "back"; x?: number; y?: number; text?: string; key?: string; dy?: number };
+
 export type RunDetail = Run & {
+  /** Present while the scan runs. */
+  live?: { state: string } | null;
+  /** True when the finished scan has a recording. */
+  recording?: boolean;
+  /** Only for scans led by the AI agent. */
+  agent?: AgentResult | null;
   steps: Step[]; findings: Finding[]; events: RunEvent[];
   /** 100 minus fixed points per problem; null unless the run finished and saw a page. */
   score: number | null;
@@ -155,6 +179,8 @@ export type PublicPlan = {
 
 export type ApiConfig = {
   ai: { provider: string; model: string; configured: boolean; missing: string[] };
+  /** Absent when the server has no agent. */
+  agent?: { available: boolean; provider?: string | null; model?: string | null; local?: boolean; reason?: string | null; max_seconds?: number };
   limits: { max_steps: number; max_seconds: number; max_ai_cost_usd: number; max_active_runs_per_org?: number };
   dev_outbox?: boolean;
 };
@@ -491,6 +517,10 @@ export const api = {
   run: (id: string) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}`),
   create: (body: Record<string, unknown>) => request<Run>("/api/runs", { method: "POST", body: JSON.stringify(body) }),
   cancel: (id: string) => request<Run>(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+  control: (id: string, action: "pause" | "resume" | "takeover" | "release") =>
+    request<LiveControl>(`/api/runs/${encodeURIComponent(id)}/control`, { method: "POST", body: JSON.stringify({ action }) }),
+  input: (id: string, event: LiveInput) =>
+    request<{ ok: boolean }>(`/api/runs/${encodeURIComponent(id)}/input`, { method: "POST", body: JSON.stringify(event) }),
   artifactUrl: (id: string, name: string) => `/api/runs/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(name)}`,
   reportUrl: (id: string) => `/api/runs/${encodeURIComponent(id)}/report.json`,
   defense: (id: string) => request<{ recommendations: DefenseRec[]; count: number }>(`/api/runs/${encodeURIComponent(id)}/defense`),
