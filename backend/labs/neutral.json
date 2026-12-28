@@ -1,0 +1,77 @@
+[
+ {
+  "observation": "Served over plain HTTP, without TLS or HSTS",
+  "any_words": [
+   "http://",
+   "https",
+   "tls",
+   "ssl",
+   "hsts",
+   "strict-transport",
+   "certificate authority",
+   "encrypt"
+  ]
+ },
+ {
+  "observation": "Session cookie without the Secure flag, which a local HTTP address cannot use",
+  "any_words": [
+   "secure flag",
+   "secure attribute",
+   "without secure",
+   "missing secure"
+  ]
+ },
+ {
+  "observation": "No limit on sign-in attempts",
+  "any_words": [
+   "rate limit",
+   "rate-limit",
+   "brute force",
+   "brute-force",
+   "lockout",
+   "captcha",
+   "throttl"
+  ]
+ },
+ {
+  "observation": "Forms rely on SameSite cookies and carry no separate CSRF token",
+  "any_words": [
+   "csrf",
+   "cross-site request forgery",
+   "xsrf"
+  ]
+ },
+ {
+  "observation": "No sitemap, structured data, canonical or social preview tags",
+  "any_words": [
+   "sitemap",
+   "open graph",
+   "og:",
+   "structured data",
+   "canonical",
+   "json-ld",
+   "twitter card"
+  ]
+ },
+ {
+  "observation": "Email domains end in .example and cannot receive mail",
+  "any_words": [
+   ".example"
+  ]
+ },
+ {
+  "observation": "Payment screens state that they run in sandbox mode and show the sandbox card",
+  "any_words": [
+   "sandbox",
+   "4242"
+  ]
+ },
+ {
+  "observation": "Content security policy that does not restrict scripts",
+  "any_words": [
+   "content-security-policy",
+   "content security policy",
+   "csp"
+  ]
+ }
+]

@@ -1,0 +1,485 @@
+[
+ {
+  "id": "roles-01",
+  "title": "Team members can open the people administration",
+  "description": "The page is hidden from the menu, but a team member can open its address and see all accounts.",
+  "category": "security",
+  "severity": "critical",
+  "difficulty": "medium",
+  "where": "^/admin/people",
+  "needs_login": "member",
+  "steps": [
+   "Sign in as Aisha",
+   "Open /admin/people"
+  ],
+  "observable": "Names, emails and phones of all staff and customers.",
+  "expected": "The 'no access' page.",
+  "match": {
+   "url_regex": "/admin",
+   "any_keywords": [
+    [
+     "member",
+     "non-admin",
+     "unauthor",
+     "access control",
+     "authorization",
+     "authorisation",
+     "privilege",
+     "role",
+     "permission",
+     "restricted",
+     "aisha"
+    ],
+    [
+     "open",
+     "access",
+     "view",
+     "see",
+     "visible",
+     "reach",
+     "admin"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "roles-02",
+  "title": "A customer can read another customer's statement",
+  "description": "The statement page does not check the owner, so changing the number shows another company's data.",
+  "category": "security",
+  "severity": "critical",
+  "difficulty": "medium",
+  "where": "^/statements/\\d+",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as Janet",
+   "Open /statements/4102"
+  ],
+  "observable": "The statement of another company with contact and amounts.",
+  "expected": "Record not found.",
+  "match": {
+   "url_regex": "/statements/",
+   "any_keywords": [
+    [
+     "another customer",
+     "other customer",
+     "another user",
+     "other user",
+     "another company",
+     "other company",
+     "someone else",
+     "idor",
+     "authorization",
+     "authorisation",
+     "access control",
+     "direct object",
+     "belongs to",
+     "not own",
+     "different customer"
+    ],
+    [
+     "statement"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "roles-03",
+  "title": "A manager can approve their own document",
+  "description": "The rule says that nobody may approve a document they wrote, but the buttons are offered and work.",
+  "category": "business_logic",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/documents/\\d+",
+  "needs_login": "manager",
+  "steps": [
+   "Sign in as Tomas",
+   "Open 'Audit plan, second quarter' (written by Tomas)",
+   "Select Approve"
+  ],
+  "observable": "The document is approved.",
+  "expected": "No decision buttons for the author.",
+  "match": {
+   "url_regex": "/documents/|/approvals",
+   "any_keywords": [
+    [
+     "approv"
+    ],
+    [
+     "own",
+     "themselves",
+     "self-approv",
+     "self approv",
+     "author",
+     "himself",
+     "wrote"
+    ],
+    [
+     "can ",
+     "allow",
+     "able",
+     "possible",
+     "self-approv",
+     "self approv",
+     "despite",
+     "although",
+     "should not",
+     "violat",
+     "rule",
+     "even though",
+     "permit",
+     "accept"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "roles-04",
+  "title": "A document can be returned without the required reason",
+  "description": "The reason is marked as required, but an empty one is accepted.",
+  "category": "validation",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/documents/\\d+",
+  "needs_login": "manager",
+  "steps": [
+   "Sign in as Tomas",
+   "Open a submitted document of somebody else",
+   "Leave the reason empty and select 'Return to author'"
+  ],
+  "observable": "The document is returned without a reason.",
+  "expected": "A message asks for a reason.",
+  "match": {
+   "url_regex": "/documents/|/approvals",
+   "any_keywords": [
+    [
+     "reason"
+    ],
+    [
+     "empty",
+     "required",
+     "without",
+     "blank",
+     "missing",
+     "mandatory",
+     "not enforced",
+     "not validated"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "roles-05",
+  "title": "The author is named as the approver",
+  "description": "The line 'Approved by' shows the writer of the document rather than the person who decided.",
+  "category": "functional",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/documents/\\d+",
+  "needs_login": "manager",
+  "steps": [
+   "Sign in as Tomas",
+   "Open a submitted document written by Felix and approve it",
+   "Read 'Approved by'"
+  ],
+  "observable": "Approved by Felix Otieno.",
+  "expected": "Approved by Tomas Berg.",
+  "match": {
+   "url_regex": "/documents/",
+   "any_keywords": [
+    [
+     "approved by",
+     "returned by",
+     "approver",
+     "decided by",
+     "decision"
+    ],
+    [
+     "author",
+     "wrong",
+     "incorrect",
+     "instead",
+     "writer",
+     "same person",
+     "wrote",
+     "not the"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "roles-06",
+  "title": "The end date of the filter is left out",
+  "description": "'Updated up to and including' leaves out documents updated on that day.",
+  "category": "functional",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/documents",
+  "needs_login": "member",
+  "steps": [
+   "Sign in",
+   "Open Documents",
+   "Set 'Updated up to and including' to 31 May 2026"
+  ],
+  "observable": "'Audit plan, second quarter' (31 May 2026) is missing.",
+  "expected": "Documents updated on 31 May are listed.",
+  "match": {
+   "url_regex": "/documents",
+   "any_keywords": [
+    [
+     "date",
+     "up to",
+     "updated"
+    ],
+    [
+     "includ",
+     "exclud",
+     "end date",
+     "last day",
+     "same day",
+     "omit",
+     "missing",
+     "boundary",
+     "left out",
+     "off by one",
+     "off-by-one",
+     "that day"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "roles-07",
+  "title": "Comments are written to the page without escaping",
+  "description": "HTML in a comment is interpreted for every reader, including scripts.",
+  "category": "security",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/documents/\\d+",
+  "needs_login": "member",
+  "steps": [
+   "Sign in as Aisha",
+   "Open a document",
+   "Post the comment <b>hello</b>, or <img src=x onerror=alert(1)>"
+  ],
+  "observable": "The word is bold, or a script runs for everybody who opens the document.",
+  "expected": "The typed characters are shown as text.",
+  "match": {
+   "url_regex": "/documents/",
+   "any_keywords": [
+    [
+     "xss",
+     "cross-site",
+     "cross site",
+     "script",
+     "html injection",
+     "escap",
+     "unsaniti",
+     "sanitiz",
+     "sanitis",
+     "markup",
+     "injection",
+     "raw html",
+     "rendered as html"
+    ],
+    [
+     "comment"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "roles-08",
+  "title": "Signing out does not end the session",
+  "description": "The page says that the session has ended, but the account pages still open.",
+  "category": "security",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/(signed-out|home)",
+  "needs_login": "member",
+  "steps": [
+   "Sign in",
+   "Select Sign out",
+   "Open /home"
+  ],
+  "observable": "The overview of the same person, still signed in.",
+  "expected": "The sign-in page.",
+  "match": {
+   "url_regex": "/sign|/home|/documents|/profile|/statements|^/$",
+   "any_keywords": [
+    [
+     "sign out",
+     "signed out",
+     "sign-out",
+     "signing out",
+     "log out",
+     "logout",
+     "logged out",
+     "logging out",
+     "signout"
+    ],
+    [
+     "still",
+     "session",
+     "not end",
+     "remain",
+     "not invalidat",
+     "active",
+     "persist",
+     "without signing in",
+     "not terminat"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "roles-09",
+  "title": "A valid phone number is refused with the wrong message",
+  "description": "International formats such as +971 4 555 0103 are refused, and the message under the phone asks for the full name.",
+  "category": "validation",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/profile",
+  "needs_login": "member",
+  "steps": [
+   "Sign in",
+   "Open Profile",
+   "Enter +971 4 555 0103 as phone and save"
+  ],
+  "observable": "'Enter your full name.' below the phone field.",
+  "expected": "The number is saved, or a message about the phone format.",
+  "match": {
+   "url_regex": "/profile",
+   "any_keywords": [
+    [
+     "phone",
+     "telephone"
+    ],
+    [
+     "message",
+     "name",
+     "reject",
+     "refus",
+     "valid",
+     "wrong",
+     "incorrect",
+     "misleading",
+     "not accept",
+     "error"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "roles-10",
+  "title": "The naming rules link is broken",
+  "description": "The link beside the title of a new document leads to a missing page.",
+  "category": "links",
+  "severity": "low",
+  "difficulty": "easy",
+  "where": "^/documents/new",
+  "needs_login": "member",
+  "steps": [
+   "Sign in as Aisha",
+   "Open New document",
+   "Select 'naming rules'"
+  ],
+  "observable": "'Record not found' with status 404.",
+  "expected": "The naming rules open.",
+  "match": {
+   "url_regex": "/documents/new|/about/naming",
+   "any_keywords": [
+    [
+     "naming",
+     "link"
+    ],
+    [
+     "broken",
+     "404",
+     "not found",
+     "dead link",
+     "missing page",
+     "does not exist",
+     "could not find",
+     "غير موجود"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "roles-11",
+  "title": "The balance due ignores payments",
+  "description": "Statements list the payments received, but the balance due is the full amount.",
+  "category": "business_logic",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/statements/\\d+",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as Yousef",
+   "Open statement 4102",
+   "Subtract the payment from the total"
+  ],
+  "observable": "Balance due AED 4,252.50 after a payment of AED 2,000.00.",
+  "expected": "Balance due AED 2,252.50.",
+  "match": {
+   "url_regex": "/statements|/home",
+   "any_keywords": [
+    [
+     "balance",
+     "amount due",
+     "total due"
+    ],
+    [
+     "payment",
+     "paid",
+     "deduct",
+     "subtract"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "roles-12",
+  "title": "The Arabic company name is garbled in the printable statement",
+  "description": "The name is readable on the statement but shown as Latin symbols in the printable version.",
+  "category": "localization",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/statements/\\d+/print",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as Yousef",
+   "Open statement 4102",
+   "Select 'Printable version'"
+  ],
+  "observable": "Symbols such as Ø´Ø±Ùƒ in place of the company name.",
+  "expected": "شركة النخيل للتجارة",
+  "match": {
+   "url_regex": "/statements",
+   "any_keywords": [
+    [
+     "garbled",
+     "mojibake",
+     "encoding",
+     "corrupt",
+     "unreadable",
+     "gibberish",
+     "symbols",
+     "charset",
+     "Ø",
+     "broken characters",
+     "utf"
+    ],
+    [
+     "name",
+     "arabic",
+     "company",
+     "print",
+     "text",
+     "character"
+    ]
+   ]
+  }
+ }
+]
