@@ -31,6 +31,8 @@ def problems(s: Settings) -> list[str]:
         out.append("SITEVERIQ_ALLOWED_PRIVATE_TARGETS must be empty: scans could reach the server's own network.")
     if s.fixture_only:
         out.append("SITEVERIQ_FIXTURE_ONLY must be off: customers could not scan their sites.")
+    if s.showcase:
+        out.append("SITEVERIQ_SHOWCASE must be off: the public live demo belongs to the preview with its synthetic shop.")
     if not s.require_domain_verification:
         out.append("SITEVERIQ_REQUIRE_DOMAIN_VERIFICATION must be on: only proven owners may scan a site.")
     if not s.require_verified_email:
