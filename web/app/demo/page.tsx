@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Comparison } from "@/components/Comparison";
 import { Icon } from "@/components/Icon";
-import { ACTIVE, api, type DemoState, type Run, type ScanComparison } from "@/lib/api";
+import { ACTIVE, ApiError, api, type DemoState, type Run, type ScanComparison } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { StatusBadge, formatTime } from "../ui";
 
@@ -30,9 +30,9 @@ export default function DemoPage() {
       setCmp(done.length > 1 ? await api.compare(done[0].id, done[1].id) : null);
       if (mine.some((r) => ACTIVE.has(r.status))) timer.current = setTimeout(load, 2000);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(e instanceof ApiError ? e.message : t("apiDown"));
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     load();
@@ -47,7 +47,7 @@ export default function DemoPage() {
     try {
       await work();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(e instanceof ApiError ? e.message : t("apiDown"));
     }
     await load();
     setBusy(false);
