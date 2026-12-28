@@ -14,7 +14,7 @@ import traceback
 from pathlib import Path
 from typing import Callable
 
-from . import checks, checks_audit, performance_checks, security_checks
+from . import checks, checks_audit, performance_checks, security_checks, security_probes
 from .budget import BudgetLimits, BudgetMeter
 from .config import Settings
 from .db import Database
@@ -219,22 +219,8 @@ class RunContext:
         origin = f"{parsed.scheme}://{parsed.netloc}"
         if origin not in self.paths_probed_origins and self.meter.remaining_seconds > 10:
             self.paths_probed_origins.add(origin)
-            paths_to_probe = [p for p, _desc in security_checks.SENSITIVE_PATHS]
             try:
-                # Many sites answer 200 to every address. An address that cannot exist tells them apart.
-                control = self.call({"cmd": "probe_paths", "base_url": origin,
-                                     "paths": [f"ironeye-missing-{self.run_id[:8]}"]})
-                answers_everything = any((r.get("status") or 500) < 400 for r in control.get("results", []))
-                probe_res = {"ok": False} if answers_everything else \
-                    self.call({"cmd": "probe_paths", "base_url": origin, "paths": paths_to_probe})
-                if probe_res.get("ok"):
-                    accessible = []
-                    for r in probe_res.get("results", []):
-                        if r.get("status") and r["status"] < 400:
-                            rel_path = r["url"].replace(origin + "/", "", 1)
-                            accessible.append({"path": rel_path, "status": r["status"], "content_type": r.get("content_type", "")})
-                    if accessible:
-                        findings += security_checks.analyze_exposed_paths(accessible)
+                findings += security_probes.probe_paths(self, origin)
             except Exception:
                 pass  # non-critical — don't fail the scan
             # robots.txt + sitemap analysis (once per origin)

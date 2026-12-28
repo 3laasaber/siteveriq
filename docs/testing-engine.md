@@ -27,7 +27,7 @@ is a finding.
 | Open pages | Same scheme, host and port only |
 | **Submit forms** | Valid synthetic values, then Arabic values, then up to four submissions with one required field empty |
 | Check links | Up to 60 per run, without cookies |
-| Probe fixed paths | 35 names such as `.env`, `.git/config`, `admin`, with `HEAD`; skipped when the site answers 200 to a made-up path |
+| Probe fixed paths | 35 names such as `.env`, `.git/config`, `admin`, with `HEAD`; two `GET` requests to each that answers, whose text is judged but not stored; skipped when the site answers 200 to a made-up path |
 | Read `robots.txt` and up to 3 sitemaps | Same origin only |
 | Open a TLS connection | The target's own port, only to the address accepted by scope validation; reads the certificate and protocol |
 | Phone layout | Checks the page again at phone size |
@@ -85,8 +85,10 @@ test.
 1. **Server versions are never looked up for known vulnerabilities** (reproduced). `vuln_tracker.py` expects
    `server_disclosure`, but the check writes `server_version_disclosure`. Only `X-Powered-By` is used. Some package
    names in its table may also not match OSV.dev, and a failed request looks the same as "nothing found".
-2. **Ordinary pages can be reported as high** (reproduced). Any answer below 400 for `admin`, `dashboard` or
-   `wp-login.php` becomes "Sensitive file accessible", even for a normal sign-in page, because redirects are followed.
+2. Fixed (#19): any answer below 400 for `admin`, `dashboard` or `wp-login.php` was a high "Sensitive file accessible".
+   Addresses that answer are now opened: a file is high only when the address itself returns it, a page with a password
+   field is a note, and so is another admin-style page (`test_security_audit.py`). **An admin panel that needs no
+   sign-in is therefore only a note**, because one HTML answer cannot prove it.
 3. Fixed (#20): the TLS check always used port 443 and looked the name up again. It still runs in the API process, but
    connects only to the target's port on the address scope validation accepted (`test_security_audit.py`).
 4. Fixed (#21): the general API rate limiter was not applied. Every signed-in route now shares one allowance per
