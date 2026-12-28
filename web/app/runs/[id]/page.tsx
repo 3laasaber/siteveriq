@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ACTIVE, ApiError, api, findingEngine, type Engine, type Finding, type Run, type RunDetail, type ScanComparison, type Step } from "@/lib/api";
+import { ACTIVE, ApiError, api, findingEngine, type Engine, type Finding, type Run, type RunDetail, type ScanComparison, type Step, type VulnLookup } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { SeverityBadge, StatusBadge, formatNumber, formatTime } from "../../ui";
 import { EvidenceViewer, ScanTimeline, defaultStep, type TimelineFinding, type TimelineStep } from "@/components/Evidence";
@@ -351,38 +351,52 @@ function RunTimeline({ run, active, picked, onPick, lang }: {
 
 function VulnSection({ runId }: { runId: string }) {
   const { t, lang } = usePrefs();
-  const [data, setData] = useState<{
-    technologies: { name: string; version: string; source: string }[];
-    vulnerabilities: { technology: string; count: number; vulnerabilities: { id: string; cve: string | null; summary: string; severity: string; cvss_score: number | null; references: string[] }[] }[];
-    total_vulns: number; high_count: number; medium_count: number; low_count: number;
-  } | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [data, setData] = useState<VulnLookup | null>(null);
+  const [state, setState] = useState<"idle" | "loading" | "done" | "failed">("idle");
   const [open, setOpen] = useState(false);
 
-  useEffect(() => {
-    if (open && !data && !loading) {
-      setLoading(true);
-      api.vulnerabilities(runId).then(setData).catch(() => setData(null)).finally(() => setLoading(false));
-    }
-  }, [open, data, loading, runId]);
+  function load() {
+    setState("loading");
+    api.vulnerabilities(runId).then((d) => { setData(d); setState("done"); }, () => setState("failed"));
+  }
 
+  const retry = <button type="button" className="button secondary" onClick={load}>{t("retry")}</button>;
   return (
     <section data-testid="vuln-section" style={{ marginBlock: 24 }}>
-      <button type="button" className="button secondary" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="button secondary" aria-expanded={open}
+        onClick={() => { setOpen(!open); if (state === "idle") load(); }}>
         {t("vulnCheck")}
       </button>
       <p className="help">{t("vuln.sends")}</p>
       {open && (
-        loading ? <p className="muted" style={{ marginTop: 8 }}>{t("vuln.loading")}</p> :
-        data && data.technologies.length === 0 ? (
+        state === "loading" ? <p className="muted" style={{ marginTop: 8 }}>{t("vuln.loading")}</p> :
+        state === "failed" || !data ? (
+          <div className="alert" role="alert" style={{ marginTop: 8 }}><p>{t("vuln.failed")}</p>{retry}</div>
+        ) : data.technologies.length === 0 ? (
           <p className="help" style={{ marginTop: 8 }}>{t("vulnNoTech")}</p>
-        ) : data && data.total_vulns === 0 ? (
-          <p className="help" style={{ marginTop: 8 }}>{t("vulnClean")}</p>
-        ) : data ? (
+        ) : (
           <div style={{ marginTop: 8 }}>
-            <p style={{ fontWeight: 600 }}>
-              {formatNumber(data.total_vulns, lang)} {t("vuln.known")} ({t("sev.high")} {formatNumber(data.high_count, lang)} · {t("sev.medium")} {formatNumber(data.medium_count, lang)} · {t("sev.low")} {formatNumber(data.low_count, lang)})
-            </p>
+            {data.failed_count > 0 && (
+              <div className="alert" role="alert" data-testid="vuln-failed"><p>{t("vuln.failedSome")}</p>{retry}</div>
+            )}
+            <ul>
+              {data.technologies.map((tech) => {
+                const group = data.vulnerabilities.find((g) => g.technology === `${tech.name}@${tech.version}`);
+                return (
+                  <li key={`${tech.name}@${tech.version}`} data-status={tech.status}>
+                    <span dir="ltr">{tech.name} {tech.version}</span>:{" "}
+                    {tech.status === "failed" ? <strong>{t("vuln.statusFailed")}</strong>
+                      : group ? `${formatNumber(group.count, lang)} ${t("vuln.known")}` : t("vuln.statusClean")}
+                  </li>
+                );
+              })}
+            </ul>
+            {data.failed_count === 0 && data.total_vulns === 0 && <p className="help">{t("vulnClean")}</p>}
+            {data.total_vulns > 0 && (
+              <p style={{ fontWeight: 600 }}>
+                {formatNumber(data.total_vulns, lang)} {t("vuln.known")} ({t("sev.high")} {formatNumber(data.high_count, lang)} · {t("sev.medium")} {formatNumber(data.medium_count, lang)} · {t("sev.low")} {formatNumber(data.low_count, lang)})
+              </p>
+            )}
             {data.vulnerabilities.map((group) => (
               <details key={group.technology} style={{ marginTop: 8 }}>
                 <summary style={{ cursor: "pointer", fontWeight: 600 }}>
@@ -393,7 +407,6 @@ function VulnSection({ runId }: { runId: string }) {
                     <li key={v.id} style={{ padding: "4px 0", borderBottom: "1px solid var(--border)", fontSize: "0.85rem" }}>
                       <SeverityBadge severity={v.severity} />{" "}
                       <strong>{v.cve || v.id}</strong>
-                      {v.cvss_score !== null && <span style={{ opacity: 0.6 }}> (CVSS {v.cvss_score})</span>}
                       <br />
                       <span style={{ opacity: 0.8 }}>{v.summary}</span>
                       {v.references.length > 0 && (
@@ -409,7 +422,7 @@ function VulnSection({ runId }: { runId: string }) {
               </details>
             ))}
           </div>
-        ) : <p className="help" style={{ marginTop: 8 }}>{t("vuln.failed")}</p>
+        )
       )}
     </section>
   );

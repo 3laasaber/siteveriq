@@ -108,6 +108,13 @@ export type AssistantEvent =
   | { type: "ping" }
   | { type: "done"; interrupted?: boolean; reason?: string };
 
+export type VulnLookup = {
+  /** "failed": OSV.dev gave no answer, so nothing is known about this product. */
+  technologies: { name: string; version: string; ecosystem: string; source: string; status: "checked" | "failed" }[];
+  vulnerabilities: { technology: string; ecosystem: string; count: number; vulnerabilities: { id: string; cve: string | null; summary: string; severity: string; references: string[] }[] }[];
+  failed_count: number; total_vulns: number; high_count: number; medium_count: number; low_count: number;
+};
+
 export type DemoState = { enabled: false } | { enabled: true; shop_url: string; fixed: boolean };
 
 export type Dashboard = {
@@ -503,11 +510,7 @@ export const api = {
     monitor_id: string; domain: string; total_alerts: number; open_alerts: number;
     events: { type: string; at: number; key?: string; severity?: string; status?: string; by?: string; note?: string; trigger?: string; response_ms?: number; http_status?: number; params?: Record<string, unknown> }[];
   }>(`/api/monitors/${encodeURIComponent(mid)}/timeline`),
-  vulnerabilities: (runId: string) => request<{
-    technologies: { name: string; version: string; ecosystem: string; source: string }[];
-    vulnerabilities: { technology: string; ecosystem: string; count: number; vulnerabilities: { id: string; cve: string | null; summary: string; severity: string; cvss_score: number | null; references: string[] }[] }[];
-    total_vulns: number; high_count: number; medium_count: number; low_count: number;
-  }>(`/api/runs/${encodeURIComponent(runId)}/vulnerabilities`),
+  vulnerabilities: (runId: string) => request<VulnLookup>(`/api/runs/${encodeURIComponent(runId)}/vulnerabilities`),
 
   // Phase 4: Schedules
   schedules: () => request<{ schedules: Schedule[] }>("/api/schedules"),

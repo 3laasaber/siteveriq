@@ -82,9 +82,11 @@ Speed is one laboratory visit from this computer, not field data from visitors.
 Found by reading the code and, where marked, reproduced with made-up input. Fixed ones say so and name the
 test.
 
-1. **Server versions are never looked up for known vulnerabilities** (reproduced). `vuln_tracker.py` expects
-   `server_disclosure`, but the check writes `server_version_disclosure`. Only `X-Powered-By` is used. Some package
-   names in its table may also not match OSV.dev, and a failed request looks the same as "nothing found".
+1. Fixed (#18): the `Server` header was never looked up, several package names did not exist on OSV.dev, all severities
+   came out as `info`, and a failed request looked like "nothing found" (`test_vuln_tracker.py`). Names now follow the
+   published OSV schema and the Bitnami vulnerability repository. **The lookup has still never been run against the real
+   OSV.dev service**: it was blocked on the development machine, so the tests use a local stand-in. IIS, OpenSSL and
+   .NET versions are not looked up. A match is a reason to check, because distributions fix old versions silently.
 2. Fixed (#19): any answer below 400 for `admin`, `dashboard` or `wp-login.php` was a high "Sensitive file accessible".
    Addresses that answer are now opened: a file is high only when the address itself returns it, a page with a password
    field is a note, and so is another admin-style page (`test_security_audit.py`). **An admin panel that needs no
