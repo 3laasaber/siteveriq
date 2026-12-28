@@ -39,6 +39,9 @@ def settings(tmp_path, monkeypatch):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("SITEVERIQ_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("SITEVERIQ_MONITOR_SCHEDULER", "false")
+    # Tests send requests much faster than people do; test_rate_limit.py sets its own limits.
+    for k in ("SITEVERIQ_API_RATE_PER_MINUTE", "SITEVERIQ_API_RATE_PER_HOUR", "SITEVERIQ_API_PROGRESS_PER_MINUTE"):
+        monkeypatch.setenv(k, "100000")
     return load_settings()
 
 

@@ -156,6 +156,10 @@ class Settings:
     monitor_claim_lease_s: float = 120.0
     domain_proof_ttl_s: float = 30 * 86400.0
     dev_outbox_domains: tuple[str, ...] = ()
+    # Signed-in API requests per organization. Following a running scan (see api.PROGRESS) has its own allowance.
+    api_rate_per_minute: int = 60
+    api_rate_per_hour: int = 600
+    api_progress_per_minute: int = 600
     # Preview/staging: no request leaves the machine. Only the approved private targets (the demo shop) can be
     # tested, monitored or verified; public targets and DNS verification are refused before any lookup.
     fixture_only: bool = False
@@ -216,6 +220,9 @@ def load_settings() -> Settings:
         dev_outbox_domains=tuple(d.lower() for d in _list("SITEVERIQ_DEV_OUTBOX_DOMAINS", "")),
         fixture_only=os.environ.get("SITEVERIQ_FIXTURE_ONLY", "false").strip().lower() in ("1", "true", "yes"),
         ai=ai,
+        api_rate_per_minute=max(1, _int("SITEVERIQ_API_RATE_PER_MINUTE", 60)),
+        api_rate_per_hour=max(1, _int("SITEVERIQ_API_RATE_PER_HOUR", 600)),
+        api_progress_per_minute=max(1, _int("SITEVERIQ_API_PROGRESS_PER_MINUTE", 600)),
         monitor_cooldown_s=_float("SITEVERIQ_MONITOR_COOLDOWN_S", 60.0),
         monitor_max_concurrent=max(1, int(_float("SITEVERIQ_MONITOR_MAX_CONCURRENT", 4))),
         monitor_max_concurrent_per_org=max(1, int(_float("SITEVERIQ_MONITOR_MAX_CONCURRENT_PER_ORG", 2))),

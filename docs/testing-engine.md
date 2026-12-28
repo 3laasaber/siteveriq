@@ -66,6 +66,8 @@ Speed is one laboratory visit from this computer, not field data from visitors.
 | Steps and time per run, server maximum | 60 steps, 600 seconds (a plan can be lower) |
 | Runs at once / queued | 2 / 10 |
 | Active runs per organization | 3 |
+| Signed-in API requests per organization | 60 a minute, 600 an hour (`SITEVERIQ_API_RATE_PER_MINUTE`, `_PER_HOUR`) |
+| Requests that follow or stop a running scan | 600 a minute, counted separately (`SITEVERIQ_API_PROGRESS_PER_MINUTE`) |
 | Ownership proof | 30 days, one exact hostname; read again before every step |
 
 ## Safeguards
@@ -87,8 +89,9 @@ test.
    `wp-login.php` becomes "Sensitive file accessible", even for a normal sign-in page, because redirects are followed.
 3. Fixed (#20): the TLS check always used port 443 and looked the name up again. It still runs in the API process, but
    connects only to the target's port on the address scope validation accepted (`test_security_audit.py`).
-4. **The general API rate limiter is not applied to the API routes.** Only its status route calls it. Sign-in, domain
-   checks, monitoring and the assistant have their own limits, and runs are capped.
+4. Fixed (#21): the general API rate limiter was not applied. Every signed-in route now shares one allowance per
+   organization and answers 429 with `Retry-After` above it (`test_rate_limit.py`). Counts are kept in memory, so they
+   start again with the process and are not shared between processes.
 5. Missing CSRF tokens and redirect parameters are suspicions from the page alone; the server may be safe.
 6. No signed-in areas are tested, because credential forms are never filled.
 7. No injection, XSS, access-control or brute-force testing is done.

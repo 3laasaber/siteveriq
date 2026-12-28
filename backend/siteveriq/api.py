@@ -65,6 +65,11 @@ OBJ_ID = RUN_ID
 SESSION_COOKIE = "sv_session"
 CSRF_HEADER, CSRF_VALUE = "x-requested-with", "siteveriq"
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
+# Requests that follow a running scan: what the pages poll, screenshots, long-lived streams, and stopping the scan.
+# They have their own, larger allowance, so watching a scan does not use up the normal one, nor the reverse.
+PROGRESS = re.compile(r"GET /api/(runs|overview|demo)"
+                      r"|GET /api/runs/[0-9a-f]{32}(/live|/artifacts/[^/]+|/compare/[0-9a-f]{32})?"
+                      r"|POST /api/runs/[0-9a-f]{32}/cancel")
 
 
 class RunRequest(BaseModel):
@@ -273,14 +278,14 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     throttle = LoginThrottle(max_failures=10)  # per email
     ip_throttle = LoginThrottle(max_failures=50)  # per client address (shared NATs need headroom)
     from .rate_limit import RateLimiter
-    api_limiter = RateLimiter(requests_per_minute=60, requests_per_hour=600)
+    api_limiter = RateLimiter(settings.api_rate_per_minute, settings.api_rate_per_hour)
+    progress_limiter = RateLimiter(settings.api_progress_per_minute, settings.api_progress_per_minute * 60)
     # Initialize Phase 4 modules
     from . import audit as audit_mod, scheduler as scheduler_mod
     audit_mod.init(db)
     scheduler_mod.init(db)
     app = FastAPI(title=f"{BRAND} API", version=__version__)
     app.state.settings, app.state.db, app.state.runner, app.state.throttle = settings, db, runner, (throttle, ip_throttle)
-    app.state.api_limiter = api_limiter
     # Verification checks are replaceable in tests (no real DNS in CI).
     app.state.check_dns, app.state.check_http = dom.check_dns, dom.check_http
 
@@ -319,7 +324,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         resp.headers.setdefault("Content-Security-Policy", "default-src 'none'; img-src 'self'; frame-ancestors 'none'")
         return resp
 
-    def current(request: Request) -> Principal:
+    def signed_in(request: Request) -> Principal:
         token = request.cookies.get(SESSION_COOKIE)
         s = db.session(token_hash(token)) if token and len(token) <= 128 else None
         if not s:
@@ -327,9 +332,20 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         return Principal(s["user_id"], s["org_id"], s["role"], s["email"], s["display_name"], s["org_name"],
                          s["email_verified_at"] is not None)
 
+    def current(request: Request) -> Principal:
+        """The signed-in caller. Every signed-in route depends on this, so the rate limit is enforced here only."""
+        p = signed_in(request)
+        progress = PROGRESS.fullmatch(f"{request.method} {request.url.path}")
+        ok, info = (progress_limiter if progress else api_limiter).check(p.org_id)
+        if not ok:
+            raise HTTPException(429, f"Too many requests from your organization. Try again in {info['retry_after']} s.",
+                                headers={"Retry-After": str(info["retry_after"])})
+        request.state.rate_limit = info
+        return p
+
     def optional_current(request: Request) -> Principal | None:
         try:
-            return current(request)
+            return signed_in(request)
         except HTTPException:
             return None
 
@@ -1068,9 +1084,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
 
     # ── Phase 4: Rate limit info ─────────────────────────────────
     @app.get("/api/rate-limit")
-    def rate_limit_info(p: Principal = Depends(current)):
-        ok, info = api_limiter.check(p.org_id)
-        return {"allowed": ok, **info}
+    def rate_limit_info(request: Request, p: Principal = Depends(current)):
+        return {"allowed": True, **request.state.rate_limit}
 
     return app
 
