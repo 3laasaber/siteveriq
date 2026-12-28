@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePrefs } from "@/lib/prefs";
 import { Icon } from "./Icon";
 
@@ -33,7 +33,8 @@ export function CommandPalette({ nav }: { nav: { href: string; key: string }[] }
     requestAnimationFrame(() => opener.current?.focus?.());
   }, []);
 
-  useEffect(() => {
+  // Layout effect: the shortcut works from the first frame that shows its button.
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
