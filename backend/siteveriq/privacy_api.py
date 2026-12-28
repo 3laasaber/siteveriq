@@ -25,7 +25,7 @@ PUBLIC_PLAN = ("code", "kind", "price_cents", "period_days", "max_steps", "max_s
                "ai_budget_usd")
 # Tables removed with an organization, children first. `payments` is kept on purpose (accounting).
 ORG_TABLES = ("recommendation_events", "recommendations", "monitor_alerts", "monitor_checks", "monitors", "domains",
-              "invitations", "run_charges", "credits", "subscriptions", "sessions", "memberships")
+              "invitations", "run_charges", "credits", "subscriptions", "sessions", "memberships", "agent_memory")
 RUN_TABLES = ("events", "findings", "steps")
 
 

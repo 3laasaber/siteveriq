@@ -30,7 +30,7 @@ def arr(items: dict, n: int) -> dict:
 INT = {"type": "integer"}
 SEVERITY = s(0, ["high", "medium", "low"])
 
-UNDERSTAND = obj(type=s(40), purpose=s(160), missions=arr(obj(title=s(80), why=s(120)), 7))
+UNDERSTAND = obj(type=s(40), purpose=s(160), missions=arr(obj(title=s(70), why=s(70)), 6))
 PAGE = obj(
     wrong=arr(obj(title=s(80), quote=s(90), expected=s(100), severity=SEVERITY), 2),
     tests=arr(obj(id=s(4), mission=INT, value=s(50), expect=s(90)), 5),
@@ -86,7 +86,7 @@ def understand(obs: dict, goal: str, roles: list[str]) -> str:
         f"The owner says: {goal}" if goal else "",
         f"Test accounts are available for: {', '.join(roles)}. Signing in is done for you." if roles else "",
         f"<page>\n{describe(obs)}\n</page>",
-        "type: the kind of site. purpose: what people do here. missions: 4 to 7 things worth testing on THIS site, most important first."])
+        "type: the kind of site. purpose: what people do here. missions: 4 to 6 things worth testing on THIS site, most important first."])
 
 
 def page_plan(obs: dict, site: dict, missions: list[dict], options: list[dict], came: str, role: str, notes: list[str]) -> str:

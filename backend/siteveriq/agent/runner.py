@@ -19,6 +19,7 @@ from ..orchestrator import RunContext
 from ..scope import normalize_url, same_origin
 from . import brain, oracles
 from .actions import LOGIN_LINK, fields_of, find, good_values, off_limits, options, page_key, submit_of, template
+from .memory import Memory
 from .model import BudgetSpent, ModelError, make_model
 from .oracles import fold, main_list, suspect
 from .texts import SECURITY
@@ -88,9 +89,11 @@ class AgentRun(RunContext):
         self.failures = 0
         self.waiting: list[tuple] = []
         self.unjudged: list[dict] = []
+        self.unplanned: list = []  # pages seen before the model had understood the site
+        self.memory: Memory | None = None
         self.quiet = False  # while a problem is being repeated: no model, no new discoveries
         self.pool = ThreadPoolExecutor(1, thread_name_prefix="think")
-        self.usage |= {"model_seconds": 0.0, "tests_run": 0, "suspects": 0, "suspects_rejected": 0, "claims_without_quote": 0}
+        self.usage |= {"model_seconds": 0.0, "tests_run": 0, "suspects": 0, "suspects_rejected": 0, "claims_without_quote": 0, "ai_calls_saved": 0}
 
     # ---------- set-up ----------
     def prepare(self) -> None:
@@ -99,6 +102,13 @@ class AgentRun(RunContext):
             raise ModelError("no_model")
         if problem := self.model.problem():
             raise ModelError(problem)
+        self.memory = Memory(self.db, self.org_id, self.target.origin, self.model.name, self.lang, self.goal)
+        self.head_start = self.memory.head_start()
+
+    def recall(self, kind: str, *key, text: str | None = None):
+        if (value := self.memory.recall(kind, *key, text=text)) is not None:
+            self.usage["ai_calls_saved"] += 1
+        return value
 
     def worker_config(self) -> dict:
         return {"agent": True, "read_only": not self.lab}
@@ -272,7 +282,7 @@ class AgentRun(RunContext):
         while self.pages or self.tests or self.waiting or self.unjudged:
             self.settle()
             open_ = self.meter.elapsed < time_end and self.meter.steps < step_end
-            plans = self.thinking_about("page")
+            plans = self.thinking_about("page") + len(self.unplanned)
             if open_ and self.pages and plans < 3 and (not self.tests or since_page >= 3 or self.tests[0]["rank"] > 60 or len(self.visited[self.role]) < 2):
                 self.visit(self.pages.pop(0))
                 since_page = 0
@@ -334,12 +344,26 @@ class AgentRun(RunContext):
         """Ask the model what is worth testing here. Pages of a kind it has already planned are not planned twice."""
         text = fold(obs["text"])[:1500]
         if not self.missions:
-            plan = self.think("understand", brain.understand(obs, self.goal, [a.role for a in self.accounts]), brain.UNDERSTAND, obs.get("_image"))
-            if plan:
+            roles = [a.role for a in self.accounts]
+
+            def use(plan: dict | None) -> None:
+                if not plan:  # tests go on without missions; the next page asks again
+                    self.understanding = False
+                    return
                 self.site = {"type": plan["type"], "purpose": plan["purpose"]}
                 self.missions = [{"id": f"m{i}", "title": m["title"], "why": m["why"], "status": "pending", "result": "", "page": None, "ran": 0}
-                                 for i, m in enumerate(plan["missions"], 1)]
+                                 for i, m in enumerate(plan["missions"], 1)] or [{"id": "m1", "title": self.site["purpose"], "why": "", "status": "pending",
+                                                                                  "result": "", "page": None, "ran": 0}]
+                self.memory.keep("site", plan, key, roles, text=obs["text"])
                 self.live.publish("plan", site=self.site, missions=self.missions)
+                waiting, self.unplanned = self.unplanned, []
+                for ask in waiting:
+                    ask()
+            if known := self.recall("site", key, roles, text=obs["text"]):
+                use(known)
+            elif not self.understanding:
+                self.understanding = True
+                self.later("understand", brain.understand(obs, self.goal, roles), brain.UNDERSTAND, use, obs.get("_image"))
         opts = options(obs, self.target, self.lab)
         known = self.reviewed.get(key)
         if known is not None and (not self.role or _alike(known, text)):
@@ -349,14 +373,25 @@ class AgentRun(RunContext):
         # Everything the page offers is queued at once. The model's choices jump that queue when they arrive.
         base = {"search": 40, "filter": 40, "pages": 42, "sort": 44, "column": 46, "range": 46, "form": 41, "bad": 50, "click": 55}
         for o in opts:
-            self.add_test(o, place, base[o["type"]] + (15 if o["el"]["nav"] else 0), by="coverage")
+            self.add_test(o, place, base[o["type"]] - self.head_start.get(o["type"], 0) + (15 if o["el"]["nav"] else 0), by="coverage")
         if self.lab:
             for o in [o for o in opts if o["type"] in ("search", "form")][:2]:
                 self.add_test({**o, "type": "markup", "label": o["label"] + " using text that looks like code"}, place, 52, by="coverage")
         self.tests.sort(key=lambda t: t["rank"])
         image = obs.get("_image") if self.agent.vision == "always" else None
-        self.later("page", brain.page_plan(obs, self.site, self.missions, opts, place.came, self.role, notes), brain.PAGE,
-                   lambda plan: self.use_plan(plan, obs, place, opts, idx), image, 420)
+        built = [self.role, key, [o["label"] for o in opts], [brain.control(i, {**e, "value": ""}) for i, e in brain.shown_controls(obs)]]
+
+        def use_page(plan: dict | None) -> None:
+            if plan:
+                self.memory.keep("page", plan, *built, text=obs["text"])
+            self.use_plan(plan, obs, place, opts, idx)
+
+        def ask() -> None:
+            if plan := self.recall("page", *built, text=obs["text"]):
+                self.use_plan(plan, obs, place, opts, idx)
+            else:
+                self.later("page", brain.page_plan(obs, self.site, self.missions, opts, place.came, self.role, notes), brain.PAGE, use_page, image, 420)
+        ask() if self.missions else self.unplanned.append(ask)
 
     def use_plan(self, plan: dict | None, obs: dict, place: Place, opts: list[dict], idx: int) -> None:
         if not plan:
@@ -394,7 +429,7 @@ class AgentRun(RunContext):
 
     def reorder(self) -> None:
         """Let the model use the results so far to decide what comes next."""
-        if len(self.tests) < 4:
+        if len(self.tests) < 4 or not self.missions or not self.usage["ai_calls"]:
             return
         head = self.tests[:12]
 
@@ -420,6 +455,7 @@ class AgentRun(RunContext):
                           value=t["value"] or None, mission=t["mission"])
         out = self.perform(t)
         self.usage["tests_run"] += 1
+        self.memory.learned(t["type"], False)
         if out is None:
             self.live.publish("action", step=idx, phase="done", kind=t["type"], label=t["label"], ok=False, observed="could not be run", mission=t["mission"])
             return
@@ -441,8 +477,10 @@ class AgentRun(RunContext):
         if not out.suspects:
             observed = next((f for f in out.facts if f), "") or " / ".join(oracles.added_lines(out.before, out.after, 2))[:160] or "nothing new on the page"
             if t["type"] not in ("markup", "pages"):
-                self.unjudged.append({"t": t, "idx": idx, "before": out.before, "after": out.after, "facts": out.facts,
-                                      "text": brain.result(t, out.before, out.after, out.act, out.facts)})
+                text = brain.result(t, out.before, out.after, out.act, out.facts)
+                if not self.recall("fine", self.role, _portless(text, self.target.origin)):
+                    self.unjudged.append({"t": t, "idx": idx, "before": out.before, "after": out.after, "facts": out.facts,
+                                          "text": text})
         self.results.append(f"{t['label'][:80]}: {verdict}. {observed[:100]}")
         self.live.publish("action", step=idx, phase="done", kind=t["type"], label=t["label"], ok=verdict != "problem", observed=observed, mission=t["mission"])
         if mission and not mission["result"]:
@@ -452,6 +490,10 @@ class AgentRun(RunContext):
         batch, self.unjudged = self.unjudged[:5], self.unjudged[5:]
 
         def use(ans: dict | None) -> None:
+            named = {p["result"] for p in ans["problems"]} if ans else set(range(9))
+            for i, b in enumerate(batch, 1):
+                if i not in named:
+                    self.memory.keep("fine", True, self.role, _portless(b["text"], self.target.origin))
             for p in ans["problems"] if ans else []:
                 if 1 <= p["result"] <= len(batch):
                     b = batch[p["result"] - 1]
@@ -746,7 +788,16 @@ class AgentRun(RunContext):
                 entry.update(status={"real_problem": "confirmed", "not_a_problem": "rejected"}.get(decision, "suspected"), reason=ans["reason"] if ans else "")
                 self.usage["suspects_rejected"] += entry["status"] == "rejected"
                 self.close_suspect(entry, s, t, idx, again, "ai_reviewed")
-            self.later("review", brain.review({**s, "title": title, "did": did}, again), brain.REVIEW, use, max_tokens=140)
+            looked = [ident, s["quote"]]
+            if earlier := self.recall("review", *looked, text=again["text"]):
+                use(earlier)
+                return entry["status"] == "confirmed"
+
+            def keep(ans: dict | None) -> None:
+                if ans:
+                    self.memory.keep("review", ans, *looked, text=again["text"])
+                use(ans)
+            self.later("review", brain.review({**s, "title": title, "did": did}, again), brain.REVIEW, keep, max_tokens=140)
             return False
         else:
             entry["status"] = "confirmed"
@@ -756,6 +807,8 @@ class AgentRun(RunContext):
         self._tell(entry)
         if entry["status"] != "confirmed":
             return False
+        if t["type"] != "visit":
+            self.memory.learned(t["type"], True)
         self.report(s, t, idx, again, proof)
         mission = next((m for m in self.missions if m["id"] == t.get("mission")), None)
         if mission:
@@ -831,6 +884,7 @@ class AgentRun(RunContext):
         return n
 
     passed: list[str] = []
+    understanding = False
 
     def remember(self, obs: dict) -> None:
         if self.quiet:
@@ -913,7 +967,11 @@ class AgentRun(RunContext):
                         if seen and not _alike(fold(seen), fold(got["text"])):
                             continue
                         asked.add((visitor, template(addr)))
-                        ans = self.think("review", brain.access(page["title"], addr, got["text"], owner, visitor or "a visitor who is not signed in"), brain.ACCESS, max_tokens=160)
+                        ans = self.recall("access", owner, visitor, template(addr), text=got["text"])
+                        if ans is None:
+                            ans = self.think("review", brain.access(page["title"], addr, got["text"], owner, visitor or "a visitor who is not signed in"), brain.ACCESS, max_tokens=160)
+                            if ans:
+                                self.memory.keep("access", ans, owner, visitor, template(addr), text=got["text"])
                         if not ans or ans["decision"] != "must_be_blocked":
                             continue
                         kind = "agent_idor" if template(addr) in own else "agent_access"
@@ -927,6 +985,10 @@ class AgentRun(RunContext):
                                             "The site answers 403 or asks to sign in.", f"HTTP 200 with the page's content. {ans['reason']}"),
                                     {"place": Place(addr), "type": "visit", "label": path}, idx, obs, "reproduced")
                         self.save_usage()
+
+
+def _portless(text: str, origin: str) -> str:
+    return text.replace(origin, "")
 
 
 def _slim(e: dict) -> dict:

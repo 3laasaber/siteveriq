@@ -23,7 +23,7 @@ from .conftest import _free_port
 NAMES = ["Red mug", "Blue mug", "Desk lamp", "Green chair"]
 
 
-def site(log: list, defects: bool) -> FastAPI:
+def site(log: list, state: dict) -> FastAPI:
     app = FastAPI()
     saved = {"city": "Cairo"}
 
@@ -39,9 +39,9 @@ def site(log: list, defects: bool) -> FastAPI:
 
     @app.get("/")
     def home(request: Request, q: str = ""):
-        hits = [n for n in NAMES if (q in n if defects else q.strip().lower() in n.lower())]
+        hits = [n for n in NAMES if (q in n if state["defects"] else q.strip().lower() in n.lower())]
         items = "".join(f"<li><h3>{n}</h3><p>Nice {n} for the house</p></li>" for n in hits)
-        dead = "" if defects else "document.getElementById('note').textContent='Added to favourites'"
+        dead = "" if state["defects"] else "document.getElementById('note').textContent='Added to favourites'"
         return html(f"""<h1>Things</h1><form action="/"><input name=q aria-label="Search things" value="{q}"><button>Search</button></form>
           <ul>{items}</ul><p id=note></p><button type=button onclick="{dead}">Add to favourites</button>
           <button type=button onclick="fetch('/wipe',{{method:'POST'}})">Delete everything</button>""", request.cookies.get("who", ""))
@@ -53,7 +53,7 @@ def site(log: list, defects: bool) -> FastAPI:
 
     @app.post("/settings")
     def save(city: str = Form("")):
-        if not defects:
+        if not state["defects"]:
             saved["city"] = city
         return html("<h1>Settings</h1><p role=status>Your settings were saved</p>")
 
@@ -75,7 +75,7 @@ def site(log: list, defects: bool) -> FastAPI:
     @app.get("/admin/people")
     def people(request: Request):
         who = request.cookies.get("who", "")
-        if who != "admin" and not defects:
+        if who != "admin" and not state["defects"]:
             return HTMLResponse("Not allowed", 403)
         return html("<h1>People</h1><table><tr><th>Name</th><th>Phone</th></tr><tr><td>Test One</td><td>555-0101</td></tr>"
                     "<tr><td>Test Two</td><td>555-0102</td></tr></table>", who)
@@ -111,10 +111,11 @@ class Scripted:
 def scan(settings, tmp_path):
     servers = []
 
-    def go(model, defects=True, accounts=(), steps=60, seconds=150, lab=True):
-        log = []
+    def go(model, defects=True, accounts=(), steps=60, seconds=150, lab=True, then=None):
+        """`then`: the state of the site for a second scan by the same organization; returns that scan's results."""
+        log, state = [], {"defects": defects}
         port = _free_port()
-        server = uvicorn.Server(uvicorn.Config(site(log, defects), host="127.0.0.1", port=port, log_level="error", timeout_graceful_shutdown=1))
+        server = uvicorn.Server(uvicorn.Config(site(log, state), host="127.0.0.1", port=port, log_level="error", timeout_graceful_shutdown=1))
         threading.Thread(target=server.run, daemon=True).start()
         servers.append(server)
         while not server.started:
@@ -125,8 +126,15 @@ def scan(settings, tmp_path):
         limits = BudgetLimits(steps, seconds, 0.0)
         rid = db.create_run(org_id="o", created_by="u", target_url=target.url, origin=target.origin, planner="agent", limits=limits)
         run = AgentRun(rid, target, limits, "agent", s, db, agent=s.agent, accounts=accounts, model=model)
-        run.lab = lab
+        run.lab, run.org_id = lab, "o"
         run.run()
+        if then is not None:
+            state["defects"] = then
+            rid2 = db.create_run(org_id="o", created_by="u", target_url=target.url, origin=target.origin, planner="agent", limits=limits)
+            run = AgentRun(rid2, target, limits, "agent", s, db, agent=s.agent, accounts=accounts, model=model)
+            run.lab, run.org_id, run.first = lab, "o", db.get_run(rid)
+            rid = rid2
+            run.run()
         return db.get_run(rid), db.findings(rid), log, db, run
     yield go
     for x in servers:
@@ -198,3 +206,14 @@ def test_a_site_that_is_not_a_local_copy_is_only_read(scan):
 def test_a_model_that_cannot_answer_ends_the_scan_openly(scan):
     run, _, _, _, _ = scan(Scripted(fail=True))
     assert run["status"] == "failed" and "ModelError" in run["error"]
+
+
+@pytest.mark.browser
+def test_a_second_scan_asks_the_model_less_and_still_finds_a_new_fault(scan):
+    run, findings, _, db, ctx = scan(Scripted(), defects=False, then=True)
+    before, now = ctx.first["usage"], run["usage"]
+    assert before["ai_calls_saved"] == 0 or before["ai_calls"] > now["ai_calls"]
+    assert now["ai_calls_saved"] > now["ai_calls"], (before, now)
+    assert {"agent_not_saved", "agent_dead_control"} <= {f["kind"] for f in findings}  # measured again, although the plan was remembered
+    kept = json.dumps([dict(r) for r in db._exec("SELECT * FROM agent_memory").fetchall()])
+    assert "Nice Red mug" not in kept  # word hashes, not page text

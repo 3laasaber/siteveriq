@@ -250,6 +250,22 @@ CREATE TABLE IF NOT EXISTS recommendation_events (
   note TEXT,
   at REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS agent_memory (
+  org_id TEXT NOT NULL,
+  origin TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  key TEXT NOT NULL,
+  value_json TEXT NOT NULL,
+  words_json TEXT NOT NULL,
+  uses INTEGER NOT NULL DEFAULT 0,
+  created_at REAL NOT NULL,
+  PRIMARY KEY (org_id, origin, kind, key)
+);
+CREATE TABLE IF NOT EXISTS agent_skill (
+  kind TEXT PRIMARY KEY,
+  runs INTEGER NOT NULL,
+  proved INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS events (
   run_id TEXT NOT NULL,
   seq INTEGER NOT NULL,
@@ -859,6 +875,11 @@ class Database:
                        " WHERE id=? AND org_id=?", (now, detail, domain_id, org_id))
 
     def delete_domain(self, org_id: str, domain_id: str) -> bool:
+        host = self._exec("SELECT hostname FROM domains WHERE id=? AND org_id=?", (domain_id, org_id)).fetchone()
+        if host:  # what the agent learned about this website goes with it
+            for scheme in ("http", "https"):
+                self._exec("DELETE FROM agent_memory WHERE org_id=? AND (origin=? OR origin LIKE ?)",
+                           (org_id, f"{scheme}://{host[0]}", f"{scheme}://{host[0]}:%"))
         return self._exec("DELETE FROM domains WHERE id=? AND org_id=?", (domain_id, org_id)).rowcount > 0
 
     # monitoring (always scoped by org_id)
