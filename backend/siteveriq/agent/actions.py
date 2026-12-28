@@ -131,9 +131,9 @@ def options(obs: dict, target: Target, lab: bool) -> list[dict]:
         names = ", ".join(f["name"] for f in fields[:7])
         add("form", btn, f"fill in and send the form \"{btn['name']}\" ({names}) with good data", group=g)
         for f in fields:
-            bad = wrong_input(f)
-            if bad and sum(o["type"] == "bad" and o["group"] == g for o in out) < 4:
-                add("bad", btn, f"send the form \"{btn['name']}\" with {bad[0]} in \"{f['name']}\"", group=g, field=f, bad=bad[1], why=bad[0])
+            for bad in wrong_inputs(f):
+                if sum(o["type"] == "bad" and o["group"] == g for o in out) < 5:
+                    add("bad", btn, f"send the form \"{btn['name']}\" with {bad[0]} in \"{f['name']}\"", group=g, field=f, bad=bad[1], why=bad[0])
     seen: set[str] = set()
     for e in els:
         if len(out) >= 26:
@@ -146,6 +146,19 @@ def options(obs: dict, target: Target, lab: bool) -> list[dict]:
             seen.add(shape)
             add("click", e, f"use \"{e['name'][:70]}\"")
     return out
+
+
+def lettered(f: dict) -> bool:
+    """A field for a person's own words, where Arabic or accented letters are normal. Not a user name or a code."""
+    return f["role"] == "field" and f["type"] in ("text", "textarea", "") and not f["value"] and not re.search(r"user.?name|login|code|zip|post|كود|رمز|مستخدم", words(f), re.I) \
+        and bool(f["tag"] == "textarea" or re.search(r"name|city|address|street|message|note|comment|subject|اسم|المدينه|المدينة|عنوان|رسال|ملاحظ", words(f), re.I))
+
+
+def wrong_inputs(f: dict) -> list[tuple[str, str]]:
+    bad = wrong_input(f)
+    # A star tells people that the field is needed. Some forms show it and never check it.
+    more = [("nothing", "")] if "*" in f["name"] and f["role"] == "field" and f["type"] != "password" and (not bad or bad[1]) else []
+    return [*([bad] if bad else []), *more]
 
 
 def wrong_input(f: dict) -> tuple[str, str] | None:

@@ -41,7 +41,7 @@ export default function NewRunPage() {
       planner,
       // The agent thinks between steps, so it gets the longest time the server allows.
       max_seconds: planner === "agent" ? c?.agent?.max_seconds ?? c?.limits.max_seconds ?? 600 : 180,
-      max_steps: planner === "agent" ? c?.limits.max_steps ?? 60 : 30,
+      max_steps: planner === "agent" ? c?.agent?.max_steps ?? c?.limits.max_steps ?? 60 : 30,
     }));
 
   useEffect(() => {
@@ -181,7 +181,7 @@ export default function NewRunPage() {
           <div className="form-grid">
             <div className="field">
               <label htmlFor="max_steps">{t("maxSteps")}</label>
-              <input id="max_steps" type="number" min={1} max={config?.limits.max_steps ?? 60} required value={form.max_steps}
+              <input id="max_steps" type="number" min={1} max={(form.planner === "agent" ? config?.agent?.max_steps : 0) || (config?.limits.max_steps ?? 60)} required value={form.max_steps}
                 onChange={(e) => setForm({ ...form, max_steps: Number(e.target.value) })} />
             </div>
             <div className="field">

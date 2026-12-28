@@ -9,6 +9,8 @@ export type VisualEvent = FrameEvent | CursorEvent | TargetEvent;
 
 export type LiveAction = {
   step: number; kind: string; label: string; reason?: string; expect?: string; value?: string;
+  /** A whole test, made of the clicks and typing that follow it. */
+  test?: boolean;
   mission?: string | null; at: number; done: boolean; ok?: boolean; observed?: string;
 };
 export type LiveFinding = Pick<Finding, "fingerprint" | "severity" | "kind" | "text"> & { step: number | null; at: number };
@@ -20,6 +22,8 @@ export type LiveState = {
   browser: BrowserState;
   wanted: BrowserState;
   action: LiveAction | null;
+  /** The test the current action belongs to. */
+  goal: LiveAction | null;
   actions: LiveAction[];
   thinking: Thinking | null;
   site: SiteInfo | null;
@@ -33,7 +37,7 @@ export type LiveState = {
 };
 
 export const EMPTY: LiveState = {
-  browser: "running", wanted: "running", action: null, actions: [], thinking: null, site: null, missions: [],
+  browser: "running", wanted: "running", action: null, goal: null, actions: [], thinking: null, site: null, missions: [],
   suspects: [], findings: [], notes: [], address: null, end: null,
 };
 const MAX_ACTIONS = 400;
@@ -63,15 +67,17 @@ export function reduce(s: LiveState, e: Raw): LiveState {
       const done = e.phase === "done";
       const a: LiveAction = {
         step: Number(e.step), kind: String(e.kind ?? ""), label: String(e.label ?? ""), at: e.at, done,
-        ...pick(e, ["reason", "expect", "value", "observed", "mission"]), ...(typeof e.ok === "boolean" ? { ok: e.ok } : {}),
+        ...(e.test ? { test: true } : {}), ...pick(e, ["reason", "expect", "value", "observed", "mission"]), ...(typeof e.ok === "boolean" ? { ok: e.ok } : {}),
       };
-      const last = s.actions[s.actions.length - 1];
-      if (done && last && last.step === a.step && last.kind === a.kind) {
-        const merged = { ...last, ...a, at: last.at, label: a.label || last.label };
-        return { ...s, action: merged, actions: [...s.actions.slice(0, -1), merged] };
+      const from = done ? s.actions.findLastIndex((x) => x.step === a.step && x.kind === a.kind && !!x.test === !!a.test) : -1;
+      if (from >= 0) {
+        const merged = { ...s.actions[from], ...a, at: s.actions[from].at, label: a.label || s.actions[from].label };
+        return { ...s, action: merged, goal: a.test ? null : s.goal, actions: s.actions.map((x, i) => (i === from ? merged : x)) };
       }
-      const before = last && !last.done ? [...s.actions.slice(0, -1), { ...last, done: true }] : s.actions;
-      return { ...s, action: a, thinking: null, actions: [...before, a].slice(-MAX_ACTIONS) };
+      const last = s.actions[s.actions.length - 1];
+      const before = last && !last.done && !last.test ? [...s.actions.slice(0, -1), { ...last, done: true }] : s.actions;
+      // The model thinks while the browser works: an action does not end a thought.
+      return { ...s, action: a, goal: a.test ? (done ? null : a) : s.goal, actions: [...before, a].slice(-MAX_ACTIONS) };
     }
     case "thinking":
       return { ...s, thinking: e.phase === "done" ? null : { about: String(e.about), model: (e.model as string) ?? null, at: e.at } };
@@ -91,7 +97,7 @@ export function reduce(s: LiveState, e: Raw): LiveState {
     case "frame":
       return typeof e.url === "string" && e.url !== s.address ? { ...s, address: e.url } : s;
     case "end":
-      return { ...s, end: String(e.status ?? "finished"), thinking: null };
+      return { ...s, end: String(e.status ?? "finished"), thinking: null, goal: null };
     default:
       return s;
   }
@@ -330,8 +336,19 @@ export function pathOf(url: string): string {
 
 const FORM = /^form_\w+:\w+ (\S+) \[[^\]]*\](?::(.*))?$/;
 
-/** What a step does and why, in the reader's language. Agent steps already carry their own words. */
-export function describeAction(a: Pick<LiveAction, "kind" | "label" | "reason" | "step">, t: (k: string) => string): { what: string; path?: string; field?: string; why?: string } {
+const AGENT_TESTS = ["search", "sort", "filter", "range", "column", "pages", "markup", "letters", "form", "bad", "click"];
+
+/** What a step does and why, in the reader's language. */
+export function describeAction(a: Pick<LiveAction, "kind" | "label" | "reason" | "step" | "test">, t: (k: string) => string): { what: string; path?: string; field?: string; why?: string } {
+  if (a.kind === "goto") return { what: t("do.visit"), path: pathOf(a.label) };
+  if (a.test && AGENT_TESTS.includes(a.kind)) {
+    const names = [...a.label.matchAll(/"([^"]+)"/g)].map((m) => m[1]); // the control, then the field given a wrong value
+    if (a.kind === "bad" && names[1]) return { what: t("do.t_bad"), path: names[0], field: names[1], why: a.reason };
+    if (a.kind !== "bad" && names[0]) return { what: t(`do.t_${a.kind}`), field: names[0], why: a.reason };
+    if (["range", "pages", "markup"].includes(a.kind)) return { what: t(`do.t_${a.kind}0`), why: a.reason };
+  } else if (!a.test && ["type", "select", "check", "click"].includes(a.kind) && a.label) {
+    return { what: t(`do.${a.kind}`), field: a.label };
+  }
   if (a.kind === "visit" && /^https?:/.test(a.label)) {
     return { what: t("do.visit"), path: pathOf(a.label), why: a.step === 1 ? t("why.seed") : t("why.visit") };
   }

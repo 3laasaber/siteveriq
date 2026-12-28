@@ -16,7 +16,7 @@ export function clock(seconds: number, lang: string): string {
 }
 
 /** A sentence with an address or a field name inside it, each kept in its own direction. */
-export function ActionText({ a }: { a: Pick<LiveAction, "kind" | "label" | "reason" | "step"> }) {
+export function ActionText({ a }: { a: Pick<LiveAction, "kind" | "label" | "reason" | "step" | "test"> }) {
   const { t } = usePrefs();
   const d = describeAction(a, t);
   const parts = d.what.split(/(\{path\}|\{field\})/);
@@ -42,22 +42,24 @@ export function Elapsed({ since, now }: { since: number; now: () => number }) {
 }
 
 /** What the browser is doing, why, and what should happen; or that the model is thinking, and for how long. */
-export function NowCard({ action, thinking, now, idle, title }: {
-  action: LiveAction | null; thinking: Thinking | null; now: () => number; idle: string; title?: string;
+export function NowCard({ action, goal, thinking, now, idle, title }: {
+  action: LiveAction | null; goal?: LiveAction | null; thinking: Thinking | null; now: () => number; idle: string; title?: string;
 }) {
   const { t, lang } = usePrefs();
-  const known = action ? describeAction(action, t) : null;
+  const main = goal ?? action;
+  const known = main ? describeAction(main, t) : null;
   return (
     <section className="now" aria-labelledby="now-h" data-testid="now" data-thinking={thinking ? true : undefined}>
       <h2 id="now-h" className="panel-h">
         {title ?? t("now.title")}
         {action && <span className="muted">{fill(t("prob.atStep"), { n: formatNumber(action.step, lang) })}</span>}
       </h2>
-      <p className="now-what">{action ? <ActionText a={action} /> : idle}</p>
+      <p className="now-what">{main ? <ActionText a={main} /> : idle}</p>
       {known && (
         <dl className="now-more">
           {known.why && <div><dt>{t("now.why")}</dt><dd dir="auto">{known.why}</dd></div>}
-          {action?.expect && <div><dt>{t("now.expect")}</dt><dd dir="auto">{action.expect}</dd></div>}
+          {goal && action && action !== goal && <div><dt>{t("now.doing")}</dt><dd data-testid="now-doing"><ActionText a={action} /></dd></div>}
+          {main?.expect && <div><dt>{t("now.expect")}</dt><dd dir="auto">{main.expect}</dd></div>}
           {action?.value && <div><dt>{t("now.value")}</dt><dd><bdi className="mono">{action.value}</bdi></dd></div>}
           {action?.observed && <div><dt>{t("now.saw")}</dt><dd dir="auto">{action.observed}</dd></div>}
         </dl>

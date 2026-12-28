@@ -180,7 +180,7 @@ export type PublicPlan = {
 export type ApiConfig = {
   ai: { provider: string; model: string; configured: boolean; missing: string[] };
   /** Absent when the server has no agent. */
-  agent?: { available: boolean; provider?: string | null; model?: string | null; local?: boolean; reason?: string | null; max_seconds?: number };
+  agent?: { available: boolean; provider?: string | null; model?: string | null; local?: boolean; reason?: string | null; max_seconds?: number; max_steps?: number };
   limits: { max_steps: number; max_seconds: number; max_ai_cost_usd: number; max_active_runs_per_org?: number };
   dev_outbox?: boolean;
 };

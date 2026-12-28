@@ -343,7 +343,7 @@ def check_money(obs: dict) -> list[dict]:
     if abs(want - t) > TOL:
         incl = [r for r in add if re.search(r"incl|شامل", fold(r[0]))]
         if abs(want - sum((r[1] for r in incl), Decimal(0)) - t) > TOL:
-            out.append(suspect("agent_sum_wrong", "high", {"label": tot[0][0], "shown": str(t), "expected": str(want), "parts": "; ".join(parts)},
+            out.append(suspect("agent_sum_wrong", "high", {"rule": "total", "label": tot[0][0], "shown": str(t), "expected": str(want), "parts": "; ".join(parts)},
                                f"{' ; '.join(parts)} gives {want}.", f"The page shows {tot[0][0]} {t}.", tot[0][2]))
     for r in off:
         pct = re.search(r"(\d{1,2}(?:\.\d+)?)\s*%", r[0])
@@ -374,11 +374,11 @@ def check_lines(obs: dict) -> list[dict]:
                 continue
             sums += t
             if abs(q * p - t) > TOL:
-                return [suspect("agent_sum_wrong", "high", {"label": row[0], "shown": str(t), "expected": str(q * p), "parts": f"{p} × {q}"},
+                return [suspect("agent_sum_wrong", "high", {"rule": "line", "label": row[0], "shown": str(t), "expected": str(q * p), "parts": f"{p} × {q}"},
                                 f"{q} × {p} is {q * p}.", f"The line of '{row[0]}' shows {t}.", row[line[0]])]
         sub = [r for r in amounts(obs) if SUB.search(r[0])] or [r for r in amounts(obs) if TOTAL.search(r[0])]
         if whole and sums and c["count"] < 60 and len(sub) == 1 and SUB.search(sub[0][0]) and abs(sub[0][1] - sums) > TOL:
-            return [suspect("agent_sum_wrong", "high", {"label": sub[0][0], "shown": str(sub[0][1]), "expected": str(sums), "parts": "the sum of the lines"},
+            return [suspect("agent_sum_wrong", "high", {"rule": "subtotal", "label": sub[0][0], "shown": str(sub[0][1]), "expected": str(sums), "parts": "the sum of the lines"},
                             f"The lines add up to {sums}.", f"The page shows {sub[0][0]} {sub[0][1]}.", sub[0][2])]
     return []
 

@@ -17,7 +17,7 @@ first receives `hello`, then the kept history (plan, mission, action, thinking, 
 | `thinking` | `about` (understand, page, judge, review, next), `model`, `phase` start/done, `seconds` |
 | `plan` | `site` {type, purpose}, `missions` [Mission] |
 | `mission` | a Mission that changed |
-| `action` | `step`, `phase` start/done, `kind`, `label`, `reason`, `expect`, `value` (test data; never a password), `ok`, `observed`, `mission` (id) |
+| `action` | `step`, `phase` start/done, `test` (true for a whole test, whose clicks and typing follow as actions of their own), `kind`, `label`, `reason`, `expect`, `value` (test data; never a password), `ok`, `observed`, `mission` (id) |
 | `suspect` | `id`, `title`, `expected`, `observed`, `status` suspected/checking/confirmed/rejected, `severity`, `reason` |
 | `finding` | `fingerprint`, `severity`, `kind`, `text` {en,ar:{title,detail}}, `step` |
 | `state` | `state` running/paused/user_control: the browser has really reached that state |

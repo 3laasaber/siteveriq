@@ -55,6 +55,14 @@ MESSAGES = {
         "en": ("The form accepts wrong input", "'{field}' accepted a value that should be refused: '{entered}'."),
         "ar": ("النموذج يقبل بيانات خاطئة", "الحقل '{field}' قبِل قيمة كان يجب رفضها: '{entered}'."),
     },
+    "agent_required_ignored": {
+        "en": ("A field marked as required is not checked", "'{field}' is marked as required, but the form was accepted without it."),
+        "ar": ("حقل مكتوب أنه إجباري ولا يتم التحقق منه", "الحقل '{field}' معلّم كحقل إجباري، لكن النموذج قُبل بدونه."),
+    },
+    "agent_letters": {
+        "en": ("The form fails with Arabic or accented letters", "Ordinary data was accepted, but the form failed when '{field}' was '{entered}'."),
+        "ar": ("النموذج يفشل مع الحروف العربية أو المشكّلة", "النموذج قبِل البيانات العادية، لكنه فشل عندما كانت قيمة '{field}' هي '{entered}'."),
+    },
     "agent_choice_lost": {
         "en": ("The chosen option is changed", "'{chosen}' was chosen, but the next page shows '{shown}'."),
         "ar": ("الاختيار يتغير بعد الإرسال", "تم اختيار '{chosen}' لكن الصفحة التالية تعرض '{shown}'."),
@@ -139,6 +147,14 @@ FIXES = {
         "en": ("Wrong data gets into your orders and reports.", "Check the value on the server and explain the problem next to the field."),
         "ar": ("تدخل بيانات خاطئة إلى طلباتك وتقاريرك.", "تحقق من القيمة على الخادم واشرح الخطأ بجوار الحقل."),
     },
+    "agent_required_ignored": {
+        "en": ("You receive orders and messages with missing details.", "Check the field on the server as well, or remove the star if it is optional."),
+        "ar": ("تصلك طلبات ورسائل ناقصة البيانات.", "تحقق من الحقل على الخادم أيضًا، أو احذف النجمة إن كان اختياريًا."),
+    },
+    "agent_letters": {
+        "en": ("Customers whose names are not in plain English letters cannot finish.", "Use UTF-8 from the form to the database, and never convert text to ASCII."),
+        "ar": ("العملاء الذين يكتبون أسماءهم بالعربية لا يستطيعون الإكمال.", "استخدم UTF-8 من النموذج حتى قاعدة البيانات، ولا تحوّل النص إلى ASCII."),
+    },
     "agent_choice_lost": {
         "en": ("Customers receive something they did not order.", "Pass the chosen value through every step, and compare it with the order before payment."),
         "ar": ("يستلم العميل شيئًا لم يطلبه.", "مرّر القيمة المختارة في كل خطوة، وقارنها بالطلب قبل الدفع."),
@@ -193,6 +209,9 @@ CODE = {
     "agent_not_saved": [("python", "python", "changed = db.execute(\"UPDATE users SET city = ? WHERE id = ?\", (city, user.id)).rowcount\ndb.commit()\nif changed != 1:\n    raise HTTPException(500, \"Not saved\")   # say \"saved\" only after this")],
     "agent_invalid_accepted": [("python", "python", "class Order(BaseModel):\n    email: EmailStr\n    quantity: int = Field(ge=1, le=99)"),
                                ("html", "html", "<!-- Helps the visitor; the server must check as well -->\n<input type=\"number\" name=\"quantity\" min=\"1\" max=\"99\" required>")],
+    "agent_required_ignored": [("python", "python", "if not form.email.strip():\n    errors[\"email\"] = \"Enter your email address\""), ("html", "html", "<input name=\"email\" type=\"email\" required>")],
+    "agent_letters": [("python", "python", "# Keep the text as it was typed\nlabel = full_name            # not full_name.encode(\"ascii\")\nopen(path, \"w\", encoding=\"utf-8\")"),
+                      ("sql", "sql", "ALTER TABLE orders CONVERT TO CHARACTER SET utf8mb4;   -- MySQL")],
     "agent_choice_lost": [("html", "html", "<!-- Send the visitor's choice, not a default -->\n<input type=\"radio\" name=\"size\" value=\"L\" required>"),
                           ("python", "python", "if form.size not in product.sizes:\n    raise HTTPException(422, \"Choose a size\")   # never fall back to the first one\ncart.add(product, size=form.size)")],
     "agent_promise_broken": [("python", "python", "FREE_DELIVERY_FROM = Decimal(\"100\")   # the banner and the cart both read this\ndelivery = 0 if subtotal >= FREE_DELIVERY_FROM else DELIVERY_FEE")],

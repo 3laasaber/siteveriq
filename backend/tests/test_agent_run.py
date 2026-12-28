@@ -111,11 +111,11 @@ class Scripted:
 def scan(settings, tmp_path):
     servers = []
 
-    def go(model, defects=True, accounts=(), steps=60, seconds=150, lab=True, then=None, opinions=False):
+    def go(model, defects=True, accounts=(), steps=60, seconds=150, lab=True, then=None, opinions=False, app=None):
         """`then`: the state of the site for a second scan by the same organization; returns that scan's results."""
         log, state = [], {"defects": defects}
         port = _free_port()
-        server = uvicorn.Server(uvicorn.Config(site(log, state), host="127.0.0.1", port=port, log_level="error", timeout_graceful_shutdown=1))
+        server = uvicorn.Server(uvicorn.Config(app or site(log, state), host="127.0.0.1", port=port, log_level="error", timeout_graceful_shutdown=1))
         threading.Thread(target=server.run, daemon=True).start()
         servers.append(server)
         while not server.started:
@@ -220,3 +220,21 @@ def test_a_second_scan_asks_the_model_less_and_still_finds_a_new_fault(scan):
     assert {"agent_not_saved", "agent_dead_control"} <= {f["kind"] for f in findings}  # measured again, although the plan was remembered
     kept = json.dumps([dict(r) for r in db._exec("SELECT * FROM agent_memory").fetchall()])
     assert "Nice Red mug" not in kept  # word hashes, not page text
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("fixed", [False, True])
+def test_every_known_defect_of_the_demo_shop_and_none_after_the_repair(scan, fixed):
+    """What the code finds by coverage and calculation when the model adds nothing. The shop is synthetic (demo_shop)."""
+    from demo_shop.app import create_app
+    app = create_app()
+    if fixed:
+        from starlette.testclient import TestClient
+        assert TestClient(app).post("/__fixture/repair", json={"fixed": True}).json()["fixed"] is True
+    run, findings, *_ = scan(Scripted(review="not_a_problem"), app=app, steps=100, seconds=200)
+    assert run["status"] == "completed", run["error"]
+    functional = sorted((f["kind"], f["url"].split("/", 3)[-1]) for f in findings if f["severity"] != "info" and f["evidence"].get("engine") != "security"
+                        and not f["kind"].startswith(("missing_", "cookie_", "password_", "http_")))
+    assert functional == ([] if fixed else [
+        ("a11y_field_label", "checkout"), ("a11y_img_alt", ""), ("agent_letters", "checkout"), ("agent_required_ignored", "checkout"),
+        ("agent_sum_wrong", "cart"), ("broken_link", "shipping"), ("broken_resource", ""), ("js_error", "product/2")])

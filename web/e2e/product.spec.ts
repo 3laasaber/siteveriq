@@ -142,6 +142,7 @@ test("a vulnerability lookup that failed is shown as failed, in both languages",
   });
   await page.goto(`/runs/${run}`);
   const box = page.getByTestId("vuln-section");
+  await page.getByTestId("technical").locator("summary").first().click(); // closed by default
   await box.getByRole("button", { name: "Dependency Vulnerability Check" }).click();
   await expect(box.getByRole("alert")).toContainText("could not be completed");
   expect(calls).toBe(1); // one failure is not retried in a loop
@@ -156,6 +157,7 @@ test("a vulnerability lookup that failed is shown as failed, in both languages",
   calls = 1;
   await setPrefs(page, { lang: "ar" });
   await page.reload();
+  await page.getByTestId("technical").locator("summary").first().click();
   await page.getByTestId("vuln-section").getByRole("button").first().click();
   await expect(page.getByTestId("vuln-failed")).toContainText("لم يرد OSV.dev");
 });

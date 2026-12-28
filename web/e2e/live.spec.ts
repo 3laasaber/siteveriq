@@ -237,6 +237,12 @@ test.describe("agent planner, scripted from the contract", () => {
     const push = (e: object) => page.evaluate((x) => (window as unknown as { push: (e: object) => void }).push(x), e);
     await push({ type: "thinking", about: "understand", model: "test-model", phase: "start" });
     await expect(page.getByTestId("thinking")).toContainText("test-model");
+    await push({ type: "action", step: 1, phase: "start", test: true, kind: "form", label: 'fill in and send the form "Add to cart" (Quantity) with good data' });
+    await push({ type: "action", step: 1, phase: "start", kind: "type", label: "Quantity", value: "3" });
+    await expect(page.getByTestId("now")).toContainText("Fill in and send the form “Add to cart”");
+    await expect(page.getByTestId("now-doing")).toHaveText("Type in “Quantity”");
+    await expect(page.getByTestId("thinking")).toContainText("test-model"); // the model thinks while the browser works
+    await push({ type: "action", step: 1, phase: "done", test: true, kind: "form", label: 'fill in and send the form "Add to cart" (Quantity) with good data', ok: true, observed: "Data sent" });
     await push({ type: "thinking", about: "understand", model: "test-model", phase: "done", seconds: 2 });
     await expect(page.getByTestId("thinking")).toHaveCount(0);
     await push({ type: "plan", site, missions });

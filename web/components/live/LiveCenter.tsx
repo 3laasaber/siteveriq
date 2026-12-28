@@ -180,7 +180,7 @@ export function LiveCenter({ run, onGone, onStop, stopping }: {
 
       <div className="ops-side">
         <div className="ops-side-in">
-          <NowCard action={state.action} thinking={state.thinking} now={now} idle={run.status === "queued" ? t("ops.queued") : conn === "ended" ? t("ops.finishing") : t("now.start")} />
+          <NowCard action={state.action} goal={state.goal} thinking={state.thinking} now={now} idle={run.status === "queued" ? t("ops.queued") : conn === "ended" ? t("ops.finishing") : t("now.start")} />
           <ProblemList state={state} />
           {state.missions.length > 0 && <MissionList missions={state.missions} site={state.site} />}
         </div>
