@@ -187,6 +187,8 @@ class Settings:
     monitor_per_org_per_tick: int = 5
     monitor_claim_lease_s: float = 120.0
     domain_proof_ttl_s: float = 30 * 86400.0
+    # Auto defense talks to this address only. Change it only to test against a stand-in (labs/edge.py).
+    cloudflare_api: str = "https://api.cloudflare.com/client/v4"
     dev_outbox_domains: tuple[str, ...] = ()
     # Signed-in API requests per organization. Following a running scan (see api.PROGRESS) has its own allowance.
     api_rate_per_minute: int = 60
@@ -262,6 +264,7 @@ def load_settings() -> Settings:
         api_rate_per_hour=max(1, _int("SITEVERIQ_API_RATE_PER_HOUR", 600)),
         api_progress_per_minute=max(1, _int("SITEVERIQ_API_PROGRESS_PER_MINUTE", 600)),
         monitor_cooldown_s=_float("SITEVERIQ_MONITOR_COOLDOWN_S", 60.0),
+        cloudflare_api=os.environ.get("SITEVERIQ_CLOUDFLARE_API", "").strip() or "https://api.cloudflare.com/client/v4",
         monitor_max_concurrent=max(1, int(_float("SITEVERIQ_MONITOR_MAX_CONCURRENT", 4))),
         monitor_max_concurrent_per_org=max(1, int(_float("SITEVERIQ_MONITOR_MAX_CONCURRENT_PER_ORG", 2))),
         monitor_per_org_per_tick=max(1, int(_float("SITEVERIQ_MONITOR_PER_ORG_PER_TICK", 5))),

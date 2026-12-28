@@ -250,6 +250,24 @@ CREATE TABLE IF NOT EXISTS recommendation_events (
   note TEXT,
   at REAL NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS edge_changes (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL,
+  hostname TEXT NOT NULL,
+  zone_id TEXT NOT NULL,
+  measures_json TEXT NOT NULL,
+  undo_json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('applying','active','rolled_back','failed')),
+  reason TEXT,
+  before_json TEXT NOT NULL,
+  after_json TEXT,
+  by_user TEXT NOT NULL,
+  by_name TEXT NOT NULL,
+  created_at REAL NOT NULL,
+  ended_at REAL
+);
+CREATE INDEX IF NOT EXISTS edge_changes_host ON edge_changes(org_id, hostname, created_at);
 CREATE TABLE IF NOT EXISTS agent_memory (
   org_id TEXT NOT NULL,
   origin TEXT NOT NULL,

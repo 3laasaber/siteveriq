@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ApiError, api, type MonitorAlert, type MonitorDetail, type RecAction, type Recommendation } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
+import { AutoDefense } from "@/components/AutoDefense";
 import { Icon } from "@/components/Icon";
 import { formatNumber, formatTime } from "../../ui";
 import { MonitorBadge, intervalLabel } from "../shared";
@@ -252,6 +253,8 @@ export default function MonitorPage() {
           </ul>
         )}
       </section>
+
+      <AutoDefense host={m.domain} canEdit={canEdit} />
 
       <section className="card" style={{ ["--i" as string]: 3 }} aria-labelledby="checks-title">
         <h2 id="checks-title">{t("mon.checks")}</h2>

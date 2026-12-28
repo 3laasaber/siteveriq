@@ -423,7 +423,25 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+type EdgeSeen = { ok: boolean; status: number | null; error: string | null; headers: Record<string, string> };
+export type EdgeChange = {
+  id: string; hostname: string; measures: string[]; status: "applying" | "active" | "rolled_back" | "failed"; reason: string | null;
+  before: EdgeSeen; after: EdgeSeen | null; by_name: string; created_at: number; ended_at: number | null;
+};
+export type EdgeView = {
+  hostname: string; connected: boolean; zone: string | null; until: number | null; seen: EdgeSeen;
+  measures: { key: string; header: string; value: string; setting: string; state: string; now: string | null }[]; changes: EdgeChange[];
+};
+
+const edgePath = (host: string) => `/api/edge/${encodeURIComponent(host)}`;
+
 export const api = {
+  edge: (host: string) => request<EdgeView>(edgePath(host)),
+  edgeConnect: (host: string, token: string) => request<EdgeView>(`${edgePath(host)}/connect`, { method: "POST", body: JSON.stringify({ token }) }),
+  edgeDisconnect: (host: string) => request<EdgeView>(`${edgePath(host)}/connect`, { method: "DELETE" }),
+  edgeApply: (host: string, measures: string[]) =>
+    request<EdgeView>(`${edgePath(host)}/apply`, { method: "POST", body: JSON.stringify({ measures, approved: true }) }),
+  edgeRollback: (id: string) => request<EdgeView>(`/api/edge/changes/${encodeURIComponent(id)}/rollback`, { method: "POST" }),
   authOptions: () => request<{ signup: boolean }>("/api/auth/options"),
   me: () => request<Me>("/api/auth/me"),
   /** Same as me(), but 200 with `null` when signed out (no 401 noise on public pages). */

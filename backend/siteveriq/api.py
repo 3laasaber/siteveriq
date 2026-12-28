@@ -54,6 +54,7 @@ from .billing import CostRates
 from .billing_api import Billing, BillingDeps, register_billing_routes
 from .assistant_api import AssistantDeps, register_assistant_routes
 from .ai_status import AIDeps, register_ai_routes
+from .edge import register_edge_routes
 from .monitoring_api import MonitoringDeps, MonitorScheduler, Monitoring, register_monitoring_routes
 from .mailer import make_mailer
 from .score import POINTS, run_score, score
@@ -433,6 +434,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     register_monitoring_routes(app, MonitoringDeps(db=db, settings=settings, current=current, admin=admin,
                                                    verified_admin=verified_admin), monitoring)
     app.state.monitoring = monitoring
+    app.state.edge = register_edge_routes(app, db, settings, current, verified_admin)
     register_ai_routes(app, AIDeps(settings=settings, admin=admin, owner=owner, billing=billing))
     register_showcase_routes(app, db, settings, billing)
     register_assistant_routes(app, AssistantDeps(settings=settings, db=db, current=current, admin=admin, run_for=run_for))

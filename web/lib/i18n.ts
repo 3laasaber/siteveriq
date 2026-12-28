@@ -1,10 +1,12 @@
 import { BRAND } from "./brand";
+import { defenseAr, defenseEn } from "./i18n-defense";
 import { liveAr, liveEn } from "./i18n-live";
 
 export type Lang = "en" | "ar";
 
 const en = {
   ...liveEn,
+  ...defenseEn,
   overview: "Overview",
   billing: "Billing",
   billingLead: "Your plan, what you have used, and add-ons. Test mode: no real money moves.",
@@ -412,7 +414,7 @@ const en = {
   "monitorDetail": "Monitor",
   "monitorDetailLead": "What the latest checks saw, open alerts, and proposed hardening with its approval record.",
   "more": "More",
-  "mon.passive": `Monitoring is passive: each check requests your home page once, like a visitor, and reads public DNS records. Nothing is scanned or attacked, and ${BRAND} never changes your site.`,
+  "mon.passive": `Monitoring is passive: each check requests your home page once, like a visitor, and reads public DNS records. Nothing is scanned or attacked, and monitoring never changes your site.`,
   "mon.quota": "Monitored domains",
   "mon.full": "Your plan's limit is reached.",
   "mon.getMore": "Add monitoring in Billing",
@@ -461,7 +463,7 @@ const en = {
   "mon.acceptDns": "These changes are expected",
   "mon.resolvedAlerts": "Resolved alerts",
   "mon.recs": "Hardening recommendations (manual workflow)",
-  "mon.shadow": `Manual workflow: ${BRAND} never changes your site. It does not apply protections and does not perform rollbacks. Approving records your decision; you make the change on your own server, and a later check confirms what the site now does. "Record rollback" notes that you undid it yourself.`,
+  "mon.shadow": `Manual workflow: ${BRAND} never changes your site from this list. It does not apply protections and does not perform rollbacks. Approving records your decision; you make the change on your own server, and a later check confirms what the site now does. "Record rollback" notes that you undid it yourself.`,
   "mon.noRecs": "Nothing to recommend from the latest check.",
   "mon.checks": "Recent checks",
   "mon.time": "Time",
@@ -735,6 +737,7 @@ export type Key = keyof typeof en;
 
 const ar: Record<Key, string> = {
   ...liveAr,
+  ...defenseAr,
   overview: "نظرة عامة",
   billing: "الفوترة",
   billingLead: "خطتك وما استخدمته والإضافات. وضع الاختبار: لا تنتقل أموال حقيقية.",
@@ -1142,7 +1145,7 @@ const ar: Record<Key, string> = {
   "monitorDetail": "المراقبة",
   "monitorDetailLead": "ما رصدته آخر الفحوص، والتنبيهات المفتوحة، والتحصينات المقترحة مع سجل الموافقات.",
   "more": "المزيد",
-  "mon.passive": `المراقبة سلبية: كل فحص يطلب صفحتك الرئيسية مرة واحدة مثل أي زائر ويقرأ سجلات DNS العامة. لا يوجد فحص منافذ أو هجوم، و${BRAND} لا يغيّر موقعك أبدًا.`,
+  "mon.passive": `المراقبة سلبية: كل فحص يطلب صفحتك الرئيسية مرة واحدة مثل أي زائر ويقرأ سجلات DNS العامة. لا يوجد فحص منافذ أو هجوم، والمراقبة لا تغيّر موقعك أبدًا.`,
   "mon.quota": "النطاقات المراقَبة",
   "mon.full": "وصلت إلى حد خطتك.",
   "mon.getMore": "أضف مراقبة من الفوترة",
@@ -1191,7 +1194,7 @@ const ar: Record<Key, string> = {
   "mon.acceptDns": "هذه التغييرات متوقعة",
   "mon.resolvedAlerts": "تنبيهات تم حلها",
   "mon.recs": "توصيات التحصين (سير عمل يدوي)",
-  "mon.shadow": `سير عمل يدوي: ${BRAND} لا يغيّر موقعك أبدًا. لا يطبّق أي حماية ولا ينفّذ أي تراجع. الموافقة تسجّل قرارك؛ أنت تطبّق التغيير على خادمك، ويؤكد فحص لاحق ما يفعله الموقع الآن. "تسجيل تراجع" يوثّق أنك ألغيت التغيير بنفسك.`,
+  "mon.shadow": `سير عمل يدوي: ${BRAND} لا يغيّر موقعك من هذه القائمة. لا يطبّق أي حماية ولا ينفّذ أي تراجع. الموافقة تسجّل قرارك؛ أنت تطبّق التغيير على خادمك، ويؤكد فحص لاحق ما يفعله الموقع الآن. "تسجيل تراجع" يوثّق أنك ألغيت التغيير بنفسك.`,
   "mon.noRecs": "لا توجد توصيات من آخر فحص.",
   "mon.checks": "آخر الفحوص",
   "mon.time": "الوقت",

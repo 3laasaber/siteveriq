@@ -675,6 +675,26 @@ pre { overflow-x: auto; }
 .rec-dismissed { color: var(--muted); } .rec-rolled_back { color: var(--medium); }
 .rec-log ol { margin: var(--s2) 0 0; padding-inline-start: 1.2em; display: grid; gap: 4px; font-size: var(--fs-sm); }
 .rec-log q { margin-inline-start: var(--s2); color: var(--muted); }
+/* auto defense */
+.def-link { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--s2) var(--s3); margin: 0 0 var(--s4); }
+.def-link .icon { color: var(--ok); flex: none; }
+.def-link > span { flex: 1 1 14rem; min-inline-size: 0; }
+.def-list ~ h3 { margin-top: var(--s5, 1.5rem); }
+.def-wide { flex: 1 1 100%; margin: 0; }
+.def-list { border: 0; margin: var(--s4) 0 0; padding: 0; display: grid; gap: var(--s2); min-inline-size: 0; }
+.def-list legend { font-weight: 650; padding: 0; margin-bottom: var(--s2); }
+.def-item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s2) var(--s3); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius-sm); min-height: 44px; }
+.def-item:has(input:checked) { border-color: var(--accent); }
+.def-text { display: grid; gap: 2px; min-inline-size: 0; }
+.def-text code { color: var(--muted); font-size: .8rem; overflow-wrap: anywhere; justify-self: start; }
+.def-go { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s3); }
+.def-active { color: var(--ok); } .def-present, .def-needs_https, .def-whole_zone { color: var(--muted); } .def-possible { color: var(--low); }
+.def-rolled_back { color: var(--medium); } .def-failed { color: var(--high); }
+.def-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--s2); }
+.def-compare code { display: block; padding: var(--s2) var(--s3); background: var(--surface-2); border-radius: var(--radius-sm); overflow-wrap: anywhere; white-space: pre-wrap; font-size: .8rem; }
+.rec h4 { margin: 0; font-size: var(--fs-md, 1rem); }
+.rec > .button { justify-self: start; }
+@media (max-width: 480px) { .def-item { grid-template-columns: auto minmax(0, 1fr); } .def-item .badge { grid-column: 2; justify-self: start; } }
 .spark { display: flex; align-items: flex-end; gap: 3px; block-size: 56px; margin: var(--s2) 0 var(--s4); }
 .spark-bar { flex: 1 1 0; max-inline-size: 14px; border-radius: 3px 3px 0 0; background: currentColor; opacity: .75; }
 .checks-table { inline-size: 100%; border-collapse: collapse; font-size: var(--fs-sm); }

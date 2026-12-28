@@ -20,10 +20,30 @@ import subprocess
 import sys
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlsplit
 
 HERE = Path(__file__).parent
+
+
+class NoModel:
+    """The baseline: a model that never says anything. What is still found comes from the browser and the calculations."""
+    provider, local, name = "none", True, "without AI"
+
+    def problem(self) -> None:
+        return None
+
+    def stop(self) -> None:
+        pass
+
+    def ask(self, system, text, schema, image=None, max_tokens=0):
+        from siteveriq.agent import brain
+        from siteveriq.agent.model import Reply, fit
+        empty = {id(brain.UNDERSTAND): {"type": "site", "purpose": "", "missions": []}, id(brain.PAGE): {"wrong": [], "tests": [], "explore": []},
+                 id(brain.JUDGE): {"problems": []}, id(brain.JUDGE_ONE): {"problems": []}, id(brain.NEXT): {"reason": "", "order": []},
+                 id(brain.REVIEW): {"reason": "", "decision": "not_sure"}, id(brain.ACCESS): {"reason": "", "decision": "not_sure"}}
+        return Reply(fit(empty[id(schema)], schema), 0, 0, 0.0, 0.0)
 
 
 def text_of(f: dict) -> str:
@@ -55,7 +75,7 @@ def score(findings: list[dict], answers: list[dict], neutral: list[dict], fixed:
             "neutral": len(known), "notes": len(notes), "unmatched": show(other)}
 
 
-def scan(lab: str, fixed: bool, out: Path, seconds: int, steps: int) -> dict:
+def scan(lab: str, fixed: bool, out: Path, seconds: int, steps: int, ai: bool = True) -> dict:
     """One scan in this process (see main: every scan gets a process and a server of its own)."""
     from siteveriq.agent.runner import Account, AgentRun
     from siteveriq.budget import BudgetLimits
@@ -86,7 +106,8 @@ def scan(lab: str, fixed: bool, out: Path, seconds: int, steps: int) -> dict:
         target = validate_target(base + info["start"], settings)
         limits = BudgetLimits(steps, seconds, settings.max_ai_cost_cap_usd)
         run_id = db.create_run(org_id="bench", created_by="bench", target_url=target.url, origin=target.origin, planner="agent", limits=limits)
-        AgentRun(run_id, target, limits, "agent", settings, db, agent=settings.agent, accounts=accounts, goal=info["product"]).run()
+        AgentRun(run_id, target, limits, "agent", settings, db, agent=settings.agent, accounts=accounts, goal=info["product"],
+                 model=None if ai else NoModel()).run()
         return {"run": db.get_run(run_id), "findings": db.findings(run_id), "steps": db.steps(run_id)}
     finally:
         server.terminate()
@@ -112,24 +133,30 @@ def main() -> None:
     p.add_argument("--seconds", type=int, default=1800)
     p.add_argument("--steps", type=int, default=400)
     p.add_argument("--states", default="defective,fixed")
+    p.add_argument("--without-ai", action="store_true", help="the baseline: no model is asked")
+    p.add_argument("--jobs", type=int, default=1, help="scans at the same time; keep 1 with a local model")
     p.add_argument("--one", action="store_true", help=argparse.SUPPRESS)
     a = p.parse_args()
     out = a.out.resolve()
     if a.one:
         fixed = a.states == "fixed"
         name = f"{a.labs[0]}-{a.states}"
-        data = scan(a.labs[0], fixed, out / name, a.seconds, a.steps)
+        data = scan(a.labs[0], fixed, out / name, a.seconds, a.steps, not a.without_ai)
         (out / f"{name}.json").write_text(json.dumps({"summary": report(a.labs[0], fixed, data), **data}, indent=1, ensure_ascii=False, default=str))
         return
     out.mkdir(parents=True, exist_ok=True)
     rows = []
-    for lab in a.labs:
-        for state in a.states.split(","):
-            subprocess.run([sys.executable, "-m", "labs.bench", lab, "--out", str(out), "--seconds", str(a.seconds), "--steps", str(a.steps),
-                            "--states", state, "--one"], check=True)
-            row = json.loads((out / f"{lab}-{state}.json").read_text())["summary"]
+
+    def one(job: tuple[str, str]) -> dict:
+        lab, state = job
+        subprocess.run([sys.executable, "-m", "labs.bench", lab, "--out", str(out), "--seconds", str(a.seconds), "--steps", str(a.steps),
+                        "--states", state, "--one", *(["--without-ai"] if a.without_ai else [])], check=True)
+        return json.loads((out / f"{lab}-{state}.json").read_text())["summary"]
+
+    with ThreadPoolExecutor(a.jobs) as pool:
+        for row in pool.map(one, [(lab, state) for lab in a.labs for state in a.states.split(",")]):
             rows.append(row)
-            print(f"{lab:6} {state:9} {row['status']:9} found {row['hits']}/{row['defects']}  unmatched {len(row['unmatched'])}  tests {row['tests_run']}  "
+            print(f"{row['lab']:6} {row['state']:9} {row['status']:9} found {row['hits']}/{row['defects']}  unmatched {len(row['unmatched'])}  tests {row['tests_run']}  "
                   f"{row['seconds']} s  {row['model_calls']} model calls  ${row['cost_usd']}", flush=True)
             (out / "summary.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False))
 

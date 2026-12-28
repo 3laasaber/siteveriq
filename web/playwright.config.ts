@@ -9,6 +9,7 @@ const PORTS = {
   web: Number(process.env.SITEVERIQ_E2E_WEB_PORT ?? 3000),
   api: Number(process.env.SITEVERIQ_E2E_API_PORT ?? 8000),
   shop: Number(process.env.SITEVERIQ_E2E_SHOP_PORT ?? 8100),
+  edge: Number(process.env.SITEVERIQ_E2E_EDGE_PORT ?? 8300),
 };
 const WEB = `http://127.0.0.1:${PORTS.web}`;
 const API = `http://127.0.0.1:${PORTS.api}`;
@@ -19,8 +20,8 @@ const dataDir = process.env.SITEVERIQ_E2E_DATA_DIR ?? path.join(__dirname, "test
 // This is WebKit on Linux, not Safari on a real iPhone; see docs/release-gates.md for what that does not cover.
 // design.spec.ts stays Chromium-only: its pixel snapshots are per engine.
 const webkit = process.env.SITEVERIQ_E2E_WEBKIT === "1";
-const WEBKIT_SPECS = /(landing|reconcile|auth|run|accounts|billing|domains|monitoring|ai|product)\.spec\.ts/;
-const PHONE_SPECS = /(landing|reconcile|monitoring)\.spec\.ts/;
+const WEBKIT_SPECS = /(landing|reconcile|auth|run|accounts|billing|domains|monitoring|defense|ai|product)\.spec\.ts/;
+const PHONE_SPECS = /(landing|reconcile|monitoring|defense)\.spec\.ts/;
 // Matched against the full title, which includes the project name, so not just "phone".
 const PHONE_TESTS = /phones|Arabic and dark mode|360 px|signed-out visitors to \/|live demo/;
 
@@ -68,13 +69,21 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
     },
     {
+      // A local stand-in for Cloudflare in front of the shop (labs/edge.py), as the hostname "localhost".
+      command: `${python} -m labs.edge --origin http://127.0.0.1:${PORTS.shop} --port ${PORTS.edge} --zone localhost`,
+      cwd: backend,
+      url: `http://127.0.0.1:${PORTS.edge}/__fixture/defects`,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
       command: `${python} -m uvicorn siteveriq.api:app_factory --factory --host 127.0.0.1 --port ${PORTS.api} --log-level warning`,
       cwd: backend,
       url: `${API}/api/health`,
       reuseExistingServer: !process.env.CI,
       env: {
         SITEVERIQ_DATA_DIR: dataDir,
-        SITEVERIQ_ALLOWED_PRIVATE_TARGETS: `127.0.0.1:${PORTS.shop}`,
+        SITEVERIQ_ALLOWED_PRIVATE_TARGETS: `127.0.0.1:${PORTS.shop},localhost:${PORTS.edge}`,
+        SITEVERIQ_CLOUDFLARE_API: `http://127.0.0.1:${PORTS.edge}/client/v4`,
         SITEVERIQ_AI_PROVIDER: "none",
         // Emails stay in the local outbox, readable by the tests. Never enable on a real deployment.
         SITEVERIQ_MAIL_BACKEND: "outbox",
