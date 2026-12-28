@@ -128,7 +128,7 @@ class AgentSettings:
     threads: int = 0
     timeout_s: float = 300.0
     max_seconds: int = 3600
-    max_steps: int = 150
+    max_steps: int = 400
 
     @classmethod
     def from_env(cls) -> "AgentSettings":
@@ -143,7 +143,7 @@ class AgentSettings:
             threads=int(e("SITEVERIQ_OLLAMA_THREADS", "0")),
             timeout_s=float(e("SITEVERIQ_AGENT_TIMEOUT_S", "300")),
             max_seconds=int(e("SITEVERIQ_AGENT_MAX_SECONDS", "3600")),
-            max_steps=int(e("SITEVERIQ_AGENT_MAX_STEPS", "150")),
+            max_steps=int(e("SITEVERIQ_AGENT_MAX_STEPS", "400")),
         )
 
 

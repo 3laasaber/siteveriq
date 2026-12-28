@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Collection
 from urllib.parse import parse_qsl, urlsplit
 
 from ..checks import parse_money
@@ -15,6 +16,7 @@ SORT = re.compile(r"sort|order by|arrange|ترتيب|رتب", re.I)
 DIRECTION = re.compile(r"low|high|newest|oldest|latest|a ?[-–] ?z|z ?[-–] ?a|asc|desc|الاقل|الأقل|الاعلى|الأعلى|الاحدث|الأحدث|الاقدم|الأقدم", re.I)
 LOGIN_LINK = re.compile(r"^(sign ?in|log ?in|my account|account|دخول|تسجيل الدخول|حسابي)$", re.I)
 SKIP_FILE = re.compile(r"\.(pdf|csv|xlsx?|zip|docx?|png|jpe?g|svg|xml|json|txt)$", re.I)
+COUPON = re.compile(r"coupon|promo|discount|voucher|gift code|كوبون|كود الخصم|قسيمة", re.I)
 CARD = re.compile(r"card|cc-|cvv|cvc|expir|\bexp\b|بطاقة", re.I)
 LOW, HIGH = re.compile(r"min|from|low|من|الأدنى", re.I), re.compile(r"max|to\b|high|up to|إلى|الأقصى", re.I)
 PASSWORD = "Test-Pass-4821"  # for accounts invented during a test on a local copy, never a real one
@@ -24,21 +26,33 @@ def words(e: dict) -> str:
     return " ".join([e["name"], e.get("placeholder") or "", e.get("field_name") or ""])
 
 
-def template(url: str) -> str:
-    """Addresses of the same kind of page: /orders/12 and /orders/57 are one template."""
+def parent(url: str) -> str:
+    return urlsplit(url).path.rstrip("/").rpartition("/")[0]
+
+
+def template(url: str, kinds: Collection[str] = ()) -> str:
+    """Addresses of the same kind of page: /orders/12 and /orders/57 are one template.
+    `kinds`: folders whose pages turned out to be alike, such as /product/red-mug and /product/lamp."""
     p = urlsplit(url)
     path = "/".join("#" if re.search(r"\d", x) and not re.fullmatch(r"v\d", x) else x for x in p.path.rstrip("/").split("/")) or "/"
+    if parent(url) and parent(url) in kinds:
+        path = path.rpartition("/")[0] + "/#"
     names = ",".join(sorted({k for k, _ in parse_qsl(p.query) if k not in ("lang", "page", "p", "sort")}))
     route = p.fragment if p.fragment.startswith(("/", "!")) else ""
     route = "/".join("#" if re.search(r"\d", x) else x for x in route.split("/"))
     return path + ("?" + names if names else "") + ("#" + route if route else "")
 
 
-def page_key(obs: dict) -> str:
+def shape(obs: dict) -> set[str]:
+    """The controls of a page without its menus, links and choices: what makes two pages the same kind."""
+    return {f"{e['role']}|{fold(re.sub(r'[0-9]+', '#', e['name']))}" for e in obs["elements"] if e["name"] and not e["nav"] and e["role"] != "link" and e["type"] != "radio"}
+
+
+def page_key(obs: dict, kinds: Collection[str] = ()) -> str:
     head = next(iter(obs.get("headings", [])), "")
     # One address can hold several screens (single-page apps, dialogs); a heading with an entry's name is the same screen.
-    return template(obs["url"]) + (f"|{fold(obs['modal'])[:40]}" if obs.get("modal") else "") + \
-        (f"|{fold(re.sub(r'[0-9٠-٩#]+', '', head))[:40]}" if "#" not in template(obs["url"]) else "")
+    return template(obs["url"], kinds) + (f"|{fold(obs['modal'])[:40]}" if obs.get("modal") else "") + \
+        (f"|{fold(re.sub(r'[0-9٠-٩#]+', '', head))[:40]}" if "#" not in template(obs["url"], kinds) else "")
 
 
 def off_limits(e: dict, target: Target) -> str | None:

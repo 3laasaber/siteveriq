@@ -63,6 +63,10 @@ MESSAGES = {
         "en": ("Free delivery is promised but charged", "The site says \"{promise}\", yet with {subtotal} it charges {charged} for delivery."),
         "ar": ("الموقع يعد بتوصيل مجاني ثم يحسب رسومًا", "الموقع يقول \"{promise}\"، ومع ذلك عند {subtotal} يحسب {charged} للتوصيل."),
     },
+    "agent_code_wrong": {
+        "en": ("A discount code gives the wrong amount", "The code {code} promises {percent}%, so {expected} off {subtotal}, but the site takes off {shown}."),
+        "ar": ("كود الخصم يخصم مبلغًا خاطئًا", "الكود {code} يعد بخصم {percent}%، أي {expected} من {subtotal}، لكن الموقع يخصم {shown}."),
+    },
     "agent_detail_differs": {
         "en": ("A list and the page it opens show different data", "'{entry}' has {list} in the list and {page} on its own page."),
         "ar": ("بيانات القائمة لا تطابق صفحة العنصر", "'{entry}' يظهر {list} في القائمة و {page} في صفحته."),
@@ -143,6 +147,10 @@ FIXES = {
         "en": ("Customers feel misled at the moment they pay.", "Keep the limit in one setting that both the text and the calculation read."),
         "ar": ("يشعر العميل بالخداع لحظة الدفع.", "ضع الحد في إعداد واحد يقرأ منه النص والحساب معًا."),
     },
+    "agent_code_wrong": {
+        "en": ("Customers pay more or less than they were promised.", "Calculate the discount from the subtotal, after quantities, and test it with more than one of an item."),
+        "ar": ("يدفع العميل أكثر أو أقل مما وُعد به.", "احسب الخصم من المجموع الفرعي بعد الكميات، واختبره بأكثر من قطعة من نفس المنتج."),
+    },
     "agent_detail_differs": {
         "en": ("Nobody knows which of the two is right.", "Read and format the value in one shared function for the list and the page."),
         "ar": ("لا يعرف أحد أيهما الصحيح.", "اقرأ القيمة ونسّقها بدالة واحدة مشتركة بين القائمة والصفحة."),
@@ -188,6 +196,7 @@ CODE = {
     "agent_choice_lost": [("html", "html", "<!-- Send the visitor's choice, not a default -->\n<input type=\"radio\" name=\"size\" value=\"L\" required>"),
                           ("python", "python", "if form.size not in product.sizes:\n    raise HTTPException(422, \"Choose a size\")   # never fall back to the first one\ncart.add(product, size=form.size)")],
     "agent_promise_broken": [("python", "python", "FREE_DELIVERY_FROM = Decimal(\"100\")   # the banner and the cart both read this\ndelivery = 0 if subtotal >= FREE_DELIVERY_FROM else DELIVERY_FEE")],
+    "agent_code_wrong": [("python", "python", "subtotal = sum(line.price * line.quantity for line in cart)   # quantities included\ndiscount = (subtotal * percent / 100).quantize(Decimal(\"0.01\"))")],
     "agent_detail_differs": [("javascript", "javascript", "export const showDate = (iso) => new Intl.DateTimeFormat(lang, { dateStyle: 'long' }).format(new Date(iso));\n// use showDate(order.placedAt) in the list and on the order page")],
     "agent_access": _ACCESS,
     "agent_idor": [("sql", "sql", "SELECT * FROM orders WHERE id = :id AND customer_id = :signed_in_customer;   -- no row: answer 404")],

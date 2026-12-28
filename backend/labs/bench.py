@@ -110,7 +110,7 @@ def main() -> None:
     p.add_argument("labs", nargs="+", choices=("store", "lms", "admin", "saas", "roles"))
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--seconds", type=int, default=1800)
-    p.add_argument("--steps", type=int, default=150)
+    p.add_argument("--steps", type=int, default=400)
     p.add_argument("--states", default="defective,fixed")
     p.add_argument("--one", action="store_true", help=argparse.SUPPRESS)
     a = p.parse_args()

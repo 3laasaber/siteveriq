@@ -157,3 +157,26 @@ def test_one_form_on_many_pages_is_one_csrf_finding():
     form = {"action": "http://x/cart/add", "method": "post", "fields": [{"name": "size", "type": "text"}, {"name": "qty", "type": "number"}]}
     found = [checks.with_fingerprint(f) for u in ("http://x/p/mug", "http://x/p/lamp") for f in security_checks.analyze_form_security([form], u) if f["kind"] == "form_no_csrf"]
     assert len(found) == 2 and len({f["fingerprint"] for f in found}) == 1
+
+
+def test_an_advertised_code_must_give_its_percentage():
+    known = o.codes(page(text="Use code TRAIL10 in your bag for 10% off everything in it.\nUp to 50% with code MAX50\nCode of conduct 10%"))
+    assert [k[:2] for k in known] == [("TRAIL10", 10)]
+    assert kinds(o.check_code(known[0], page(text="Subtotal $298.00\nDiscount (TRAIL10) -$14.90\nTotal $283.10"))) == ["agent_code_wrong"]
+    assert o.check_code(known[0], page(text="Subtotal $298.00\nDiscount (TRAIL10) -$29.80\nTotal $268.20")) == []
+    assert o.codes(page(text="استخدم كود SAVE20 واحصل على خصم 20٪ على كل المنتجات"))[0][:2] == ("SAVE20", 20)
+
+
+def test_an_empty_field_on_the_next_page_is_not_a_refusal():
+    act = {"requests": [], "dialogs": []}
+    assert not o.refused(page(), page(url="http://x/bag", invalid=[{"name": "code"}]), act)
+    assert o.refused(page(), page(invalid=[{"name": "email"}]), act)
+
+
+def test_pages_with_the_same_controls_are_one_kind():
+    from siteveriq.agent import actions as a
+    el = lambda n, r="button", t="": {"role": r, "name": n, "nav": False, "type": t}  # noqa: E731
+    mug, lamp = [page(elements=[el("Add to bag"), el("Quantity", "field"), el(s, "radio", "radio")]) for s in ("Red", "Blue")]
+    assert a.shape(mug) == a.shape(lamp) and len(a.shape(mug)) == 2
+    assert a.template("http://x/product/mug", {"/product"}) == a.template("http://x/product/lamp", {"/product"}) == "/product/#"
+    assert a.template("http://x/help/mug", {"/product"}) == "/help/mug"

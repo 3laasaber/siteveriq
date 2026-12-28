@@ -11,6 +11,7 @@ import re
 import unicodedata
 from datetime import datetime
 from decimal import Decimal
+from urllib.parse import urlsplit
 
 from ..checks import ARABIC_DIGITS, parse_money
 
@@ -237,6 +238,30 @@ def check_promise(obs: dict, known: list[tuple[Decimal, str]]) -> list[dict]:
     return []
 
 
+def codes(obs: dict) -> list[tuple[str, int, str]]:
+    """Discount codes the page advertises for the whole order: (code, percent, the words)."""
+    out = []
+    for line in obs.get("lines", []):
+        code, pct = re.search(r"\b(?:code|coupon|promo|كود|كوبون)\s*:?\s+[\"'“]?([A-Z][A-Z0-9-]{3,15})\b", line), re.search(r"(\d{1,2})\s?[%٪]", line.translate(ARABIC_DIGITS))
+        if code and pct and not re.search(r"up to|max|first|select|except|حتى|أول|مختار|ما عدا", line, re.I):
+            out.append((code.group(1), int(pct.group(1)), line))
+    return out
+
+
+def check_code(code: tuple[str, int, str], after: dict) -> list[dict]:
+    """The advertised percentage must be what the total really gets."""
+    name, pct, words = code
+    rows = amounts(after)
+    sub, off = [r for r in rows if SUB.search(r[0])], [r for r in rows if (OFF.search(r[0]) or name in r[0]) and not TOTAL.search(r[0]) and r[1] != 0]
+    if len(sub) != 1 or len(off) != 1:
+        return []
+    want, got = sub[0][1] * pct / 100, abs(off[0][1])
+    if abs(want - got) <= Decimal("0.02"):
+        return []
+    return [suspect("agent_code_wrong", "high", {"code": name, "percent": pct, "subtotal": str(sub[0][1]), "shown": str(got), "expected": f"{want:.2f}"},
+                    f"{pct}% off {sub[0][1]} is {want:.2f}. The site says: {words[:100]}", f"The code takes off {got}.", off[0][2])]
+
+
 def check_choices(chosen: list[tuple[str, str, list[str]]], after: dict) -> list[dict]:
     """`chosen`: (group, chosen text, the other options). A page that repeats the choice must repeat the right one."""
     lines = [fold(x) for x in after.get("lines", [])]
@@ -383,7 +408,8 @@ BAD = re.compile(r"error|invalid|required|must|please|cannot|can't|failed|not va
 
 def refused(before: dict, after: dict, act: dict) -> bool:
     """The site turned the input down: the browser or the page said so, or the server answered 4xx."""
-    if after.get("invalid") or any((r["status"] or 0) in range(400, 500) for r in act.get("requests", [])):
+    here = urlsplit(after["url"]).path == urlsplit(before["url"]).path  # an empty field on the next page is no refusal
+    if (after.get("invalid") and here) or any((r["status"] or 0) in range(400, 500) for r in act.get("requests", [])):
         return True
     old = {fold(x) for x in before.get("lines", [])}
     return any(BAD.search(x) for x in [*after.get("messages", []), *after.get("lines", [])] if fold(x) not in old)
