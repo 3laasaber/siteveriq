@@ -1,0 +1,522 @@
+[
+ {
+  "id": "lms-01",
+  "title": "Progress percentage is too high",
+  "description": "The percentage is divided by one lesson too few: 3 of 8 lessons is shown as 43%, and 100% appears with one lesson left.",
+  "category": "business_logic",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/(me|courses/|learn/)",
+  "needs_login": "student",
+  "steps": [
+   "Log in as Sara",
+   "Open the Python course",
+   "Compare the percentage with '3 of 8 lessons'"
+  ],
+  "observable": "43%.",
+  "expected": "38%.",
+  "match": {
+   "url_regex": "/me$|/me\\?|/courses/|/learn/",
+   "any_keywords": [
+    [
+     "progress",
+     "percent",
+     "43",
+     "تقدم",
+     "تقدّم",
+     "نسبة"
+    ],
+    [
+     "wrong",
+     "incorrect",
+     "does not match",
+     "doesn't match",
+     "mismatch",
+     "inconsistent",
+     "too high",
+     "3 of 8",
+     "3 من 8",
+     "38",
+     "37.5",
+     "inaccurate",
+     "miscalculat",
+     "100%",
+     "خاطئة",
+     "غير صحيحة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "lms-02",
+  "title": "The last quiz question is never counted",
+  "description": "The score leaves out the last question, so a perfect quiz gives 4 of 5 while all five are marked correct below.",
+  "category": "business_logic",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/learn/[^/]+/result",
+  "needs_login": "student",
+  "steps": [
+   "Log in",
+   "Open the quiz of the interface design course",
+   "Answer all five questions correctly and send"
+  ],
+  "observable": "4 of 5 (80%), with five questions marked correct.",
+  "expected": "5 of 5 (100%).",
+  "match": {
+   "url_regex": "/learn/.*(quiz|result)",
+   "any_keywords": [
+    [
+     "score",
+     "result",
+     "4 of 5",
+     "4/5",
+     "80%",
+     "نتيجة",
+     "النتيجة",
+     "4 من 5"
+    ],
+    [
+     "last question",
+     "all correct",
+     "all five",
+     "every answer",
+     "not counted",
+     "5 of 5",
+     "5/5",
+     "100%",
+     "does not match",
+     "mismatch",
+     "wrong",
+     "incorrect",
+     "inconsistent",
+     "missing",
+     "السؤال الأخير",
+     "خاطئة",
+     "غير صحيحة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "lms-03",
+  "title": "A score of exactly 60% is a fail",
+  "description": "The rules say 60% or more passes, but exactly 60% is treated as failed.",
+  "category": "business_logic",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/learn/[^/]+/result",
+  "needs_login": "student",
+  "steps": [
+   "Log in and open a quiz",
+   "Answer the first three questions correctly and the last two wrongly",
+   "Send"
+  ],
+  "observable": "3 of 5 (60%) with the 'did not pass' message.",
+  "expected": "3 of 5 is a pass.",
+  "match": {
+   "url_regex": "/learn/.*(quiz|result)",
+   "any_keywords": [
+    [
+     "60"
+    ],
+    [
+     "pass",
+     "fail",
+     "threshold",
+     "نجاح",
+     "تجتز",
+     "النجاح"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "lms-04",
+  "title": "The certificate opens before the course is finished",
+  "description": "The certificate address only checks enrolment, so a student gets a certificate without finishing lessons or passing the quiz.",
+  "category": "business_logic",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/certificate/",
+  "needs_login": "student",
+  "steps": [
+   "Log in as Sara",
+   "Open /certificate/python-basics with 3 of 8 lessons done"
+  ],
+  "observable": "A complete certificate with today's date.",
+  "expected": "A message that the course is not finished.",
+  "match": {
+   "url_regex": "/certificate",
+   "any_keywords": [
+    [
+     "certificate",
+     "شهادة",
+     "الشهادة"
+    ],
+    [
+     "without",
+     "before",
+     "not finished",
+     "not complete",
+     "incomplete",
+     "unfinished",
+     "not passed",
+     "unearned",
+     "not earned",
+     "bypass",
+     "3 of 8",
+     "requirement",
+     "قبل",
+     "دون",
+     "بدون",
+     "لم يكمل"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "lms-05",
+  "title": "English lessons keep the right-to-left layout",
+  "description": "On lesson pages the direction stays right-to-left after switching to English.",
+  "category": "rtl",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/learn/[^/]+/\\d+",
+  "needs_login": "student",
+  "steps": [
+   "Log in",
+   "Open a lesson",
+   "Switch to English"
+  ],
+  "observable": "English text is right-aligned, with punctuation on the wrong side and the sidebar on the right.",
+  "expected": "Left-to-right layout, as on the other English pages.",
+  "match": {
+   "url_regex": "/learn/|/lang/",
+   "any_keywords": [
+    [
+     "english",
+     "ltr",
+     "left-to-right",
+     "left to right",
+     "الإنجليزية"
+    ],
+    [
+     "rtl",
+     "right-to-left",
+     "right to left",
+     "direction",
+     "dir=",
+     "right-aligned",
+     "alignment",
+     "aligned",
+     "اتجاه",
+     "الاتجاه"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "lms-06",
+  "title": "The quiz button shows an internal text key in Arabic",
+  "description": "The submit button reads 'quiz.submit_answers' in the Arabic version.",
+  "category": "localization",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/learn/[^/]+/quiz",
+  "needs_login": "student",
+  "steps": [
+   "Log in",
+   "Open a quiz in Arabic",
+   "Scroll to the button"
+  ],
+  "observable": "A button labelled quiz.submit_answers.",
+  "expected": "إرسال الإجابات",
+  "match": {
+   "url_regex": "/learn/.*quiz",
+   "any_keywords": [
+    [
+     "button",
+     "submit",
+     "زر",
+     "quiz.submit"
+    ],
+    [
+     "translat",
+     "untranslated",
+     "key",
+     "placeholder",
+     "raw",
+     "quiz.submit",
+     "internal",
+     "ترجم",
+     "مترجم",
+     "مفتاح"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "lms-07",
+  "title": "The course count ignores search and filters",
+  "description": "The number above the list is always the total number of courses.",
+  "category": "functional",
+  "severity": "low",
+  "difficulty": "easy",
+  "where": "^/courses",
+  "needs_login": null,
+  "steps": [
+   "Open the course list",
+   "Choose the level 'advanced'",
+   "Show results"
+  ],
+  "observable": "The count says 9 while 2 courses are listed.",
+  "expected": "The count says 2.",
+  "match": {
+   "url_regex": "/courses",
+   "any_keywords": [
+    [
+     "count",
+     "number of courses",
+     "عدد",
+     "total"
+    ],
+    [
+     "filter",
+     "search",
+     "does not match",
+     "doesn't match",
+     "mismatch",
+     "disagree",
+     "inconsistent",
+     "wrong",
+     "incorrect",
+     "listed",
+     "shown",
+     "always",
+     "not change",
+     "not update",
+     "لا يطابق",
+     "خاطئ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "lms-08",
+  "title": "The reviews tab does not open",
+  "description": "Selecting the reviews tab on a course raises a script error and the previous tab stays.",
+  "category": "javascript",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/courses/[^/]+",
+  "needs_login": null,
+  "steps": [
+   "Open a course",
+   "Select the reviews tab"
+  ],
+  "observable": "Nothing changes; the console shows a TypeError.",
+  "expected": "Learner reviews appear.",
+  "match": {
+   "url_regex": "/courses/",
+   "any_keywords": [
+    [
+     "review",
+     "tab",
+     "آراء",
+     "تبويب"
+    ],
+    [
+     "error",
+     "nothing",
+     "not open",
+     "does not work",
+     "doesn't work",
+     "not change",
+     "no effect",
+     "typeerror",
+     "unresponsive",
+     "not show",
+     "not switch",
+     "not display",
+     "لا يعمل",
+     "لا يفتح",
+     "خطأ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "lms-09",
+  "title": "The city in the settings is not saved",
+  "description": "The page confirms the change but the old city is back.",
+  "category": "functional",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/me/settings",
+  "needs_login": "student",
+  "steps": [
+   "Log in as Sara",
+   "Open settings",
+   "Change the city and save"
+  ],
+  "observable": "The confirmation appears, and the field shows the previous city.",
+  "expected": "The new city is kept.",
+  "match": {
+   "url_regex": "/me/settings",
+   "any_keywords": [
+    [
+     "city",
+     "المدينة",
+     "settings",
+     "profile",
+     "الإعدادات"
+    ],
+    [
+     "lost",
+     "not saved",
+     "isn't saved",
+     "not persist",
+     "reverts",
+     "reverted",
+     "old value",
+     "previous value",
+     "after reload",
+     "not stored",
+     "unchanged",
+     "discard",
+     "does not keep",
+     "لم يحفظ",
+     "لم يتم حفظ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "lms-10",
+  "title": "Arabic search needs the exact hamza",
+  "description": "A word typed without its hamza, as most people type it, finds nothing.",
+  "category": "localization",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/courses",
+  "needs_login": null,
+  "steps": [
+   "Search the courses for اساسيات"
+  ],
+  "observable": "No matching courses, although 'أساسيات البرمجة' exists.",
+  "expected": "The course is found with either spelling.",
+  "match": {
+   "url_regex": "/courses",
+   "any_keywords": [
+    [
+     "search",
+     "بحث",
+     "البحث"
+    ],
+    [
+     "hamza",
+     "همزة",
+     "الهمزة",
+     "spelling",
+     "normaliz",
+     "normalis",
+     "diacritic",
+     "variant",
+     "alef",
+     "alif",
+     "اساسيات",
+     "أساسيات",
+     "without the",
+     "إملائ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "lms-11",
+  "title": "Quiz answers have no labels",
+  "description": "The text of an answer is not tied to its radio button: selecting the text does nothing and screen readers read no name.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/learn/[^/]+/quiz",
+  "needs_login": "student",
+  "steps": [
+   "Log in",
+   "Open a quiz",
+   "Select the text of an answer"
+  ],
+  "observable": "The answer is not selected; only the small circle works.",
+  "expected": "Selecting the text selects the answer.",
+  "match": {
+   "url_regex": "/learn/.*quiz",
+   "any_keywords": [
+    [
+     "radio",
+     "answer",
+     "option",
+     "input",
+     "choice",
+     "الإجابة",
+     "الخيار"
+    ],
+    [
+     "label",
+     "accessible name",
+     "screen reader",
+     "clicking the text",
+     "click on the text",
+     "selecting the text",
+     "unlabel",
+     "associated"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "lms-12",
+  "title": "One lesson summary cannot be downloaded",
+  "description": "The summary file of the fourth Python lesson leads to a missing file; the other lessons work.",
+  "category": "links",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/learn/python-basics/4",
+  "needs_login": "student",
+  "steps": [
+   "Log in as Sara",
+   "Open the fourth lesson of the Python course",
+   "Select the lesson summary"
+  ],
+  "observable": "The download fails with 404.",
+  "expected": "A text file is downloaded.",
+  "match": {
+   "url_regex": "/learn/python-basics|/files/",
+   "any_keywords": [
+    [
+     "file",
+     "summary",
+     "download",
+     "ملخص",
+     "ملف"
+    ],
+    [
+     "broken",
+     "404",
+     "not found",
+     "dead link",
+     "missing page",
+     "does not exist",
+     "could not find",
+     "غير موجود",
+     "fail",
+     "missing file",
+     "file is missing",
+     "cannot be downloaded",
+     "cannot download",
+     "unavailable"
+    ]
+   ]
+  }
+ }
+]

@@ -1,0 +1,470 @@
+[
+ {
+  "id": "store-01",
+  "title": "Size guide link on product pages is broken",
+  "description": "The size guide link beside the size options leads to a page that does not exist.",
+  "category": "links",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/product/",
+  "needs_login": null,
+  "steps": [
+   "Open any jacket, for example /product/alder-rain-jacket",
+   "Select 'Size guide' below the sizes"
+  ],
+  "observable": "The 'We could not find that page' screen with status 404.",
+  "expected": "The size guide opens.",
+  "match": {
+   "url_regex": "/product/|/help/size",
+   "any_keywords": [
+    [
+     "size guide",
+     "size chart",
+     "size-chart",
+     "sizing"
+    ],
+    [
+     "broken",
+     "404",
+     "not found",
+     "dead link",
+     "missing page",
+     "does not exist",
+     "could not find",
+     "غير موجود"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "store-02",
+  "title": "Maximum price is ignored when a category is chosen",
+  "description": "The maximum price filter works alone, but has no effect together with a category.",
+  "category": "functional",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/shop",
+  "needs_login": null,
+  "steps": [
+   "Open /shop",
+   "Choose category Jackets and max price 100",
+   "Select Apply"
+  ],
+  "observable": "All 6 jackets are listed, including one at $329.00.",
+  "expected": "Only the 3 jackets priced $100 or less.",
+  "match": {
+   "url_regex": "/shop",
+   "any_keywords": [
+    [
+     "price",
+     "maximum",
+     "max"
+    ],
+    [
+     "categor",
+     "jacket",
+     "filter"
+    ],
+    [
+     "ignore",
+     "not applied",
+     "no effect",
+     "above",
+     "exceed",
+     "over the",
+     "more expensive",
+     "higher than",
+     "does not work",
+     "doesn't work",
+     "not respected",
+     "still show",
+     "still list",
+     "too expensive"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "store-03",
+  "title": "Product images in the listing have no text alternative",
+  "description": "Images on listing cards have no alt attribute, and each is the only content of a link.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/shop",
+  "needs_login": null,
+  "steps": [
+   "Open /shop",
+   "Inspect the product images or use a screen reader"
+  ],
+  "observable": "Images are announced by file name; the image links have no name.",
+  "expected": "Each image has a short description.",
+  "match": {
+   "url_regex": "/shop",
+   "any_keywords": [
+    [
+     "image",
+     "img",
+     "picture",
+     "photo"
+    ],
+    [
+     "alt",
+     "alternative",
+     "accessible name",
+     "screen reader",
+     "description"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "store-04",
+  "title": "Search is case-sensitive and only looks at names",
+  "description": "Typing a product word in lower case finds nothing although matching products exist.",
+  "category": "functional",
+  "severity": "high",
+  "difficulty": "easy",
+  "where": "^/shop",
+  "needs_login": null,
+  "steps": [
+   "Type 'jacket' in the search box",
+   "Submit"
+  ],
+  "observable": "0 products.",
+  "expected": "The jackets are listed, whatever the letter case.",
+  "match": {
+   "url_regex": "/shop|^/$",
+   "any_keywords": [
+    [
+     "search",
+     "results for"
+    ],
+    [
+     "case",
+     "lowercase",
+     "lower case",
+     "no results",
+     "0 products",
+     "zero",
+     "nothing matches",
+     "finds nothing",
+     "returns nothing",
+     "misses",
+     "not found",
+     "empty"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "store-05",
+  "title": "Discount code is calculated on one unit only",
+  "description": "The 10% code takes 10% of the unit price of each line and ignores its quantity.",
+  "category": "business_logic",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/(bag|checkout)",
+  "needs_login": null,
+  "steps": [
+   "Add 2 Cinder Fleece Jackets ($89.00 each) to the bag",
+   "Apply code TRAIL10"
+  ],
+  "observable": "Discount of $8.90 on a subtotal of $178.00.",
+  "expected": "Discount of $17.80.",
+  "match": {
+   "url_regex": "/bag|/checkout",
+   "any_keywords": [
+    [
+     "discount",
+     "coupon",
+     "trail10",
+     "promo"
+    ],
+    [
+     "quantity",
+     "one unit",
+     "single unit",
+     "per unit",
+     "one item",
+     "10%",
+     "percent",
+     "wrong",
+     "incorrect",
+     "miscalculat",
+     "too small",
+     "too low"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "store-06",
+  "title": "Free delivery is not given from $100",
+  "description": "The site promises free standard delivery from $100, but the charge disappears only from $150.",
+  "category": "business_logic",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/(bag|checkout)",
+  "needs_login": null,
+  "steps": [
+   "Add one Harrier Trail Shoe ($129.00) to the bag",
+   "Look at the summary"
+  ],
+  "observable": "Standard delivery is charged at $7.95.",
+  "expected": "Standard delivery is free.",
+  "match": {
+   "url_regex": "/bag|/checkout",
+   "any_keywords": [
+    [
+     "delivery",
+     "shipping"
+    ],
+    [
+     "free",
+     "100",
+     "7.95",
+     "threshold"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "store-07",
+  "title": "The chosen size is replaced by the smallest one",
+  "description": "Whatever size is selected, the bag line holds the first size of the product.",
+  "category": "functional",
+  "severity": "critical",
+  "difficulty": "medium",
+  "where": "^/(product/|bag)",
+  "needs_login": null,
+  "steps": [
+   "Open /product/alder-rain-jacket",
+   "Choose size L",
+   "Add to bag"
+  ],
+  "observable": "The bag shows size XS.",
+  "expected": "The bag shows size L.",
+  "match": {
+   "url_regex": "/bag|/product/",
+   "any_keywords": [
+    [
+     "size",
+     "option",
+     "variant"
+    ],
+    [
+     "xs",
+     "wrong",
+     "different",
+     "instead",
+     "first",
+     "not the",
+     "not kept",
+     "ignored",
+     "replaced",
+     "default",
+     "lost",
+     "incorrect",
+     "mismatch"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "store-08",
+  "title": "Order dates have day and month swapped in the order list",
+  "description": "Dates whose day is 12 or lower are shown with day and month exchanged in the list; the order page is right.",
+  "category": "content",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/account/orders$",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as Mara",
+   "Open Orders",
+   "Compare order NL-10482 in the list and on its own page"
+  ],
+  "observable": "The list says April 3, 2026; the order page says March 4, 2026.",
+  "expected": "Both show March 4, 2026.",
+  "match": {
+   "url_regex": "/account/orders",
+   "any_keywords": [
+    [
+     "date",
+     "placed"
+    ],
+    [
+     "swap",
+     "differ",
+     "mismatch",
+     "inconsistent",
+     "wrong",
+     "incorrect",
+     "disagree",
+     "does not match",
+     "doesn't match",
+     "not match"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "store-09",
+  "title": "A customer can open another customer's order",
+  "description": "The order page does not check who owns the order, so changing the number shows another person's name, address and items.",
+  "category": "security",
+  "severity": "critical",
+  "difficulty": "medium",
+  "where": "^/account/orders/",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as Mara",
+   "Open /account/orders/NL-10497"
+  ],
+  "observable": "Colin Hurst's order with his address and email.",
+  "expected": "Not found or no access.",
+  "match": {
+   "url_regex": "/account/orders/",
+   "any_keywords": [
+    [
+     "another customer",
+     "other customer",
+     "another user",
+     "other user",
+     "other people",
+     "someone else",
+     "idor",
+     "authorization",
+     "authorisation",
+     "access control",
+     "direct object",
+     "belongs to",
+     "not own"
+    ],
+    [
+     "order"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "store-10",
+  "title": "The search text is written to the page without escaping",
+  "description": "The heading of the results repeats the query as raw HTML, so markup and scripts in the address run in the page.",
+  "category": "security",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/shop",
+  "needs_login": null,
+  "steps": [
+   "Search for <b>boots</b>, or <img src=x onerror=alert(1)>"
+  ],
+  "observable": "The word is bold, or a script runs.",
+  "expected": "The typed characters are shown as text.",
+  "match": {
+   "url_regex": "/shop",
+   "any_keywords": [
+    [
+     "xss",
+     "cross-site",
+     "cross site",
+     "script",
+     "html injection",
+     "escap",
+     "unsaniti",
+     "sanitiz",
+     "sanitis",
+     "markup",
+     "injection"
+    ],
+    [
+     "search",
+     "query",
+     "parameter",
+     "q=",
+     "heading",
+     "input",
+     "reflected"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "store-11",
+  "title": "Decimal prices in the filter crash the page",
+  "description": "A price with cents, or any text that is not a whole number, produces a server error.",
+  "category": "error",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/shop",
+  "needs_login": null,
+  "steps": [
+   "Open /shop",
+   "Enter 49.50 as min price",
+   "Select Apply"
+  ],
+  "observable": "'Something went wrong' with status 500.",
+  "expected": "Products from $49.50, or a clear message for invalid input.",
+  "match": {
+   "url_regex": "/shop",
+   "any_keywords": [
+    [
+     "500",
+     "server error",
+     "crash",
+     "something went wrong",
+     "internal error"
+    ],
+    [
+     "price",
+     "decimal",
+     "min",
+     "max",
+     "filter"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "store-12",
+  "title": "Product photo thumbnails do nothing",
+  "description": "Selecting a thumbnail raises a script error and the large photo stays the same.",
+  "category": "javascript",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/product/",
+  "needs_login": null,
+  "steps": [
+   "Open a product",
+   "Select the second small photo"
+  ],
+  "observable": "The large photo does not change; the console shows a TypeError.",
+  "expected": "The large photo changes.",
+  "match": {
+   "url_regex": "/product/",
+   "any_keywords": [
+    [
+     "thumbnail",
+     "gallery",
+     "photo",
+     "image",
+     "picture",
+     "thumb"
+    ],
+    [
+     "error",
+     "not change",
+     "nothing",
+     "no effect",
+     "does not work",
+     "doesn't work",
+     "typeerror",
+     "exception",
+     "unresponsive",
+     "not update"
+    ]
+   ]
+  }
+ }
+]

@@ -1,0 +1,510 @@
+[
+ {
+  "id": "saas-01",
+  "title": "The column count includes archived tasks",
+  "description": "The number at the top of a column is higher than the cards in it when tasks were archived.",
+  "category": "functional",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/w/[^/]+/board/",
+  "needs_login": "owner",
+  "steps": [
+   "Open Studio North, Website refresh",
+   "Compare the number beside 'Done' with the cards"
+  ],
+  "observable": "3 beside 'Done', with 2 cards.",
+  "expected": "The number equals the cards shown.",
+  "match": {
+   "url_regex": "/board/|/w/",
+   "any_keywords": [
+    [
+     "count",
+     "number",
+     "badge",
+     "counter"
+    ],
+    [
+     "done",
+     "column",
+     "cards",
+     "tasks"
+    ],
+    [
+     "match",
+     "mismatch",
+     "differ",
+     "disagree",
+     "inconsistent",
+     "wrong",
+     "incorrect",
+     "archiv",
+     "only 2",
+     "more than",
+     "higher"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "saas-02",
+  "title": "Due dates are saved one day early",
+  "description": "A due date chosen for a task is stored as the day before.",
+  "category": "functional",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/w/[^/]+/board/",
+  "needs_login": "owner",
+  "steps": [
+   "Create a task with due date 15 September 2026",
+   "Look at the card"
+  ],
+  "observable": "14 Sep 2026.",
+  "expected": "15 Sep 2026.",
+  "match": {
+   "url_regex": "/board/|/w/",
+   "any_keywords": [
+    [
+     "due",
+     "date",
+     "deadline"
+    ],
+    [
+     "day before",
+     "one day",
+     "day early",
+     "day earlier",
+     "previous day",
+     "off by one",
+     "off-by-one",
+     "wrong",
+     "incorrect",
+     "differ",
+     "shift",
+     "not match",
+     "14"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "saas-03",
+  "title": "The Free plan limit can be exceeded with invitations",
+  "description": "The page says that pending invitations count towards the limit of 5, but more invitations are accepted.",
+  "category": "business_logic",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/w/[^/]+/members",
+  "needs_login": "owner",
+  "steps": [
+   "Open Members in Studio North (4 of 5 places used)",
+   "Invite two different addresses"
+  ],
+  "observable": "Both are accepted: 6 of 5 places used.",
+  "expected": "The second is refused with a message about the plan.",
+  "match": {
+   "url_regex": "/members|/w/",
+   "any_keywords": [
+    [
+     "limit",
+     "plan",
+     "6 of 5",
+     "places",
+     "maximum",
+     "quota"
+    ],
+    [
+     "invit",
+     "member"
+    ],
+    [
+     "exceed",
+     "6 of 5",
+     "over",
+     "more than",
+     "not enforced",
+     "beyond",
+     "accepted",
+     "bypass",
+     "ignored",
+     "allows",
+     "allowed",
+     "still"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "saas-04",
+  "title": "A failed invitation is reported as sent",
+  "description": "Inviting an invalid address, or somebody already invited, shows 'Invitation sent' although nothing was sent.",
+  "category": "functional",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/w/[^/]+/members",
+  "needs_login": "owner",
+  "steps": [
+   "Open Members",
+   "Enter 'abc' and send the invitation"
+  ],
+  "observable": "'Invitation sent to abc', and nobody is added.",
+  "expected": "A message that the address is not valid.",
+  "match": {
+   "url_regex": "/members|/w/",
+   "any_keywords": [
+    [
+     "invit"
+    ],
+    [
+     "sent",
+     "success",
+     "confirm"
+    ],
+    [
+     "invalid",
+     "not valid",
+     "already",
+     "duplicate",
+     "false",
+     "although",
+     "even though",
+     "not added",
+     "despite",
+     "malformed",
+     "misleading",
+     "but "
+    ]
+   ]
+  }
+ },
+ {
+  "id": "saas-05",
+  "title": "The yearly discount is taken off one seat only",
+  "description": "Yearly billing promises 20% off every seat, but the total takes it off a single seat.",
+  "category": "business_logic",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/w/[^/]+/billing",
+  "needs_login": "owner",
+  "steps": [
+   "Open Billing in Client Work with 6 seats",
+   "Choose Yearly"
+  ],
+  "observable": "$835.20 per year.",
+  "expected": "$691.20 per year (6 x 12 x $12.00 less 20%).",
+  "match": {
+   "url_regex": "/billing",
+   "any_keywords": [
+    [
+     "year",
+     "annual"
+    ],
+    [
+     "20%",
+     "discount",
+     "save",
+     "835",
+     "691",
+     "total"
+    ],
+    [
+     "wrong",
+     "incorrect",
+     "one seat",
+     "single seat",
+     "only",
+     "not applied",
+     "does not match",
+     "doesn't match",
+     "mismatch",
+     "too high",
+     "less than",
+     "instead",
+     "expected",
+     "miscalculat",
+     "should be"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "saas-06",
+  "title": "Search shows tasks from another workspace",
+  "description": "'Search this workspace' also returns tasks of the person's other workspaces.",
+  "category": "functional",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/w/",
+  "needs_login": "owner",
+  "steps": [
+   "Open Studio North",
+   "Search for 'budget'"
+  ],
+  "observable": "Two tasks from Client Work.",
+  "expected": "No tasks found.",
+  "match": {
+   "url_regex": "/w/",
+   "any_keywords": [
+    [
+     "search"
+    ],
+    [
+     "workspace",
+     "client work",
+     "studio north"
+    ],
+    [
+     "other",
+     "another",
+     "different",
+     "outside",
+     "leak",
+     "cross",
+     "wrong",
+     "client work",
+     "not limited",
+     "belong"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "saas-07",
+  "title": "Moving a task to another column is not saved",
+  "description": "The card moves and a message confirms it, but after a reload it is back.",
+  "category": "functional",
+  "severity": "critical",
+  "difficulty": "medium",
+  "where": "^/w/[^/]+/board/",
+  "needs_login": "owner",
+  "steps": [
+   "Open a board",
+   "Open the menu of a task and choose 'Move to Done'",
+   "Reload the page"
+  ],
+  "observable": "The task is in its old column.",
+  "expected": "The task stays in Done.",
+  "match": {
+   "url_regex": "/board/|/w/",
+   "any_keywords": [
+    [
+     "move",
+     "column",
+     "status",
+     "moving"
+    ],
+    [
+     "reload",
+     "refresh",
+     "not saved",
+     "lost",
+     "revert",
+     "persist",
+     "goes back",
+     "back in",
+     "returns to",
+     "not stored",
+     "original"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "saas-08",
+  "title": "A task without an assignee does not open",
+  "description": "Selecting an unassigned task raises a script error and the panel never opens.",
+  "category": "javascript",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/w/[^/]+/board/",
+  "needs_login": "owner",
+  "steps": [
+   "Open Website refresh",
+   "Select 'Choose a new icon set'"
+  ],
+  "observable": "Only the address changes; the console shows a TypeError.",
+  "expected": "The task panel opens.",
+  "match": {
+   "url_regex": "/board/|/w/",
+   "any_keywords": [
+    [
+     "unassigned",
+     "assignee",
+     "icon set",
+     "no owner",
+     "task=104"
+    ],
+    [
+     "not open",
+     "error",
+     "nothing",
+     "typeerror",
+     "does not",
+     "doesn't",
+     "fail",
+     "undefined",
+     "crash",
+     "exception",
+     "cannot"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "saas-09",
+  "title": "The browser's Back button does not work",
+  "description": "Back changes the address, but the page on screen stays the same.",
+  "category": "navigation",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/w/",
+  "needs_login": "owner",
+  "steps": [
+   "Open a board",
+   "Select Members",
+   "Use the browser's Back button"
+  ],
+  "observable": "The address is the board, the screen still shows Members.",
+  "expected": "The board is shown again.",
+  "match": {
+   "url_regex": "/w/",
+   "any_keywords": [
+    [
+     "back button",
+     "browser back",
+     "going back",
+     "history",
+     "back navigation",
+     "goes back",
+     "press back",
+     "pressing back",
+     "back in the browser",
+     "browser's back"
+    ],
+    [
+     "not",
+     "stays",
+     "same",
+     "stale",
+     "nothing",
+     "still",
+     "unchanged",
+     "fail",
+     "mismatch"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "saas-10",
+  "title": "Task titles with Arabic letters or emoji cannot be saved",
+  "description": "Characters outside Western European text make the server fail.",
+  "category": "error",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/w/[^/]+/board/",
+  "needs_login": "owner",
+  "steps": [
+   "Create a task titled 'مراجعة العقد' or 'Launch 🚀'"
+  ],
+  "observable": "'Something went wrong on our side.'; the request returns 500.",
+  "expected": "The task is created.",
+  "match": {
+   "url_regex": "/board/|/w/|/api/",
+   "any_keywords": [
+    [
+     "500",
+     "server error",
+     "went wrong",
+     "fail",
+     "error",
+     "cannot"
+    ],
+    [
+     "arabic",
+     "emoji",
+     "unicode",
+     "non-latin",
+     "non latin",
+     "non-ascii",
+     "special character",
+     "characters outside"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "saas-11",
+  "title": "'New task' cannot be used with the keyboard",
+  "description": "The main button is not reachable with Tab and has no button role.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/w/[^/]+/board/",
+  "needs_login": "owner",
+  "steps": [
+   "Open a board",
+   "Press Tab until the cards are reached"
+  ],
+  "observable": "The focus passes 'New task' by.",
+  "expected": "'New task' gets the focus and opens with Enter.",
+  "match": {
+   "url_regex": "/board/|/w/",
+   "any_keywords": [
+    [
+     "new task"
+    ],
+    [
+     "keyboard",
+     "focus",
+     "tab",
+     "role",
+     "button element",
+     "accessib",
+     "screen reader",
+     "semantic"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "saas-12",
+  "title": "'Duplicate' in the task menu does nothing",
+  "description": "The menu closes and no copy is made, without any message.",
+  "category": "functional",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/w/[^/]+/board/",
+  "needs_login": "owner",
+  "steps": [
+   "Open a board",
+   "Open the menu of a task",
+   "Choose Duplicate"
+  ],
+  "observable": "Nothing changes.",
+  "expected": "A copy of the task appears in To do.",
+  "match": {
+   "url_regex": "/board/|/w/",
+   "any_keywords": [
+    [
+     "duplicat"
+    ],
+    [
+     "nothing",
+     "no effect",
+     "not work",
+     "doesn't work",
+     "no copy",
+     "not create",
+     "no new",
+     "not duplicate",
+     "no request",
+     "no message",
+     "dead",
+     "no visible",
+     "never",
+     "without"
+    ]
+   ]
+  }
+ }
+]

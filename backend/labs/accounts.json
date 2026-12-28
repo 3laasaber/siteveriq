@@ -1,0 +1,44 @@
+{
+  "store": {
+    "product": "Northlane, an online shop for outdoor clothing and equipment.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "customer", "email": "mara@northlane.example", "password": "Trail-2026!"},
+      {"role": "customer", "email": "colin@northlane.example", "password": "Summit-2026!"}
+    ]
+  },
+  "lms": {
+    "product": "Manara, a learning platform with courses, quizzes and certificates, in Arabic and English.",
+    "start": "/", "sign_in": "/login",
+    "accounts": [
+      {"role": "student", "email": "sara@manara.example", "password": "Noor-2026!"},
+      {"role": "student", "email": "khalid@manara.example", "password": "Qalam-2026!"}
+    ]
+  },
+  "admin": {
+    "product": "Harborline, a back office where a wholesale supplier manages orders and staff.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "administrator", "email": "dana@harborline.example", "password": "Harbor-2026!"}
+    ]
+  },
+  "saas": {
+    "product": "Tideboard, a project and task application for small teams.",
+    "start": "/", "sign_in": "/login",
+    "accounts": [
+      {"role": "owner", "email": "imani@tideboard.example", "password": "Tide-2026!"},
+      {"role": "member", "email": "lucas@tideboard.example", "password": "Tide-2026!"}
+    ]
+  },
+  "roles": {
+    "product": "Meridian Records, a portal where an accounting firm's staff handle documents and customers see their statements.",
+    "start": "/", "sign_in": "/sign-in",
+    "accounts": [
+      {"role": "admin", "email": "ruth@meridian.example", "password": "Ledger-Admin-26"},
+      {"role": "manager", "email": "tomas@meridian.example", "password": "Ledger-Manager-26"},
+      {"role": "member", "email": "aisha@meridian.example", "password": "Ledger-Member-26"},
+      {"role": "customer", "email": "janet@oakfield.example", "password": "Oakfield-26"},
+      {"role": "customer", "email": "yousef@nakheel-trading.example", "password": "Nakheel-26"}
+    ]
+  }
+}
