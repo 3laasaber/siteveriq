@@ -42,6 +42,7 @@ from .auth import (
 from .budget import BudgetError, BudgetLimits
 from .config import Settings, load_settings
 from .db import TERMINAL, Database
+from .not_run import checks_not_run, not_run_list
 from .orchestrator import RunContext
 from .privacy_api import PrivacyDeps, register_privacy_routes
 from .prefs import DEFAULT_PREFS, PrefsError, validate_brand_accent, validate_prefs
@@ -67,6 +68,11 @@ OBJ_ID = RUN_ID
 SESSION_COOKIE = "sv_session"
 CSRF_HEADER, CSRF_VALUE = "x-requested-with", "siteveriq"
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
+# Requests that follow a running scan: what the pages poll, screenshots, long-lived streams, and stopping the scan.
+# They have their own, larger allowance, so watching a scan does not use up the normal one, nor the reverse.
+PROGRESS = re.compile(r"GET /api/(runs|overview|demo)"
+                      r"|GET /api/runs/[0-9a-f]{32}(/live|/artifacts/[^/]+|/compare/[0-9a-f]{32})?"
+                      r"|POST /api/runs/[0-9a-f]{32}/cancel")
 
 
 class TestAccount(BaseModel):
@@ -287,14 +293,14 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     throttle = LoginThrottle(max_failures=10)  # per email
     ip_throttle = LoginThrottle(max_failures=50)  # per client address (shared NATs need headroom)
     from .rate_limit import RateLimiter
-    api_limiter = RateLimiter(requests_per_minute=60, requests_per_hour=600)
+    api_limiter = RateLimiter(settings.api_rate_per_minute, settings.api_rate_per_hour)
+    progress_limiter = RateLimiter(settings.api_progress_per_minute, settings.api_progress_per_minute * 60)
     # Initialize Phase 4 modules
     from . import audit as audit_mod, scheduler as scheduler_mod
     audit_mod.init(db)
     scheduler_mod.init(db)
     app = FastAPI(title=f"{BRAND} API", version=__version__)
     app.state.settings, app.state.db, app.state.runner, app.state.throttle = settings, db, runner, (throttle, ip_throttle)
-    app.state.api_limiter = api_limiter
     # Verification checks are replaceable in tests (no real DNS in CI).
     app.state.check_dns, app.state.check_http = dom.check_dns, dom.check_http
 
@@ -333,7 +339,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         resp.headers.setdefault("Content-Security-Policy", "default-src 'none'; img-src 'self'; frame-ancestors 'none'")
         return resp
 
-    def current(request: Request) -> Principal:
+    def signed_in(request: Request) -> Principal:
         token = request.cookies.get(SESSION_COOKIE)
         s = db.session(token_hash(token)) if token and len(token) <= 128 else None
         if not s:
@@ -341,9 +347,20 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         return Principal(s["user_id"], s["org_id"], s["role"], s["email"], s["display_name"], s["org_name"],
                          s["email_verified_at"] is not None, token_hash(token))
 
+    def current(request: Request) -> Principal:
+        """The signed-in caller. Every signed-in route depends on this, so the rate limit is enforced here only."""
+        p = signed_in(request)
+        progress = PROGRESS.fullmatch(f"{request.method} {request.url.path}")
+        ok, info = (progress_limiter if progress else api_limiter).check(p.org_id)
+        if not ok:
+            raise HTTPException(429, f"Too many requests from your organization. Try again in {info['retry_after']} s.",
+                                headers={"Retry-After": str(info["retry_after"])})
+        request.state.rate_limit = info
+        return p
+
     def optional_current(request: Request) -> Principal | None:
         try:
-            return current(request)
+            return signed_in(request)
         except HTTPException:
             return None
 
@@ -823,6 +840,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             "findings": findings,
             "steps": steps,
             "events": db.events(run_id),
+            "checks_not_run": checks_not_run(db.events(run_id)),
             "artifacts": artifact_integrity(run_id, steps, findings),
             "notes": [
                 "Findings are derived deterministically from browser observations; each carries its evidence.",
@@ -837,7 +855,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         run = run_for(run_id, p)
         org = db.get_org(p.org_id) or {}
         steps, findings = db.steps(run_id), db.findings(run_id)
-        doc = render_report(run, findings, steps, artifact_integrity(run_id, steps, findings), org, lang)
+        doc = render_report(run, findings, steps, artifact_integrity(run_id, steps, findings), org, lang,
+                            checks_not_run(db.events(run_id)))
         return HTMLResponse(doc, headers={
             "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; "
                                        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
@@ -882,7 +901,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             lang=lang, artifact_base_url=f"/api/runs/{run['id']}/artifacts",
             artifact_dir=settings.data_dir / "artifacts" / run["id"] if embed else None,
             comparison=compare_runs(db.findings(old["id"]), findings, old, run) if old else None,
-            org=db.get_org(p.org_id), demo=settings.fixture_only)
+            org=db.get_org(p.org_id), demo=settings.fixture_only, not_run=checks_not_run(db.events(run["id"])))
 
     @app.get("/api/runs/{run_id}/report-pro.html")
     def report_professional(run_id: str, lang: Literal["en", "ar"] = "en", p: Principal = Depends(current)):
@@ -1112,9 +1131,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
 
     # ── Phase 4: Rate limit info ─────────────────────────────────
     @app.get("/api/rate-limit")
-    def rate_limit_info(p: Principal = Depends(current)):
-        ok, info = api_limiter.check(p.org_id)
-        return {"allowed": ok, **info}
+    def rate_limit_info(request: Request, p: Principal = Depends(current)):
+        return {"allowed": True, **request.state.rate_limit}
 
     return app
 
@@ -1123,6 +1141,7 @@ REPORT_TEXT = {
     "en": {"title": "Quality report", "target": "Target", "status": "Status", "started": "Created",
            "findings": "Findings", "none": "No findings recorded.", "steps": "Steps", "evidence": "Evidence",
            "why": "Why it matters", "fix": "How to fix it", "score": "Score", "where": "Where it is",
+           "not_run": "Checks that did not run",
            "score_note": "100 minus {high} points per high, {medium} per medium and {low} per low problem found in this run. "
                          "It sums up this run only and is not a certification.",
            "intact": "intact", "altered": "ALTERED", "missing": "missing", "generated": f"Generated by {BRAND}",
@@ -1131,6 +1150,7 @@ REPORT_TEXT = {
     "ar": {"title": "تقرير الجودة", "target": "الهدف", "status": "الحالة", "started": "أُنشئ",
            "findings": "النتائج", "none": "لم تُسجَّل أي نتائج.", "steps": "الخطوات", "evidence": "الدليل",
            "why": "لماذا يهم", "fix": "طريقة الإصلاح", "score": "الدرجة", "where": "مكان المشكلة",
+           "not_run": "فحوص لم تُجرَ",
            "score_note": "100 ناقص {high} نقطة لكل مشكلة عالية و{medium} لكل متوسطة و{low} لكل منخفضة في هذا الفحص. "
                          "تلخّص هذا الفحص فقط وليست شهادة اعتماد.",
            "intact": "سليم", "altered": "مُعدَّل", "missing": "مفقود", "generated": f"أُنشئ بواسطة {BRAND}",
@@ -1157,7 +1177,7 @@ def _spot_html(f: dict, t: dict, e) -> str:
 
 
 def render_report(run: dict, findings: list[dict], steps: list[dict], artifacts: list[dict], org: dict,
-                  lang: str) -> str:
+                  lang: str, not_run: list[dict] = ()) -> str:
     """Self-contained, printable HTML report. Every dynamic value is escaped; no scripts are emitted."""
     t = REPORT_TEXT[lang]
     e = lambda v: html.escape("" if v is None else str(v), quote=True)  # noqa: E731
@@ -1221,6 +1241,7 @@ footer{{margin-top:32px;border-top:1px solid #d6dfd5;padding-top:12px}}
 {score_row}<dt>{e(t["status"])}</dt><dd>{e(run["status"])}</dd><dt>{e(t["started"])}</dt><dd dir="ltr">{e(when)}</dd></dl>
 <h2>{e(t["findings"])} ({len(findings)})</h2>
 {"<ul>" + "".join(rows) + "</ul>" if rows else f"<p>{e(t['none'])}</p>"}
+{f'<h2>{e(t["not_run"])}</h2>{not_run_list(not_run, lang)}' if not_run else ""}
 <h2>{e(t["steps"])} ({len(steps)})</h2>
 <table><thead><tr><th>#</th><th>URL</th><th>HTTP</th><th></th><th>{e(t["evidence"])}</th></tr></thead>
 <tbody>{"".join(step_rows)}</tbody></table>

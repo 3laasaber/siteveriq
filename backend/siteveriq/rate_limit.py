@@ -1,8 +1,10 @@
 """Per-org API rate limiting with sliding window counters."""
 from __future__ import annotations
 
-import time
+import math
 import threading
+import time
+from bisect import bisect_right
 
 
 class RateLimiter:
@@ -15,22 +17,21 @@ class RateLimiter:
         self._lock = threading.Lock()
 
     def check(self, key: str) -> tuple[bool, dict]:
-        now = time.time()
+        now = time.monotonic()
         with self._lock:
             timestamps = self._windows.setdefault(key, [])
             # Prune older than 1 hour
-            cutoff = now - 3600
-            timestamps[:] = [t for t in timestamps if t > cutoff]
+            del timestamps[:bisect_right(timestamps, now - 3600)]
 
-            minute_count = sum(1 for t in timestamps if t > now - 60)
             hour_count = len(timestamps)
+            minute_count = hour_count - bisect_right(timestamps, now - 60)
 
             if minute_count >= self.rpm:
                 retry_after = 60 - (now - timestamps[-self.rpm])
-                return False, {"retry_after": max(1, int(retry_after)), "limit": "per_minute"}
+                return False, {"retry_after": max(1, math.ceil(retry_after)), "limit": "per_minute"}
             if hour_count >= self.rph:
                 retry_after = 3600 - (now - timestamps[-self.rph])
-                return False, {"retry_after": max(1, int(retry_after)), "limit": "per_hour"}
+                return False, {"retry_after": max(1, math.ceil(retry_after)), "limit": "per_hour"}
 
             timestamps.append(now)
             return True, {"remaining_minute": self.rpm - minute_count - 1,

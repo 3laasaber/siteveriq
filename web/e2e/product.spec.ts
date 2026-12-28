@@ -127,3 +127,36 @@ test("demo controls are absent outside demo mode", async ({ page }) => {
   await expect(page.getByText("Demo mode is off on this installation.")).toBeVisible();
   await expect(page.getByTestId("demo-banner")).toHaveCount(0);
 });
+
+test("a vulnerability lookup that failed is shown as failed, in both languages", async ({ page }) => {
+  const run = await completedFixtureRun(page.request);
+  const tech = (name: string, version: string, status: string) => ({ name, version, ecosystem: "Bitnami", source: `${name}/${version}`, status });
+  // The lookup itself needs the internet: only its answer is replaced here (backend: test_vuln_tracker.py).
+  let calls = 0;
+  await page.route("**/vulnerabilities", (route) => {
+    calls += 1;
+    if (calls === 1) return route.fulfill({ status: 503, json: { detail: "down" } });
+    return route.fulfill({ json: {
+      technologies: [tech("nginx", "1.18.0", calls === 2 ? "failed" : "checked"), tech("php", "8.1.2", "checked")],
+      vulnerabilities: [], failed_count: calls === 2 ? 1 : 0, total_vulns: 0, high_count: 0, medium_count: 0, low_count: 0,
+    } });
+  });
+  await page.goto(`/runs/${run}`);
+  const box = page.getByTestId("vuln-section");
+  await box.getByRole("button", { name: "Dependency Vulnerability Check" }).click();
+  await expect(box.getByRole("alert")).toContainText("could not be completed");
+  expect(calls).toBe(1); // one failure is not retried in a loop
+  await box.getByRole("button", { name: "Try again" }).click();
+  await expect(box.locator('li[data-status="failed"]')).toHaveText("nginx 1.18.0: lookup failed");
+  await expect(box.locator('li[data-status="checked"]')).toHaveText("php 8.1.2: nothing found");
+  await expect(box).not.toContainText("No known vulnerabilities found");
+  await axe(page);
+  await box.getByRole("button", { name: "Try again" }).click();
+  await expect(box).toContainText("No known vulnerabilities found");
+
+  calls = 1;
+  await setPrefs(page, { lang: "ar" });
+  await page.reload();
+  await page.getByTestId("vuln-section").getByRole("button").first().click();
+  await expect(page.getByTestId("vuln-failed")).toContainText("لم يرد OSV.dev");
+});

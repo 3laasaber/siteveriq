@@ -48,6 +48,10 @@ export default defineConfig({
         SITEVERIQ_TRIAL_RUNS: "200",
         // Lets the monitoring spec run consecutive manual checks (production default: 60 s).
         SITEVERIQ_MONITOR_COOLDOWN_S: "1",
+        // The whole suite acts as one organization, much faster than people do (production default: 60 / 600).
+        SITEVERIQ_API_RATE_PER_MINUTE: "100000",
+        SITEVERIQ_API_RATE_PER_HOUR: "100000",
+        SITEVERIQ_API_PROGRESS_PER_MINUTE: "100000",
       },
     },
     {

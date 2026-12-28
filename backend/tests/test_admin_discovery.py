@@ -14,15 +14,14 @@ class TestAdminDiscovery:
         assert "manager/html" in paths
         assert "console" in paths
 
-    def test_admin_panel_detected(self):
+    def test_admin_page_is_a_note_and_not_an_exposed_file(self):
         accessible = [
             {"path": "admin", "status": 200, "content_type": "text/html"},
-            {"path": "wp-admin", "status": 302, "content_type": "text/html"},
+            {"path": "wp-admin", "status": 200, "content_type": "text/html"},
         ]
-        findings = analyze_exposed_paths(accessible)
-        assert len(findings) == 2
-        assert all(f["kind"] == "sensitive_path_exposed" for f in findings)
-        assert all(f["severity"] == "high" for f in findings)
+        (f,) = analyze_exposed_paths(accessible)
+        assert f["kind"] == "admin_page_reachable" and f["severity"] == "info"
+        assert f["evidence"]["paths"] == "/admin, /wp-admin"
 
     def test_admin_404_not_flagged(self):
         accessible = [
