@@ -109,11 +109,13 @@ export function Player({ run, moment }: { run: RunDetail; moment: Moment | null 
   useEffect(() => {
     if (!times.length) return;
     const i = pos.current.index;
-    const keep = scale.current.length === times.length && i >= 0 ? times[i] : 0;
+    // Chromium's first picture is the empty tab: open on the second one, the site itself.
+    const first = rec!.events.flatMap((e, j) => (e.picture ? [j] : [])).slice(0, 2).pop() ?? 0;
+    const keep = times[scale.current.length === times.length && i >= 0 ? i : first];
     scale.current = times;
     Object.assign(pos.current, { index: -1, state: EMPTY });
     seek(keep, true);
-  }, [times, seek]);
+  }, [rec, times, seek]);
 
   useEffect(() => {
     if (!playing) return;
