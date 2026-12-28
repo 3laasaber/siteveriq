@@ -511,7 +511,8 @@ class AgentRun(RunContext):
         key = self.page_key(out.after)
         new = 0
         if f"{self.role}|{key}" not in self.sensed or sig.get("page_errors") or sig.get("bad_responses") or (sig.get("main_status") or 0) >= 400:
-            new = self.sense(out.after, idx)
+            # A refused form often answers 4xx, which is right and no dead end.
+            new = self.sense(out.after, idx, submitted=t["type"] in ("form", "bad", "markup"))
         self.map_page(out.after, t["place"], label=t["el"]["name"])
         self.discover(t, out)
         self.log_step(idx, t["type"], t["label"], t["expect"] or ("chosen by the AI" if t["by"] == "ai" else "coverage: not picked by the AI, run because time was left"),
@@ -684,6 +685,8 @@ class AgentRun(RunContext):
             return None
         lo, hi = find(t["lo"], before) if t["lo"] else None, find(t["hi"], before) if t["hi"] else None
         low, high = str(int(prices[len(prices) // 3])), str(int(prices[2 * len(prices) // 3]) + 1)
+        if t.get("cents"):  # a price that is not a whole number
+            low, high = f"{low}.50", f"{int(high) - 1}.50"
         for f, v in ((lo, low), (hi, high)):
             if f:
                 self.put(f, v)
@@ -694,25 +697,19 @@ class AgentRun(RunContext):
         suspects = oracles.check_range(*bounds, after)
         if suspects:
             return Outcome(before, after, act, suspects)
-        # The same range together with another condition, then with a price that is not a whole number.
-        for extra in ("both", "decimal"):
-            page, _ = self.go(t["place"])
-            lo, hi = find(t["lo"], page) if t["lo"] else None, find(t["hi"], page) if t["hi"] else None
-            other = next((e for e in page["elements"] if e["role"] == "select" and e["group"] == (hi or lo or {"group": -1})["group"] and not SORT.search(words(e))), None)
-            pick = self._choose(other, "") if other and extra == "both" else None
-            if not (lo or hi) or (extra == "both" and not pick):
-                continue
-            if pick:
-                self.put(other, pick["value"])
+        # The same range together with another condition.
+        page = self.go(t["place"])[0] if not t.get("cents") else {"elements": []}
+        lo, hi = find(t["lo"], page) if t["lo"] else None, find(t["hi"], page) if t["hi"] else None
+        other = next((e for e in page["elements"] if e["role"] == "select" and e["group"] == (hi or lo or {"group": -1})["group"] and not SORT.search(words(e))), None)
+        pick = self._choose(other, "") if other else None
+        if pick and (lo or hi):
+            self.put(other, pick["value"])
             for f, v in ((lo, low), (hi, high)):
                 if f:
-                    self.put(f, v if extra == "both" else f"{int(v) - 1}.50" if f is hi else f"{v}.50")
+                    self.put(f, v)
             act2 = self._enter(hi or lo, page)
             got = self.look()
-            if extra == "decimal":
-                if (got["signals"].get("main_status") or 200) >= 500 or not main_list(got):
-                    return Outcome(page, got, act2, [], ["A price with cents was entered in the filter."])
-            elif s := oracles.check_range(*bounds, got):
+            if s := oracles.check_range(*bounds, got):
                 s[0]["params"]["filter"] += f" + {pick['text']}"
                 return Outcome(page, got, act2, s)
         return Outcome(before, after, act, [], ["Every listed price is inside the range."])
@@ -948,18 +945,20 @@ class AgentRun(RunContext):
             evidence["spot"] = {"shot": obs["screenshot"], "sha256": obs.get("screenshot_sha256"), **{k: round(min(max(v, 0), 1), 4) for k, v in el["box"].items()}}
         f = checks._finding(s["kind"], s["severity"], s["kind"], s["params"], obs["url"], idx, evidence, self.template(obs["url"]),
                             *[fold(str(s["params"].get(k, ""))) for k in ("field", "control", "filter", "order", "label", "title", "path")])
+        if s["kind"] == "agent_filter_wrong" and t["type"] == "range":  # the same filter with other prices, or beside another condition
+            f["fingerprint"] = checks.fingerprint(s["kind"], "range", urlsplit(obs["url"]).path)
         self.record_findings([f])
         if n := self.nodes.get(self.page_key(obs)):
             n["problems"] += 1
 
     # ---------- fixed checks on every new page ----------
-    def sense(self, obs: dict, idx: int) -> int:
+    def sense(self, obs: dict, idx: int, submitted: bool = False) -> int:
         """The checks of the other engines (errors, access, security settings, speed) on a page the agent reached."""
         self.sensed.add(f"{self.role}|{self.page_key(obs)}")
         res = self.call({"cmd": "observe_full"})
         full = res.get("observation") or {}
         self.last_obs = full
-        found, self.passed = checks.analyze_page(full, idx, is_form_submit=False)
+        found, self.passed = checks.analyze_page(full, idx, is_form_submit=submitted and (obs["signals"].get("main_status") or 0) < 500)
         if full and "observe_error" not in full:
             audited, speed = self.audit_page(full, idx)
             found += audited + self.audit_security(full, idx) + self.audit_performance(full, idx)
@@ -970,6 +969,8 @@ class AgentRun(RunContext):
         for f in found:
             f["evidence"].setdefault("proof", "measured")
         n = self.record_findings(found)
+        if not 400 <= (status := obs["signals"].get("main_status") or 200) < 500:  # opened already: no need to ask again
+            self.checked_links.setdefault(normalize_url(obs["url"]), status)
         self.absorb_links(full)
         if not self.role:
             self.check_new_links()

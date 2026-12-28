@@ -122,6 +122,7 @@ def test_free_delivery_promise_is_compared_with_the_cart():
     assert [str(k[0]) for k in known] == ["100"]
     assert kinds(o.check_promise(page(text="Subtotal $120.00\nDelivery $6.00\nTotal $126.00"), known)) == ["agent_promise_broken"]
     assert o.check_promise(page(text="Subtotal $90.00\nDelivery $6.00\nTotal $96.00"), known) == []
+    assert o.check_promise(page(text="Subtotal $120.00\nExpress delivery $15.00\nTotal $135.00"), known) == []
     assert o.promises(page(text="التوصيل المجاني للطلبات فوق 500 جنيه"))[0][0] == 500
 
 

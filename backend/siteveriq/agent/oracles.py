@@ -229,6 +229,8 @@ def check_promise(obs: dict, known: list[tuple[Decimal, str]]) -> list[dict]:
     rows = amounts(obs)
     sub = [r for r in rows if SUB.search(r[0])]
     ship = [r for r in rows if re.search(r"shipping|delivery|الشحن|التوصيل", r[0], re.I) and not TOTAL.search(r[0]) and r[1] > 0]
+    fast = re.compile(r"express|next.day|same.day|priority|fast|courier|سريع|مستعجل|نفس اليوم", re.I)
+    known = [k for k in known if not ship or bool(fast.search(ship[0][0])) == bool(fast.search(k[1]))]  # free standard delivery says nothing about express
     if len(sub) != 1 or len(ship) != 1:
         return []
     for least, words in known:

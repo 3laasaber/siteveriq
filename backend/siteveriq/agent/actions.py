@@ -107,6 +107,7 @@ def options(obs: dict, target: Target, lab: bool) -> list[dict]:
         lo, hi = next((e for e in money if LOW.search(words(e))), None), next((e for e in money if HIGH.search(words(e))), None)
         if lo or hi:
             add("range", lo or hi, "filter the list by a price range", lo=lo, hi=hi)
+            add("range", lo or hi, "filter the list by prices with cents", lo=lo, hi=hi, cents=True)
             used |= {e["selector"] for e in (lo, hi) if e}
     if lst and lst["kind"] == "table":
         clean = lambda h: fold(re.sub(r"[▲▼↑↓⇅↕]", "", h))  # noqa: E731
