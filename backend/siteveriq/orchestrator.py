@@ -18,6 +18,8 @@ from . import checks, checks_audit, performance_checks, security_checks
 from .budget import BudgetLimits, BudgetMeter
 from .config import Settings
 from .db import Database
+from .live import LiveRun, PauseTooLong
+from .messages import localized
 from .planner import AnthropicPlanner, HeuristicPlanner, PlanState, build_candidates
 from .scope import Target, looks_destructive, normalize_url, same_origin
 from .worker_client import WorkerError, WorkerProcess, WorkerTimeout
@@ -64,6 +66,8 @@ class RunContext:
         self.tls_checked_hosts: set[str] = set()  # hostnames where TLS was analyzed
         self.performance_audited: set[str] = set()  # paths whose performance was checked
         self.worker: WorkerProcess | None = None
+        self.live = LiveRun(run_id, self.artifact_dir, settings.max_pause_s)
+        self.person_used_browser = False  # set when someone took over: the page may not be what was last seen
 
     # helpers
     def event(self, level: str, message: str, **data) -> None:
@@ -86,6 +90,20 @@ class RunContext:
         if self.revoked_reason is not None:
             raise Revoked(self.revoked_reason)
 
+    def checkpoint(self) -> None:
+        """Between actions: stop, or wait while the run is paused or a person controls the browser."""
+        self.check_cancel()
+        if self.live.held():
+            held, used = self.live.hold(self._person_input, self.check_cancel)
+            self.meter.held_s += held
+            self.person_used_browser |= used
+            self.event("info", "Scan continued after a pause.", seconds=round(held, 1), person_used_browser=used)
+
+    def _person_input(self, e: dict) -> None:
+        assert self.worker
+        if e["kind"] != "tick":  # an idle worker keeps painting by itself
+            self.worker.call({"cmd": "user_input", **e}, 15.0)
+
     def remaining(self, cap: float) -> float:
         return max(0.5, min(cap, self.meter.remaining_seconds))
 
@@ -98,6 +116,9 @@ class RunContext:
         for f in items:
             if self.db.upsert_finding(self.run_id, checks.with_fingerprint(f)):
                 new += 1
+                self.live.publish("finding", fingerprint=f["fingerprint"], severity=f["severity"], kind=f["kind"],
+                                  text=localized(f) or {"en": {"title": f["title"], "detail": f["detail"]}},
+                                  step=f.get("step_idx"))
         return new
 
     def absorb_links(self, obs: dict) -> None:
@@ -317,15 +338,15 @@ class RunContext:
         stop_reason, status, error = "no_more_actions", "completed", None
         worker_started = None
         try:
-            planner = HeuristicPlanner()
-            if self.planner_name == "ai":
-                planner = AnthropicPlanner(self.settings.ai, self.meter, client=self.ai_client)
+            self.prepare()
             self.check_cancel()
             self.worker = WorkerProcess(self.settings.worker_memory_mb)
+            self.worker.on_event = self.live.worker_event
             worker_started = time.monotonic()
             self.event("info", "Isolated browser worker started", pid=self.worker.pid,
                        host_resolver_rules=self.target.host_resolver_rules())
             init = self.call({"cmd": "init", "config": {
+                **self.worker_config(),
                 "origin": self.target.origin,
                 "host_resolver_rules": self.target.host_resolver_rules(),
                 "artifact_dir": str(self.artifact_dir),
@@ -334,44 +355,11 @@ class RunContext:
             if not init.get("ok"):
                 raise WorkerError(f"worker init failed: {init.get('error')}")
 
-            action = {"type": "goto", "url": self.target.url}
-            decision_meta = {"planner": "seed", "rationale": "Open the target URL.", "candidate_id": f"visit:{self.target.url}",
-                             "kind": "visit"}
-            while True:
-                self.check_cancel()
-                reason = self.meter.exhausted_reason()
-                if reason:
-                    stop_reason = reason
-                    break
-                self.execute_step(action, decision_meta)
-                self.save_usage()
-                self.check_cancel()
-                if self.meter.exhausted_reason():
-                    stop_reason = self.meter.exhausted_reason()
-                    break
-                # Plan the next step from what was actually observed.
-                last_obs = self.last_obs or {}
-                cands = build_candidates(last_obs, self.target, self.state, self.candidate_links())
-                context = {
-                    "page": {"url": last_obs.get("url"), "title": last_obs.get("title"),
-                             "headings": [h["text"] for h in last_obs.get("headings", [])][:10]},
-                    "recent_steps": self.recent,
-                }
-                decision = planner.choose(cands, context)
-                for k, v in decision.usage.items():
-                    if k in self.usage and isinstance(v, (int, float)):
-                        self.usage[k] = (self.usage[k] or 0) + v
-                if decision.planner != "ai" and self.planner_name == "ai":
-                    self.usage["ai_fallbacks"] += 1
-                if decision.candidate is None:
-                    stop_reason = "planner_stop" if decision.planner == "ai" else "no_more_actions"
-                    self.event("info", decision.rationale)
-                    break
-                c = decision.candidate
-                self.state.done.add(c.id)
-                action = c.action
-                decision_meta = {"planner": decision.planner, "rationale": decision.rationale,
-                                 "candidate_id": c.id, "kind": c.kind}
+            self.call({"cmd": "live_start"})
+            stop_reason = self.drive()
+        except PauseTooLong:
+            status, stop_reason = "cancelled", "paused_too_long"
+            self.event("warning", "Run stopped: it was paused for too long.")
         except Cancelled:
             status, stop_reason = "cancelled", "cancelled"
             self.event("warning", "Run cancelled by user; worker terminated.")
@@ -406,7 +394,54 @@ class RunContext:
             self.usage["skipped"] = self.state.skipped[:50]
             self.save_usage()
             db.update_run(self.run_id, status=status, stop_reason=stop_reason, error=error, finished_at=time.time())
+            self.live.finish(status)
             self.event("info", f"Run finished: {status} ({stop_reason})")
+
+    def prepare(self) -> None:
+        """Set up the planner before a browser is started, so that a missing key fails early."""
+        self.planner = HeuristicPlanner()
+        if self.planner_name == "ai":
+            self.planner = AnthropicPlanner(self.settings.ai, self.meter, client=self.ai_client)
+
+    def worker_config(self) -> dict:
+        return {}
+
+    def drive(self) -> str:
+        """The step loop. Returns why it stopped."""
+        action = {"type": "goto", "url": self.target.url}
+        meta = {"planner": "seed", "rationale": "Open the target URL.", "candidate_id": f"visit:{self.target.url}", "kind": "visit"}
+        while True:
+            self.checkpoint()
+            if reason := self.meter.exhausted_reason():
+                return reason
+            self.live.publish("action", step=self.meter.steps + 1, phase="start", kind=meta["kind"],
+                              label=action.get("url") or meta["candidate_id"], reason=meta["rationale"])
+            self.execute_step(action, meta)
+            self.save_usage()
+            self.checkpoint()
+            if reason := self.meter.exhausted_reason():
+                return reason
+            # Plan the next step from what was actually observed.
+            last_obs = self.last_obs or {}
+            cands = build_candidates(last_obs, self.target, self.state, self.candidate_links())
+            context = {
+                "page": {"url": last_obs.get("url"), "title": last_obs.get("title"),
+                         "headings": [h["text"] for h in last_obs.get("headings", [])][:10]},
+                "recent_steps": self.recent,
+            }
+            decision = self.planner.choose(cands, context)
+            for k, v in decision.usage.items():
+                if k in self.usage and isinstance(v, (int, float)):
+                    self.usage[k] = (self.usage[k] or 0) + v
+            if decision.planner != "ai" and self.planner_name == "ai":
+                self.usage["ai_fallbacks"] += 1
+            if decision.candidate is None:
+                self.event("info", decision.rationale)
+                return "planner_stop" if decision.planner == "ai" else "no_more_actions"
+            c = decision.candidate
+            self.state.done.add(c.id)
+            action = c.action
+            meta = {"planner": decision.planner, "rationale": decision.rationale, "candidate_id": c.id, "kind": c.kind}
 
     last_obs: dict | None = None
     last_action_url: str | None = None

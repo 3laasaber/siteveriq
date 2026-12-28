@@ -18,7 +18,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import queue
 import sys
+import threading
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -26,6 +28,8 @@ from urllib.parse import urlsplit
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
+
+from siteveriq.worker.agent_ops import AgentOps
 
 OBSERVE_JS = (Path(__file__).parent / "observe.js").read_text(encoding="utf-8")
 AUDIT_JS = (Path(__file__).parent / "audit.js").read_text(encoding="utf-8")
@@ -59,6 +63,7 @@ LOCATE_JS = """(targets) => {
   });
 }"""
 
+AGENT_COMMANDS = {"live_start", "new_session", "use_session", "agent_observe", "act", "fetch_as_user", "has", "user_input"}
 CHROMIUM_ARGS = [
     "--disable-background-networking",
     "--disable-component-update",
@@ -79,7 +84,7 @@ def _origin_tuple(url: str) -> tuple[str, str, int]:
     return scheme, (p.hostname or "").lower().rstrip("."), port
 
 
-class Worker:
+class Worker(AgentOps):
     def __init__(self, cfg: dict):
         self.cfg = cfg
         self.origin = _origin_tuple(cfg["origin"])
@@ -93,6 +98,10 @@ class Worker:
         self.pw = sync_playwright().start()
         args = CHROMIUM_ARGS + [f"--host-resolver-rules={cfg['host_resolver_rules']}"]
         self.browser = self.pw.chromium.launch(headless=True, args=args)
+        self._open_context()
+
+    def _open_context(self) -> None:
+        cfg = self.cfg
         self.context = self.browser.new_context(
             viewport={"width": int(cfg.get("viewport_w", 1280)), "height": int(cfg.get("viewport_h", 800))},
             service_workers="block",
@@ -110,8 +119,8 @@ class Worker:
         self.page.on("pageerror", lambda err: self.signals["page_errors"].append(str(err)[:500]))
         self.page.on("response", self._on_response)
         self.page.on("requestfailed", self._on_failed)
-        self.page.on("dialog", lambda d: d.dismiss())
-        self.page.on("popup", lambda p: p.close())
+        self.page.on("dialog", self._on_dialog)
+        self.page.on("popup", self._on_popup)
 
     # signals
     def _reset_signals(self) -> None:
@@ -122,14 +131,35 @@ class Worker:
             "failed_requests": [],
             "blocked_requests": [],
             "main_status": None,
+            "requests": [],
+            "dialogs": [],
         }
+
+    def _on_dialog(self, d) -> None:
+        self.signals["dialogs"].append({"type": d.type, "message": d.message[:300]})
+        d.dismiss()  # "cancel" for a confirmation: nothing is deleted by accident
+
+    def _on_popup(self, popup) -> None:
+        """One tab only. The agent follows a link that opens a new tab in the tab it is using."""
+        url = popup.url
+        popup.close()
+        if self.cfg.get("agent") and self._in_scope(url):
+            try:
+                self.page.goto(url, wait_until="commit", timeout=5000)
+            except PlaywrightError:
+                pass
 
     def _in_scope(self, url: str) -> bool:
         return _origin_tuple(url) == self.origin
 
     def _route(self, route) -> None:
         url = route.request.url
-        if self._in_scope(url):
+        if self._in_scope(url) and self.cfg.get("read_only") and route.request.method not in ("GET", "HEAD", "OPTIONS"):
+            # Enforced here, whatever a model or a script asks for: a live site is only looked at.
+            self.signals["blocked_requests"].append({"url": url[:500], "resource_type": route.request.resource_type,
+                                                     "layer": "read_only", "method": route.request.method})
+            route.abort("blockedbyclient")
+        elif self._in_scope(url):
             route.continue_()
         else:
             if len(self.signals["blocked_requests"]) < 100:
@@ -155,6 +185,9 @@ class Worker:
 
     def _on_response(self, resp) -> None:
         req = resp.request
+        if req.resource_type in ("document", "xhr", "fetch") and len(self.signals["requests"]) < 40:
+            self.signals["requests"].append({"method": req.method, "url": resp.url[:500], "status": resp.status,
+                                             "type": req.resource_type})
         if req.is_navigation_request() and req.frame == self.page.main_frame:
             self.signals["main_status"] = resp.status
             try:
@@ -460,7 +493,24 @@ def main() -> int:
 
     worker: Worker | None = None
     started = time.monotonic()
-    for line in sys.stdin:
+    AgentOps.emit = staticmethod(send)
+    # Commands arrive on their own thread, so that the browser keeps painting between them (live view).
+    inbox: queue.Queue = queue.Queue()
+
+    def read() -> None:
+        for line in sys.stdin:
+            inbox.put(line)
+        inbox.put(None)
+
+    threading.Thread(target=read, daemon=True).start()
+    while True:
+        try:
+            line = inbox.get(timeout=None if worker is None or not getattr(worker, "live", False) else 0.005)
+        except queue.Empty:
+            worker.pump()
+            continue
+        if line is None:
+            break
         try:
             msg = json.loads(line)
         except json.JSONDecodeError:
@@ -495,6 +545,8 @@ def main() -> int:
                 send(worker.performance_scan())
             elif cmd == "locate":
                 send(worker.locate(msg.get("targets", [])[:60], msg.get("shot")))
+            elif cmd in AGENT_COMMANDS:
+                send(getattr(worker, cmd)(**{k: v for k, v in msg.items() if k != "cmd"}))
             elif cmd == "close":
                 worker.close()
                 worker = None

@@ -13,7 +13,7 @@ import threading
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from datetime import datetime, timezone
 from typing import Literal
@@ -44,7 +44,7 @@ from .orchestrator import RunContext
 from .privacy_api import PrivacyDeps, register_privacy_routes
 from .prefs import DEFAULT_PREFS, PrefsError, validate_brand_accent, validate_prefs
 from . import domains as dom
-from . import images, solutions
+from . import images, live, solutions
 from .comparison import engine_scores
 from .accounts_api import Deps, register_account_routes
 from .billing import CostRates
@@ -128,6 +128,7 @@ class Principal:
     display_name: str
     org_name: str
     email_verified: bool = True
+    session_hash: str = field(default="", repr=False)
 
     @property
     def is_admin(self) -> bool:
@@ -325,7 +326,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         if not s:
             raise HTTPException(401, "Sign in required.")
         return Principal(s["user_id"], s["org_id"], s["role"], s["email"], s["display_name"], s["org_name"],
-                         s["email_verified_at"] is not None)
+                         s["email_verified_at"] is not None, token_hash(token))
 
     def optional_current(request: Request) -> Principal | None:
         try:
@@ -738,7 +739,10 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         findings = db.findings(run_id)
         for f in findings:
             f["code"] = solutions.for_kind(f["kind"])
-        return {**run, "engine_scores": engine_scores(findings), "steps": db.steps(run_id), "findings": findings, "events": db.events(run_id),
+        ctx = runner.active.get(run_id)
+        return {**run, "live": {"state": ctx.live.state} if ctx else None,
+                "recording": ctx is None and (settings.data_dir / "artifacts" / run_id / live.RECORDING).is_file(),
+                "engine_scores": engine_scores(findings), "steps": db.steps(run_id), "findings": findings, "events": db.events(run_id),
                 "score": run_score(run, (f["severity"] for f in findings)), "score_points": POINTS}
 
     @app.post("/api/runs/{run_id}/cancel")
@@ -748,6 +752,12 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             raise HTTPException(409, f"Run already {run['status']}.")
         runner.cancel(run_id)
         return db.get_run_for_org(run_id, p.org_id)
+
+    def session_ok(p: Principal) -> bool:
+        s = db.session(p.session_hash)
+        return bool(s) and s["org_id"] == p.org_id
+
+    live.register(app, current=current, run_for=run_for, runner=runner, data_dir=settings.data_dir, session_ok=session_ok)
 
     def artifact_integrity(run_id: str, steps: list[dict], findings: list[dict]) -> list[dict]:
         recorded = {s["screenshot"]: s["screenshot_sha256"] for s in steps if s.get("screenshot")}

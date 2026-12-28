@@ -52,6 +52,7 @@ class BudgetMeter:
     steps: int = 0
     ai_spent_usd: float = 0.0
     ai_reserved_usd: float = 0.0
+    held_s: float = 0.0  # time paused or controlled by a person: it does not use up the scan's time
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def start(self) -> None:
@@ -59,7 +60,7 @@ class BudgetMeter:
 
     @property
     def elapsed(self) -> float:
-        return self.clock() - self.started_at
+        return self.clock() - self.started_at - self.held_s
 
     @property
     def remaining_seconds(self) -> float:

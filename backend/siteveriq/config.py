@@ -132,6 +132,7 @@ class Settings:
     max_queued_runs: int
     max_links_checked: int
     command_timeout_s: float
+    max_pause_s: float
     worker_memory_mb: int
     cors_origins: list[str]
     allow_signup: bool
@@ -192,6 +193,7 @@ def load_settings() -> Settings:
         max_queued_runs=_int("SITEVERIQ_MAX_QUEUED_RUNS", 10),
         max_links_checked=_int("SITEVERIQ_MAX_LINKS_CHECKED", 60),
         command_timeout_s=_float("SITEVERIQ_COMMAND_TIMEOUT_S", 30.0),
+        max_pause_s=_float("SITEVERIQ_MAX_PAUSE_S", 900.0),
         worker_memory_mb=_int("SITEVERIQ_WORKER_MEMORY_MB", 0),
         cors_origins=_list("SITEVERIQ_CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"),
         allow_signup=os.environ.get("SITEVERIQ_ALLOW_SIGNUP", "true").strip().lower() in ("1", "true", "yes"),

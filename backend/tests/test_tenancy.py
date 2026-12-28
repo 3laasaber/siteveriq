@@ -59,20 +59,25 @@ def fill(path: str, rid: str) -> str:
     return path.replace("{run_id}", rid).replace("{other_id}", rid).replace("{name}", "step-001.jpg")
 
 
+BODIES = {"control": {"action": "pause"}, "input": {"kind": "back"}}
+
+
 def test_every_run_route_hides_other_tenants_runs(app, two_tenants):
     a, b = two_tenants
     rid = seed_run(app, *ids(a), status="running")
     for method, path in run_routes(app):
         url = fill(path, rid)
-        got = b.request(method, url)
+        got = b.request(method, url, json=BODIES.get(path.rsplit("/", 1)[-1]))
         assert got.status_code == 404, (method, url, got.status_code, got.text)
         assert "Secret" not in got.text and rid not in got.text
         # The owner can reach the same route (cancel last, it changes state).
     for method, path in run_routes(app):
         if path.endswith("/cancel"):
             continue
-        body = {"question": "What is wrong?"} if path.endswith("/assistant") else None
-        expected = 409 if path.endswith("/report.pdf") else 200  # the PDF waits for the scan to end
+        last = path.rsplit("/", 1)[-1]
+        body = {"question": "What is wrong?"} if last == "assistant" else BODIES.get(last)
+        # The PDF waits for the scan to end. This seeded run has no browser: nothing to watch, control or play back.
+        expected = {"report.pdf": 409, "live": 409, "control": 409, "input": 409, "recording": 404}.get(last, 200)
         assert a.request(method, fill(path, rid), json=body).status_code == expected, (method, path)
     assert a.post(f"/api/runs/{rid}/cancel").status_code == 200
 
