@@ -610,8 +610,11 @@ def analyze_page_source_secrets(html: str, url: str) -> list[dict]:
 # Form security analysis
 # ---------------------------------------------------------------------------
 
-def analyze_form_security(forms: list[dict], page_url: str) -> list[dict]:
+def analyze_form_security(forms: list[dict], page_url: str, cookies: list[dict] | None = None) -> list[dict]:
     """Analyze forms for security issues.
+
+    cookies: the browser's cookies for this site, when known. Another site can only misuse a form if the browser sends
+    a cookie along, which SameSite=Lax or Strict prevents for POST.
 
     forms: list of {action: str, method: str, fields: [{name, type}], has_csrf: bool}
     """
@@ -676,12 +679,13 @@ def analyze_form_security(forms: list[dict], page_url: str) -> list[dict]:
             })
 
         # POST form without CSRF token
+        safe = bool(cookies) and all(str(c.get("sameSite") or c.get("same_site") or "").lower() in ("lax", "strict") for c in cookies)
         if method == "post" and not has_csrf and (has_password or has_credit_card or len(fields) > 1):
             findings.append({
                 "engine": "security",
                 "category": "forms",
                 "kind": "form_no_csrf",
-                "severity": "medium",
+                "severity": "info" if safe else "medium",
                 "title": "POST form without CSRF protection",
                 "detail": "A POST form with sensitive fields has no visible CSRF token.",
                 "fix": "Add a CSRF token to protect against cross-site request forgery.",

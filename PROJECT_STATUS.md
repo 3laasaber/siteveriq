@@ -16,6 +16,11 @@ working local product under development. It is not deployed and has no customers
 | Offline demo with a synthetic shop | Working |
 | Preview and demo landing page show the instance's own recorded scan | Working, tested; off everywhere else |
 | Command palette (Ctrl or ⌘ K) with every destination | Working, tested on the desktop layout |
+| Autonomous agent: missions, tests chosen per page, checks by calculation, proof in a new session | Working with the real local model on the synthetic store. Measured results are in "Agent benchmark" |
+| Learning: earlier answers reused for the same page, productive kinds of tests run first | Working, automated tests |
+| Live browser view, pause, resume, take control, stop, labelled recording | Working, tested with the real browser in Chromium |
+
+Guide to the agent: [docs/agent.md](docs/agent.md).
 
 ## AI provider and Ollama
 
@@ -24,7 +29,8 @@ working local product under development. It is not deployed and has no customers
 | Ollama, `gemma3:4b` | **Integrated and used for real**, on the processor only |
 | Anthropic | Code exists and is tested against a stand-in. **Never called with a real key** |
 | OpenAI and Google | **Not supported**, although older documents said so |
-| What the model does | Words the assistant's answers. It does not find or grade problems |
+| Ollama, `qwen3-vl:4b-instruct` | **Used for real by the agent**, on the processor only. An answer takes from 5 seconds to 2 minutes |
+| What the model does | Leads autonomous scans, and words the assistant's answers. Fixed checks still grade what can be calculated |
 | Optional AI planner for scans | Anthropic only, off, never run for real |
 
 ## Testing engine
@@ -47,11 +53,9 @@ defect is in [docs/testing-engine.md](docs/testing-engine.md). It does not test 
 
 ## Known bugs
 
-1. Server versions are never looked up for known vulnerabilities; only `X-Powered-By` is.
-2. A normal `/admin`, `/dashboard` or sign-in page can be reported as a high problem.
-3. The TLS check always uses port 443 and does its own DNS lookup outside the isolated worker.
-4. The general API rate limiter exists but is not applied to the API routes.
-5. Failed path or robots.txt probes are not mentioned in the report.
+The five bugs listed here before (server versions never looked up, sign-in pages reported as a high problem, the TLS check
+outside the worker, the unused rate limiter, silent failed probes) were fixed in pull request 24, with tests. The
+vulnerability lookup has still never reached the real service.
 
 ## Differences from GitHub
 
@@ -81,7 +85,7 @@ After the port of pull request 16 (28 December 2026, Linux development container
 | Backend, without a browser | 639 passed, 0 failed |
 | Backend, with a real browser | 12 passed, 0 failed |
 | Web interface (Playwright, Chromium, with accessibility checks) | 54 passed, 0 failed |
-| Web interface in WebKit (Safari's engine) | **Not run.** A CI job exists for it and has not run on this code |
+| Web interface in WebKit (Safari's engine) | Passed in CI on pull request 23 |
 
 Before the port, on the owner's computer (20 December 2026):
 

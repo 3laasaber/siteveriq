@@ -223,7 +223,7 @@ class RunContext:
         # Subresource integrity
         findings += security_checks.analyze_sri(sec.get("resources", []), obs.get("url", ""))
         # Form security
-        findings += security_checks.analyze_form_security(sec.get("forms", []), obs.get("url", ""))
+        findings += security_checks.analyze_form_security(sec.get("forms", []), obs.get("url", ""), sec.get("cookies"))
         # Page source secrets (from HTML)
         html = (obs.get("signals") or {}).get("html", "")
         if html:
