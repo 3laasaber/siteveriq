@@ -133,7 +133,7 @@ Monitoring observes; it never changes a customer's site or DNS, and it never pro
   their original spelling so existing proofs, webhooks and stored preferences still work. System-authored
   recommendation events store the actor `system`, and `brand.actor_display` renders it, and legacy rows, as the
   current brand.
-- **Landing demo.** `/welcome` reads only `web/public/demo/snapshot.json` and its images. The file is produced by
+- **Landing demo.** `/welcome` reads `web/public/demo/snapshot.json` and its images. The file is produced by
   `python -m siteveriq.demo_snapshot` from a finished run on a seeded instance. Screenshots are verified against
   the SHA-256 recorded when they were taken, and seeded defects are matched to findings by `DEFECT_FINDINGS`. To
   refresh it, start the preview (or the local stack), seed it, and run:
@@ -142,6 +142,16 @@ Monitoring observes; it never changes a customer's site or DNS, and it never pro
           --password "$SITEVERIQ_DEMO_PASSWORD" --gate-password "$SITEVERIQ_PREVIEW_PASSWORD"
 
   `tests/test_demo_snapshot.py` fails if a committed image no longer matches its hash.
+- **Live demo (preview and local demo only).** `siteveriq.showcase` serves `GET /api/showcase` and its screenshots when
+  `SITEVERIQ_SHOWCASE=true`. The preview start script sets it, for the preview and the local demo container, and so does
+  `scripts/local_preview.py`; `preflight` refuses it on a public deployment. The response has the snapshot's shape,
+  built at request time from the run that `demo_seed` recorded. It is served only if that run targets an allowed
+  private target (the demo shop), with an allow-list of fields, paths instead of URLs, and screenshots whose SHA-256
+  still matches. The landing page's full record uses it when `/api/health` offers it, and the committed snapshot
+  otherwise. The owl's walk always uses the snapshot, which also holds the close-ups.
+- **No API behind the web app.** An error without the API's JSON `detail` came from the host, not from the API. The
+  session is then `unavailable`: `/` goes to `/welcome`, and other pages say that the API cannot be reached. A failed or
+  cancelled request is `error` and never redirects, because browsers also cancel requests while a page is navigating.
 
 ## Local deployment and the assistant
 `deploy/local/compose.yaml` runs the app (API on 127.0.0.1:8000 inside the container, Next.js on port 3000, published to
