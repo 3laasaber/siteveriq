@@ -116,6 +116,7 @@ CODE: dict[str, list[tuple[str, str, str]]] = {
     "weak_tls_protocol": [
         ("nginx", "nginx", "ssl_protocols TLSv1.2 TLSv1.3;"), ("apache", "apache", "SSLProtocol -all +TLSv1.2 +TLSv1.3")],
     "sensitive_path_exposed": _BLOCK_PATHS,
+    "admin_login_reachable": _PROTECT_PATHS, "admin_page_reachable": _PROTECT_PATHS,
     "robots_sensitive_paths": _PROTECT_PATHS, "sitemap_sensitive_urls": _PROTECT_PATHS,
     "robots_missing": [("robots.txt", "text", "User-agent: *\nAllow: /\nSitemap: https://example.com/sitemap.xml")],
     "robots_allows_all": [("robots.txt", "text", "User-agent: *\nDisallow: /cart\nDisallow: /search\nSitemap: https://example.com/sitemap.xml")],

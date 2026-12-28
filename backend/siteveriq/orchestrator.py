@@ -14,7 +14,7 @@ import traceback
 from pathlib import Path
 from typing import Callable
 
-from . import checks, checks_audit, performance_checks, security_checks
+from . import checks, checks_audit, not_run, performance_checks, security_checks, security_probes
 from .budget import BudgetLimits, BudgetMeter
 from .config import Settings
 from .db import Database
@@ -172,12 +172,15 @@ class RunContext:
         status = (obs.get("signals") or {}).get("main_status")
         path = checks.path_of(obs.get("url", ""))
         if "observe_error" in obs or not obs.get("url", "").startswith("http") or (status or 200) >= 400 \
-                or path in self.security_audited or self.meter.remaining_seconds < 5:
+                or path in self.security_audited:
             return []
         self.security_audited.add(path)
+        if self.meter.remaining_seconds < 5:
+            not_run.record(self, "security_page", "time", [obs["url"]])
+            return []
         res = self.call({"cmd": "security_scan"})
         if not res.get("ok"):
-            self.event("warning", "Security scan did not run on this page.", url=obs.get("url"), error=res.get("error"))
+            not_run.record(self, "security_page", "failed", [obs["url"]], res.get("error"))
             return []
         sec = res["security"]
         findings: list[dict] = []
@@ -211,52 +214,16 @@ class RunContext:
         # TLS analysis (once per hostname, HTTPS only)
         from urllib.parse import urlparse
         parsed = urlparse(obs.get("url", ""))
-        if parsed.scheme == "https" and parsed.hostname and parsed.hostname not in self.tls_checked_hosts:
-            self.tls_checked_hosts.add(parsed.hostname)
-            findings += security_checks.analyze_tls(parsed.hostname)
-        # Sensitive path probing (once per origin)
+        if self.target.scheme == "https" and same_origin(obs.get("url", ""), self.target) \
+                and self.target.host not in self.tls_checked_hosts:
+            self.tls_checked_hosts.add(self.target.host)
+            findings += security_probes.check_tls(self)
+        # Well-known addresses, robots.txt and sitemaps (once per origin)
         origin = f"{parsed.scheme}://{parsed.netloc}"
-        if origin not in self.paths_probed_origins and self.meter.remaining_seconds > 10:
+        if origin not in self.paths_probed_origins:
             self.paths_probed_origins.add(origin)
-            paths_to_probe = [p for p, _desc in security_checks.SENSITIVE_PATHS]
-            try:
-                # Many sites answer 200 to every address. An address that cannot exist tells them apart.
-                control = self.call({"cmd": "probe_paths", "base_url": origin,
-                                     "paths": [f"ironeye-missing-{self.run_id[:8]}"]})
-                answers_everything = any((r.get("status") or 500) < 400 for r in control.get("results", []))
-                probe_res = {"ok": False} if answers_everything else \
-                    self.call({"cmd": "probe_paths", "base_url": origin, "paths": paths_to_probe})
-                if probe_res.get("ok"):
-                    accessible = []
-                    for r in probe_res.get("results", []):
-                        if r.get("status") and r["status"] < 400:
-                            rel_path = r["url"].replace(origin + "/", "", 1)
-                            accessible.append({"path": rel_path, "status": r["status"], "content_type": r.get("content_type", "")})
-                    if accessible:
-                        findings += security_checks.analyze_exposed_paths(accessible)
-            except Exception:
-                pass  # non-critical — don't fail the scan
-            # robots.txt + sitemap analysis (once per origin)
-            try:
-                robots_res = self.call({"cmd": "fetch_text", "url": origin + "/robots.txt"})
-                if robots_res.get("ok") and robots_res.get("body"):
-                    robots_findings, sitemap_urls = security_checks.analyze_robots_txt(
-                        robots_res["body"], origin
-                    )
-                    findings += robots_findings
-                    for smap_url in sitemap_urls[:3]:
-                        try:
-                            sm_res = self.call({"cmd": "fetch_text", "url": smap_url})
-                            if sm_res.get("ok") and sm_res.get("body"):
-                                findings += security_checks.analyze_sitemap(
-                                    sm_res["body"], smap_url, origin
-                                )
-                        except Exception:
-                            pass
-                else:
-                    findings += security_checks.analyze_robots_txt("", origin)[0]
-            except Exception:
-                pass
+            findings += security_probes.probe_paths(self, origin)
+            findings += security_probes.read_robots(self, origin)
         # Tag each finding with step index
         for f in findings:
             f["step_idx"] = idx

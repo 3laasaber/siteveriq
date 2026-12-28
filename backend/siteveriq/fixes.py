@@ -291,6 +291,18 @@ FIXES: dict[str, dict[str, tuple[str, str]]] = {
         "ar": ("ملف حساس متاح للعامة، قد يكشف أسرارًا أو إعدادات.",
                "امنع الوصول لهذا المسار في إعدادات خادم الويب."),
     },
+    "admin_login_reachable": {
+        "en": ("This is normal for many sites, but it lets anyone try passwords there.",
+               "Limit the page to known addresses, or add two-step sign-in and a limit on attempts."),
+        "ar": ("هذا طبيعي في مواقع كثيرة، لكنه يتيح لأي شخص تجربة كلمات المرور.",
+               "اقصر الصفحة على عناوين معروفة، أو أضف تحققًا بخطوتين وحدًا لعدد المحاولات."),
+    },
+    "admin_page_reachable": {
+        "en": ("If this is an admin tool, anyone who knows the address could use it. The scan cannot tell.",
+               "Open each address in a private window and confirm that nothing is shown before signing in."),
+        "ar": ("إن كانت هذه أداة إدارة فقد يستخدمها أي شخص يعرف العنوان، ولا يستطيع الفحص الجزم بذلك.",
+               "افتح كل عنوان في نافذة خاصة وتأكد أنه لا يظهر شيء قبل تسجيل الدخول."),
+    },
     "secret_in_source": {
         "en": ("What appears to be a secret or credential is visible in the page source.",
                "Remove sensitive data from client-visible code. Use environment variables."),

@@ -27,9 +27,9 @@ is a finding.
 | Open pages | Same scheme, host and port only |
 | **Submit forms** | Valid synthetic values, then Arabic values, then up to four submissions with one required field empty |
 | Check links | Up to 60 per run, without cookies |
-| Probe fixed paths | 35 names such as `.env`, `.git/config`, `admin`, with `HEAD`; skipped when the site answers 200 to a made-up path |
+| Probe fixed paths | 35 names such as `.env`, `.git/config`, `admin`, with `HEAD`; two `GET` requests to each that answers, whose text is judged but not stored; skipped when the site answers 200 to a made-up path |
 | Read `robots.txt` and up to 3 sitemaps | Same origin only |
-| Open a TLS connection | Port 443, reads the certificate and protocol |
+| Open a TLS connection | The target's own port, only to the address accepted by scope validation; reads the certificate and protocol |
 | Phone layout | Checks the page again at phone size |
 
 **Form submission is not passive.** On a live site a contact form may really send a message, and a guest order form
@@ -66,6 +66,8 @@ Speed is one laboratory visit from this computer, not field data from visitors.
 | Steps and time per run, server maximum | 60 steps, 600 seconds (a plan can be lower) |
 | Runs at once / queued | 2 / 10 |
 | Active runs per organization | 3 |
+| Signed-in API requests per organization | 60 a minute, 600 an hour (`SITEVERIQ_API_RATE_PER_MINUTE`, `_PER_HOUR`) |
+| Requests that follow or stop a running scan | 600 a minute, counted separately (`SITEVERIQ_API_PROGRESS_PER_MINUTE`) |
 | Ownership proof | 30 days, one exact hostname; read again before every step |
 
 ## Safeguards
@@ -77,21 +79,30 @@ Speed is one laboratory visit from this computer, not field data from visitors.
 
 ## Known defects and gaps
 
-Found by reading the code and, where marked, reproduced with made-up input. None is fixed yet.
+Found by reading the code and, where marked, reproduced with made-up input. Fixed ones say so and name the
+test.
 
-1. **Server versions are never looked up for known vulnerabilities** (reproduced). `vuln_tracker.py` expects
-   `server_disclosure`, but the check writes `server_version_disclosure`. Only `X-Powered-By` is used. Some package
-   names in its table may also not match OSV.dev, and a failed request looks the same as "nothing found".
-2. **Ordinary pages can be reported as high** (reproduced). Any answer below 400 for `admin`, `dashboard` or
-   `wp-login.php` becomes "Sensitive file accessible", even for a normal sign-in page, because redirects are followed.
-3. **The TLS check always uses port 443**, and runs in the API process with its own DNS lookup, outside the worker's
-   pinned address.
-4. **The general API rate limiter is not applied to the API routes.** Only its status route calls it. Sign-in, domain
-   checks, monitoring and the assistant have their own limits, and runs are capped.
+1. Fixed (#18): the `Server` header was never looked up, several package names did not exist on OSV.dev, all severities
+   came out as `info`, and a failed request looked like "nothing found" (`test_vuln_tracker.py`). Names now follow the
+   published OSV schema and the Bitnami vulnerability repository. **The lookup has still never been run against the real
+   OSV.dev service**: it was blocked on the development machine, so the tests use a local stand-in. IIS, OpenSSL and
+   .NET versions are not looked up. A match is a reason to check, because distributions fix old versions silently.
+2. Fixed (#19): any answer below 400 for `admin`, `dashboard` or `wp-login.php` was a high "Sensitive file accessible".
+   Addresses that answer are now opened: a file is high only when the address itself returns it, a page with a password
+   field is a note, and so is another admin-style page (`test_security_audit.py`). **An admin panel that needs no
+   sign-in is therefore only a note**, because one HTML answer cannot prove it.
+3. Fixed (#20): the TLS check always used port 443 and looked the name up again. It still runs in the API process, but
+   connects only to the target's port on the address scope validation accepted (`test_security_audit.py`).
+4. Fixed (#21): the general API rate limiter was not applied. Every signed-in route now shares one allowance per
+   organization and answers 429 with `Retry-After` above it (`test_rate_limit.py`). Counts are kept in memory, so they
+   start again with the process and are not shared between processes.
 5. Missing CSRF tokens and redirect parameters are suspicions from the page alone; the server may be safe.
 6. No signed-in areas are tested, because credential forms are never filled.
 7. No injection, XSS, access-control or brute-force testing is done.
-8. A failure while probing paths or reading robots.txt is dropped silently, so the report does not say it was skipped.
+8. Fixed (#22): failures while probing paths, robots.txt, sitemaps or TLS were dropped silently, and an unreadable
+   robots.txt was reported as missing. Each skipped or failed check now writes a run event and is listed under "Checks
+   that did not run" in the JSON, HTML and PDF reports (`not_run.py`, `test_security_audit.py`). Pages that no check
+   reached because the scan ended first are not listed.
 
 ## Tests
 

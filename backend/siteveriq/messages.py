@@ -233,6 +233,19 @@ MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
         "en": ("Sensitive file accessible: {path}", "{path} is open to any visitor (HTTP {status})."),
         "ar": ("ملف حساس متاح: {path}", "{path} متاح لأي زائر (HTTP {status})."),
     },
+    "admin_login_reachable": {
+        "en": ("Admin sign-in page is open to the public",
+               "These addresses show a sign-in form to any visitor: {paths}."),
+        "ar": ("صفحة دخول الإدارة متاحة للعامة", "تعرض هذه العناوين نموذج تسجيل دخول لأي زائر: {paths}."),
+    },
+    "admin_page_reachable": {
+        "en": ("Admin-style address answers without a sign-in form",
+               "These addresses answer, and no password field was seen in their HTML: {paths}. The page may be public "
+               "on purpose, or show its sign-in form with JavaScript."),
+        "ar": ("عنوان يشبه صفحات الإدارة يُفتح دون نموذج دخول",
+               "تستجيب هذه العناوين ولم يظهر حقل كلمة مرور في كود HTML: {paths}. قد تكون الصفحة عامة عن قصد، "
+               "أو تعرض نموذج الدخول عبر JavaScript."),
+    },
     "secret_in_source": {
         "en": ("Possible secret in page source", "{pattern} detected in page source."),
         "ar": ("احتمال وجود سر في مصدر الصفحة", "تم اكتشاف {pattern} في مصدر الصفحة."),
@@ -462,7 +475,8 @@ SECURITY_KINDS = frozenset((
     "missing_hsts weak_hsts missing_csp missing_xcto missing_xfo missing_referrer_policy missing_permissions_policy "
     "deprecated_xss_protection server_version_disclosure powered_by_disclosure cookie_no_secure cookie_no_httponly "
     "cookie_no_samesite cookie_broad_domain cert_expired cert_expiring_soon cert_expiring cert_verification_failed "
-    "weak_tls_protocol no_https mixed_content sensitive_path_exposed secret_in_source form_insecure_action "
+    "weak_tls_protocol no_https mixed_content sensitive_path_exposed admin_login_reachable "
+    "admin_page_reachable secret_in_source form_insecure_action "
     "password_over_http payment_over_http form_no_csrf password_autocomplete missing_sri sql_error_disclosure "
     "stack_trace_disclosure open_redirect_risk robots_missing robots_sensitive_paths robots_allows_all "
     "sitemap_sensitive_urls sitemap_enumeration insecure_form insecure_password").split())

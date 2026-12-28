@@ -709,6 +709,9 @@ const en = {
   "vuln.known": "known vulnerabilities",
   "vuln.ref": "Details",
   "vuln.failed": "The lookup could not be completed.",
+  "vuln.failedSome": "OSV.dev did not answer for the products marked below. That does not mean they are free of known vulnerabilities.",
+  "vuln.statusFailed": "lookup failed",
+  "vuln.statusClean": "nothing found",
   "vuln.sends": "The lookup sends technology names and versions, not your address, to the public OSV.dev database.",
 };
 
@@ -1419,6 +1422,9 @@ const ar: Record<Key, string> = {
   "vuln.known": "ثغرة معروفة",
   "vuln.ref": "التفاصيل",
   "vuln.failed": "تعذر إكمال البحث.",
+  "vuln.failedSome": "لم يرد OSV.dev بشأن المنتجات المحددة أدناه، ولا يعني ذلك أنها خالية من الثغرات المعروفة.",
+  "vuln.statusFailed": "فشل البحث",
+  "vuln.statusClean": "لم يُعثر على شيء",
   "vuln.sends": "يرسل البحث أسماء التقنيات وإصداراتها، وليس عنوان موقعك، إلى قاعدة OSV.dev العامة.",
 };
 
