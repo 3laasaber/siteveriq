@@ -1,0 +1,142 @@
+"""Texts of the problems found by the agent's tests: (title, detail) and (why it matters, how to fix it)."""
+
+SECURITY = {"agent_access", "agent_idor", "agent_markup"}
+
+MESSAGES = {
+    "agent_search_miss": {
+        "en": ("Search misses an entry that exists", "Searching for '{query}' does not show '{missing}' ({count} missing)."),
+        "ar": ("البحث لا يعرض عنصرًا موجودًا", "البحث عن '{query}' لا يعرض '{missing}' (عدد الناقص: {count})."),
+    },
+    "agent_search_variant": {
+        "en": ("Search depends on how the word is typed", "'{query}' finds {found} entries, but '{variant}' finds {count}."),
+        "ar": ("نتيجة البحث تتغير حسب طريقة كتابة الكلمة", "'{query}' يعرض {found} عنصرًا، لكن '{variant}' يعرض {count}."),
+    },
+    "agent_search_ignored": {
+        "en": ("Search does not filter anything", "No entry contains '{query}', yet the same {count} entries are shown."),
+        "ar": ("البحث لا يصفّي القائمة", "لا يوجد عنصر يحتوي '{query}'، ومع ذلك تظهر العناصر نفسها ({count})."),
+    },
+    "agent_filter_wrong": {
+        "en": ("Filter shows entries that do not match", "With '{filter}' chosen, the list still contains: {wrong}"),
+        "ar": ("الفلتر يعرض عناصر غير مطابقة", "بعد اختيار '{filter}' ما زالت القائمة تعرض: {wrong}"),
+    },
+    "agent_filter_drops": {
+        "en": ("Filter hides entries that match", "'{missing}' belongs to '{filter}' but disappears when this filter is used ({count} hidden)."),
+        "ar": ("الفلتر يخفي عناصر مطابقة", "'{missing}' ينتمي إلى '{filter}' لكنه يختفي عند استخدام الفلتر (عدد المخفي: {count})."),
+    },
+    "agent_sort_wrong": {
+        "en": ("Sorting gives a wrong order", "In the order '{order}', {first} comes directly before {second}."),
+        "ar": ("الترتيب غير صحيح", "في الترتيب '{order}' يظهر {first} قبل {second} مباشرة."),
+    },
+    "agent_pages_repeat": {
+        "en": ("The same entry appears on two pages of a list", "'{entry}' is on page {a} and again on page {b}."),
+        "ar": ("العنصر نفسه يظهر في صفحتين من القائمة", "'{entry}' موجود في الصفحة {a} ومرة أخرى في الصفحة {b}."),
+    },
+    "agent_total_mismatch": {
+        "en": ("The list does not contain as many entries as it says", "The page says {claimed}; all its pages together show {counted}."),
+        "ar": ("عدد العناصر المعروض لا يطابق العدد المكتوب", "الصفحة تقول {claimed}، ومجموع ما تعرضه كل الصفحات {counted}."),
+    },
+    "agent_sum_wrong": {
+        "en": ("The amounts do not add up", "{parts} should give {expected}, but '{label}' shows {shown}."),
+        "ar": ("المبالغ غير محسوبة بشكل صحيح", "{parts} يجب أن يساوي {expected}، لكن '{label}' يعرض {shown}."),
+    },
+    "agent_percent_wrong": {
+        "en": ("The percentage does not match the numbers next to it", "{part} of {whole} is {expected}%, but the page shows {shown}%."),
+        "ar": ("النسبة لا تطابق الأرقام المجاورة لها", "{part} من {whole} تساوي {expected}%، لكن الصفحة تعرض {shown}%."),
+    },
+    "agent_dead_control": {
+        "en": ("A control does nothing", "Using '{control}' changes nothing on the page, sends nothing and shows no message."),
+        "ar": ("زر لا يعمل", "الضغط على '{control}' لا يغيّر شيئًا في الصفحة ولا يرسل طلبًا ولا يعرض رسالة."),
+    },
+    "agent_not_saved": {
+        "en": ("Saved changes are lost", "'{field}' was changed to '{entered}' and sent; after reloading it is '{found}'."),
+        "ar": ("التعديلات المحفوظة تضيع", "تم تغيير '{field}' إلى '{entered}' وإرساله، وبعد إعادة التحميل أصبح '{found}'."),
+    },
+    "agent_invalid_accepted": {
+        "en": ("The form accepts wrong input", "'{field}' accepted {what} ('{entered}')."),
+        "ar": ("النموذج يقبل بيانات خاطئة", "الحقل '{field}' قبِل قيمة غير صحيحة ('{entered}')."),
+    },
+    "agent_access": {
+        "en": ("A page is open to people who should not see it", "'{visitor}' can open {path}, which belongs to '{owner}', by typing its address."),
+        "ar": ("صفحة متاحة لمن لا يحق له رؤيتها", "'{visitor}' يستطيع فتح {path} الخاصة بـ '{owner}' بكتابة عنوانها."),
+    },
+    "agent_idor": {
+        "en": ("One account can read another account's data", "'{visitor}' sees data of '{owner}' by changing the number in the address: {path}"),
+        "ar": ("حساب يستطيع قراءة بيانات حساب آخر", "'{visitor}' يرى بيانات '{owner}' بتغيير الرقم في العنوان: {path}"),
+    },
+    "agent_markup": {
+        "en": ("Text typed by a visitor becomes part of the page's code", "A harmless tag typed in '{field}' was inserted as HTML instead of being shown as text."),
+        "ar": ("نص يكتبه الزائر يتحول إلى كود داخل الصفحة", "وسم غير ضار كُتب في '{field}' أُدرج كـ HTML بدل عرضه كنص."),
+    },
+    "agent_judged": {"en": ("{title}", "Expected: {expected} Seen: {observed}"), "ar": ("{title}", "المتوقع: {expected} الموجود: {observed}")},
+}
+
+FIXES = {
+    "agent_search_miss": {
+        "en": ("Visitors believe that you do not have what they came for.", "Search every field a person would use (name, description, category) and add a test with this word."),
+        "ar": ("يظن الزائر أن ما يريده غير موجود لديك.", "ابحث في كل الحقول التي يستخدمها الناس (الاسم، الوصف، الفئة) وأضف اختبارًا بهذه الكلمة."),
+    },
+    "agent_search_variant": {
+        "en": ("People type in different ways, on phones above all.", "Trim spaces and ignore upper and lower case before comparing."),
+        "ar": ("الناس تكتب بطرق مختلفة، خاصة على الهاتف.", "احذف المسافات الزائدة وتجاهل حالة الأحرف قبل المقارنة."),
+    },
+    "agent_search_ignored": {
+        "en": ("The search box looks useful but does nothing.", "Check that the typed word reaches the query, and show a message when nothing matches."),
+        "ar": ("خانة البحث موجودة لكنها بلا فائدة.", "تأكد أن الكلمة المكتوبة تصل إلى الاستعلام، واعرض رسالة عند عدم وجود نتائج."),
+    },
+    "agent_filter_wrong": {
+        "en": ("Visitors stop trusting the list.", "Apply every chosen condition together (AND), and test pairs of filters."),
+        "ar": ("يفقد الزائر ثقته في القائمة.", "طبّق كل الشروط المختارة معًا، واختبر استخدام فلترين في الوقت نفسه."),
+    },
+    "agent_filter_drops": {
+        "en": ("Entries become impossible to find.", "Compare the filter's value with the stored values: spelling, case and limits."),
+        "ar": ("تصبح بعض العناصر مستحيلة الوصول.", "قارن قيمة الفلتر بالقيم المخزنة: الإملاء وحالة الأحرف والحدود."),
+    },
+    "agent_sort_wrong": {
+        "en": ("People choose from the top of the list, so they choose wrongly.", "Sort numbers and dates as numbers and dates, not as text."),
+        "ar": ("الناس تختار من أول القائمة، فيكون اختيارها خاطئًا.", "رتّب الأرقام والتواريخ كأرقام وتواريخ، لا كنصوص."),
+    },
+    "agent_pages_repeat": {
+        "en": ("Another entry is probably never shown.", "Check the offset (page − 1) × size and always sort by a unique column."),
+        "ar": ("غالبًا هناك عنصر آخر لا يظهر أبدًا.", "راجع حساب بداية الصفحة (الصفحة − 1) × الحجم، ورتّب دائمًا بعمود فريد."),
+    },
+    "agent_total_mismatch": {
+        "en": ("Some entries are counted but cannot be reached, or the reverse.", "Count and list with the same conditions, and check the last page."),
+        "ar": ("بعض العناصر محسوبة ولا يمكن الوصول إليها، أو العكس.", "استخدم الشروط نفسها في العدّ والعرض، وراجع الصفحة الأخيرة."),
+    },
+    "agent_sum_wrong": {
+        "en": ("Either you lose money or the customer loses trust.", "Compute the total in one place on the server, in a decimal type, and show that value everywhere."),
+        "ar": ("إما أن تخسر مالًا أو يفقد العميل ثقته.", "احسب الإجمالي في مكان واحد على الخادم بنوع رقم عشري، واعرض القيمة نفسها في كل مكان."),
+    },
+    "agent_percent_wrong": {
+        "en": ("People cannot tell where they stand.", "Compute the percentage from the same two numbers that are shown."),
+        "ar": ("لا يعرف المستخدم تقدمه الحقيقي.", "احسب النسبة من الرقمين المعروضين نفسيهما."),
+    },
+    "agent_dead_control": {
+        "en": ("The visitor thinks that the site is broken.", "Connect the control to its action, or remove it until the feature exists."),
+        "ar": ("يظن الزائر أن الموقع معطل.", "اربط الزر بوظيفته، أو احذفه حتى تتوفر الميزة."),
+    },
+    "agent_not_saved": {
+        "en": ("People lose their work without knowing it.", "Check that this field is written to storage, and show success only after it is."),
+        "ar": ("يفقد المستخدم عمله دون أن يعلم.", "تأكد أن هذا الحقل يُحفظ فعلًا، ولا تعرض رسالة النجاح إلا بعد الحفظ."),
+    },
+    "agent_invalid_accepted": {
+        "en": ("Wrong data gets into your orders and reports.", "Check the value on the server and explain the problem next to the field."),
+        "ar": ("تدخل بيانات خاطئة إلى طلباتك وتقاريرك.", "تحقق من القيمة على الخادم واشرح الخطأ بجوار الحقل."),
+    },
+    "agent_access": {
+        "en": ("Hiding a link does not protect a page.", "Check the role on the server for every request, and answer 403 when it does not fit."),
+        "ar": ("إخفاء الرابط لا يحمي الصفحة.", "تحقق من صلاحية المستخدم على الخادم في كل طلب، وأعد 403 لمن لا يملكها."),
+    },
+    "agent_idor": {
+        "en": ("Any customer can collect the data of the others.", "Load a record only together with its owner (WHERE id = ? AND owner = ?)."),
+        "ar": ("يستطيع أي عميل جمع بيانات باقي العملاء.", "لا تحمّل السجل إلا مع التحقق من مالكه (WHERE id = ? AND owner = ?)."),
+    },
+    "agent_markup": {
+        "en": ("An attacker could run code in your visitors' browsers (XSS).", "Escape user text when it is written into the page, and add a Content-Security-Policy."),
+        "ar": ("قد يشغّل مهاجم كودًا في متصفحات زوارك (XSS).", "حوّل نص المستخدم إلى نص آمن عند كتابته في الصفحة، وأضف سياسة Content-Security-Policy."),
+    },
+    "agent_judged": {
+        "en": ("The tester judged that this works against the visitor.", "Repeat the steps in the evidence, and correct what the page shows."),
+        "ar": ("رأى المختبِر أن هذا يضر الزائر.", "كرّر الخطوات المذكورة في الدليل، ثم صحّح ما تعرضه الصفحة."),
+    },
+}

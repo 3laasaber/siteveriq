@@ -22,9 +22,11 @@ from urllib.parse import urlsplit
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 
 from . import __version__
+from .agent.model import make_model
+from .agent.runner import Account, AgentRun
 from .auth import (
     AuthError,
     LoginThrottle,
@@ -54,7 +56,7 @@ from .ai_status import AIDeps, register_ai_routes
 from .monitoring_api import MonitoringDeps, MonitorScheduler, Monitoring, register_monitoring_routes
 from .mailer import make_mailer
 from .score import POINTS, run_score, score
-from .scope import ScopeError, validate_target
+from .scope import ScopeError, same_origin, validate_target
 from .brand import BRAND
 
 log = logging.getLogger(__name__)
@@ -67,9 +69,20 @@ CSRF_HEADER, CSRF_VALUE = "x-requested-with", "siteveriq"
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 
 
+class TestAccount(BaseModel):
+    """A test account of the site under test. Kept in memory for one run: never stored, logged or sent to a model."""
+    role: str = Field(min_length=1, max_length=40)
+    username: str = Field(min_length=1, max_length=200)
+    password: SecretStr = Field(max_length=200)
+    login_url: str = Field(default="", max_length=2048)
+
+
 class RunRequest(BaseModel):
     target_url: str = Field(max_length=2048)
-    planner: Literal["heuristic", "ai"] = "heuristic"
+    planner: Literal["heuristic", "ai", "agent"] = "heuristic"
+    lang: Literal["en", "ar"] = "en"
+    goal: str = Field(default="", max_length=300)
+    accounts: list[TestAccount] = Field(default=[], max_length=4)
     max_steps: int = 20
     max_seconds: int = 180
     max_ai_cost_usd: float = 0.0
@@ -659,9 +672,17 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
                        "max_ai_cost_usd": settings.max_ai_cost_cap_usd,
                        "max_concurrent_runs": settings.max_concurrent_runs,
                        "max_active_runs_per_org": settings.max_active_runs_per_org},
+            "agent": agent_status(),
             "allowed_private_targets": settings.allowed_private_targets,
             "dev_outbox": settings.dev_outbox and settings.mail_backend == "outbox",
         }
+
+    def agent_status() -> dict:
+        """Whether an autonomous scan can run right now, and if not, why."""
+        a, model = settings.agent, make_model(settings.agent, settings.ai)
+        reason = "no_model" if model is None else model.problem()
+        return {"available": reason is None, "provider": a.provider, "model": model.name if model else None,
+                "local": bool(model and model.local), "reason": reason, "max_seconds": a.max_seconds, "max_steps": a.max_steps}
 
     def not_verified(host: str) -> dict:
         return {"message": f"Verify that your organization owns {host} before testing it (Settings → Domains).",
@@ -677,6 +698,10 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             raise HTTPException(400, "You must confirm you own or are authorized to test this website.")
         if req.planner == "ai" and not settings.ai.configured:
             raise HTTPException(409, {"message": "AI planner is not configured.", "missing": settings.ai.missing})
+        agent = agent_status() if req.planner == "agent" else None
+        if agent and not agent["available"]:
+            raise HTTPException(409, {"message": "The AI model for autonomous scans is not available.", "code": "agent_unavailable",
+                                      "reason": agent["reason"]})
         # Capacity first: cheap, and it avoids resolving targets for requests that cannot run.
         if db.count_active(org_id) >= settings.max_active_runs_per_org:
             raise HTTPException(429, "Your organization already has the maximum number of active runs.")
@@ -691,25 +716,34 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         if must_verify and resolvable_name and not dom.covers(db.verified_hostnames(org_id), host):
             raise HTTPException(403, not_verified(host))
         try:
-            limits = BudgetLimits.validated(req.max_steps, req.max_seconds, req.max_ai_cost_usd, settings)
+            limits = (BudgetLimits.for_agent if agent else BudgetLimits.validated)(req.max_steps, req.max_seconds, req.max_ai_cost_usd, settings)
             target = validate_target(req.target_url, settings)
         except (BudgetError, ScopeError) as exc:
             raise HTTPException(400, str(exc)) from exc
         if must_verify and not target.private_allowed and not dom.covers(db.verified_hostnames(org_id), target.host):
             raise HTTPException(403, not_verified(target.host))  # e.g. a public IP literal: never verifiable
-        if req.planner == "ai" and limits.max_ai_cost_usd <= 0:
+        if (req.planner == "ai" or agent and not agent["local"]) and limits.max_ai_cost_usd <= 0:
             raise HTTPException(400, "AI planner needs max_ai_cost_usd > 0.")
+        if len({a.role.strip().casefold() for a in req.accounts}) != len(req.accounts):
+            raise HTTPException(400, "Give every test account a different role name.")
+        for a in req.accounts:
+            if a.login_url and not same_origin(a.login_url, target):
+                raise HTTPException(400, "The sign-in page of a test account must be on the tested website.")
         # Entitlement check and charge commit together (BEGIN IMMEDIATE): concurrent requests, in this process
         # or another, cannot both spend the last run or the same AI budget.
         with db.transaction():
-            source = billing.reserve_run(org_id, limits.max_steps, limits.max_seconds, limits.max_ai_cost_usd)
+            source = billing.reserve_run(org_id, limits.max_steps, limits.max_seconds, limits.max_ai_cost_usd, agent=bool(agent))
             run_id = db.create_run(org_id=org_id, created_by=user_id, target_url=target.url,
                                    origin=target.origin, planner=req.planner, limits=limits)
             db.add_charge(run_id, org_id, source, limits.max_ai_cost_usd)
         db.add_event(run_id, "info", "Run accepted", {
             "origin": target.origin, "resolved": list(target.addresses), "approved_local_fixture": target.private_allowed,
         })
-        ctx = RunContext(run_id, target, limits, req.planner, settings, db, ai_client=runner.ai_client)
+        if agent:
+            ctx = AgentRun(run_id, target, limits, req.planner, settings, db, ai_client=runner.ai_client, agent=settings.agent, lang=req.lang,
+                           goal=req.goal.strip(), accounts=[Account(a.role.strip(), a.username, a.password.get_secret_value(), a.login_url) for a in req.accounts])
+        else:
+            ctx = RunContext(run_id, target, limits, req.planner, settings, db, ai_client=runner.ai_client)
         ctx.org_id = org_id
         if must_verify and not target.private_allowed:
             run_host = target.host

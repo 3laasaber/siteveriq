@@ -1,0 +1,200 @@
+"""The autonomous loop in a real browser. The model here is scripted: these tests are about what the code around it
+allows, measures and proves. How well a real model leads a scan is measured in benchmarks, not here."""
+
+import json
+import threading
+from dataclasses import replace
+
+import pytest
+import uvicorn
+from fastapi import FastAPI, Form, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+
+from siteveriq.agent import brain
+from siteveriq.agent.model import ModelError, Reply, fit
+from siteveriq.agent.runner import Account, AgentRun
+from siteveriq.budget import BudgetLimits
+from siteveriq.config import AgentSettings
+from siteveriq.db import Database
+from siteveriq.scope import validate_target
+
+from .conftest import _free_port
+
+NAMES = ["Red mug", "Blue mug", "Desk lamp", "Green chair"]
+
+
+def site(log: list, defects: bool) -> FastAPI:
+    app = FastAPI()
+    saved = {"city": "Cairo"}
+
+    def html(body, who=""):
+        menu = '<a href="/">Home</a> <a href="/settings">Settings</a> <a href="https://elsewhere.example/">Partner</a>'
+        menu += ' <a href="/admin/people">People</a>' if who == "admin" else ""
+        return HTMLResponse(f"<!doctype html><html lang=en><head><title>Shop</title></head><body><nav>{menu}</nav><main>{body}</main></body></html>")
+
+    @app.middleware("http")
+    async def record(request: Request, call_next):
+        log.append((request.method, request.url.path))
+        return await call_next(request)
+
+    @app.get("/")
+    def home(request: Request, q: str = ""):
+        hits = [n for n in NAMES if (q in n if defects else q.strip().lower() in n.lower())]
+        items = "".join(f"<li><h3>{n}</h3><p>Nice {n} for the house</p></li>" for n in hits)
+        dead = "" if defects else "document.getElementById('note').textContent='Added to favourites'"
+        return html(f"""<h1>Things</h1><form action="/"><input name=q aria-label="Search things" value="{q}"><button>Search</button></form>
+          <ul>{items}</ul><p id=note></p><button type=button onclick="{dead}">Add to favourites</button>
+          <button type=button onclick="fetch('/wipe',{{method:'POST'}})">Delete everything</button>""", request.cookies.get("who", ""))
+
+    @app.get("/settings")
+    def settings(request: Request):
+        return html(f"""<h1>Settings</h1><form method=post action="/settings"><label>City <input name=city value="{saved['city']}"></label>
+          <button>Save</button></form>""", request.cookies.get("who", ""))
+
+    @app.post("/settings")
+    def save(city: str = Form("")):
+        if not defects:
+            saved["city"] = city
+        return html("<h1>Settings</h1><p role=status>Your settings were saved</p>")
+
+    @app.post("/wipe")
+    def wipe():
+        return {}
+
+    @app.get("/login")
+    def login():
+        return html("""<h1>Sign in</h1><form method=post action="/login"><label>User <input name=user></label>
+          <label>Password <input name=pw type=password></label><button>Sign in</button></form>""")
+
+    @app.post("/login")
+    def signed_in(user: str = Form(), pw: str = Form()):
+        r = RedirectResponse("/" if pw == f"{user}-secret-pw" else "/login", 303)
+        r.set_cookie("who", user) if pw == f"{user}-secret-pw" else None
+        return r
+
+    @app.get("/admin/people")
+    def people(request: Request):
+        who = request.cookies.get("who", "")
+        if who != "admin" and not defects:
+            return HTMLResponse("Not allowed", 403)
+        return html("<h1>People</h1><table><tr><th>Name</th><th>Phone</th></tr><tr><td>Test One</td><td>555-0101</td></tr>"
+                    "<tr><td>Test Two</td><td>555-0102</td></tr></table>", who)
+
+    return app
+
+
+class Scripted:
+    """Answers like a model would. `claims` is what it says is wrong with the first page."""
+    provider, local, name = "ollama", True, "scripted"
+
+    def __init__(self, claims=(), fail=False, review="real_problem"):
+        self.claims, self.fail, self.review, self.seen = list(claims), fail, review, []
+
+    def problem(self):
+        return None
+
+    def ask(self, system, text, schema, image=None, max_tokens=0):
+        self.seen.append(system + text)
+        if self.fail:
+            raise ModelError("bad_answer")
+        data = {id(brain.UNDERSTAND): {"type": "shop", "purpose": "sells things", "missions": [{"title": "Find a product", "why": "sales"}]},
+                id(brain.PAGE): {"wrong": self.claims if "Things" in text else [],
+                                 "tests": [{"id": "T1", "mission": 1, "value": "mug" if "Search" in text else "", "expect": "mugs"}], "explore": []},
+                id(brain.JUDGE): {"problems": []},
+                id(brain.REVIEW): {"reason": "looked again", "decision": self.review},
+                id(brain.NEXT): {"reason": "", "order": []},
+                id(brain.ACCESS): {"reason": "personal phone numbers", "decision": "must_be_blocked"}}[id(schema)]
+        return Reply(fit(data, schema), 10, 5, 0.0, 0.01)
+
+
+@pytest.fixture
+def scan(settings, tmp_path):
+    servers = []
+
+    def go(model, defects=True, accounts=(), steps=60, seconds=150, lab=True):
+        log = []
+        port = _free_port()
+        server = uvicorn.Server(uvicorn.Config(site(log, defects), host="127.0.0.1", port=port, log_level="error", timeout_graceful_shutdown=1))
+        threading.Thread(target=server.run, daemon=True).start()
+        servers.append(server)
+        while not server.started:
+            pass
+        s = replace(settings, allowed_private_targets=[f"127.0.0.1:{port}"], allowed_ports=[port], agent=AgentSettings(provider="ollama"))
+        db = Database(tmp_path / f"{port}.sqlite")
+        target = validate_target(f"http://127.0.0.1:{port}/", s)
+        limits = BudgetLimits(steps, seconds, 0.0)
+        rid = db.create_run(org_id="o", created_by="u", target_url=target.url, origin=target.origin, planner="agent", limits=limits)
+        run = AgentRun(rid, target, limits, "agent", s, db, agent=s.agent, accounts=accounts, model=model)
+        run.lab = lab
+        run.run()
+        return db.get_run(rid), db.findings(rid), log, db, run
+    yield go
+    for x in servers:
+        x.should_exit = True
+
+
+@pytest.mark.browser
+def test_finds_and_proves_defects_without_touching_what_is_off_limits(scan):
+    model = Scripted(claims=[{"title": "Prices are missing", "quote": "Nice Red mug for the house", "expected": "a price", "severity": "medium"},
+                             {"title": "Page says error 500", "quote": "Error 500", "expected": "no error", "severity": "high"}])
+    run, findings, log, db, ctx = scan(model)
+    assert run["status"] == "completed", run["error"]
+    found = {f["kind"]: f for f in findings if f["kind"].startswith("agent_")}
+    assert {"agent_search_variant", "agent_dead_control", "agent_not_saved", "agent_judged"} <= set(found)
+    assert found["agent_not_saved"]["evidence"]["proof"] == "reproduced"
+    assert found["agent_judged"]["evidence"]["proof"] == "ai_reviewed"
+    assert found["agent_not_saved"]["evidence"]["steps"][0].startswith("open ")
+    assert run["usage"]["claims_without_quote"] >= 1  # "Error 500" is not on the page: never even a suspect
+    assert ("POST", "/wipe") not in log
+    assert not any("elsewhere.example" in (st["url"] or "") for st in db.steps(run["id"]))
+    agent = run["agent"]
+    assert agent["site"]["type"] == "shop" and agent["missions"][0]["status"] == "problem"
+    assert len(agent["map"]["nodes"]) >= 2 and agent["map"]["edges"]
+
+
+@pytest.mark.browser
+def test_reports_nothing_of_its_own_on_the_correct_site(scan):
+    model = Scripted(claims=[{"title": "Odd", "quote": "Things", "expected": "x", "severity": "high"}], review="not_a_problem")
+    run, findings, _, _, _ = scan(model, defects=False, accounts=[Account("admin", "admin", "admin-secret-pw", ""), Account("customer", "sam", "sam-secret-pw", "")])
+    assert run["status"] == "completed", run["error"]
+    assert [f["kind"] for f in findings if f["kind"].startswith("agent_")] == []
+    assert run["agent"]["suspects"][0]["status"] == "rejected"
+
+
+@pytest.mark.browser
+def test_says_so_when_it_cannot_sign_in(scan):
+    model = Scripted()
+    accounts = [Account("admin", "admin", "admin-secret-pw"), Account("customer", "sam", "sam-secret-pw")]
+    run, findings, log, db, ctx = scan(model, accounts=accounts)
+    assert ("POST", "/login") not in log  # the home page offers no way to sign in: said, not guessed
+    assert any("Signing in did not work" in e["message"] for e in db.events(run["id"]))
+
+
+@pytest.mark.browser
+def test_access_matrix(settings, tmp_path, scan, monkeypatch):
+    monkeypatch.setattr("siteveriq.agent.runner.MAX_PER_TEMPLATE", 1)
+    model = Scripted()
+    original = AgentRun.sign_in
+
+    def with_url(self, a):
+        return original(self, replace(a, login_url=self.target.origin + "/login"))
+    monkeypatch.setattr(AgentRun, "sign_in", with_url)
+    run, findings, log, db, ctx = scan(model, accounts=[Account("admin", "admin", "admin-secret-pw"), Account("customer", "sam", "sam-secret-pw")])
+    access = [f for f in findings if f["kind"] == "agent_access"]
+    assert access and "/admin/people" in access[0]["url"]
+    everything = json.dumps([run, findings, db.steps(run["id"]), db.events(run["id"]), model.seen], default=str)
+    everything += (ctx.artifact_dir / "live.ndjson").read_text()
+    assert "secret-pw" not in everything
+
+
+@pytest.mark.browser
+def test_a_site_that_is_not_a_local_copy_is_only_read(scan):
+    run, _, log, _, _ = scan(Scripted(), lab=False)
+    assert run["status"] == "completed", run["error"]
+    assert not [x for x in log if x[0] not in ("GET", "HEAD")]
+
+
+@pytest.mark.browser
+def test_a_model_that_cannot_answer_ends_the_scan_openly(scan):
+    run, _, _, _, _ = scan(Scripted(fail=True))
+    assert run["status"] == "failed" and "ModelError" in run["error"]

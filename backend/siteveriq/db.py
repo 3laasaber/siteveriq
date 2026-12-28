@@ -319,6 +319,8 @@ class Database:
             self._conn.execute("ALTER TABLE runs ADD COLUMN org_id TEXT")
         if "created_by" not in cols:
             self._conn.execute("ALTER TABLE runs ADD COLUMN created_by TEXT")
+        if "agent_json" not in cols:
+            self._conn.execute("ALTER TABLE runs ADD COLUMN agent_json TEXT")
         fcols = {r[1] for r in self._conn.execute("PRAGMA table_info(findings)")}
         if "msg" not in fcols:
             self._conn.execute("ALTER TABLE findings ADD COLUMN msg TEXT")
@@ -385,6 +387,8 @@ class Database:
     def update_run(self, run_id: str, **fields: Any) -> None:
         if "usage" in fields:
             fields["usage_json"] = json.dumps(fields.pop("usage"), sort_keys=True)
+        if "agent" in fields:
+            fields["agent_json"] = json.dumps(fields.pop("agent"))
         cols = ", ".join(f"{k}=?" for k in fields)
         self._exec(f"UPDATE runs SET {cols} WHERE id=?", (*fields.values(), run_id))
 
@@ -412,7 +416,7 @@ class Database:
         rows = self._exec(
             "SELECT * FROM runs WHERE org_id=? ORDER BY created_at DESC LIMIT ?", (org_id, limit)
         ).fetchall()
-        return [_run(r) for r in rows]
+        return [{k: v for k, v in _run(r).items() if k != "agent"} for r in rows]  # the agent's record is long
 
     def overview(self, org_id: str, limit: int = 12) -> dict:
         """Aggregates for one organization, computed from stored runs and findings only (no estimates)."""
@@ -1095,5 +1099,6 @@ class Database:
 def _run(row: sqlite3.Row) -> dict:
     d = dict(row)
     d["usage"] = json.loads(d.pop("usage_json") or "{}")
+    d["agent"] = json.loads(d.pop("agent_json", None) or "null")
     d["cancel_requested"] = bool(d["cancel_requested"])
     return d

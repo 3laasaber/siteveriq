@@ -472,7 +472,7 @@ def engine_of(kind: str) -> str:
     """functional, security or performance. The kind decides, so runs stored before engines were recorded agree."""
     if kind in PERFORMANCE_KINDS:
         return "performance"
-    if kind in SECURITY_KINDS or kind.startswith(("csp_", "cors_")):
+    if kind in SECURITY_KINDS or kind in _AGENT_SECURITY or kind.startswith(("csp_", "cors_")):
         return "security"
     return "functional"
 
@@ -497,6 +497,11 @@ def params_from_evidence(finding: dict) -> dict:
     if kind == "sensitive_path_exposed":
         params["path"] = "/" + str(ev.get("path", "")).lstrip("/")
     return params
+
+
+from .agent.texts import MESSAGES as _AGENT, SECURITY as _AGENT_SECURITY  # noqa: E402
+
+MESSAGES.update(_AGENT)
 
 
 def localized(finding: dict) -> dict:

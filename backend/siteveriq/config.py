@@ -119,6 +119,35 @@ class AISettings:
 
 
 @dataclass(frozen=True)
+class AgentSettings:
+    provider: str = "none"  # none | ollama | anthropic
+    model: str = "qwen3-vl:4b-instruct"
+    url: str = "http://127.0.0.1:11434"
+    vision: str = "first"  # off | first (each new page once) | always
+    context: int = 8192
+    threads: int = 0
+    timeout_s: float = 300.0
+    max_seconds: int = 3600
+    max_steps: int = 150
+
+    @classmethod
+    def from_env(cls) -> "AgentSettings":
+        e = os.environ.get
+        provider = e("SITEVERIQ_AGENT_PROVIDER", "none").strip().lower() or "none"
+        return cls(
+            provider=provider,
+            model=e("SITEVERIQ_AGENT_MODEL", cls.model).strip(),
+            url=(e("SITEVERIQ_OLLAMA_URL") or cls.url).strip().rstrip("/"),
+            vision=e("SITEVERIQ_AGENT_VISION", "always" if provider == "anthropic" else "first").strip().lower(),
+            context=int(e("SITEVERIQ_AGENT_CONTEXT", "8192")),
+            threads=int(e("SITEVERIQ_OLLAMA_THREADS", "0")),
+            timeout_s=float(e("SITEVERIQ_AGENT_TIMEOUT_S", "300")),
+            max_seconds=int(e("SITEVERIQ_AGENT_MAX_SECONDS", "3600")),
+            max_steps=int(e("SITEVERIQ_AGENT_MAX_STEPS", "150")),
+        )
+
+
+@dataclass(frozen=True)
 class Settings:
     data_dir: Path
     # host:port pairs that may resolve to non-public addresses (e.g. the local
@@ -160,6 +189,7 @@ class Settings:
     # Preview/staging: no request leaves the machine. Only the approved private targets (the demo shop) can be
     # tested, monitored or verified; public targets and DNS verification are refused before any lookup.
     fixture_only: bool = False
+    agent: AgentSettings = field(default_factory=AgentSettings)
 
 
 def load_settings() -> Settings:
@@ -218,6 +248,7 @@ def load_settings() -> Settings:
         dev_outbox_domains=tuple(d.lower() for d in _list("SITEVERIQ_DEV_OUTBOX_DOMAINS", "")),
         fixture_only=os.environ.get("SITEVERIQ_FIXTURE_ONLY", "false").strip().lower() in ("1", "true", "yes"),
         ai=ai,
+        agent=AgentSettings.from_env(),
         monitor_cooldown_s=_float("SITEVERIQ_MONITOR_COOLDOWN_S", 60.0),
         monitor_max_concurrent=max(1, int(_float("SITEVERIQ_MONITOR_MAX_CONCURRENT", 4))),
         monitor_max_concurrent_per_org=max(1, int(_float("SITEVERIQ_MONITOR_MAX_CONCURRENT_PER_ORG", 2))),

@@ -79,13 +79,18 @@
   }
   // Repeated siblings: product cards, table rows, list entries.
   const collections = [], seen = new Set();
+  const lead = (e) => {  // what a person would call this entry: its heading or link, else its first line
+    const h = e.querySelector("h1,h2,h3,h4,h5,a[href],strong,b");
+    return clean((h && clean(h.innerText).length > 1 && h.innerText) || (e.innerText || "").trim().split("\n")[0], 100);
+  };
   const cells = (tr) => [...tr.cells].map((c) => clean(c.innerText, 80));
   for (const t of document.querySelectorAll("table")) {
     if (!visible(t)) continue;
     const rows = [...t.rows].filter((r) => visible(r) && r.querySelector("td"));
     const head = t.tHead && t.tHead.rows[0] ? cells(t.tHead.rows[0]) : [...t.rows].filter((r) => !r.querySelector("td")).map(cells)[0] || [];
     seen.add(t);
-    if (rows.length) collections.push({ kind: "table", selector: cssPath(t), headers: head, count: rows.length, items: rows.slice(0, 60).map((r) => cells(r).join(" | ").slice(0, 300)) });
+    if (rows.length) collections.push({ kind: "table", selector: cssPath(t), headers: head, count: rows.length, items: rows.slice(0, 60).map((r) => cells(r).join(" | ").slice(0, 300)), cells: rows.slice(0, 60).map(cells),
+      titles: rows.slice(0, 60).map((r) => cells(r).slice(0, 2).join(" ")) });
   }
   const parents = new Map();
   for (const el of document.querySelectorAll("body *")) {
@@ -101,7 +106,7 @@
     if ([...seen].some((s) => s !== p && s.contains(p))) continue;
     if (items.every((e) => e.tagName === "A" && clean(e.innerText).length < 25)) continue;
     seen.add(p);
-    collections.push({ kind: "list", selector: cssPath(p), headers: [], count: items.length, footer: !!p.closest("footer,header"), items: items.slice(0, 60).map((e) => clean(e.innerText, 300)) });
+    collections.push({ kind: "list", selector: cssPath(p), headers: [], count: items.length, footer: !!p.closest("footer,header"), items: items.slice(0, 60).map((e) => clean(e.innerText, 300)), titles: items.slice(0, 60).map(lead) });
   }
   collections.sort((a, b) => b.items.join("").length - a.items.join("").length);
   const messages = [...document.querySelectorAll("[role=alert],[role=status],[aria-live],[class*=toast],[class*=flash],[class*=notice],[class*=alert],[class*=error],[class*=success],[class*=message]")]
@@ -112,7 +117,7 @@
   return {
     url: location.href, title: document.title, lang: document.documentElement.lang || "", dir: document.documentElement.dir || getComputedStyle(document.body).direction,
     headings: [...document.querySelectorAll("h1,h2,h3")].filter(visible).slice(0, 20).map((h) => clean(h.innerText)),
-    text, modal: modal ? clean(named(modal) || modal.innerText, 80) : null,
+    text, lines: ((modal || document.body).innerText || "").split("\n").map((l) => clean(l, 200)).filter(Boolean).slice(0, 400), modal: modal ? clean(named(modal) || modal.innerText, 80) : null,
     elements, collections: collections.slice(0, 5), messages: [...new Set(messages)].slice(0, 8), invalid,
     scroll: { y: scrollY, h: document.documentElement.scrollHeight, vh },
   };

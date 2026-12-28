@@ -1,0 +1,335 @@
+"""Measurements over what the browser showed. No model is asked here.
+
+Each function returns suspects: something computed to be wrong, with the numbers that show it. A suspect becomes a
+finding only after the same test gives the same result again in a fresh session (see runner.py). Weaker signals are
+returned as `facts`: plain sentences for the model to weigh, never findings by themselves.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from datetime import datetime
+from decimal import Decimal
+
+from ..checks import ARABIC_DIGITS, parse_money
+
+AR_FOLD = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ة": "ه", "ى": "ي", "ـ": None})
+NEXT = re.compile(r"^(next|next page|older|more|load more|show more|›|»|→|>|التالي|المزيد|عرض المزيد|الصفحة التالية)\W*$", re.I)
+AMOUNT = re.compile(r"[-−–]?\s*(?:[$€£]|EGP|USD|EUR|SAR|AED|ج\.م|ر\.س)?\s*[-−–]?\d[\d,٬]*(?:[.٫]\d+)?\s*(?:[$€£]|EGP|USD|EUR|SAR|AED|جنيه|ريال|ج\.م|ر\.س)?", re.I)
+SUB = re.compile(r"sub-?\s?total|items? total|المجموع الفرعي", re.I)
+TOTAL = re.compile(r"\btotal\b|amount due|to pay|الإجمالي|الاجمالي|المجموع الكلي|المبلغ المستحق", re.I)
+OFF = re.compile(r"discount|coupon|promo|saving|خصم|كوبون", re.I)
+EXTRA = re.compile(r"shipping|delivery|tax|vat|fee|service|الشحن|التوصيل|ضريبة|رسوم", re.I)
+TOL = Decimal("0.011")
+
+
+def fold(s: str) -> str:
+    """Compare text the way a person reads it: no case, accents, Arabic letter variants or digit scripts."""
+    s = unicodedata.normalize("NFKD", (s or "").casefold())
+    s = "".join(c for c in s if not unicodedata.combining(c)).translate(AR_FOLD).translate(ARABIC_DIGITS)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def suspect(kind: str, severity: str, params: dict, expected: str, observed: str, quote: str = "", **evidence) -> dict:
+    return {"kind": kind, "severity": severity, "params": params, "expected": expected, "observed": observed,
+            "quote": quote, "evidence": evidence}
+
+
+def main_list(obs: dict) -> dict | None:
+    """The list the page is about: the one with most text that is not in the header or footer."""
+    return next((c for c in obs.get("collections", []) if not c.get("footer")), None)
+
+
+def next_control(obs: dict) -> dict | None:
+    return next((e for e in obs.get("elements", []) if not e.get("disabled") and e["role"] in ("link", "button", "clickable")
+                 and NEXT.match(e["name"].strip())), None)
+
+
+def has_more_pages(obs: dict) -> bool:
+    nums = [e for e in obs.get("elements", []) if e["role"] in ("link", "button") and re.fullmatch(r"[\d٠-٩]{1,3}", e["name"].strip())]
+    return next_control(obs) is not None or len(nums) >= 2
+
+
+# ---------- search ----------
+def check_search(query: str, before: dict | None, after: dict, corpus: list[str]) -> tuple[list[dict], list[str]]:
+    """`corpus`: names of entries seen on this list before searching."""
+    now = main_list(after)
+    shown = [fold(t) for t in (now or {}).get("titles", [])]
+    q = fold(query)
+    match = [t for t in dict.fromkeys(corpus) if q and q in fold(t)]
+    out, facts = [], [f"The search for '{query}' shows {len(shown)} entries."]
+    page = fold(after.get("text", ""))
+    missing = [t for t in match if fold(t) not in shown and fold(t) not in page]
+    if missing and not has_more_pages(after):
+        out.append(suspect("agent_search_miss", "high" if len(missing) == len(match) else "medium",
+                           {"query": query, "missing": missing[0], "count": len(missing)},
+                           f"'{missing[0]}' contains '{query}', so the search should show it.",
+                           f"{len(missing)} of {len(match)} matching entries are not in the results."))
+    if not match and now and shown and before and shown == [fold(t) for t in (main_list(before) or {}).get("titles", [])]:
+        out.append(suspect("agent_search_ignored", "high", {"query": query, "count": len(shown)},
+                           f"No entry contains '{query}', so the list should be empty.",
+                           f"The same {len(shown)} entries are still shown."))
+    odd = [t for t, full in zip((now or {}).get("titles", []), (now or {}).get("items", [])) if q not in fold(full)]
+    if odd and match:
+        facts.append(f"These results do not contain '{query}': {', '.join(odd[:4])}.")
+    return out, facts
+
+
+# ---------- filter ----------
+def _values(options: list[str]) -> list[str]:
+    return [o for o in options if len(fold(o)) > 1 and not re.match(r"(all|any|every|choose|select|--|—|كل|جميع|اختر|الكل)\b", fold(o))]
+
+
+def check_filter(chosen: str, options: list[str], before: dict, after: dict) -> tuple[list[dict], list[str]]:
+    b, a = main_list(before), main_list(after)
+    names = _values(options)
+    if fold(chosen) not in [fold(n) for n in names] or not b:
+        return [], []
+    word = lambda n, t: re.search(rf"(?<!\w){re.escape(fold(n))}(?!\w)", fold(t))  # noqa: E731
+    # Judge only when the entries themselves name their category; otherwise the page does not show what is right.
+    told = [t for t in b["items"] if any(word(n, t) for n in names)]
+    if len(told) < max(2, 0.6 * len(b["items"])):
+        return [], [f"After choosing '{chosen}' the list went from {b['count']} to {(a or {}).get('count', 0)} entries."]
+    out = []
+    wrong = [t for t in (a or {}).get("items", []) if not word(chosen, t) and any(word(n, t) for n in names if fold(n) != fold(chosen))]
+    if wrong:
+        out.append(suspect("agent_filter_wrong", "high", {"filter": chosen, "wrong": wrong[0][:90], "count": len(wrong)},
+                           f"Only entries of '{chosen}' should be listed.", f"{len(wrong)} listed entries belong to something else.",
+                           wrong[0][:120]))
+    shown = " \n ".join(fold(t) for t in (a or {}).get("items", []))
+    lost = [ti for ti, t in zip(b["titles"], b["items"]) if word(chosen, t) and fold(ti) not in shown]
+    if lost and not has_more_pages(after):
+        out.append(suspect("agent_filter_drops", "high", {"filter": chosen, "missing": lost[0], "count": len(lost)},
+                           f"'{lost[0]}' belongs to '{chosen}' and should stay in the list.", f"{len(lost)} matching entries disappeared."))
+    return out, []
+
+
+def check_range(low: str | None, high: str | None, after: dict) -> list[dict]:
+    a = main_list(after)
+    lo, hi = parse_money(low or ""), parse_money(high or "")
+    for item in (a or {}).get("items", []):
+        p = price_of(item)
+        if p is not None and ((lo is not None and p < lo) or (hi is not None and p > hi)):
+            return [suspect("agent_filter_wrong", "high", {"filter": f"{low or '…'} – {high or '…'}", "wrong": item[:90], "count": 1},
+                            f"Prices should be between {low or 'any'} and {high or 'any'}.", f"An entry with price {p} is listed.", item[:120])]
+    return []
+
+
+def price_of(item: str) -> Decimal | None:
+    """The current price in an entry: an amount written with a currency; the last one when an old price is shown first."""
+    cur = r"(?:[$€£]|EGP|USD|EUR|SAR|AED|جنيه|ريال|ج\.م|ر\.س)"
+    num = r"\d[\d,٬]*(?:[.٫]\d+)?"
+    text = (item or "").translate(ARABIC_DIGITS)
+    found = re.findall(rf"{cur}\s*({num})|({num})\s*{cur}", text)
+    return parse_money(next(x for x in found[-1] if x)) if found else None
+
+
+# ---------- sort ----------
+def _key(text: str):
+    t = text.translate(ARABIC_DIGITS).strip()
+    for f in ("%Y-%m-%d", "%d/%m/%Y", "%d %b %Y", "%b %d, %Y", "%d %B %Y", "%B %d, %Y", "%Y-%m-%d %H:%M"):
+        try:
+            return ("d", datetime.strptime(t, f).timestamp())
+        except ValueError:
+            continue
+    if re.fullmatch(rf"\W*{AMOUNT.pattern}\W*%?", t, re.I) and (v := parse_money(t)) is not None:
+        return ("n", float(v))
+    return ("t", fold(t))
+
+
+def ordered(values: list, down: bool | None) -> bool:
+    up_ok = all(a <= b for a, b in zip(values, values[1:]))
+    down_ok = all(a >= b for a, b in zip(values, values[1:]))
+    return up_ok or down_ok if down is None else down_ok if down else up_ok
+
+
+def check_sort(label: str, after: dict, column: str | None = None) -> tuple[list[dict], list[str]]:
+    """`label` names the order asked for, e.g. "Price: low to high"; `column` a table header that was clicked."""
+    a = main_list(after)
+    if not a or a["count"] < 3:
+        return [], []
+    f = fold(label)
+    down = True if re.search(r"high to low|highest|desc|newest|latest|z ?[-–to]+ ?a|من الاعلي|الاحدث|تنازلي", f) else \
+        False if re.search(r"low to high|lowest|asc|oldest|a ?[-–to]+ ?z|من الاقل|الاقدم|تصاعدي", f) else None
+    values: list | None = None
+    if column and a["kind"] == "table":
+        heads = [fold(re.sub(r"[▲▼↑↓⇅↕]", "", h)) for h in a["headers"]]
+        want = fold(re.sub(r"[▲▼↑↓⇅↕]", "", column))
+        if want in heads:
+            i = heads.index(want)
+            keys = [_key(r[i]) for r in a["cells"] if i < len(r) and r[i].strip() not in ("", "-", "—")]
+            if len({k[0] for k in keys}) == 1:
+                values = [k[1] for k in keys]
+    elif re.search(r"price|cost|سعر", f):
+        prices = [price_of(t) for t in a["items"]]
+        values = prices if all(p is not None for p in prices) else None
+    elif re.search(r"name|title|alphabet|a ?[-–] ?z|الاسم|ابجدي", f):
+        values = [fold(t) for t in a["titles"]]
+    if values is None or len(values) < 3 or ordered(values, down):
+        return [], [f"After sorting by '{label}' the first entries are: {'; '.join(a['titles'][:5])}."] if values is None else []
+    i = next(i for i, (x, y) in enumerate(zip(values, values[1:])) if (x < y if down else x > y))
+    return [suspect("agent_sort_wrong", "medium", {"order": label, "first": str(values[i]), "second": str(values[i + 1])},
+                    f"The entries should be in the order '{label}'.", f"{values[i]} is directly before {values[i + 1]}.",
+                    a["items"][i][:120], order=[str(v) for v in values[:12]])], []
+
+
+# ---------- pages of a list ----------
+def claimed_total(obs: dict) -> int | None:
+    for line in obs.get("lines", []):
+        m = re.search(r"\b(?:of|from|من(?: أصل)?|out of)\s+(\d{1,6})\b(?!\s*%)", line.translate(ARABIC_DIGITS))
+        if m and re.search(r"\d+\s*(?:-|–|to|إلى)\s*\d+", line.translate(ARABIC_DIGITS)):
+            return int(m.group(1))
+    return None
+
+
+def check_pages(pages: list[dict], complete: bool) -> list[dict]:
+    """`pages`: observations of page 1, 2, 3… of one list; `complete`: the last page was reached."""
+    seen: dict[str, int] = {}
+    rows = 0
+    out = []
+    for n, obs in enumerate(pages, 1):
+        for item in (main_list(obs) or {}).get("items", []):
+            rows += 1
+            k = fold(item)
+            if k in seen and seen[k] != n and not out:
+                out.append(suspect("agent_pages_repeat", "medium", {"entry": item[:90], "a": seen[k], "b": n},
+                                   "Every entry should appear on one page only.", f"The same entry is on page {seen[k]} and page {n}.", item[:120]))
+            seen.setdefault(k, n)
+    total = claimed_total(pages[0]) if pages else None
+    if complete and total and len(pages) > 1 and len(seen) != total:
+        out.append(suspect("agent_total_mismatch", "medium", {"claimed": total, "counted": len(seen)},
+                           f"The page says there are {total} entries.", f"All pages together show {len(seen)} different entries."))
+    return out
+
+
+# ---------- money and percentages ----------
+def amounts(obs: dict) -> list[tuple[str, Decimal, str]]:
+    """(label, amount, line) for lines such as "Shipping  $5.00" or a label followed by a line with only the amount."""
+    out, prev = [], ""
+    for raw in obs.get("lines", []):
+        line = raw.translate(ARABIC_DIGITS)
+        nums = [m for m in AMOUNT.finditer(line) if re.search(r"\d", m.group())]
+        money = [m for m in nums if re.search(r"[.٫]\d\d|[$€£]|[A-Za-zء-ي]{2,}", m.group())]
+        if money:
+            m = money[-1]
+            label = line[:m.start()].strip(" :|\t") or (prev if len(line) == len(m.group().strip()) or not line[:m.start()].strip() else "")
+            v = parse_money(m.group())
+            if label and v is not None:
+                neg = bool(re.match(r"\s*[-−–]", m.group())) or bool(re.search(r"[-−–]\s*$", line[:m.start()]))
+                out.append((label, -abs(v) if neg else v, raw))
+        prev = line
+    return out
+
+
+def check_money(obs: dict) -> list[dict]:
+    """Subtotal, discount, shipping, tax and total must add up."""
+    rows = amounts(obs)
+    sub = [r for r in rows if SUB.search(r[0])]
+    tot = [r for r in rows if TOTAL.search(r[0]) and not SUB.search(r[0])]
+    if len(sub) != 1 or len(tot) != 1:
+        return []
+    off = [r for r in rows if OFF.search(r[0]) and not TOTAL.search(r[0])]
+    add = [r for r in rows if EXTRA.search(r[0]) and not TOTAL.search(r[0]) and r not in off]
+    s, t = sub[0][1], tot[0][1]
+    out = []
+    want = s - sum((abs(r[1]) for r in off), Decimal(0)) + sum((r[1] for r in add), Decimal(0))
+    parts = [f"{r[0]} {r[1]}" for r in [*sub, *off, *add]]
+    if abs(want - t) > TOL:
+        incl = [r for r in add if re.search(r"incl|شامل", fold(r[0]))]
+        if abs(want - sum((r[1] for r in incl), Decimal(0)) - t) > TOL:
+            out.append(suspect("agent_sum_wrong", "high", {"label": tot[0][0], "shown": str(t), "expected": str(want), "parts": "; ".join(parts)},
+                               f"{' ; '.join(parts)} gives {want}.", f"The page shows {tot[0][0]} {t}.", tot[0][2]))
+    for r in off:
+        pct = re.search(r"(\d{1,2}(?:\.\d+)?)\s*%", r[0])
+        if pct and abs(abs(r[1]) - s * Decimal(pct.group(1)) / 100) > Decimal("0.02"):
+            right = (s * Decimal(pct.group(1)) / 100).quantize(Decimal("0.01"))
+            out.append(suspect("agent_sum_wrong", "high", {"label": r[0], "shown": str(abs(r[1])), "expected": str(right), "parts": f"{s} × {pct.group(1)}%"},
+                               f"{pct.group(1)}% of {s} is {right}.", f"The page takes off {abs(r[1])}.", r[2]))
+    return out
+
+
+def check_percent(obs: dict) -> list[dict]:
+    """"3 of 8 lessons … 37%" in one entry or line must agree (any rounding is accepted)."""
+    texts = [i for c in obs.get("collections", []) for i in c["items"]] + obs.get("lines", [])
+    lines = obs.get("lines", [])
+    texts += [f"{a} {b}" for a, b in zip(lines, lines[1:])]
+    for raw in texts:
+        t = raw.translate(ARABIC_DIGITS)
+        part = re.findall(r"(?<![\d/.-])(\d{1,4})\s*(?:/|of|out of|من(?: أصل)?)\s*(\d{1,4})(?![\d/-])", t)
+        pct = re.findall(r"(?<![\d.])(\d{1,3}(?:\.\d+)?)\s*[%٪]", t)
+        if len(part) == 1 and len(pct) == 1 and int(part[0][1]) > 0 and int(part[0][0]) <= int(part[0][1]):
+            real = 100 * int(part[0][0]) / int(part[0][1])
+            if abs(real - float(pct[0])) > 1.01:
+                return [suspect("agent_percent_wrong", "medium", {"part": part[0][0], "whole": part[0][1], "shown": pct[0], "expected": f"{real:.0f}"},
+                                f"{part[0][0]} of {part[0][1]} is {real:.0f}%.", f"The page shows {pct[0]}%.", raw[:120])]
+    return []
+
+
+COUNT = re.compile(r"(?<![\d.,/%-])(\d{1,5})\s+(results?|items?|products?|courses?|users?|orders?|tasks?|projects?|members?|documents?|"
+                   r"lessons?|customers?|entries|records?|invoices?|requests?|نتائج|نتيجة|منتجات|منتج|دورات|دورة|درس|دروس|مستخدم|طلبات|مهام|عنصر|عناصر)\b", re.I)
+
+
+def count_facts(obs: dict) -> list[str]:
+    """What the page says about its list against what is there. Only a hint: the number may be about something else."""
+    a = main_list(obs)
+    if not a or has_more_pages(obs):
+        return []
+    items = {fold(i) for c in obs.get("collections", []) for i in c["items"]}
+    out = []
+    for line in obs.get("lines", []):
+        if len(line) < 80 and fold(line) not in items and (m := COUNT.search(line.translate(ARABIC_DIGITS))) and int(m.group(1)) != a["count"]:
+            out.append(f"The page says '{line}', but its main list has {a['count']} entries.")
+    return out[:2]
+
+
+# ---------- controls and forms ----------
+QUIET = re.compile(r"copy|share|print|download|export|play|mute|نسخ|مشاركة|طباعة|تحميل|تصدير", re.I)
+
+
+def check_dead(el: dict, before: dict, after: dict, act: dict) -> list[dict]:
+    if el["role"] not in ("button", "clickable", "link", "tab", "menuitem") or not act.get("ok") or QUIET.search(el["name"]) or el.get("current") \
+            or el.get("disabled") or not el["name"]:
+        return []
+    if after["state"] != before["state"] or act.get("requests") or act.get("dialogs") or after.get("invalid") \
+            or abs(after["scroll"]["y"] - before["scroll"]["y"]) > 20 or after["signals"].get("page_errors"):
+        return []
+    if el["role"] == "link" and (el.get("href") or "").split("#")[0] == before["url"].split("#")[0] and not (el.get("href") or "").endswith("#"):
+        return []  # a link to the page that is already open
+    return [suspect("agent_dead_control", "medium", {"control": el["name"][:80]}, f"'{el['name'][:80]}' should do something.",
+                    "Nothing changed on the page, no request was sent and no message appeared.", el["name"][:80])]
+
+
+BAD = re.compile(r"error|invalid|required|must|please|cannot|can't|failed|not valid|too (short|long)|already|incorrect|wrong|"
+                 r"خطأ|غير صالح|غير صحيح|مطلوب|يجب|يرجى|فشل|الرجاء|لا يمكن", re.I)
+
+
+def refused(before: dict, after: dict, act: dict) -> bool:
+    """The site turned the input down: the browser or the page said so, or the server answered 4xx."""
+    if after.get("invalid") or any((r["status"] or 0) in range(400, 500) for r in act.get("requests", [])):
+        return True
+    old = {fold(x) for x in before.get("lines", [])}
+    return any(BAD.search(x) for x in [*after.get("messages", []), *after.get("lines", [])] if fold(x) not in old)
+
+
+def check_saved(typed: list[tuple[str, str, str]], later: dict, message: str) -> list[dict]:
+    """`typed`: (selector, label, value). The same form after a reload must still hold what was saved."""
+    now = {e["selector"]: e for e in later.get("elements", [])}
+    lost = [(label, v, now[s].get("value") or "") for s, label, v in typed
+            if s in now and now[s].get("value") is not None and fold(now[s]["value"]) != fold(v)]
+    if not lost:
+        return []
+    label, v, got = lost[0]
+    return [suspect("agent_not_saved", "high", {"field": label, "entered": v, "found": got or "—", "message": message},
+                    f"'{label}' should still be '{v}' after reloading the page.", f"It is '{got}'.", message)]
+
+
+def added_lines(before: dict, after: dict, limit: int = 14) -> list[str]:
+    old = {fold(x) for x in before.get("lines", [])}
+    return [x for x in after.get("lines", []) if fold(x) not in old][:limit]
+
+
+def quoted(quote: str, *observations: dict) -> bool:
+    """The model must quote the page. A quote that is not there means the problem was imagined."""
+    q = fold(quote).strip(" .\"'«»“”")
+    return len(q) >= 2 and any(q in fold(o.get("text", "")) or any(q in fold(e["name"]) for e in o.get("elements", [])) for o in observations)

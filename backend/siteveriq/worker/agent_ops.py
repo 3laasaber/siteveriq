@@ -135,6 +135,10 @@ class AgentOps:
             out["image"] = base64.b64encode(data).decode()
         return out
 
+    def observe_full(self) -> dict:
+        """The observation the fixed checks use, of the page as it is now."""
+        return {"ok": True, "observation": self._observation()}
+
     # acting
     def act(self, op: str, selector: str | None = None, value: str | None = None, secret: bool = False) -> dict:
         """One real user action. The caller has already checked that it is allowed."""
@@ -215,7 +219,7 @@ class AgentOps:
             try {
                 const r = await fetch(u, {credentials: 'same-origin', cache: 'no-store', redirect: 'follow', signal: c.signal});
                 const body = await r.text();
-                const doc = (r.headers.get('content-type') || '').includes('html') ? new DOMParser().parseFromString(body, 'text/html') : null;
+                const doc = (r.headers.get('content-type') || '').includes('html') ? new DOMParser().parseFromString(body.replace(/</g, ' <'), 'text/html') : null;
                 if (doc) doc.querySelectorAll('script,style,nav,header,footer').forEach((e) => e.remove());
                 return {ok: true, status: r.status, url: r.url, type: r.headers.get('content-type') || '', title: doc ? doc.title : '',
                         text: (doc ? doc.body.textContent : body).replace(/\\s+/g, ' ').trim().slice(0, 6000)};

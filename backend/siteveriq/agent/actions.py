@@ -1,0 +1,209 @@
+"""What can be tested on a page, what is off limits, and which data goes into forms. The model only picks from here."""
+
+from __future__ import annotations
+
+import re
+from urllib.parse import parse_qsl, urlsplit
+
+from ..checks import parse_money
+from ..planner import SENSITIVE_FIELD, synthetic_value
+from ..scope import Target, looks_destructive, same_origin
+from .oracles import NEXT, fold, main_list, next_control, price_of
+
+SEARCH = re.compile(r"search|find|بحث|ابحث|^q$", re.I)
+SORT = re.compile(r"sort|order by|arrange|ترتيب|رتب", re.I)
+DIRECTION = re.compile(r"low|high|newest|oldest|latest|a ?[-–] ?z|z ?[-–] ?a|asc|desc|الاقل|الأقل|الاعلى|الأعلى|الاحدث|الأحدث|الاقدم|الأقدم", re.I)
+LOGIN_LINK = re.compile(r"^(sign ?in|log ?in|my account|account|دخول|تسجيل الدخول|حسابي)$", re.I)
+SKIP_FILE = re.compile(r"\.(pdf|csv|xlsx?|zip|docx?|png|jpe?g|svg|xml|json|txt)$", re.I)
+CARD = re.compile(r"card|cc-|cvv|cvc|expir|\bexp\b|بطاقة", re.I)
+LOW, HIGH = re.compile(r"min|from|low|من|الأدنى", re.I), re.compile(r"max|to\b|high|up to|إلى|الأقصى", re.I)
+PASSWORD = "Test-Pass-4821"  # for accounts invented during a test on a local copy, never a real one
+
+
+def words(e: dict) -> str:
+    return " ".join([e["name"], e.get("placeholder") or "", e.get("field_name") or ""])
+
+
+def template(url: str) -> str:
+    """Addresses of the same kind of page: /orders/12 and /orders/57 are one template."""
+    p = urlsplit(url)
+    path = "/".join("#" if re.search(r"\d", x) and not re.fullmatch(r"v\d", x) else x for x in p.path.rstrip("/").split("/")) or "/"
+    names = ",".join(sorted({k for k, _ in parse_qsl(p.query) if k not in ("lang", "page", "p", "sort")}))
+    route = p.fragment if p.fragment.startswith(("/", "!")) else ""
+    route = "/".join("#" if re.search(r"\d", x) else x for x in route.split("/"))
+    return path + ("?" + names if names else "") + ("#" + route if route else "")
+
+
+def page_key(obs: dict) -> str:
+    head = next(iter(obs.get("headings", [])), "")
+    # One address can hold several screens (single-page apps, dialogs); a heading with an entry's name is the same screen.
+    return template(obs["url"]) + (f"|{fold(obs['modal'])[:40]}" if obs.get("modal") else "") + \
+        (f"|{fold(re.sub(r'[0-9٠-٩#]+', '', head))[:40]}" if "#" not in template(obs["url"]) else "")
+
+
+def off_limits(e: dict, target: Target) -> str | None:
+    """Why this control may not be used, or None. Applied to every action, whoever asked for it."""
+    href = e.get("href") or ""
+    if href and not href.startswith(("http:", "https:", "javascript:")):
+        return "opens another program"
+    if href.startswith("http") and not same_origin(href, target):
+        return "leaves the site"
+    if looks_destructive(e["name"], href):
+        return "looks destructive"
+    if e.get("disabled"):
+        return "disabled"
+    if e.get("type") == "file" or SKIP_FILE.search(urlsplit(href).path):
+        return "file"
+    return None
+
+
+def fields_of(obs: dict, group: int | None) -> list[dict]:
+    return [e for e in obs["elements"] if group is not None and e["group"] == group and e["role"] in ("field", "select", "checkbox", "radio", "switch")]
+
+
+def submit_of(obs: dict, group: int | None) -> dict | None:
+    btn = [e for e in obs["elements"] if group is not None and e["group"] == group and e["role"] in ("button", "clickable")]
+    return next((b for b in btn if b.get("submit")), btn[-1] if btn else None)
+
+
+def options(obs: dict, target: Target, lab: bool) -> list[dict]:
+    """Every test the browser can run on this page, with a short id. Nothing on this list leaves the site or deletes."""
+    out: list[dict] = []
+    used: set[str] = set()
+
+    def add(type_: str, el: dict, label: str, **more) -> None:
+        out.append({"id": f"T{len(out) + 1}", "type": type_, "el": el, "label": label, **more})
+        used.add(el["selector"])
+
+    els = [e for e in obs["elements"] if not off_limits(e, target)]
+    lst = main_list(obs)
+    for e in els:
+        if e["role"] == "field" and (e["type"] == "search" or SEARCH.search(words(e))) and len(fields_of(obs, e["group"])) <= 4:
+            add("search", e, f"search with the field \"{e['name']}\"")
+    for e in els:
+        opts = [o["text"] for o in e.get("options") or []]
+        if e["role"] == "select" and (SORT.search(words(e)) or sum(bool(DIRECTION.search(o)) for o in opts) >= 2):
+            add("sort", e, f"sort with \"{e['name']}\" ({', '.join(opts[:6])})", options=e["options"])
+    big = {e["group"] for e in els if e["type"] in ("password", "email", "tel") or e["tag"] == "textarea"}
+    for e in els:
+        if e["role"] == "select" and e["selector"] not in used and e["group"] not in big and lst and len(e["options"]) > 1:
+            add("filter", e, f"filter the list with \"{e['name']}\" ({', '.join(o['text'] for o in e['options'][:8])})", options=e["options"])
+    money = [e for e in els if e["role"] == "field" and e["selector"] not in used and e["group"] not in big and re.search(r"price|سعر|min|max", words(e), re.I)]
+    if lst and any(price_of(i) is not None for i in lst["items"]):
+        lo, hi = next((e for e in money if LOW.search(words(e))), None), next((e for e in money if HIGH.search(words(e))), None)
+        if lo or hi:
+            add("range", lo or hi, "filter the list by a price range", lo=lo, hi=hi)
+            used |= {e["selector"] for e in (lo, hi) if e}
+    if lst and lst["kind"] == "table":
+        clean = lambda h: fold(re.sub(r"[▲▼↑↓⇅↕]", "", h))  # noqa: E731
+        heads = [clean(h) for h in lst["headers"] if h]
+        for e in els:
+            if e["role"] in ("clickable", "button", "link") and clean(e["name"]) in heads and e["selector"] not in used:
+                add("column", e, f"sort the table by its column \"{e['name']}\"")
+    if nxt := next_control(obs):
+        if not off_limits(nxt, target):
+            add("pages", nxt, "go through the pages of the list")
+    for g in dict.fromkeys(e["group"] for e in els if e["group"] is not None):
+        fields = [f for f in fields_of(obs, g) if f["selector"] not in used]
+        btn = submit_of(obs, g)
+        if not fields or not btn or btn["selector"] in used or off_limits(btn, target) or not any(f["role"] in ("field", "select") for f in fields):
+            continue
+        if any(o["type"] in ("search", "filter", "range", "sort") and o["el"]["group"] == g for o in out):
+            continue
+        if not lab and any(SENSITIVE_FIELD.search(words(f) + " " + f["type"] + " " + f["autocomplete"]) for f in fields):
+            continue
+        used.add(btn["selector"])
+        names = ", ".join(f["name"] for f in fields[:7])
+        add("form", btn, f"fill in and send the form \"{btn['name']}\" ({names}) with good data", group=g)
+        for f in fields:
+            bad = wrong_input(f)
+            if bad and sum(o["type"] == "bad" and o["group"] == g for o in out) < 4:
+                add("bad", btn, f"send the form \"{btn['name']}\" with {bad[0]} in \"{f['name']}\"", group=g, field=f, bad=bad[1], why=bad[0])
+    seen: set[str] = set()
+    for e in els:
+        if len(out) >= 26:
+            break
+        if e["role"] in ("button", "clickable", "tab", "switch", "menuitem", "checkbox") and e["selector"] not in used and e["name"] \
+                and not e.get("current") and not NEXT.match(e["name"]):
+            shape = fold(re.sub(r"\d+", "#", e["name"]))
+            if shape in seen or (e["role"] == "checkbox" and e["group"] is not None and e["group"] in big):
+                continue
+            seen.add(shape)
+            add("click", e, f"use \"{e['name'][:70]}\"")
+    return out
+
+
+def wrong_input(f: dict) -> tuple[str, str] | None:
+    w = words(f)
+    if f["role"] != "field" or f["type"] in ("password",):
+        return None
+    if f["type"] == "email" or re.search(r"e-?mail|البريد", w, re.I):
+        return "an address that is not an email", "qa.buyer-at-example"
+    if f["type"] == "number" or re.search(r"qty|quantity|amount|price|الكمية", w, re.I):
+        return "a negative number", "-3"
+    if f["type"] == "tel" or re.search(r"phone|mobile|الهاتف|الجوال", w, re.I):
+        return "letters instead of a phone number", "abcde"
+    if f.get("required") or "*" in f["name"]:
+        return "nothing", ""
+    return None
+
+
+def good_values(obs: dict, group: int, target_value: str = "", arabic: bool = False) -> list[tuple[dict, str]]:
+    """(field, value) for one honest try. Prefilled forms get a few visible changes, so that saving can be checked."""
+    out: list[tuple[dict, str]] = []
+    changed = 0
+    radios: set[str] = set()
+    for f in fields_of(obs, group):
+        if f.get("disabled") or f["type"] in ("file", "hidden"):
+            continue
+        w = words(f)
+        if f["role"] == "select":
+            opts = [o for o in f["options"] if o["value"] and not re.match(r"(choose|select|--|—|اختر)", fold(o["text"]))]
+            other = [o for o in opts if fold(o["text"]) != fold(f["value"] or "")]
+            want = next((o for o in opts if target_value and fold(target_value) == fold(o["text"])), None)
+            pick = want or (other[0] if other and (not f["value"] or changed < 3) else None)
+            if pick:
+                changed += bool(f["value"])
+                out.append((f, pick["value"]))
+        elif f["type"] == "radio":
+            if f["field_name"] not in radios and not any(r["checked"] for r in fields_of(obs, group) if r["field_name"] == f["field_name"]):
+                out.append((f, "true"))
+            radios.add(f["field_name"])
+        elif f["role"] in ("checkbox", "switch"):
+            if not f["checked"] and (f["required"] or re.search(r"agree|terms|accept|أوافق|الشروط", w, re.I)):
+                out.append((f, "true"))
+        elif f["type"] == "password":
+            out.append((f, PASSWORD))
+        elif CARD.search(w + " " + f["autocomplete"]):
+            out.append((f, "123" if re.search(r"cvv|cvc|security", w, re.I) else "12/30" if re.search(r"exp|انتهاء", w, re.I)
+                        else "Layla Hassan" if re.search(r"name|اسم", w, re.I) else "4242424242424242"))  # the public test card
+        elif f["value"]:
+            if changed >= 3 or f["type"] == "email":
+                continue
+            changed += 1
+            v = parse_money(f["value"]) if f["type"] == "number" else None
+            if v is not None:
+                hi = parse_money(f["max"]) if f["max"] else None
+                out.append((f, str(v + 1 if hi is None or v + 1 <= hi else v - 1)))
+            else:
+                text = str(synthetic(f, arabic))[:60]
+                out.append((f, text if fold(text) != fold(f["value"]) else text + " 2"))
+        else:
+            out.append((f, str(synthetic(f, arabic))))
+    text = [i for i, (f, _) in enumerate(out) if f["role"] == "field" and f["type"] in ("text", "", "textarea") and not CARD.search(words(f))]
+    if target_value and len(text) == 1:
+        out[text[0]] = (out[text[0]][0], target_value)
+    return out
+
+
+def synthetic(f: dict, arabic: bool) -> str:
+    v = synthetic_value({"tag": f["tag"], "type": f["type"], "name": f["field_name"], "id": "", "label": f["name"],
+                         "placeholder": f["placeholder"], "autocomplete": f["autocomplete"], "min": f["min"], "max": f["max"]}, arabic=arabic)
+    return "" if v is None else str(v)
+
+
+def find(want: dict, obs: dict) -> dict | None:
+    """The same control on a page that was opened again."""
+    same = [e for e in obs["elements"] if e["role"] == want["role"] and fold(e["name"]) == fold(want["name"])]
+    return next((e for e in same if e["selector"] == want["selector"]), None) or (same[0] if same else None) \
+        or next((e for e in obs["elements"] if e["selector"] == want["selector"] and e["role"] == want["role"] and want["role"] in ("field", "select")), None)

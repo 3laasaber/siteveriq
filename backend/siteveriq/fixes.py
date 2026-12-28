@@ -584,6 +584,11 @@ def _isolate(text: str) -> str:
     return _LATIN.sub(lambda m: f"\u2068{m[0]}\u2069", text)
 
 
+from .agent.texts import FIXES as _AGENT  # noqa: E402
+
+FIXES.update(_AGENT)
+
+
 def advice(kind: str, lang: str) -> dict:
     entry = FIXES.get(kind, {}).get(lang)
     if not entry:

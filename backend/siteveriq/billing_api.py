@@ -91,12 +91,13 @@ class Billing:
             "monitoring_domains": max(0, monitoring),
         }
 
-    def reserve_run(self, org_id: str, max_steps: int, max_seconds: int, max_ai_usd: float) -> str:
+    def reserve_run(self, org_id: str, max_steps: int, max_seconds: int, max_ai_usd: float, agent: bool = False) -> str:
         """Decide how a new run is paid for, or raise 402 with a reason the UI can show."""
         e = self.entitlement(org_id)
         limit_steps = e["max_steps"] if e["live"] else bl.CATALOGUE["starter"].max_steps
         limit_seconds = e["max_seconds"] if e["live"] else bl.CATALOGUE["starter"].max_seconds
-        if max_steps > limit_steps or max_seconds > limit_seconds:
+        # Autonomous scans have the operator's own caps (BudgetLimits.for_agent), not the plan's.
+        if not agent and (max_steps > limit_steps or max_seconds > limit_seconds):
             raise HTTPException(402, {"message": f"Your plan allows up to {limit_steps} steps and {limit_seconds} s per run.",
                                       "code": "plan_limit"})
         if max_ai_usd > 0 and max_ai_usd > e["ai_left_usd"] + 1e-9:
