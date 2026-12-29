@@ -21,6 +21,12 @@ def test_memory_is_the_smaller_of_machine_and_container(tmp_path):
     (tmp_path / "memory.max").write_text("max")
     assert memory(info, str(tmp_path)) == (8000, 4000)
     assert memory(tmp_path / "missing") is None
+    old = tmp_path / "old" / "memory"  # a server that counts memory the older way
+    old.mkdir(parents=True)
+    (old / "memory.limit_in_bytes").write_text(f"{3072 * 1024 * 1024}\n")
+    (old / "memory.usage_in_bytes").write_text(f"{1024 * 1024 * 1024}\n")
+    (old / "memory.stat").write_text(f"inactive_file 1\ntotal_inactive_file {100 * 1024 * 1024}\n")
+    assert memory(info, str(old.parent)) == (3072, 2148)
 
 
 def test_two_scans_do_not_both_take_the_last_free_memory(tmp_path):

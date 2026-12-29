@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import type { ReactNode } from "react";
 import { Shell } from "@/components/Shell";
 import { BRAND } from "@/lib/brand";
@@ -22,11 +23,13 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // Set for this request in proxy.ts. Reading it also makes every page render per request, which the number needs.
+  const nonce = (await headers()).get("content-security-policy")?.match(/'nonce-([^']+)'/)?.[1];
   return (
     <html lang="en" dir="ltr" data-palette="owl" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: prefsBootScript }} />
+        <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: prefsBootScript }} />
       </head>
       <body>
         <PrefsProvider>

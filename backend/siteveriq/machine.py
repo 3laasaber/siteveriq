@@ -40,11 +40,14 @@ def memory(proc: Path = Path("/proc/meminfo"), group: str = "/sys/fs/cgroup") ->
     if len(got) < 2:
         return None
     total, free = got["MemTotal"], got["MemAvailable"]
-    limit, used = _number(f"{group}/memory.max"), _number(f"{group}/memory.current")
+    names = ("memory.max", "memory.current", "memory.stat", "inactive_file")
+    if not Path(f"{group}/{names[0]}").exists():  # servers that still count memory the older way (cgroup v1)
+        names = ("memory/memory.limit_in_bytes", "memory/memory.usage_in_bytes", "memory/memory.stat", "total_inactive_file")
+    limit, used = _number(f"{group}/{names[0]}"), _number(f"{group}/{names[1]}")
     if limit and used is not None:
         cache = 0
         try:  # memory the kernel gives back at once is not used up
-            m = re.search(r"^inactive_file (\d+)", Path(f"{group}/memory.stat").read_text(), re.M)
+            m = re.search(rf"^{names[3]} (\d+)", Path(f"{group}/{names[2]}").read_text(), re.M)
             cache = int(m.group(1)) if m else 0
         except OSError:
             pass
