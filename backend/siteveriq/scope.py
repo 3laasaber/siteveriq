@@ -98,7 +98,9 @@ def resolve(host: str, port: int) -> tuple[str, ...]:
             seen.append(addr)
     if not seen:
         raise ScopeError(f"Host '{host}' does not resolve.")
-    return tuple(seen)
+    # Every part of the product connects to the first address only. IPv4 comes first: servers and containers often
+    # have no way out over IPv6, although the name lists it first.
+    return tuple(sorted(seen, key=lambda x: ":" in x))
 
 
 def validate_target(url: str, settings: Settings, resolver=resolve) -> Target:

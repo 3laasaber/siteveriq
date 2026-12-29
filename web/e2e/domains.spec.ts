@@ -1,8 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { resetPrefs } from "./helpers";
+import { resetPrefs, SHOP } from "./helpers";
 
-const SHOP = "http://127.0.0.1:8100";
 
 async function axe(page: Page, label: string) {
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
@@ -22,7 +21,7 @@ test("an unverified domain cannot be tested; the form points to verification", a
   await page.goto("/runs/new");
   await page.getByLabel("Website URL").fill("https://unverified-shop-example.com/");
   await page.getByLabel("I own this website or am authorized to test it.").check();
-  await page.getByRole("button", { name: "Start run" }).click();
+  await page.getByRole("button", { name: "Start scan" }).click();
   await expect(page.getByTestId("submit-error")).toContainText("Verify that your organization owns unverified-shop-example.com");
   await page.getByTestId("go-domains").click();
   await expect(page).toHaveURL(/\/domains$/);

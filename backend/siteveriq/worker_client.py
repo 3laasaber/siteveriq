@@ -93,6 +93,7 @@ class WorkerProcess:
             bufsize=1,
         )
         self._out: queue.Queue = queue.Queue()
+        self.on_event = None  # called with live-view events (pictures, pointer), which are not replies
         self._stderr_tail: list[str] = []
         threading.Thread(target=self._read_stdout, daemon=True).start()
         threading.Thread(target=self._read_stderr, daemon=True).start()
@@ -100,6 +101,13 @@ class WorkerProcess:
     def _read_stdout(self) -> None:
         assert self.proc.stdout
         for line in self.proc.stdout:
+            if line.startswith('{"event":'):
+                if self.on_event is not None:
+                    try:
+                        self.on_event(json.loads(line))
+                    except Exception:  # noqa: BLE001 - a viewer problem never stops a scan
+                        pass
+                continue
             self._out.put(line)
         self._out.put(None)
 

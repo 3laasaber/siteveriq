@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Callable, Literal
 
 import httpx
@@ -88,14 +88,24 @@ class Billing:
             "runs_quota": sub["runs_quota"], "runs_used": used["quota"], "runs_left": quota_left,
             "credit_runs_left": credits_left, "ai_budget_usd": sub["ai_budget_usd"], "ai_spent_usd": ai_spent,
             "ai_left_usd": round(ai_left, 6), "max_steps": sub["max_steps"], "max_seconds": sub["max_seconds"],
-            "monitoring_domains": max(0, monitoring),
+            "monitoring_domains": max(0, monitoring), **self.agent_limits(sub["plan"] if live else "starter"),
         }
 
-    def reserve_run(self, org_id: str, max_steps: int, max_seconds: int, max_ai_usd: float) -> str:
+    def agent_limits(self, plan: str) -> dict:
+        """What a plan allows one autonomous scan. The operator's caps apply on top: the stricter of the two wins."""
+        r, p, a = self.rates, bl.CATALOGUE[plan], self.settings.agent
+        steps, seconds = (r.trial_agent_steps, r.trial_agent_seconds) if plan == "trial" else (p.agent_max_steps, p.agent_max_seconds)
+        return {"agent_max_steps": min(steps, a.max_steps), "agent_max_seconds": min(seconds, a.max_seconds)}
+
+    def scan_limits(self, e: dict) -> tuple[int, int]:
+        """The same for a scan with the built-in planner. Extra runs without a live plan get Starter's limits."""
+        of = e if e["live"] else asdict(bl.CATALOGUE["starter"])
+        return min(of["max_steps"], self.settings.max_steps_cap), min(of["max_seconds"], self.settings.max_seconds_cap)
+
+    def reserve_run(self, org_id: str, max_steps: int, max_seconds: int, max_ai_usd: float, agent: bool = False) -> str:
         """Decide how a new run is paid for, or raise 402 with a reason the UI can show."""
         e = self.entitlement(org_id)
-        limit_steps = e["max_steps"] if e["live"] else bl.CATALOGUE["starter"].max_steps
-        limit_seconds = e["max_seconds"] if e["live"] else bl.CATALOGUE["starter"].max_seconds
+        limit_steps, limit_seconds = (e["agent_max_steps"], e["agent_max_seconds"]) if agent else self.scan_limits(e)
         if max_steps > limit_steps or max_seconds > limit_seconds:
             raise HTTPException(402, {"message": f"Your plan allows up to {limit_steps} steps and {limit_seconds} s per run.",
                                       "code": "plan_limit"})

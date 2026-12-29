@@ -5,6 +5,10 @@ const PATHS: Record<string, ReactNode> = {
   overview: <path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 4v4h6V4z" />,
   runs: <path d="M4 6h16M4 12h10M4 18h7M17 15l3 3-3 3" />,
   newRun: <path d="M12 5v14M5 12h14" />,
+  search: <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4" />,
+  moon: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />,
+  language: <path d="M4 5h9M8.5 3v2M6 5c.5 3 2.5 5.5 5 7M11 5c-.6 3.4-3 6.3-6 8M13 21l4-9 4 9M14.5 18h5" />,
+  home: <path d="M4 11 12 4l8 7M6 9.5V20h12V9.5" />,
   settings: (
     <path d="M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4" />
   ),
@@ -32,6 +36,17 @@ const PATHS: Record<string, ReactNode> = {
   schedules: <path d="M4 6h16v14H4zM4 10.5h16M8 3.5V7M16 3.5V7M12 13.5v2.5l2 1" />,
   audit: <path d="M6 3h12v18H6zM9 8h6M9 12h6M9 16h3" />,
   demo: <path d="M4 5h16v11H4zM9 20h6M12 16v4M10.5 8.5v4l3.5-2z" />,
+  alert: <path d="M12 5v9M12 18.5h.01" strokeWidth={2.6} />,
+  minus: <path d="M6 12h12" strokeWidth={2.6} />,
+  stop: <path d="M7 7h10v10H7z" />,
+  pointer: <path d="M6 3.5l12.5 9.3-6 .9-3 5.8z" />,
+  release: <path d="M9 14l-5-5 5-5M4 9h9a6 6 0 0 1 0 12h-2" />,
+  expand: <path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" />,
+  shrink: <path d="M20 10h-6V4M14 10l6-6M4 14h6v6M10 14l-6 6" />,
+  zoomIn: <path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20M8 10.5h5M10.5 8v5" />,
+  zoomOut: <path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20M8 10.5h5" />,
+  up: <path d="M12 19V5M6 11l6-6 6 6" />,
+  down: <path d="M12 5v14M6 13l6 6 6-6" />,
   report: <path d="M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6" />,
 };
 

@@ -7,7 +7,7 @@ import { Icon } from "@/components/Icon";
 import { ScoreTrend, SeverityBreakdown } from "@/components/charts";
 import { api, type Dashboard, type SeverityCounts } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
-import { SeverityBadge, formatNumber, formatTime } from "../ui";
+import { SeverityBadge, formatNumber, formatWhen } from "../ui";
 
 const ENGINES = ["functional", "security", "performance"] as const;
 const NONE: SeverityCounts = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
@@ -57,12 +57,12 @@ export default function DashboardPage() {
             </select>
           ) : <p className="mono" dir="ltr">{site.target}</p>}
           <p className="exec-figure" data-testid="dash-score">
-            <strong>{site.score === null ? "—" : n(site.score)}</strong><span> / {n(100)}</span>
+            <bdi dir="ltr"><strong>{site.score ?? "—"}</strong><span> / 100</span></bdi>
           </p>
           {site.score !== null && site.previous_score !== null && (
             <p><Delta value={site.score - site.previous_score} /> <span className="help">{t("dash.sincePrevious")}</span></p>
           )}
-          <p className="help">{t("dash.lastScan")}: {formatTime(site.scanned_at, lang)}</p>
+          <p className="help">{t("dash.lastScan")}: {formatWhen(site.scanned_at, lang)}</p>
           <div className="toolbar">
             <Link className="button small" href={`/runs/${site.run_id}`}>{t("dash.openScan")}</Link>
             <a className="button secondary small" href={api.reportPdfUrl(site.run_id, lang)} download>{t("pdfReport")}</a>
@@ -71,7 +71,7 @@ export default function DashboardPage() {
         <div className="exec-engines">
           {ENGINES.map((e) => (
             <div className="meter" key={e}>
-              <div className="meter-head"><span>{t(`engine.${e}`)}</span><strong>{n(site.engine_scores[e])}</strong></div>
+              <div className="meter-head"><span>{t(`engine.${e}`)}</span><strong>{site.engine_scores[e]}</strong></div>
               <div className="meter-track" aria-hidden="true"><span style={{ inlineSize: `${site.engine_scores[e]}%` }} /></div>
               <p className="help">{t(`engine.${e}.desc`)}</p>
             </div>
@@ -124,8 +124,8 @@ export default function DashboardPage() {
                 {data.sites.map((s) => (
                   <tr key={s.target}>
                     <td><Link href={`/runs/${s.run_id}`} className="mono" dir="ltr">{s.target}</Link></td>
-                    <td>{s.score === null ? "—" : n(s.score)}</td><td>{n(s.open)}</td><td>{n(s.resolved)}</td>
-                    <td>{formatTime(s.scanned_at, lang)}</td>
+                    <td>{s.score ?? "—"}</td><td>{n(s.open)}</td><td>{n(s.resolved)}</td>
+                    <td>{formatWhen(s.scanned_at, lang)}</td>
                   </tr>
                 ))}
               </tbody>

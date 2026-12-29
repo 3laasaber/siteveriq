@@ -1,9 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
-import { completedFixtureRun, resetPrefs, setPrefs } from "./helpers";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { completedFixtureRun, resetPrefs, setPrefs, SHOP } from "./helpers";
 
 // Dashboard, assistant, before/after comparison, schedules and activity log, against real scans of the local test shop.
-const SHOP = "http://127.0.0.1:8100";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -18,6 +17,11 @@ async function axe(page: Page) {
 
 async function noSidewaysScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+}
+
+/** The first problem is open from the start. */
+async function openCard(card: Locator) {
+  if ((await card.locator("details").first().getAttribute("open")) === null) await card.locator("summary").first().click();
 }
 
 async function setShop(page: Page, fixed: boolean) {
@@ -64,6 +68,71 @@ test("a repaired site shows what was fixed, on the run page, the dashboard and i
     await noSidewaysScroll(page);
     await axe(page);
   }
+});
+
+test("every problem has a prompt for the customer's own coding assistant, and all of them have one together", async ({ page, context, browserName }) => {
+  if (browserName === "chromium") await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const id = await completedFixtureRun(page.request);
+  await page.goto(`/runs/${id}`);
+  const one = page.getByTestId("findings").getByTestId("fix-prompt").first();
+  await one.locator("summary").click();
+  await expect(one.locator("pre")).toContainText("A tester found 1 problem in it");
+  await expect(one.locator("pre")).toContainText("Write an automated test");
+  await one.getByRole("button", { name: "Copy" }).click();
+  if (browserName === "chromium") {
+    await expect(one.getByRole("button", { name: "Copied" })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("A tester found 1 problem in it");
+  }
+  const all = page.getByTestId("fix-prompt-all");
+  await all.locator("summary").click();
+  await expect(all.locator("pre")).toContainText("## Problem 2");
+  // It follows the chosen kind of problem.
+  await page.getByTestId("engine-tabs").getByRole("button", { name: /security/i }).click();
+  const n = (await (await page.request.get(`/api/runs/${id}/fix-prompt?engine=security`)).json()).count as number;
+  await expect(all.locator("pre")).toContainText(n === 1 ? "found 1 problem" : `found ${n} problems`);
+  await axe(page);
+  await setPrefs(page, { lang: "ar" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await page.getByTestId("fix-prompt-all").locator("summary").click();
+  await expect(page.getByTestId("fix-prompt-all").locator("pre")).toContainText("القواعد");
+  await expect(page.getByTestId("fix-prompt-all").locator("figure")).toHaveAttribute("dir", "rtl");
+  await noSidewaysScroll(page);
+  await axe(page);
+  await page.getByTestId("fix-prompt-all").screenshot({ path: "test-results/fix-prompt-ar.png" });
+});
+
+test("one repaired problem is checked again on its own, and the answer is right before and after the repair", async ({ page }) => {
+  await setShop(page, false);
+  const id = await completedFixtureRun(page.request);
+  await page.goto(`/runs/${id}`);
+  const card = page.locator('[data-kind="broken_link"]').first();
+  await openCard(card);
+  const verdict = card.getByTestId("recheck-verdict");
+  await card.getByRole("button", { name: "Check if it is fixed" }).click();
+  await expect(verdict).toHaveAttribute("data-verdict", "still", { timeout: 60_000 });
+  await expect(card.getByTestId("fixed")).toHaveCount(0);
+  await setPrefs(page, { lang: "ar" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await openCard(card);
+  try {
+    await setShop(page, true);
+    await card.getByRole("button", { name: "تأكد مرة أخرى" }).click();
+    await expect(verdict).toHaveAttribute("data-verdict", "closed", { timeout: 60_000 });
+  } finally {
+    await setShop(page, false);
+  }
+  await expect(verdict).toContainText("تم الإصلاح.");
+  await expect(card.getByTestId("fixed")).toBeVisible();
+  await noSidewaysScroll(page);
+  await axe(page);
+  await card.screenshot({ path: "test-results/recheck-ar.png" });
+  // A wrong total was shown by a test with a full basket: opening a page cannot tell whether it is right now.
+  const sum = page.locator('[data-kind="business_logic_subtotal"]').first();
+  await openCard(sum);
+  await expect(sum.getByTestId("recheck-scan")).toBeVisible();
+  await expect(sum.getByTestId("recheck")).toHaveCount(0);
 });
 
 test("the assistant answers about a chosen scan and says where the answer came from", async ({ page }) => {
@@ -126,4 +195,39 @@ test("demo controls are absent outside demo mode", async ({ page }) => {
   await page.goto("/demo");
   await expect(page.getByText("Demo mode is off on this installation.")).toBeVisible();
   await expect(page.getByTestId("demo-banner")).toHaveCount(0);
+});
+
+test("a vulnerability lookup that failed is shown as failed, in both languages", async ({ page }) => {
+  const run = await completedFixtureRun(page.request);
+  const tech = (name: string, version: string, status: string) => ({ name, version, ecosystem: "Bitnami", source: `${name}/${version}`, status });
+  // The lookup itself needs the internet: only its answer is replaced here (backend: test_vuln_tracker.py).
+  let calls = 0;
+  await page.route("**/vulnerabilities", (route) => {
+    calls += 1;
+    if (calls === 1) return route.fulfill({ status: 503, json: { detail: "down" } });
+    return route.fulfill({ json: {
+      technologies: [tech("nginx", "1.18.0", calls === 2 ? "failed" : "checked"), tech("php", "8.1.2", "checked")],
+      vulnerabilities: [], failed_count: calls === 2 ? 1 : 0, total_vulns: 0, high_count: 0, medium_count: 0, low_count: 0,
+    } });
+  });
+  await page.goto(`/runs/${run}`);
+  const box = page.getByTestId("vuln-section");
+  await page.getByTestId("technical").locator("summary").first().click(); // closed by default
+  await box.getByRole("button", { name: "Dependency Vulnerability Check" }).click();
+  await expect(box.getByRole("alert")).toContainText("could not be completed");
+  expect(calls).toBe(1); // one failure is not retried in a loop
+  await box.getByRole("button", { name: "Try again" }).click();
+  await expect(box.locator('li[data-status="failed"]')).toHaveText("nginx 1.18.0: lookup failed");
+  await expect(box.locator('li[data-status="checked"]')).toHaveText("php 8.1.2: nothing found");
+  await expect(box).not.toContainText("No known vulnerabilities found");
+  await axe(page);
+  await box.getByRole("button", { name: "Try again" }).click();
+  await expect(box).toContainText("No known vulnerabilities found");
+
+  calls = 1;
+  await setPrefs(page, { lang: "ar" });
+  await page.reload();
+  await page.getByTestId("technical").locator("summary").first().click();
+  await page.getByTestId("vuln-section").getByRole("button").first().click();
+  await expect(page.getByTestId("vuln-failed")).toContainText("لم يرد OSV.dev");
 });

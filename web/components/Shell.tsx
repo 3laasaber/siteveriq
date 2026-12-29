@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api } from "@/lib/api";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { ApiError, api } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { DayNightSwitch } from "./DayNightSwitch";
 import { DemoInboxLink } from "./DemoInboxLink";
+import { CommandPalette } from "./CommandPalette";
 import { Icon } from "./Icon";
 import { IronEyeMark } from "./IronEyeMark";
 
@@ -19,7 +20,7 @@ const OPEN = new Set(["/verify-email", "/invite", "/inbox"]);
 const LANDING = new Set(["/welcome", "/pricing", "/terms", "/privacy", "/refunds"]);
 
 /** `primary` items stay in the phone bottom bar; the rest move into the "More" sheet there. */
-const NAV: { href: string; key: string; primary: boolean; demoOnly?: boolean }[] = [
+const NAV: { href: string; key: string; primary: boolean; demoOnly?: boolean; operatorOnly?: boolean }[] = [
   { href: "/", key: "overview", primary: true },
   { href: "/runs", key: "runs", primary: true },
   { href: "/runs/new", key: "newRun", primary: true },
@@ -30,8 +31,11 @@ const NAV: { href: string; key: string; primary: boolean; demoOnly?: boolean }[]
   { href: "/team", key: "team", primary: false },
   { href: "/billing", key: "billing", primary: false },
   { href: "/schedules", key: "schedules", primary: false },
+  { href: "/assessment", key: "assessment", primary: false },
+  { href: "/load", key: "load", primary: false },
   { href: "/audit", key: "audit", primary: false },
   { href: "/demo", key: "demo", primary: false, demoOnly: true },
+  { href: "/machine", key: "machine", primary: false, operatorOnly: true },
   { href: "/settings", key: "settings", primary: false },
 ];
 
@@ -58,6 +62,9 @@ function pageHeading(pathname: string): { title: string; lead: string } {
   if (pathname === "/assistant") return { title: "chatbot", lead: "chatbotTitleLead" };
   if (pathname === "/dashboard") return { title: "dashboard", lead: "dashboardLead" };
   if (pathname === "/schedules") return { title: "schedules", lead: "schedulesLead" };
+  if (pathname === "/machine") return { title: "machine", lead: "machineLead" };
+  if (pathname === "/assessment") return { title: "assessment", lead: "assessmentLead" };
+  if (pathname === "/load") return { title: "load", lead: "loadLead" };
   if (pathname === "/audit") return { title: "audit", lead: "auditLead" };
   if (pathname === "/demo") return { title: "demo", lead: "demoLead" };
   return { title: "appName", lead: "tagline" };
@@ -143,10 +150,10 @@ function OrgSwitcher() {
 }
 
 /** Phones only (hidden by CSS on wider screens): the secondary destinations in a sheet above the bar. */
-function MoreMenu({ pathname, demo }: { pathname: string; demo: boolean }) {
+function MoreMenu({ pathname, nav }: { pathname: string; nav: typeof NAV }) {
   const { t } = usePrefs();
   const [open, setOpen] = useState(false);
-  const items = NAV.filter((i) => !i.primary && (demo || !i.demoOnly));
+  const items = nav.filter((i) => !i.primary);
   const active = items.some((i) => isActive(pathname, i.href));
   useEffect(() => setOpen(false), [pathname]);
   useEffect(() => {
@@ -202,9 +209,9 @@ function VerifyBanner() {
           onClick={() =>
             api.resendVerification().then(
               () => setState("sent"),
-              (err: Error) => {
+              (err: unknown) => {
                 setState("error");
-                setMsg(err.message);
+                setMsg(err instanceof ApiError ? err.message : t("apiDown"));
               },
             )
           }
@@ -230,6 +237,9 @@ export function Shell({ children }: { children: ReactNode }) {
   useEffect(() => {
     api.health().then((h) => setDemo(!!h.fixture_only)).catch(() => {});
   }, []);
+  // The rail and the command palette offer the same destinations.
+  const operator = !!me?.user.operator;
+  const nav = useMemo(() => NAV.filter((i) => (demo || !i.demoOnly) && (operator || !i.operatorOnly)), [demo, operator]);
 
   const isLanding = LANDING.has(pathname);
   // Someone who had a session in this tab (and signed out, or whose session ended) goes to sign-in, not to the
@@ -239,8 +249,11 @@ export function Shell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (isOpen || isLanding) return;
-    if (status === "anon" && pathname === "/" && !hadSession.current) {
-      router.replace("/welcome"); // signed-out visitors to the root see the product, not a sign-in form
+    if ((status === "anon" || status === "unavailable") && pathname === "/" && !hadSession.current) {
+      // Signed-out visitors to the root see the product, not a sign-in form. So do visitors where no API is deployed
+      // behind the web app (the host answered instead): the landing works from its committed snapshot. A failed or
+      // cancelled request ("error") does not redirect: it also happens while the page is navigating away.
+      router.replace("/welcome");
     } else if (status === "anon" && !isPublic) {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     } else if (status === "authed" && isPublic) {
@@ -260,12 +273,12 @@ export function Shell({ children }: { children: ReactNode }) {
       </a>
       <div className="shell">
         <nav className="rail" aria-label={t("mainNav")}>
-          <div className="rail-inner">
+          <div className="rail-inner" style={{ "--nav-count": nav.length } as CSSProperties}>
             <Link href="/" className="rail-brand">
               <IronEyeMark size={28} />
               <span className="visually-hidden">{t("appName")}</span>
             </Link>
-            {NAV.filter((i) => demo || !i.demoOnly).map((item) => (
+            {nav.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
@@ -277,7 +290,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span className="nav-label">{t(item.key)}</span>
               </Link>
             ))}
-            <MoreMenu pathname={pathname} demo={demo} />
+            <MoreMenu pathname={pathname} nav={nav} />
           </div>
         </nav>
         <div className="content">
@@ -297,6 +310,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <p className="lead">{t(heading.lead)}</p>
             </div>
             <div className="appbar-actions">
+              {me && <CommandPalette nav={nav} />}
               {me && <OrgSwitcher />}
               <LangToggle />
               <DayNightSwitch />
@@ -324,7 +338,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 {me && !me.user.email_verified && <VerifyBanner />}
                 {children}
               </>
-            ) : status === "error" ? (
+            ) : status === "error" || status === "unavailable" ? (
               <div className="alert" role="alert">
                 <p>{t("apiDown")}</p>
                 <button type="button" className="button secondary" onClick={() => refresh()}>

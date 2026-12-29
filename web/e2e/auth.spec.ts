@@ -1,8 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { CSRF, PASSWORD, uniqueEmail } from "./helpers";
+import { CSRF, PASSWORD, uniqueEmail, SHOP as SHOP_ORIGIN } from "./helpers";
 
-const SHOP = "http://127.0.0.1:8100/";
+const SHOP = `${SHOP_ORIGIN}/`;
 
 async function axe(page: Page, label: string) {
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
@@ -79,7 +79,7 @@ test("another organization cannot see, open, cancel or download this workspace's
   await signUpThroughUi(page, uniqueEmail("tenant-b"), "Other Org");
 
   await page.goto(`/runs/${runId}`);
-  await expect(page.getByTestId("run-error")).toHaveText("Run not found.");
+  await expect(page.getByTestId("run-error")).toHaveText("Scan not found.");
   await page.goto("/runs");
   await expect(page.locator(`a[href="/runs/${runId}"]`)).toHaveCount(0);
 

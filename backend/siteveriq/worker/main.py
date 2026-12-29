@@ -18,7 +18,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import queue
 import sys
+import threading
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -27,22 +29,45 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
 
+from siteveriq.worker.agent_ops import AgentOps
+
 OBSERVE_JS = (Path(__file__).parent / "observe.js").read_text(encoding="utf-8")
 AUDIT_JS = (Path(__file__).parent / "audit.js").read_text(encoding="utf-8")
 SECURITY_OBSERVE_JS = (Path(__file__).parent / "security_observe.js").read_text(encoding="utf-8")
 PERFORMANCE_OBSERVE_JS = (Path(__file__).parent / "performance_observe.js").read_text(encoding="utf-8")
 PHONE = {"width": 390, "height": 844}
 MAX_FOCUS_SHOTS_PER_STEP = 4
-MAX_FOCUS_SHOTS = 40
+MAX_FOCUS_SHOTS = 120
 
 # Where each target is inside the current viewport, as fractions of it. An element without a size (a picture that
 # failed to load) is represented by its nearest ancestor that has one.
 LOCATE_JS = """(targets) => {
   const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  const fold = (s) => (s || "").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, "");
+  // The smallest elements that show the text. Shown twice: the one beside `near`, or no honest answer.
+  const showing = (text, near) => {
+    const q = fold(text), out = [];
+    if (q.length < 3) return null;
+    const has = (e) => e.getClientRects().length > 0 && fold(e.innerText).includes(q);
+    const down = (e) => {
+      const kids = [...e.children].filter(has);
+      if (kids.length) kids.forEach(down);
+      else if (e !== document.body) out.push(e);
+    };
+    if (document.body && fold(document.body.innerText).includes(q)) down(document.body);
+    if (out.length < 2) return out[0] || null;
+    const n = fold(near);
+    for (let up = out.slice(), i = 0; n && i < 4; i++) {
+      const beside = out.filter((_, j) => up[j] && up[j] !== document.body && fold(up[j].innerText).includes(n));
+      if (beside.length) return beside.length === 1 ? beside[0] : null;
+      up = up.map((e) => e && e.parentElement);
+    }
+    return null;
+  };
   return targets.map((t) => {
     let el = null;
     try {
-      el = t.selector ? document.querySelector(t.selector)
+      el = t.text ? showing(t.text, t.near) : t.form !== undefined ? document.forms[t.form] : t.selector ? document.querySelector(t.selector)
         : [...document.querySelectorAll("img,script,source")].find((e) => e.src === t.src || e.currentSrc === t.src);
     } catch (e) { return null; }
     let r = el && el.getBoundingClientRect();
@@ -59,6 +84,7 @@ LOCATE_JS = """(targets) => {
   });
 }"""
 
+AGENT_COMMANDS = {"observe_full", "live_start", "new_session", "use_session", "agent_observe", "act", "fetch_as_user", "fetch_file", "has", "user_input"}
 CHROMIUM_ARGS = [
     "--disable-background-networking",
     "--disable-component-update",
@@ -79,7 +105,7 @@ def _origin_tuple(url: str) -> tuple[str, str, int]:
     return scheme, (p.hostname or "").lower().rstrip("."), port
 
 
-class Worker:
+class Worker(AgentOps):
     def __init__(self, cfg: dict):
         self.cfg = cfg
         self.origin = _origin_tuple(cfg["origin"])
@@ -87,12 +113,16 @@ class Worker:
         self.artifact_dir = Path(cfg["artifact_dir"])
         self.artifact_dir.mkdir(parents=True, exist_ok=True)
         self.nav_timeout = int(cfg.get("nav_timeout_ms", 15000))
-        self.shot_seq = 0
+        self.shot_seq = int(cfg.get("first_shot", 0))
         self.extra_seq = {"focus": 0, "mobile": 0}
         self._reset_signals()
         self.pw = sync_playwright().start()
         args = CHROMIUM_ARGS + [f"--host-resolver-rules={cfg['host_resolver_rules']}"]
         self.browser = self.pw.chromium.launch(headless=True, args=args)
+        self._open_context()
+
+    def _open_context(self) -> None:
+        cfg = self.cfg
         self.context = self.browser.new_context(
             viewport={"width": int(cfg.get("viewport_w", 1280)), "height": int(cfg.get("viewport_h", 800))},
             service_workers="block",
@@ -110,10 +140,19 @@ class Worker:
         self.page.on("pageerror", lambda err: self.signals["page_errors"].append(str(err)[:500]))
         self.page.on("response", self._on_response)
         self.page.on("requestfailed", self._on_failed)
-        self.page.on("dialog", lambda d: d.dismiss())
-        self.page.on("popup", lambda p: p.close())
+        self.page._iye_under_way = under_way = set()
+        page = self.page
+        # Requests of the page before it may never report an end.
+        page.on("framenavigated", lambda f: under_way.clear() if f == page.main_frame else None)
+        page.on("request", lambda r: under_way.add(r) if r.resource_type != "eventsource" and not r.is_navigation_request() else None)
+        for end in ("requestfinished", "requestfailed"):
+            self.page.on(end, lambda r: under_way.discard(r))
+        self.page.on("dialog", self._on_dialog)
+        self.page.on("popup", self._on_popup)
 
     # signals
+    refused = 0  # requests stopped because this site may only be read
+
     def _reset_signals(self) -> None:
         self.signals = {
             "console_errors": [],
@@ -122,14 +161,39 @@ class Worker:
             "failed_requests": [],
             "blocked_requests": [],
             "main_status": None,
+            "requests": [],
+            "dialogs": [],
         }
+
+    def _on_dialog(self, d) -> None:
+        self.signals["dialogs"].append({"type": d.type, "message": d.message[:300]})
+        d.dismiss()  # "cancel" for a confirmation: nothing is deleted by accident
+
+    def _on_popup(self, popup) -> None:
+        """One tab only. The agent follows a link that opens a new tab in the tab it is using."""
+        url = popup.url
+        popup.close()
+        if self.cfg.get("agent") and self._in_scope(url):
+            try:
+                self.page.goto(url, wait_until="commit", timeout=5000)
+            except PlaywrightError:
+                pass
 
     def _in_scope(self, url: str) -> bool:
         return _origin_tuple(url) == self.origin
 
     def _route(self, route) -> None:
         url = route.request.url
-        if self._in_scope(url):
+        if self._in_scope(url) and self.cfg.get("read_only") and route.request.method not in ("GET", "HEAD", "OPTIONS"):
+            # Enforced here, whatever a model, a script or a person asks for: a live site is only looked at.
+            self.refuse()
+            self.signals["blocked_requests"].append({"url": url[:500], "resource_type": route.request.resource_type,
+                                                     "layer": "read_only", "method": route.request.method})
+            if route.request.is_navigation_request():
+                route.fulfill(status=204)  # the browser stays on the page instead of showing an error page
+            else:
+                route.abort("blockedbyclient")
+        elif self._in_scope(url):
             route.continue_()
         else:
             if len(self.signals["blocked_requests"]) < 100:
@@ -138,9 +202,17 @@ class Worker:
                 )
             route.abort("blockedbyclient")
 
+    def refuse(self) -> None:
+        self.refused += 1
+        if self.refused <= 20:
+            self.emit({"event": "note", "text": "live_read_only"})
+
     def _route_ws(self, ws) -> None:
         if _origin_tuple(ws.url) == self.ws_origin:
-            ws.connect_to_server()
+            server = ws.connect_to_server()
+            if self.cfg.get("read_only"):
+                ws.on_message(lambda _: self.refuse())  # the site may speak; the page may not send
+                server.on_message(ws.send)
         else:
             self.signals["blocked_requests"].append({"url": ws.url[:500], "resource_type": "websocket", "layer": "route"})
             ws.close()
@@ -155,6 +227,11 @@ class Worker:
 
     def _on_response(self, resp) -> None:
         req = resp.request
+        if req.resource_type in ("document", "xhr", "fetch") and len(self.signals["requests"]) < 40:
+            self.signals["requests"].append({"method": req.method, "url": resp.url[:500], "status": resp.status,
+                                             "type": req.resource_type})
+        if resp.status == 204 and req.is_navigation_request():
+            return  # nothing was opened
         if req.is_navigation_request() and req.frame == self.page.main_frame:
             self.signals["main_status"] = resp.status
             try:
@@ -249,14 +326,16 @@ class Worker:
         self._settle()
         return {"ok": error is None, "error": error, "observation": self._observation()}
 
-    def fill_submit(self, form_selector: str, values: dict, submit_selector: str | None) -> dict:
-        """Fill fields (value None = leave empty) and submit. Reports native validation."""
+    def fill_submit(self, form_selector: str, values: dict, submit_selector: str | None, mark: str | None = None) -> dict:
+        """Fill fields (value None = leave empty) and submit. Reports native validation.
+        `mark`: the field this test is about; its picture is taken before the form is sent and the page is gone."""
         self._reset_signals()
         url_before = self.page.url
         form = self.page.locator(form_selector).first
         fill_errors = []
         for sel, value in values.items():
             loc = self.page.locator(sel).first
+            self.point_at(loc)
             try:
                 kind = loc.evaluate("e => e.tagName.toLowerCase() + ':' + (e.type || '').toLowerCase()")
                 if kind.startswith("select"):
@@ -278,10 +357,12 @@ class Worker:
             validity = {"valid": None, "invalid": [], "error": str(exc)[:200]}
         submitted = False
         error = None
+        spot = self.locate([{"selector": mark}], None)["spots"][0] if mark else None
         # A form with novalidate submits regardless of constraints, exactly as for a real user.
         if validity.get("valid") is not False or validity.get("novalidate"):
             try:
                 if submit_selector:
+                    self.point_at(self.page.locator(submit_selector).first, press=True)
                     self.page.locator(submit_selector).first.click(timeout=5000)
                 else:
                     form.evaluate("f => f.requestSubmit ? f.requestSubmit() : f.submit()")
@@ -296,6 +377,7 @@ class Worker:
             "submitted": submitted,
             "native_validation": validity,
             "fill_errors": fill_errors,
+            "spot": spot,
             "navigated": self.page.url != url_before or self.signals["main_status"] is not None,
             "observation": obs,
         }
@@ -367,7 +449,21 @@ class Worker:
         return {"ok": True, "results": results}
 
     def audit(self) -> dict:
-        return {"ok": True, "audit": self.page.evaluate(AUDIT_JS, {"mobile": False})}
+        out = self.page.evaluate(AUDIT_JS, {"mobile": False})
+        if out.get("brokenImages"):  # a picture can report no size for a moment after loading: only decoding it proves a fault
+            bad = set(self.page.evaluate("""async (srcs) => {
+                const bad = [];
+                await Promise.all([...document.images].map(async (i) => {
+                    const src = i.currentSrc || i.src;
+                    if (!srcs.includes(src)) return;
+                    const late = new Promise((r) => setTimeout(() => r("late"), 3000));
+                    const got = await Promise.race([i.decode().then(() => "ok", () => "bad"), late]);
+                    if (got === "bad" && !i.naturalWidth) bad.push(src);
+                }));
+                return bad;
+            }""", [x["src"] for x in out["brokenImages"]]))
+            out["brokenImages"] = [x for x in out["brokenImages"] if x["src"] in bad]
+        return {"ok": True, "audit": out}
 
     def security_scan(self) -> dict:
         """Collect security-relevant observations from the current page."""
@@ -412,8 +508,10 @@ class Worker:
             self.page.evaluate("([x, y]) => scrollTo({left: x, top: y, behavior: 'instant'})", scroll)
         return {"ok": True, "mobile": out}
 
-    def locate(self, targets: list[dict], shot: str | None) -> dict:
-        """Find where each target is on a screenshot. Targets outside the step's screenshot get a closer one."""
+    def locate(self, targets: list[dict], shot: str | None, best: bool = False) -> dict:
+        """Find where each target (a selector, the address of a file, or words) is on a screenshot. Targets outside the
+        step's screenshot, and all of them when there is none, get their own picture.
+        `best`: the targets are ways to find one place, the best first; one picture is enough."""
         spots: list[dict | None] = [None] * len(targets)
         found = self.page.evaluate(LOCATE_JS, targets)
         todo = []
@@ -423,11 +521,13 @@ class Worker:
             elif f:
                 todo.append(i)
         scroll = self.page.evaluate("() => [scrollX, scrollY]")
-        todo.sort(key=lambda i: found[i]["top"])
+        if not best:
+            todo.sort(key=lambda i: found[i]["top"])
         taken = 0
-        while todo and taken < MAX_FOCUS_SHOTS_PER_STEP and self.extra_seq["focus"] < MAX_FOCUS_SHOTS:
+        while todo and taken < (1 if best else MAX_FOCUS_SHOTS_PER_STEP) and self.extra_seq["focus"] < MAX_FOCUS_SHOTS:
             first = found[todo[0]]
-            self.page.evaluate("(y) => scrollTo({top: y, behavior: 'instant'})", max(0, first["top"] - 160))
+            if not first["inView"]:
+                self.page.evaluate("(y) => scrollTo({top: y, behavior: 'instant'})", max(0, first["top"] - 160))
             now = self.page.evaluate(LOCATE_JS, targets)
             here = [i for i in todo if now[i] and now[i]["inView"]]
             if not here:
@@ -460,7 +560,24 @@ def main() -> int:
 
     worker: Worker | None = None
     started = time.monotonic()
-    for line in sys.stdin:
+    AgentOps.emit = staticmethod(send)
+    # Commands arrive on their own thread, so that the browser keeps painting between them (live view).
+    inbox: queue.Queue = queue.Queue()
+
+    def read() -> None:
+        for line in sys.stdin:
+            inbox.put(line)
+        inbox.put(None)
+
+    threading.Thread(target=read, daemon=True).start()
+    while True:
+        try:
+            line = inbox.get(timeout=None if worker is None or not getattr(worker, "live", False) else 0.005)
+        except queue.Empty:
+            worker.pump()
+            continue
+        if line is None:
+            break
         try:
             msg = json.loads(line)
         except json.JSONDecodeError:
@@ -478,7 +595,7 @@ def main() -> int:
             elif cmd == "click":
                 send(worker.click(msg["selector"]))
             elif cmd == "fill_submit":
-                send(worker.fill_submit(msg["form"], msg.get("values", {}), msg.get("submit")))
+                send(worker.fill_submit(msg["form"], msg.get("values", {}), msg.get("submit"), msg.get("mark")))
             elif cmd == "check_links":
                 send(worker.check_links(msg.get("urls", [])))
             elif cmd == "audit":
@@ -494,7 +611,9 @@ def main() -> int:
             elif cmd == "performance_scan":
                 send(worker.performance_scan())
             elif cmd == "locate":
-                send(worker.locate(msg.get("targets", [])[:60], msg.get("shot")))
+                send(worker.locate(msg.get("targets", [])[:60], msg.get("shot"), bool(msg.get("best"))))
+            elif cmd in AGENT_COMMANDS:
+                send(getattr(worker, cmd)(**{k: v for k, v in msg.items() if k != "cmd"}))
             elif cmd == "close":
                 worker.close()
                 worker = None

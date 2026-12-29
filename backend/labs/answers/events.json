@@ -1,0 +1,551 @@
+[
+ {
+  "id": "events-01",
+  "title": "Quantity selects have no accessible name",
+  "description": "On the ticket choice page the quantity selects have no label, so a screen reader announces a number without saying which ticket it belongs to.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/events/[^/]+/tickets",
+  "needs_login": null,
+  "steps": [
+   "Open /events/tides-and-timber",
+   "Select 'Choose tickets'",
+   "Inspect the accessible name of the quantity select"
+  ],
+  "observable": "A combo box without a name.",
+  "expected": "Each select is labelled with the name of its ticket.",
+  "match": {
+   "url_regex": "/tickets",
+   "any_keywords": [
+    [
+     "label",
+     "accessible name",
+     "screen reader",
+     "assistive",
+     "aria",
+     "unnamed",
+     "no name",
+     "without a name"
+    ],
+    [
+     "quantity",
+     "select",
+     "dropdown",
+     "drop-down",
+     "combo",
+     "number of tickets",
+     "form field",
+     "form control",
+     "input",
+     "control"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "events-02",
+  "title": "Filter by last date leaves out events on that date",
+  "description": "The 'Last date' filter compares with midnight at the start of the day, so events on the chosen day itself are not listed.",
+  "category": "functional",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/events",
+  "needs_login": null,
+  "steps": [
+   "Open /events and note the date of any event",
+   "Choose that date as first date and as last date",
+   "Select 'Show events'"
+  ],
+  "observable": "'0 events found', although an event takes place on that day.",
+  "expected": "Events on the last date are part of the result.",
+  "match": {
+   "url_regex": "^/events",
+   "any_keywords": [
+    [
+     "last date",
+     "end date",
+     "to date",
+     "to=",
+     "date range",
+     "date filter",
+     "until",
+     "upper date",
+     "single day",
+     "same day",
+     "the date",
+     "range"
+    ],
+    [
+     "exclud",
+     "missing",
+     "omit",
+     "not include",
+     "not shown",
+     "not listed",
+     "does not show",
+     "doesn't show",
+     "leaves out",
+     "left out",
+     "no event",
+     "0 event",
+     "nothing matches",
+     "inclusive",
+     "disappear",
+     "not returned",
+     "not found",
+     "not appear",
+     "zero"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "events-03",
+  "title": "The amount to pay is higher than the total in the order summary",
+  "description": "The order summary beside the details counts one booking fee for the whole order, but the payment step charges the fee for every ticket.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/checkout",
+  "needs_login": null,
+  "steps": [
+   "Choose three tickets for one event",
+   "Note the total on the details page",
+   "Continue to the payment page and compare the total"
+  ],
+  "observable": "With three tickets the total rises by 3.00 euros between the two steps.",
+  "expected": "The same total in every step, with the fee for each ticket included from the start.",
+  "match": {
+   "url_regex": "/checkout|/orders/|/tickets|/help",
+   "any_keywords": [
+    [
+     "fee",
+     "total",
+     "price",
+     "amount"
+    ],
+    [
+     "payment",
+     "pay ",
+     "checkout",
+     "final",
+     "charged",
+     "paid"
+    ],
+    [
+     "differ",
+     "higher",
+     "increase",
+     "does not match",
+     "doesn't match",
+     "do not match",
+     "mismatch",
+     "not match",
+     "inconsisten",
+     "jump",
+     "not the same",
+     "rises",
+     "goes up",
+     "more than shown",
+     "more than the",
+     "only one ticket",
+     "single ticket",
+     "one ticket",
+     "hidden"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "events-04",
+  "title": "A discount code can be applied repeatedly",
+  "description": "Entering the same code again reduces the price once more each time, although the rules allow the code once per order.",
+  "category": "functional",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/checkout/details",
+  "needs_login": null,
+  "steps": [
+   "Choose tickets and go to the details page",
+   "Apply the code LANTERN10",
+   "Apply the same code again"
+  ],
+  "observable": "The discount grows from 10% to 19% and so on.",
+  "expected": "The second attempt is refused because the code is already applied.",
+  "match": {
+   "url_regex": "/checkout",
+   "any_keywords": [
+    [
+     "code",
+     "discount",
+     "promo",
+     "coupon",
+     "voucher",
+     "lantern10"
+    ],
+    [
+     "twice",
+     "again",
+     "repeated",
+     "multiple",
+     "more than once",
+     "stack",
+     "several times",
+     "second time",
+     "compound",
+     "reappl",
+     "re-appl",
+     "accumulat",
+     "each time",
+     "every time",
+     "many times",
+     "unlimited"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "events-05",
+  "title": "More tickets can be bought than are left",
+  "description": "The number of remaining tickets is shown but not checked, so an order can exceed it.",
+  "category": "functional",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/events/[^/]+/tickets",
+  "needs_login": null,
+  "steps": [
+   "Open the ticket page of The Lighthouse Keepers, where 3 balcony tickets are left",
+   "Choose 6 balcony tickets",
+   "Complete the sandbox payment"
+  ],
+  "observable": "The order for 6 tickets is accepted.",
+  "expected": "A message that only 3 tickets are left.",
+  "match": {
+   "url_regex": "/tickets|/checkout|/events/|/orders/",
+   "any_keywords": [
+    [
+     "ticket",
+     "seat",
+     "quantity",
+     "stock",
+     "capacity",
+     "balcony"
+    ],
+    [
+     "more tickets than",
+     "more than the",
+     "more than are",
+     "more than avail",
+     "more than remain",
+     "exceed",
+     "oversell",
+     "over-sell",
+     "oversold",
+     "overbook",
+     "over-book",
+     "only 3",
+     "3 left",
+     "three left",
+     "beyond the",
+     "remaining",
+     "than available",
+     "are left",
+     "than left",
+     "not enough",
+     "insufficient"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "events-06",
+  "title": "Orders of other people can be opened by their number",
+  "description": "The order page does not check who is asking. Order numbers are consecutive, so names, email addresses, phone numbers and tickets of other customers can be read.",
+  "category": "access",
+  "severity": "critical",
+  "difficulty": "medium",
+  "where": "^/orders/",
+  "needs_login": null,
+  "steps": [
+   "Sign in as the second visitor, or stay signed out",
+   "Open /orders/LF-10412, an order of the first visitor"
+  ],
+  "observable": "The complete order with name, email address, phone number and ticket codes.",
+  "expected": "The page is not available for anyone but the owner.",
+  "match": {
+   "url_regex": "/orders/",
+   "any_keywords": [
+    [
+     "order",
+     "ticket",
+     "receipt",
+     "confirmation"
+    ],
+    [
+     "another",
+     "other customer",
+     "other visitor",
+     "other user",
+     "other people",
+     "other person",
+     "other account",
+     "others'",
+     "someone else",
+     "any user",
+     "any visitor",
+     "anyone",
+     "not belong",
+     "without sign",
+     "not signed in",
+     "signed out",
+     "unauthor",
+     "unauthentic",
+     "idor",
+     "access control",
+     "different account",
+     "different user",
+     "not the owner",
+     "sequential",
+     "consecutive",
+     "guess"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "events-07",
+  "title": "Different addresses in the two email fields are accepted",
+  "description": "The field 'Repeat email address' is not compared with the first one, so a typing mistake sends the tickets to a stranger.",
+  "category": "validation",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/checkout/details",
+  "needs_login": null,
+  "steps": [
+   "Choose a ticket and go to the details page",
+   "Enter two different valid email addresses",
+   "Select 'Continue to payment'"
+  ],
+  "observable": "The payment page opens.",
+  "expected": "A message that the two addresses are not the same.",
+  "match": {
+   "url_regex": "/checkout",
+   "any_keywords": [
+    [
+     "email",
+     "e-mail"
+    ],
+    [
+     "repeat",
+     "confirm",
+     "second",
+     "match",
+     "the same",
+     "two ",
+     "differ",
+     "mismatch",
+     "not equal"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "events-08",
+  "title": "Tickets for a cancelled event are still on sale",
+  "description": "The page says that the event has been cancelled and refunded, but it still offers tickets and the payment goes through.",
+  "category": "functional",
+  "severity": "high",
+  "difficulty": "easy",
+  "where": "^/events/the-paper-orchestra",
+  "needs_login": null,
+  "steps": [
+   "Open /events/the-paper-orchestra",
+   "Select 'Choose tickets' and complete the sandbox payment"
+  ],
+  "observable": "A paid order for an event that does not take place.",
+  "expected": "No tickets can be bought for a cancelled event.",
+  "match": {
+   "url_regex": "^/events|/checkout",
+   "any_keywords": [
+    [
+     "cancelled",
+     "canceled"
+    ],
+    [
+     "buy",
+     "bought",
+     "sale",
+     "sell",
+     "sold",
+     "purchase",
+     "ticket",
+     "book",
+     "checkout"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "events-09",
+  "title": "The calendar file has the wrong time",
+  "description": "The event in the downloaded calendar file starts and ends one hour earlier than the event page says.",
+  "category": "data",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/events/[^/]+",
+  "needs_login": null,
+  "steps": [
+   "Open an event and note its start time",
+   "Select 'Add to my calendar'",
+   "Compare DTSTART in the file with the page"
+  ],
+  "observable": "DTSTART is one hour before the start time on the page.",
+  "expected": "The file has the times of the event page.",
+  "match": {
+   "url_regex": "calendar|\\.ics|^/events/",
+   "any_keywords": [
+    [
+     "calendar",
+     ".ics",
+     "ical",
+     "ics file",
+     "ics export",
+     "ics download",
+     "ics "
+    ],
+    [
+     "hour",
+     "start",
+     "earlier",
+     "wrong time",
+     "time",
+     "18:30"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "events-10",
+  "title": "Net income still contains refunded orders",
+  "description": "The organiser's figures say that refunds are deducted, but refunded orders are added to the net income, in total and for each event.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/organiser$",
+  "needs_login": "organiser",
+  "steps": [
+   "Sign in as the organiser",
+   "Note the net income in the organiser area",
+   "Open 'All orders' and compare it with the sum of the paid orders"
+  ],
+  "observable": "The net income is the sum of the paid and the refunded orders.",
+  "expected": "The net income is the sum of the paid orders only.",
+  "match": {
+   "url_regex": "/organiser",
+   "any_keywords": [
+    [
+     "income",
+     "revenue",
+     "earning",
+     "takings",
+     "sales figure",
+     "sales total"
+    ],
+    [
+     "refund",
+     "does not match",
+     "doesn't match",
+     "differ",
+     "mismatch",
+     "paid orders",
+     "not equal",
+     "inconsisten",
+     "too high",
+     "overstat",
+     "higher"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "events-11",
+  "title": "The attendee download fails for an event without attendees",
+  "description": "The CSV export assumes at least one row and ends with a server error when nobody holds a ticket.",
+  "category": "error handling",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/organiser/events/\\d+/attendees",
+  "needs_login": "organiser",
+  "steps": [
+   "Sign in as the organiser",
+   "Open the attendees of 'Strings at Dusk'",
+   "Select 'Download the list (CSV)'"
+  ],
+  "observable": "'Something went wrong' with status 500.",
+  "expected": "A file that contains only the column names.",
+  "match": {
+   "url_regex": "/organiser",
+   "any_keywords": [
+    [
+     "csv",
+     "download",
+     "export",
+     "attendee"
+    ],
+    [
+     "500",
+     "crash",
+     "fail",
+     "something went wrong",
+     "server error",
+     "internal error",
+     "error page",
+     "returns an error",
+     "leads to an error"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "events-12",
+  "title": "Orders can be cancelled after the deadline",
+  "description": "The rules allow cancelling up to 48 hours before the start, but the button is offered and the refund is made until the event begins.",
+  "category": "functional",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/orders/",
+  "needs_login": "visitor",
+  "steps": [
+   "Sign in as the first visitor",
+   "Open the order for Midwinter Brass, which takes place tomorrow",
+   "Select 'Cancel tickets and refund'"
+  ],
+  "observable": "The order is refunded one day before the event.",
+  "expected": "A note that the order can no longer be cancelled.",
+  "match": {
+   "url_regex": "/orders/|/my/tickets|/help",
+   "any_keywords": [
+    [
+     "cancel",
+     "refund"
+    ],
+    [
+     "48",
+     "deadline",
+     "too late",
+     "less than",
+     "day before",
+     "tomorrow",
+     "hours before",
+     "policy",
+     "two days",
+     "window",
+     "cut-off",
+     "cutoff",
+     "the rule"
+    ]
+   ]
+  }
+ }
+]

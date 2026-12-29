@@ -1,0 +1,154 @@
+{
+  "store": {
+    "product": "Northlane, an online shop for outdoor clothing and equipment.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "customer", "email": "mara@northlane.example", "password": "Trail-2026!"},
+      {"role": "customer", "email": "colin@northlane.example", "password": "Summit-2026!"}
+    ]
+  },
+  "lms": {
+    "product": "Manara, a learning platform with courses, quizzes and certificates, in Arabic and English.",
+    "start": "/", "sign_in": "/login",
+    "accounts": [
+      {"role": "student", "email": "sara@manara.example", "password": "Noor-2026!"},
+      {"role": "student", "email": "khalid@manara.example", "password": "Qalam-2026!"}
+    ]
+  },
+  "admin": {
+    "product": "Harborline, a back office where a wholesale supplier manages orders and staff.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "administrator", "email": "dana@harborline.example", "password": "Harbor-2026!"}
+    ]
+  },
+  "saas": {
+    "product": "Tideboard, a project and task application for small teams.",
+    "start": "/", "sign_in": "/login",
+    "accounts": [
+      {"role": "owner", "email": "imani@tideboard.example", "password": "Tide-2026!"},
+      {"role": "member", "email": "lucas@tideboard.example", "password": "Tide-2026!"}
+    ]
+  },
+  "roles": {
+    "product": "Meridian Records, a portal where an accounting firm's staff handle documents and customers see their statements.",
+    "start": "/", "sign_in": "/sign-in",
+    "accounts": [
+      {"role": "admin", "email": "ruth@meridian.example", "password": "Ledger-Admin-26"},
+      {"role": "manager", "email": "tomas@meridian.example", "password": "Ledger-Manager-26"},
+      {"role": "member", "email": "aisha@meridian.example", "password": "Ledger-Member-26"},
+      {"role": "customer", "email": "janet@oakfield.example", "password": "Oakfield-26"},
+      {"role": "customer", "email": "yousef@nakheel-trading.example", "password": "Nakheel-26"}
+    ]
+  },
+  "clinic": {
+    "product": "Nakhlah Clinic, a medical clinic where patients book appointments and read test results and a receptionist runs the day schedule, in Arabic and English.",
+    "start": "/", "sign_in": "/login",
+    "accounts": [
+      {"role": "patient", "email": "huda@nakhlah.example", "password": "Nakhla-2026!"},
+      {"role": "patient", "email": "omar@nakhlah.example", "password": "Sidra-2026!"},
+      {"role": "receptionist", "email": "reem@nakhlah.example", "password": "Desk-2026!"}
+    ]
+  },
+  "rental": {
+    "product": "Marejada Stays, a site for booking holiday homes on one stretch of coast.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "guest", "email": "elena@marejada.example", "password": "Oleaje-2026!"},
+      {"role": "guest", "email": "jonas@marejada.example", "password": "Brisa-2026!"}
+    ]
+  },
+  "forum": {
+    "product": "Solderpost, a community where people help each other repair electronics.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "member", "email": "fay@solderpost.example", "password": "Ferrite-2026!"},
+      {"role": "member", "email": "marek@solderpost.example", "password": "Resistor-2026!"},
+      {"role": "moderator", "email": "inge@solderpost.example", "password": "Moderate-2026!"}
+    ]
+  },
+  "finance": {
+    "product": "Tallybrook, an application where a small joinery company keeps its invoices, expenses and approvals.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "owner", "email": "harriet@tallybrook.example", "password": "Dovetail-2026!"},
+      {"role": "accountant", "email": "priya@tallybrook.example", "password": "Mortise-2026!"},
+      {"role": "employee", "email": "owen@tallybrook.example", "password": "Chisel-2026!"}
+    ]
+  },
+  "events": {
+    "product": "Lanternfield, a site that lists events in four small venues and sells tickets, with an area for organisers.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "visitor", "email": "tilda@lanternfield.example", "password": "Candle-2026!"},
+      {"role": "visitor", "email": "bram@lanternfield.example", "password": "Wick-2026!"},
+      {"role": "organiser", "email": "noor@lanternfield.example", "password": "Beacon-2026!"}
+    ]
+  },
+  "jobs": {
+    "product": "Fernhill Jobs, a recruitment board where candidates apply for vacancies and employers handle the applications.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "candidate", "email": "lena@fernhill.example", "password": "Willow-2026!"},
+      {"role": "candidate", "email": "tariq@fernhill.example", "password": "Alder-2026!"},
+      {"role": "employer", "email": "odile@brindle-moss.example", "password": "Rye-Crust-2026!"},
+      {"role": "employer", "email": "grant@kestrel-dental.example", "password": "Enamel-2026!"}
+    ]
+  },
+  "kitchen": {
+    "product": "Qandeel Kitchen, a restaurant where people order food for delivery or pickup, in Arabic and English, with a board for the kitchen staff.",
+    "start": "/", "sign_in": "/en/signin",
+    "accounts": [
+      {"role": "customer", "email": "salma@qandeel.example", "password": "Cumin-2026!"},
+      {"role": "customer", "email": "faris@qandeel.example", "password": "Sumac-2026!"},
+      {"role": "staff", "email": "mona@qandeel.example", "password": "Ladle-2026!"}
+    ]
+  },
+  "depot": {
+    "product": "Stowbridge Depot, an application for the stock and the purchase orders of a small warehouse.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "manager", "email": "ingrid@stowbridge.example", "password": "Pallet-2026!"},
+      {"role": "buyer", "email": "dario@stowbridge.example", "password": "Invoice-2026!"},
+      {"role": "storekeeper", "email": "wendeline@stowbridge.example", "password": "Shelf-2026!"}
+    ]
+  },
+  "library": {
+    "product": "Quillhaven Library, a public library where members search the catalogue, renew loans and reserve titles, and the staff run the desk.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "member", "email": "petra@quillhaven.example", "password": "Bookmark-2026!"},
+      {"role": "member", "email": "silas@quillhaven.example", "password": "Inkwell-2026!"},
+      {"role": "librarian", "email": "ivy@quillhaven.example", "password": "Trolley-2026!"}
+    ]
+  },
+  "estate": {
+    "product": "Fanar Gate Homes, a site in Arabic and English with homes for sale and for rent, where people request viewings and agents handle them.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "seeker", "email": "lamia@fanar.example", "password": "Marsa-2026!"},
+      {"role": "seeker", "email": "ziad@fanar.example", "password": "Shira-2026!"},
+      {"role": "agent", "email": "nasser@fanar.example", "password": "Miftah-2026!"}
+    ]
+  },
+  "gym": {
+    "product": "Kettle and Crane, a gym where members book classes and manage their membership, coaches mark attendance and the front desk lets people in.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "member", "email": "wren@kettlecrane.example", "password": "Kettle-2026!"},
+      {"role": "member", "email": "ossian@kettlecrane.example", "password": "Crane-2026!"},
+      {"role": "coach", "email": "maud@kettlecrane.example", "password": "Whistle-2026!"},
+      {"role": "manager", "email": "hollis@kettlecrane.example", "password": "Turnstile-2026!"}
+    ]
+  },
+  "helpdesk": {
+    "product": "Tindervale Support, where customers of a maker of kitchen appliances open tickets, in English and Arabic, and support agents and a manager handle them.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "customer", "email": "jory@fennick.example", "password": "Teapot-2026!"},
+      {"role": "customer", "email": "samira@khalaf.example", "password": "Samovar-2026!"},
+      {"role": "agent", "email": "petros@tindervale.example", "password": "Headset-2026!"},
+      {"role": "manager", "email": "margit@tindervale.example", "password": "Roster-2026!"}
+    ]
+  }
+}

@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlsplit
 
+from .scope import Target
+
 
 # ---------------------------------------------------------------------------
 # Security header analysis
@@ -305,19 +307,21 @@ def analyze_cookies(cookies: list[dict], url: str) -> list[dict]:
 # TLS / Certificate analysis
 # ---------------------------------------------------------------------------
 
-def analyze_tls(hostname: str, port: int = 443, timeout: float = 10.0) -> list[dict]:
-    """Check TLS certificate and configuration for a hostname.
+def analyze_tls(target: Target, timeout: float = 10.0) -> list[dict]:
+    """Check TLS certificate and configuration of a validated target.
 
     Returns findings about certificate issues. This is a non-destructive,
-    read-only check using a standard TLS handshake.
+    read-only check using a standard TLS handshake. It connects only to the
+    address scope validation accepted: the name is never resolved again.
+    Raises OSError when no connection could be made: that is not a finding.
     """
     findings: list[dict] = []
-    url = f"https://{hostname}"
+    url = target.origin
 
     try:
         ctx = ssl.create_default_context()
-        with socket.create_connection((hostname, port), timeout=timeout) as sock:
-            with ctx.wrap_socket(sock, server_hostname=hostname) as ssock:
+        with socket.create_connection((target.addresses[0], target.port), timeout=timeout) as sock:
+            with ctx.wrap_socket(sock, server_hostname=target.host) as ssock:
                 cert = ssock.getpeercert()
                 protocol = ssock.version()
 
@@ -399,9 +403,6 @@ def analyze_tls(hostname: str, port: int = 443, timeout: float = 10.0) -> list[d
             "evidence": {"error": str(e)},
             "confidence": "verified",
         })
-    except (socket.timeout, socket.gaierror, ConnectionRefusedError, OSError):
-        # Connection issues are not security findings — they belong in monitoring.
-        pass
 
     return findings
 
@@ -445,7 +446,7 @@ def analyze_mixed_content(page_url: str, resources: list[dict]) -> list[dict]:
 # Sensitive information exposure
 # ---------------------------------------------------------------------------
 
-SENSITIVE_PATHS = [
+SENSITIVE_FILES = [
     (".env", "Environment configuration file"),
     (".git/config", "Git repository configuration"),
     (".git/HEAD", "Git repository metadata"),
@@ -463,11 +464,14 @@ SENSITIVE_PATHS = [
     ("docker-compose.yml", "Docker composition"),
     (".dockerenv", "Docker environment indicator"),
     ("server-status", "Apache server status"),
-    ("debug", "Debug endpoint"),
-    ("_debug", "Debug endpoint"),
     ("elmah.axd", ".NET error log"),
     ("trace.axd", ".NET trace log"),
-    # Admin panels
+]
+
+# Pages that may be meant for the public, such as a sign-in form.
+ADMIN_PAGES = [
+    ("debug", "Debug endpoint"),
+    ("_debug", "Debug endpoint"),
     ("admin", "Admin panel"),
     ("administrator", "Admin panel"),
     ("wp-admin", "WordPress admin"),
@@ -484,6 +488,23 @@ SENSITIVE_PATHS = [
     ("console", "Server console"),
 ]
 
+SENSITIVE_PATHS = SENSITIVE_FILES + ADMIN_PAGES
+
+# What the real thing contains. Other files count when the answer has content and is not an HTML page.
+FILE_SIGNATURES = {
+    ".env": re.compile(r"^\s*(?:export\s+)?\w+\s*=", re.M),
+    ".git/config": re.compile(r"^\s*\[\w+", re.M),
+    ".git/HEAD": re.compile(r"^(?:ref:|[0-9a-f]{40})"),
+    "wp-config.php": re.compile(r"<\?php|DB_PASSWORD"),  # source code: a server that runs it prints nothing
+    "phpinfo.php": re.compile(r"phpinfo\(\)|PHP Version"),
+    "server-status": re.compile(r"Apache Server Status"),
+    "elmah.axd": re.compile(r"Error Log for"),
+    "trace.axd": re.compile(r"Application Trace"),
+    "console": re.compile(r"Interactive Console|Werkzeug"),
+}
+HTML_PAGE = re.compile(r"\s*(?:<!--.*?-->\s*)*<(?:!doctype html|html|head|body)\b", re.I | re.S)
+PASSWORD_FIELD = re.compile(r"<input\b[^>]*\btype\s*=\s*[\"']?password\b", re.I)
+
 SENSITIVE_CONTENT_PATTERNS = [
     (re.compile(r"(?:password|passwd|pwd)\s*[:=]\s*\S+", re.I), "Password in page source"),
     (re.compile(r"(?:api[_-]?key|apikey|secret[_-]?key)\s*[:=]\s*['\"]?\w{16,}", re.I), "API key in page source"),
@@ -493,18 +514,35 @@ SENSITIVE_CONTENT_PATTERNS = [
 ]
 
 
-def analyze_exposed_paths(accessible_paths: list[dict]) -> list[dict]:
-    """Check which sensitive paths returned non-404 responses.
+def is_exposed_file(item: dict) -> bool:
+    """True when the address itself returns the sensitive content, not a redirect, an HTML page or an empty answer."""
+    body, signature = item.get("body"), FILE_SIGNATURES.get(item["path"])
+    if item.get("redirected"):
+        return False
+    if body is None:  # the content was not read: only the declared type is known
+        return item["path"] not in dict(ADMIN_PAGES) and "html" not in item.get("content_type", "")
+    if signature:
+        return bool(signature.search(body))
+    return item["path"] not in dict(ADMIN_PAGES) and bool(body.strip()) and not HTML_PAGE.match(body)
 
-    accessible_paths: list of {path: str, status: int, content_type: str}
+
+def analyze_exposed_paths(accessible_paths: list[dict]) -> list[dict]:
+    """Tell really exposed files (high) from admin pages and sign-in forms that merely answer (notes).
+
+    accessible_paths: list of {path, status, content_type, redirected, body}. The body is only looked at here,
+    never stored: it may hold secrets.
     """
     findings: list[dict] = []
-    sensitive_lookup = {p: desc for p, desc in SENSITIVE_PATHS}
+    sensitive_lookup = dict(SENSITIVE_PATHS)
+    pages: dict[str, list[dict]] = {"admin_login_reachable": [], "admin_page_reachable": []}
 
     for item in accessible_paths:
-        path = item.get("path", "")
-        status = item.get("status", 0)
-        if status < 400 and path in sensitive_lookup:
+        path, status, body = item.get("path", ""), item.get("status", 0), item.get("body")
+        if status >= 400 or path not in sensitive_lookup:
+            continue
+        seen = {"path": path, "status": status, "content_type": item.get("content_type", ""),
+                "redirected": bool(item.get("redirected"))}
+        if is_exposed_file(item):
             findings.append({
                 "engine": "security",
                 "category": "exposure",
@@ -514,8 +552,30 @@ def analyze_exposed_paths(accessible_paths: list[dict]) -> list[dict]:
                 "detail": f"{sensitive_lookup[path]} is publicly accessible (HTTP {status}).",
                 "fix": f"Block access to /{path} in the web server configuration.",
                 "url": path,
-                "evidence": {"path": path, "status": status, "content_type": item.get("content_type", "")},
-                "confidence": "verified",
+                "evidence": seen,
+                "confidence": "suspected" if body is None else "verified",
+            })
+        elif path in dict(ADMIN_PAGES):
+            if PASSWORD_FIELD.search(body or ""):
+                pages["admin_login_reachable"].append(seen)
+            elif not seen["redirected"]:
+                pages["admin_page_reachable"].append(seen)
+
+    for kind, title, detail, fix, confidence in (
+        ("admin_login_reachable", "Admin sign-in page is open to the public",
+         "These addresses show a sign-in form to any visitor: {paths}.",
+         "Limit the page to known addresses or add two-step sign-in if the public does not need it.", "verified"),
+        ("admin_page_reachable", "Admin-style address answers without a sign-in form",
+         "These addresses answer, and no password field was seen in their HTML: {paths}. The page may be public on "
+         "purpose, or show its sign-in form with JavaScript.",
+         "Open each address in a private window and confirm that nothing is shown before signing in.", "suspected"),
+    ):
+        if pages[kind]:
+            paths = ", ".join("/" + p["path"] for p in pages[kind])
+            findings.append({
+                "engine": "security", "category": "exposure", "kind": kind, "severity": "info", "title": title,
+                "detail": detail.format(paths=paths), "fix": fix, "url": pages[kind][0]["path"],
+                "evidence": {"paths": paths, "pages": pages[kind]}, "confidence": confidence,
             })
 
     return findings
@@ -550,8 +610,11 @@ def analyze_page_source_secrets(html: str, url: str) -> list[dict]:
 # Form security analysis
 # ---------------------------------------------------------------------------
 
-def analyze_form_security(forms: list[dict], page_url: str) -> list[dict]:
+def analyze_form_security(forms: list[dict], page_url: str, cookies: list[dict] | None = None) -> list[dict]:
     """Analyze forms for security issues.
+
+    cookies: the browser's cookies for this site, when known. Another site can only misuse a form if the browser sends
+    a cookie along, which SameSite=Lax or Strict prevents for POST.
 
     forms: list of {action: str, method: str, fields: [{name, type}], has_csrf: bool}
     """
@@ -616,17 +679,19 @@ def analyze_form_security(forms: list[dict], page_url: str) -> list[dict]:
             })
 
         # POST form without CSRF token
+        safe = bool(cookies) and all(str(c.get("sameSite") or c.get("same_site") or "").lower() in ("lax", "strict") for c in cookies)
         if method == "post" and not has_csrf and (has_password or has_credit_card or len(fields) > 1):
             findings.append({
                 "engine": "security",
                 "category": "forms",
                 "kind": "form_no_csrf",
-                "severity": "medium",
+                "severity": "info" if safe else "medium",
                 "title": "POST form without CSRF protection",
                 "detail": "A POST form with sensitive fields has no visible CSRF token.",
                 "fix": "Add a CSRF token to protect against cross-site request forgery.",
                 "url": page_url,
-                "evidence": {"form_index": i, "method": "POST", "field_count": len(fields)},
+                "evidence": {"form_index": i, "method": "POST", "field_count": len(fields),
+                             "form_action": urlsplit(action).path[:200]},
                 "confidence": "suspected",
             })
 

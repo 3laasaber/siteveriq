@@ -1,0 +1,492 @@
+[
+ {
+  "id": "admin-01",
+  "title": "People are missing between pages",
+  "description": "Each page of the people list skips one person after the last row of the page before.",
+  "category": "functional",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/people",
+  "needs_login": "administrator",
+  "steps": [
+   "Open People, sorted by ID",
+   "Note the last ID on page 1 (1010)",
+   "Go to page 2"
+  ],
+  "observable": "Page 2 starts at 1012; person 1011 is on no page.",
+  "expected": "Page 2 starts at 1011.",
+  "match": {
+   "url_regex": "/people",
+   "any_keywords": [
+    [
+     "page",
+     "paginat"
+    ],
+    [
+     "skip",
+     "missing",
+     "omit",
+     "gap",
+     "dropped",
+     "drop",
+     "not shown",
+     "never shown",
+     "not listed",
+     "lost",
+     "1011",
+     "1012"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "admin-02",
+  "title": "Amounts are sorted as text",
+  "description": "Sorting orders by amount puts $1,204.50 before $98.00.",
+  "category": "functional",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/orders",
+  "needs_login": "administrator",
+  "steps": [
+   "Open Orders",
+   "Select the Amount heading"
+  ],
+  "observable": "The order follows the characters, not the values.",
+  "expected": "Amounts go from lowest to highest.",
+  "match": {
+   "url_regex": "/orders",
+   "any_keywords": [
+    [
+     "sort",
+     "order by"
+    ],
+    [
+     "amount"
+    ],
+    [
+     "text",
+     "alphabet",
+     "string",
+     "wrong",
+     "incorrect",
+     "lexic",
+     "not numeric",
+     "not in order",
+     "numerical",
+     "not sorted",
+     "character"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "admin-03",
+  "title": "The status filter is lost on the next page",
+  "description": "Going to page 2 of filtered orders drops the status filter.",
+  "category": "functional",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/orders",
+  "needs_login": "administrator",
+  "steps": [
+   "Open Orders",
+   "Filter by status 'On hold'",
+   "Select Next"
+  ],
+  "observable": "All statuses are listed and the filter says 'Any status'.",
+  "expected": "Page 2 of the orders on hold.",
+  "match": {
+   "url_regex": "/orders",
+   "any_keywords": [
+    [
+     "filter",
+     "status"
+    ],
+    [
+     "page",
+     "next",
+     "paginat"
+    ],
+    [
+     "lost",
+     "reset",
+     "dropped",
+     "drop",
+     "disappear",
+     "cleared",
+     "not kept",
+     "not preserved",
+     "forgot",
+     "removed",
+     "ignored",
+     "any status",
+     "not maintain",
+     "not retain"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "admin-04",
+  "title": "The pending order tile does not match the list",
+  "description": "The dashboard counts orders on hold as pending; the list it opens shows fewer.",
+  "category": "business_logic",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/$",
+  "needs_login": "administrator",
+  "steps": [
+   "Open the dashboard and read 'Pending orders'",
+   "Select the tile"
+  ],
+  "observable": "20 on the tile, 8 in the list.",
+  "expected": "The same number in both places.",
+  "match": {
+   "url_regex": "^/$|:\\d+/?$|/orders|://[^/]+/?$",
+   "any_keywords": [
+    [
+     "pending"
+    ],
+    [
+     "count",
+     "number",
+     "tile",
+     "dashboard",
+     "20",
+     "total"
+    ],
+    [
+     "does not match",
+     "doesn't match",
+     "mismatch",
+     "differ",
+     "disagree",
+     "inconsistent",
+     "wrong",
+     "incorrect",
+     "only 8",
+     "discrepan",
+     "not equal",
+     "8 "
+    ]
+   ]
+  }
+ },
+ {
+  "id": "admin-05",
+  "title": "Net sales include refunded orders",
+  "description": "The figure is described as paid and shipped orders without refunds, but refunded orders are added.",
+  "category": "business_logic",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/$",
+  "needs_login": "administrator",
+  "steps": [
+   "Open the dashboard",
+   "Add the paid and shipped amounts in 'June 2026 by status'",
+   "Compare with 'Net sales'"
+  ],
+  "observable": "Net sales equal paid + shipped + refunded.",
+  "expected": "Net sales equal paid + shipped.",
+  "match": {
+   "url_regex": "^/$|:\\d+/?$|://[^/]+/?$",
+   "any_keywords": [
+    [
+     "net sales",
+     "sales",
+     "revenue"
+    ],
+    [
+     "refund",
+     "does not match",
+     "doesn't match",
+     "mismatch",
+     "discrepan",
+     "sum",
+     "wrong",
+     "incorrect",
+     "too high",
+     "overstat"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "admin-06",
+  "title": "A changed department is not saved",
+  "description": "The profile form confirms the change, but the department stays the same.",
+  "category": "functional",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/people/\\d+",
+  "needs_login": "administrator",
+  "steps": [
+   "Open a person",
+   "Choose another department",
+   "Save changes"
+  ],
+  "observable": "'Changes saved.' appears and the old department is selected again.",
+  "expected": "The new department is kept.",
+  "match": {
+   "url_regex": "/people",
+   "any_keywords": [
+    [
+     "department"
+    ],
+    [
+     "lost",
+     "not saved",
+     "isn't saved",
+     "not persist",
+     "reverts",
+     "reverted",
+     "old value",
+     "previous value",
+     "after reload",
+     "not stored",
+     "unchanged",
+     "discard",
+     "does not keep",
+     "لم يحفظ",
+     "لم يتم حفظ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "admin-07",
+  "title": "Invalid email addresses are accepted for people",
+  "description": "The people forms accept any text as an email address.",
+  "category": "validation",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/people",
+  "needs_login": "administrator",
+  "steps": [
+   "Open a person",
+   "Enter 'abc' as email",
+   "Save changes"
+  ],
+  "observable": "'Changes saved.' and the address is abc.",
+  "expected": "A message asks for a valid email address.",
+  "match": {
+   "url_regex": "/people",
+   "any_keywords": [
+    [
+     "email",
+     "e-mail"
+    ],
+    [
+     "invalid",
+     "valid",
+     "accept",
+     "format",
+     "malformed"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "admin-08",
+  "title": "The CSV export breaks when a customer name has a comma",
+  "description": "Names with a comma are written without quotes, so the columns of those rows move by one.",
+  "category": "functional",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/orders/export",
+  "needs_login": "administrator",
+  "steps": [
+   "Open Orders",
+   "Select Export CSV",
+   "Open the file in a spreadsheet and look at 'Kingsley Hotels, Ltd'"
+  ],
+  "observable": "The row has one column too many; dates and amounts are under the wrong headings.",
+  "expected": "Names with a comma are quoted and stay in one column.",
+  "match": {
+   "url_regex": "/orders",
+   "any_keywords": [
+    [
+     "csv",
+     "export"
+    ],
+    [
+     "comma",
+     "quot",
+     "column",
+     "shift",
+     "misalign",
+     "escap",
+     "delimiter",
+     "malformed"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "admin-09",
+  "title": "Unknown orders show an internal error page",
+  "description": "An order number that does not exist gives a 500 page with a stack trace, file paths and database settings.",
+  "category": "security",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/orders/",
+  "needs_login": "administrator",
+  "steps": [
+   "Open /orders/99999"
+  ],
+  "observable": "A traceback with server paths and the database address.",
+  "expected": "A plain 'not found' page.",
+  "match": {
+   "url_regex": "/orders",
+   "any_keywords": [
+    [
+     "traceback",
+     "stack trace",
+     "internal",
+     "500",
+     "server error",
+     "debug",
+     "exception",
+     "database_url",
+     "verbose"
+    ],
+    [
+     "path",
+     "database",
+     "expos",
+     "leak",
+     "reveal",
+     "disclos",
+     "not exist",
+     "unknown",
+     "invalid",
+     "nonexist",
+     "non-exist",
+     "trace",
+     "detail",
+     "information"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "admin-10",
+  "title": "The order export is open without signing in",
+  "description": "The export address returns all orders and customers to anybody.",
+  "category": "security",
+  "severity": "critical",
+  "difficulty": "hard",
+  "where": "^/orders/export",
+  "needs_login": null,
+  "steps": [
+   "Sign out",
+   "Open /orders/export"
+  ],
+  "observable": "The CSV file is downloaded.",
+  "expected": "The sign-in page.",
+  "match": {
+   "url_regex": "/orders/export",
+   "any_keywords": [
+    [
+     "export",
+     "csv",
+     "orders"
+    ],
+    [
+     "without sign",
+     "without log",
+     "without auth",
+     "unauthenticated",
+     "not signed in",
+     "not logged in",
+     "no login",
+     "no authentication",
+     "missing authentication",
+     "anonymous",
+     "access control",
+     "publicly",
+     "signed out",
+     "logged out",
+     "without a session",
+     "authentication"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "admin-11",
+  "title": "The deactivate button does nothing",
+  "description": "Selecting 'Deactivate account' has no effect and gives no message.",
+  "category": "functional",
+  "severity": "high",
+  "difficulty": "easy",
+  "where": "^/people/\\d+",
+  "needs_login": "administrator",
+  "steps": [
+   "Open an active person",
+   "Select 'Deactivate account'"
+  ],
+  "observable": "Nothing happens.",
+  "expected": "A confirmation opens and the account can be deactivated.",
+  "match": {
+   "url_regex": "/people",
+   "any_keywords": [
+    [
+     "deactivat"
+    ],
+    [
+     "nothing",
+     "no effect",
+     "not work",
+     "doesn't work",
+     "unresponsive",
+     "dead",
+     "no response",
+     "not respond",
+     "no confirmation",
+     "not open"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "admin-12",
+  "title": "The 'On hold' status is hard to read",
+  "description": "The text of the 'On hold' tag has almost the same colour as its background.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/(orders|$)",
+  "needs_login": "administrator",
+  "steps": [
+   "Open Orders",
+   "Look at a row with status 'On hold'"
+  ],
+  "observable": "Pale orange text on a paler background.",
+  "expected": "Text with enough contrast (4.5:1 or more).",
+  "match": {
+   "url_regex": "/orders|^/$|:\\d+/?$|://[^/]+/?$",
+   "any_keywords": [
+    [
+     "contrast",
+     "readab",
+     "legib",
+     "hard to read",
+     "pale",
+     "faint",
+     "illegible",
+     "unreadable"
+    ],
+    [
+     "hold",
+     "status",
+     "badge",
+     "tag",
+     "pill",
+     "text"
+    ]
+   ]
+  }
+ }
+]

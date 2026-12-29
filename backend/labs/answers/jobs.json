@@ -1,0 +1,515 @@
+[
+ {
+  "id": "jobs-01",
+  "title": "The link to the interview article is broken",
+  "description": "On the advice page the title 'Preparing for an interview' leads to an address that does not exist.",
+  "category": "navigation",
+  "severity": "low",
+  "difficulty": "easy",
+  "where": "^/advice$",
+  "needs_login": null,
+  "steps": [
+   "Open /advice",
+   "Select 'Preparing for an interview'"
+  ],
+  "observable": "'Page not found' with status 404.",
+  "expected": "The article opens.",
+  "match": {
+   "url_regex": "^/advice",
+   "any_keywords": [
+    [
+     "link",
+     "interview",
+     "article",
+     "page"
+    ],
+    [
+     "404",
+     "not found",
+     "broken",
+     "dead",
+     "does not exist",
+     "doesn't exist",
+     "missing"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "jobs-02",
+  "title": "The home page counts closed vacancies as open",
+  "description": "The number of open vacancies for each field includes vacancies that have closed, so it is higher than the number in the list.",
+  "category": "data",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/$",
+  "needs_login": null,
+  "steps": [
+   "Open the home page and note the number for Healthcare",
+   "Select Healthcare and count the vacancies"
+  ],
+  "observable": "The home page says 7 open vacancies, the list has 5.",
+  "expected": "Both show the same number.",
+  "match": {
+   "url_regex": "^/$|^/jobs(\\?|$)",
+   "any_keywords": [
+    [
+     "count",
+     "number",
+     "tile",
+     "open vacanc",
+     "home page",
+     "homepage",
+     "front page",
+     "start page"
+    ],
+    [
+     "differ",
+     "mismatch",
+     "match",
+     "inconsisten",
+     "closed",
+     "expired",
+     "but only",
+     "lists only",
+     "shows only",
+     "but the list",
+     "not equal",
+     "wrong",
+     "incorrect"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "jobs-03",
+  "title": "The next page of a search forgets the filters",
+  "description": "The links between result pages carry only the page number, so page 2 shows all vacancies again.",
+  "category": "navigation",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/jobs\\?",
+  "needs_login": null,
+  "steps": [
+   "Open /jobs and search for vacancies in Overton Quay",
+   "Go to the next page"
+  ],
+  "observable": "All vacancies are listed and the search form is empty.",
+  "expected": "Page 2 of the same search.",
+  "match": {
+   "url_regex": "^/jobs(\\?|$)",
+   "any_keywords": [
+    [
+     "page 2",
+     "second page",
+     "next page",
+     "pagination",
+     "paging",
+     "pager",
+     "next",
+     "page=2"
+    ],
+    [
+     "filter",
+     "search",
+     "keyword",
+     "town",
+     "criteria",
+     "selection",
+     "query"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "jobs-04",
+  "title": "Vacancies cannot be saved with the keyboard",
+  "description": "The heart beside a vacancy is a plain element that reacts only to the mouse. It has no role, no name and cannot be reached with the Tab key.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/jobs",
+  "needs_login": "candidate",
+  "steps": [
+   "Sign in as a candidate",
+   "Open /jobs",
+   "Move through the page with the Tab key"
+  ],
+  "observable": "The heart never receives the focus and a screen reader does not announce a button.",
+  "expected": "A real button with a name such as 'Save Night baker'.",
+  "match": {
+   "url_regex": "^/$|^/jobs|^/saved|^/companies",
+   "any_keywords": [
+    [
+     "save",
+     "saving",
+     "heart",
+     "bookmark",
+     "favourite",
+     "favorite",
+     "♡"
+    ],
+    [
+     "keyboard",
+     "focus",
+     "label",
+     "accessible name",
+     "screen reader",
+     "semantic",
+     "<div",
+     "a div",
+     "tab key",
+     "aria",
+     "role",
+     "assistive",
+     "not a button"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "jobs-05",
+  "title": "The password rule is not enforced at registration",
+  "description": "The form asks for at least 10 characters with a letter and a digit, but any password is accepted.",
+  "category": "validation",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/register",
+  "needs_login": null,
+  "steps": [
+   "Open /register",
+   "Enter a name, an email address and the password 'abc'",
+   "Select 'Create account'"
+  ],
+  "observable": "The account is created.",
+  "expected": "A message that the password is too short.",
+  "match": {
+   "url_regex": "^/register|^/profile",
+   "any_keywords": [
+    [
+     "password"
+    ],
+    [
+     "weak",
+     "short",
+     "length",
+     "10 char",
+     "policy",
+     "rule",
+     "requirement",
+     "minimum",
+     "any password",
+     "accept",
+     "characters",
+     "enforce"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "jobs-06",
+  "title": "Going back in the application empties the contact details",
+  "description": "When the candidate returns from step 2 to step 1, the phone number and the town that were typed are gone.",
+  "category": "state",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/jobs/\\d+/apply",
+  "needs_login": "candidate",
+  "steps": [
+   "Sign in as the first candidate and apply for a vacancy",
+   "Fill in phone number and town and go to step 2",
+   "Select 'Back'"
+  ],
+  "observable": "Phone number and town are empty again.",
+  "expected": "The fields contain what was typed before.",
+  "match": {
+   "url_regex": "/apply",
+   "any_keywords": [
+    [
+     "back",
+     "return",
+     "previous step",
+     "step 1",
+     "first step",
+     "contact detail"
+    ],
+    [
+     "lost",
+     "empty",
+     "emptied",
+     "cleared",
+     "blank",
+     "lose",
+     "losing",
+     "not kept",
+     "not preserved",
+     "disappear",
+     "reset",
+     "gone",
+     "wiped",
+     "not retained",
+     "not remember",
+     "discard",
+     "old value",
+     "vanish"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "jobs-07",
+  "title": "The same vacancy can be applied for more than once",
+  "description": "The rules allow one application for each vacancy, but after sending one the button stays and a second application is stored.",
+  "category": "functional",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/jobs/\\d+",
+  "needs_login": "candidate",
+  "steps": [
+   "Sign in as the second candidate",
+   "Apply for 'Night baker', where an application is already running",
+   "Open 'My applications'"
+  ],
+  "observable": "Two applications for the same vacancy.",
+  "expected": "The page says that the candidate has already applied.",
+  "match": {
+   "url_regex": "^/jobs/|/appl|^/about",
+   "any_keywords": [
+    [
+     "twice",
+     "duplicate",
+     "second time",
+     "second appl",
+     "apply again",
+     "applied again",
+     "applying again",
+     "more than once",
+     "multiple",
+     "repeated",
+     "already applied",
+     "same vacancy",
+     "same job",
+     "two appl"
+    ],
+    [
+     "appl"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "jobs-08",
+  "title": "Withdrawing an application has no effect",
+  "description": "The site confirms that the application was withdrawn, but its stage does not change and the employer still sees it as active.",
+  "category": "state",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/applications/\\d+",
+  "needs_login": "candidate",
+  "steps": [
+   "Sign in as a candidate and open an application",
+   "Select 'Withdraw application'",
+   "Look at the stage"
+  ],
+  "observable": "The message 'Your application was withdrawn.' beside an unchanged stage.",
+  "expected": "The stage becomes 'Withdrawn'.",
+  "match": {
+   "url_regex": "/applications|/employer",
+   "any_keywords": [
+    [
+     "withdr"
+    ],
+    [
+     "still",
+     "remain",
+     "not change",
+     "unchanged",
+     "no effect",
+     "does not",
+     "doesn't",
+     "did not",
+     "nothing",
+     "not updated",
+     "keeps",
+     "status",
+     "stage",
+     "not actually",
+     "although",
+     "despite"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "jobs-09",
+  "title": "Candidates can read the employer's internal notes",
+  "description": "The progress list on the candidate's application page shows the internal notes that only the employer's team may read.",
+  "category": "access",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/applications/\\d+",
+  "needs_login": "candidate",
+  "steps": [
+   "Sign in as the first candidate",
+   "Open the application for 'Dental nurse'",
+   "Read the progress list"
+  ],
+  "observable": "'Asks for more than we budgeted. Keep as second choice behind J. Pike.'",
+  "expected": "Only the public steps of the application are shown.",
+  "match": {
+   "url_regex": "/applications/|^/about",
+   "any_keywords": [
+    [
+     "note",
+     "comment",
+     "remark",
+     "second choice",
+     "budget"
+    ],
+    [
+     "internal",
+     "private",
+     "employer",
+     "confidential",
+     "not meant",
+     "should not",
+     "leak",
+     "expos",
+     "visible",
+     "reveal",
+     "disclos"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "jobs-10",
+  "title": "Employers can see the applicants of other employers",
+  "description": "The list of applicants does not check which company owns the vacancy. Changing the number in the address shows names, email addresses and phone numbers of another company's applicants.",
+  "category": "access",
+  "severity": "critical",
+  "difficulty": "hard",
+  "where": "^/employer/jobs/\\d+/applicants",
+  "needs_login": "employer",
+  "steps": [
+   "Sign in as the employer of Brindle and Moss Bakery",
+   "Open /employer/jobs/104/applicants, a vacancy of Kestrel Dental Group"
+  ],
+  "observable": "The applicants of the other company with their contact details.",
+  "expected": "The page is not available.",
+  "match": {
+   "url_regex": "/employer",
+   "any_keywords": [
+    [
+     "applicant",
+     "application",
+     "candidate"
+    ],
+    [
+     "another",
+     "other compan",
+     "other employer",
+     "other business",
+     "someone else",
+     "different compan",
+     "different employer",
+     "not belong",
+     "unauthor",
+     "idor",
+     "access control",
+     "not own",
+     "any employer",
+     "any vacancy",
+     "competitor"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "jobs-11",
+  "title": "A cover letter can contain active HTML",
+  "description": "The cover letter is written into the employer's page without escaping, so markup or a script from a candidate runs in the employer's browser.",
+  "category": "security",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/employer/applications/\\d+",
+  "needs_login": "employer",
+  "steps": [
+   "As a candidate, apply with a cover letter that contains <b>bold</b> or <img src=x onerror=alert(1)>",
+   "Sign in as the employer and open this application"
+  ],
+  "observable": "The markup is rendered and the script runs.",
+  "expected": "The letter is shown as plain text.",
+  "match": {
+   "url_regex": "/employer/appl|/appl",
+   "any_keywords": [
+    [
+     "html",
+     "xss",
+     "javascript",
+     "<script",
+     "scripting",
+     "script tag",
+     "script code",
+     "scripts",
+     "markup",
+     "escap",
+     "inject",
+     "sanitis",
+     "sanitiz",
+     "unescaped"
+    ],
+    [
+     "letter",
+     "application",
+     "candidate",
+     "employer"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "jobs-12",
+  "title": "A vacancy can have a lowest salary above the highest",
+  "description": "The form accepts any two amounts, so a vacancy is published with a range such as 45,000 to 20,000 euros.",
+  "category": "validation",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/employer/jobs/(new|\\d+/edit)",
+  "needs_login": "employer",
+  "steps": [
+   "Sign in as an employer and select 'Add a vacancy'",
+   "Enter 45000 as lowest and 20000 as highest salary",
+   "Publish the vacancy"
+  ],
+  "observable": "The vacancy is published with a reversed range.",
+  "expected": "A message that the highest salary must not be below the lowest.",
+  "match": {
+   "url_regex": "/employer/jobs|^/jobs/",
+   "any_keywords": [
+    [
+     "salary",
+     "salaries",
+     "wage",
+     "pay range"
+    ],
+    [
+     "lower than",
+     "higher than",
+     "minimum",
+     "maximum",
+     "lowest",
+     "highest",
+     "below",
+     "above",
+     "range",
+     "revers",
+     "exceed",
+     "less than",
+     "greater",
+     "invert"
+    ]
+   ]
+  }
+ }
+]

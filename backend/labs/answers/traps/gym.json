@@ -1,0 +1,50 @@
+[
+ {
+  "id": "gym-trap-01",
+  "where": "^/$",
+  "what": "The number of people in the gym is different at every visit.",
+  "why": "It comes from the door and changes all the time, as the text below it says."
+ },
+ {
+  "id": "gym-trap-02",
+  "where": "^/visits",
+  "what": "6 entries at the door in this period, but only 5 visits.",
+  "why": "One visit a day is counted. The panel and /rules say so."
+ },
+ {
+  "id": "gym-trap-03",
+  "where": "^/visits",
+  "what": "8 of 12 classes are shown as 66%, not 67%.",
+  "why": "Percentages of attendance are rounded down. The panel and /rules say so."
+ },
+ {
+  "id": "gym-trap-04",
+  "where": "^/plans",
+  "what": "The first payment is €15.00 higher than the price of the plan.",
+  "why": "It includes the joining fee, which is named beside it and paid once."
+ },
+ {
+  "id": "gym-trap-05",
+  "where": "^/classes",
+  "what": "Classes from 7 days ahead have free places, but cannot be booked.",
+  "why": "Booking opens 6 days before the day of the class. The list and the page of the class say so."
+ },
+ {
+  "id": "gym-trap-06",
+  "where": "^/(classes|bookings)",
+  "what": "After a late cancellation the number of used classes stays the same.",
+  "why": "A class counts when it is cancelled less than 6 hours before the start. The dialog, the message and /rules say so."
+ },
+ {
+  "id": "gym-trap-07",
+  "where": "^/account/plan/basic",
+  "what": "A change to a cheaper plan costs nothing and does not change the plan today.",
+  "why": "It starts with the next period, as the page and /rules say."
+ },
+ {
+  "id": "gym-trap-08",
+  "where": "^/account",
+  "what": "Payments come every 30 days and not on the same day of the month.",
+  "why": "Periods have 30 days. The page and /rules say so."
+ }
+]

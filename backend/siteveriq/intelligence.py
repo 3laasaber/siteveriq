@@ -35,7 +35,7 @@ CORRELATION_RULES: list[dict] = [
         "detail_en": "API keys or tokens in the page source, combined with exposed admin paths, may allow unauthorized access to backend systems.",
         "detail_ar": "مفاتيح API أو الرموز في مصدر الصفحة مع مسارات إدارة مكشوفة قد تسمح بوصول غير مصرّح لأنظمة الخلفية.",
         "requires": ["secret_in_source"],
-        "amplifies": ["sensitive_path_exposed"],
+        "amplifies": ["sensitive_path_exposed", "admin_login_reachable", "admin_page_reachable"],
         "severity_boost": 2,
     },
     {
@@ -86,7 +86,7 @@ CORRELATION_RULES: list[dict] = [
         "detail_en": "SQL error messages in page source combined with accessible admin panels strongly suggest SQL injection vulnerability and direct access to backend management.",
         "detail_ar": "رسائل خطأ SQL في مصدر الصفحة مع لوحات إدارة متاحة تشير بقوة لثغرة SQL injection ووصول مباشر لإدارة الخلفية.",
         "requires": ["sql_error_disclosure"],
-        "amplifies": ["sensitive_path_exposed"],
+        "amplifies": ["sensitive_path_exposed", "admin_login_reachable", "admin_page_reachable"],
         "severity_boost": 2,
     },
     {

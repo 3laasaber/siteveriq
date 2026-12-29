@@ -21,11 +21,12 @@ from . import billing as bl
 from .auth import LoginThrottle, verify_password
 from .config import Settings
 
-PUBLIC_PLAN = ("code", "kind", "price_cents", "period_days", "max_steps", "max_seconds", "monitoring_domains",
+PUBLIC_PLAN = ("code", "kind", "price_cents", "period_days", "max_steps", "max_seconds", "agent_max_steps", "agent_max_seconds", "monitoring_domains",
                "ai_budget_usd")
 # Tables removed with an organization, children first. `payments` is kept on purpose (accounting).
 ORG_TABLES = ("recommendation_events", "recommendations", "monitor_alerts", "monitor_checks", "monitors", "domains",
-              "invitations", "run_charges", "credits", "subscriptions", "sessions", "memberships")
+              "invitations", "run_charges", "credits", "subscriptions", "sessions", "memberships", "agent_memory", "edge_changes", "load_tests",
+              "assessments")
 RUN_TABLES = ("events", "findings", "steps")
 
 

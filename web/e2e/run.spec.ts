@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { resetPrefs } from "./helpers";
+import { resetPrefs, SHOP as SHOP_ORIGIN } from "./helpers";
 
 // The suite shares one account, and preferences live on it: start every test from the defaults.
 test.beforeEach(async ({ page }) => {
@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   await resetPrefs(page);
 });
 
-const SHOP = "http://127.0.0.1:8100/";
+const SHOP = `${SHOP_ORIGIN}/`;
 
 async function settled(page: Page) {
   // Entrance animations fade content in; measure contrast on the final frame.
@@ -23,17 +23,20 @@ async function axe(page: Page) {
 
 test("start a run from the UI, watch it live, and inspect real evidence", async ({ page }) => {
   await page.goto("/runs/new");
-  await expect(page.getByTestId("ai-status")).toContainText("SITEVERIQ_AI_PROVIDER");
+  await expect(page.getByTestId("ai-status")).toContainText("Not available now.");
+  // Names of server settings are for the administrator (Settings), not for whoever starts a scan.
+  await expect(page.locator("main")).not.toContainText("SITEVERIQ_");
   await axe(page);
 
   await page.getByLabel("Website URL").fill(SHOP);
+  await page.getByTestId("limits").click();
   await page.getByLabel("Max steps").fill("30");
   await page.getByLabel("I own this website or am authorized to test it.").check();
-  await page.getByRole("button", { name: "Start run" }).click();
+  await page.getByRole("button", { name: "Start scan" }).click();
 
   await expect(page).toHaveURL(/\/runs\/[0-9a-f]{32}$/);
-  // The owl is on the site while the browser works.
-  await expect(page.locator('[data-testid="owl-patrol"][data-live]')).toBeVisible({ timeout: 60_000 });
+  // The live window is there while the browser works (its behaviour is covered in live.spec.ts).
+  await expect(page.locator('[data-testid="live-center"][data-state="live"]')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("run-status")).toHaveAttribute("data-status", "completed", { timeout: 180_000 });
 
   const findings = page.getByTestId("findings");
@@ -45,10 +48,12 @@ test("start a run from the UI, watch it live, and inspect real evidence", async 
   // Score, advice and the owl's round over everything that was found.
   await expect(page.getByTestId("score")).toContainText("/ 100");
   await expect(findings.locator('[data-kind="business_logic_subtotal"]')).toContainText("How to fix it:");
+  await page.getByTestId("ev-tab-places").click();
   await expect(page.getByTestId("owl-patrol")).not.toHaveAttribute("data-live", /.*/);
   await expect(page.getByTestId("patrol-card")).toContainText("How to fix it:");
 
   // Screenshot evidence is a real image served through the API.
+  await page.getByTestId("technical").locator("summary").first().click();
   const img = page.getByTestId("steps").locator("img").first();
   await expect(img).toBeVisible();
   const size = await img.evaluate((el: HTMLImageElement) => el.naturalWidth);
@@ -57,6 +62,7 @@ test("start a run from the UI, watch it live, and inspect real evidence", async 
   await axe(page);
 
   // Scan timeline: one bead per recorded step; the viewer opens on the worst finding and follows selection.
+  await page.getByTestId("ev-tab-steps").click();
   const beads = page.getByTestId("run-timeline").getByTestId("timeline-step");
   await expect(beads).toHaveCount(await page.getByTestId("steps").locator("> li").count());
   const viewer = page.getByTestId("run-timeline").getByTestId("evidence-viewer");
@@ -101,7 +107,7 @@ test("blocked targets show the server's reason", async ({ page }) => {
   await page.goto("/runs/new");
   await page.getByLabel("Website URL").fill("http://169.254.169.254/latest/meta-data/");
   await page.getByLabel("I own this website or am authorized to test it.").check();
-  await page.getByRole("button", { name: "Start run" }).click();
+  await page.getByRole("button", { name: "Start scan" }).click();
   await expect(page.getByTestId("submit-error")).toContainText("non-public address");
 });
 
@@ -109,9 +115,10 @@ test("cancel a running run from the UI", async ({ page }) => {
   await page.goto("/runs/new");
   await page.getByLabel("Website URL").fill(SHOP + "slow?s=60");
   await page.getByLabel("I own this website or am authorized to test it.").check();
-  await page.getByRole("button", { name: "Start run" }).click();
+  await page.getByRole("button", { name: "Start scan" }).click();
   await expect(page.getByTestId("run-status")).toHaveAttribute("data-status", "running");
-  await page.getByRole("button", { name: "Cancel run" }).click();
+  await page.getByTestId("stop").click();
+  await page.getByTestId("stop-yes").click();
   await expect(page.getByTestId("run-status")).toHaveAttribute("data-status", "cancelled", { timeout: 15_000 });
 });
 

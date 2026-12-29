@@ -39,6 +39,7 @@ def with_fingerprint(f: dict) -> dict:
     if "fingerprint" not in f:
         # The query is left out: /?lang=ar and /?lang=en are the same template with the same fault.
         page = "" if f.get("category") in SITE_WIDE else urlsplit(f.get("url") or "").path
+        page = (f.get("evidence") or {}).get("form_action") or page  # one "add to cart" form stands on every product page
         f["fingerprint"] = fingerprint(f["kind"], re.sub(r"\b\d+\b", "#", f["title"]), page,
                                        (f.get("evidence") or {}).get("resource_url", ""))
         f["evidence"] = {**(f.get("evidence") or {}), "engine": f.get("engine"), "category": f.get("category")}
@@ -154,26 +155,34 @@ def analyze_page(obs: dict, step_idx: int, *, is_form_submit: bool) -> tuple[lis
         if status >= 500:
             findings.append(_finding("http_5xx", "high", "http_5xx", {"status": status, "path": p},
                                      url, step_idx, {"status": status, "screenshot": shot}, p))
-        elif status >= 400:
+        elif status >= 400 and status != 401:  # 401 asks for a sign-in: not a dead end
             findings.append(_finding("http_4xx_page", "medium", "http_4xx_page",
                                      {"status": status, "path": p}, url, step_idx, {"status": status, "screenshot": shot}, p))
 
+    stopped = any(b.get("layer") == "read_only" for b in sig.get("blocked_requests", []))
+    ours = lambda err: stopped and re.search(r"fetch|network|load failed|xhr|request", err, re.I)  # noqa: E731  our own block, not the site's fault
     for err in sig.get("page_errors", []):
+        if ours(err):
+            continue
         findings.append(_finding("js_error", "medium", "js_error",
                                  {"message": err.splitlines()[0][:300]}, url, step_idx, {"error": err, "screenshot": shot},
                                  p, err.splitlines()[0][:200]))
     for err in sig.get("console_errors", []):
-        if "Failed to load resource" in err:
+        if "Failed to load resource" in err or ours(err):
             continue  # covered by broken_resource with the exact URL
         findings.append(_finding("console_error", "low", "console_error", {"message": err[:300]}, url, step_idx,
                                  {"error": err}, p, err[:200]))
     for r in sig.get("bad_responses", []):
+        if r.get("resource_type") in ("fetch", "xhr") and (r["status"] == 401 or r["status"] in (400, 409, 422) and (is_form_submit or urlsplit(url).query)):
+            continue  # the site refused what was typed or put in the address, or asks to sign in: no broken resource
         sev = "medium" if r["status"] >= 500 or r.get("resource_type") in ("script", "stylesheet") else "low"
         findings.append(_finding("broken_resource", sev, "broken_resource",
                                  {"status": r["status"], "type": r.get("resource_type"), "resource": path_of(r["url"]),
                                   "page": p},
                                  url, step_idx, {"resource": r}, path_of(r["url"]), r["status"]))
     for b in sig.get("blocked_requests", []):
+        if b.get("layer") == "read_only":
+            continue  # listed in the report as skipped
         host = urlsplit(b["url"]).netloc
         findings.append(_finding("egress_blocked", "info", "egress_blocked",
                                  {"type": b.get("resource_type"), "host": host, "layer": b.get("layer")},
@@ -221,13 +230,14 @@ def analyze_form_submit(action: dict, result: dict, step_idx: int) -> tuple[list
     key = action.get("form_key")
     native = result.get("native_validation") or {}
     alerts = obs.get("alerts", [])
+    spot = {"spot": result["spot"]} if result.get("spot") else {}
     sent_values = {k: v for k, v in action.get("values", {}).items()}
 
     if result.get("submitted") and status is not None and status >= 500:
         msg = f"form_submit_error.{variant}" if variant in ("i18n", "missing") else "form_submit_error"
         findings.append(_finding("form_submit_error", "high", msg,
                                  {"form": key, "variant": variant, "status": status}, url, step_idx,
-                                 {"status": status, "variant": variant, "values_sent": sent_values, "screenshot": shot},
+                                 {"status": status, "variant": variant, "values_sent": sent_values, "screenshot": shot} | spot,
                                  key, variant))
         return findings, passed
 
@@ -246,7 +256,7 @@ def analyze_form_submit(action: dict, result: dict, step_idx: int) -> tuple[list
                 {"label": label, "status": status},
                 url, step_idx,
                 {"omitted_field": omitted, "status": status, "page_title": obs.get("title"),
-                 "page_text_excerpt": (obs.get("text") or "")[:300], "screenshot": shot},
+                 "page_text_excerpt": (obs.get("text") or "")[:300], "screenshot": shot} | spot,
                 key, omitted.get("name") or omitted.get("selector")))
     elif result.get("submitted") and status is not None and status < 400:
         passed.append(f"Form {key} ({variant}) accepted with HTTP {status}")

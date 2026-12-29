@@ -257,3 +257,11 @@ class TestSecurityScore:
     def test_floor_at_zero(self):
         findings = [{"severity": "critical"}] * 10
         assert security_score(findings) == 0
+
+
+def test_form_without_a_token_matters_less_when_every_cookie_stays_on_the_site():
+    from siteveriq.security_checks import analyze_form_security
+    form = [{"action": "/pay", "method": "post", "fields": [{"name": "a", "type": "text"}, {"name": "b", "type": "text"}]}]
+    level = lambda cookies: next(f["severity"] for f in analyze_form_security(form, "https://x/", cookies) if f["kind"] == "form_no_csrf")  # noqa: E731
+    assert level(None) == level([]) == level([{"name": "s", "sameSite": "None"}, {"name": "t", "sameSite": "Lax"}]) == "medium"
+    assert level([{"name": "s", "sameSite": "Lax"}]) == "info"

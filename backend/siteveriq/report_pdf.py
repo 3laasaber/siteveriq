@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import solutions
 from .comparison import engine_scores, finding_engine
+from .not_run import not_run_list
 from .score import POINTS
 
 SEVERITIES = ("critical", "high", "medium", "low", "info")
@@ -30,6 +31,8 @@ TEXT = {
         "first": "Fix these first", "compare": "Before and after", "before": "Previous scan", "after": "This scan",
         "fixed": "Fixed", "new": "New", "same": "Still there", "fixed_list": "Fixed since the previous scan",
         "effort": "Effort", "impact": "Impact", "evidence": "Evidence from the scan", "scope": "Scope and limits",
+        "not_run": "Checks that did not run",
+        "not_run_note": "These are not passed checks: the scan does not know their result.",
         "sev": {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low", "info": "Note"},
         "levels": {"quick": "quick", "moderate": "moderate", "significant": "significant", "high": "high",
                    "medium": "medium", "low": "low"},
@@ -54,6 +57,8 @@ TEXT = {
         "before": "الفحص السابق", "after": "هذا الفحص", "fixed": "أُصلحت", "new": "جديدة", "same": "ما زالت موجودة",
         "fixed_list": "ما أُصلح منذ الفحص السابق", "effort": "الجهد", "impact": "الأثر",
         "evidence": "الدليل من الفحص", "scope": "النطاق والحدود",
+        "not_run": "فحوص لم تُجرَ",
+        "not_run_note": "هذه ليست فحوصًا ناجحة: لا يعرف الفحص نتيجتها.",
         "sev": {"critical": "حرجة", "high": "عالية", "medium": "متوسطة", "low": "منخفضة", "info": "ملاحظة"},
         "levels": {"quick": "سريع", "moderate": "متوسط", "significant": "كبير", "high": "عالٍ", "medium": "متوسط",
                    "low": "منخفض"},
@@ -154,6 +159,7 @@ def generate_report_html(
     comparison: dict | None = None,
     org: dict | None = None,
     demo: bool = False,
+    not_run: list[dict] | None = None,
 ) -> str:
     """The whole report. ``artifact_dir`` embeds the pictures (for PDF); otherwise they are linked."""
     lang = "ar" if lang == "ar" else "en"
@@ -216,6 +222,7 @@ table{{border-collapse:collapse;width:100%}}td,th{{border-bottom:1px solid #d6df
 {f'<section><h2>{t["correlations_title"]}</h2><ul class="list">{"".join(chains)}</ul></section>' if chains else ""}
 <section><h2>{t["findings_title"]} ({len(findings)})</h2>{body or f'<p>{t["no_findings"]}</p>'}</section>
 {f'<section><h2>{t["defense_title"]}</h2><ul class="list">{"".join(recs)}</ul></section>' if recs else ""}
+{f'<section><h2>{t["not_run"]}</h2><p>{t["not_run_note"]}</p>{not_run_list(not_run, lang)}</section>' if not_run else ""}
 <section class="limits"><h2>{t["scope"]}</h2><ul>{"".join(f"<li>{x.format(**POINTS)}</li>" for x in t["limits"])}</ul></section>
 <p class="foot">{e(org.get("report_footer") or "")} {brand}</p>
 </body></html>"""

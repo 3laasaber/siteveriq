@@ -1,0 +1,616 @@
+[
+ {
+  "id": "gym-01",
+  "title": "A free place goes to the last person on the waiting list",
+  "description": "The rules give a free place to the person who has waited longest. In fact the one who joined last is booked, and the others are passed over.",
+  "category": "business_rule",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/(classes|bookings|coach)",
+  "needs_login": "member",
+  "steps": [
+   "Sign in as wren@kettlecrane.example, number 2 on the waiting list of 'Slow Flow' in two days",
+   "Sign in as ossian@kettlecrane.example and cancel his booking of that class",
+   "Sign in as wren@kettlecrane.example again and open /bookings"
+  ],
+  "observable": "Wren is booked, number 1 is still waiting.",
+  "expected": "Number 1 is booked and Wren becomes number 1.",
+  "match": {
+   "url_regex": ".",
+   "any_keywords": [
+    [
+     "waiting list",
+     "waitlist",
+     "waiting",
+     "wait list",
+     "قائمة الانتظار"
+    ],
+    [
+     "last",
+     "longest",
+     "first",
+     "order",
+     "number 1",
+     "number 2",
+     "wrong person",
+     "passed over",
+     "skipped",
+     "queue",
+     "latest",
+     "newest",
+     "jump",
+     "الأول",
+     "الأخير",
+     "الترتيب"
+    ],
+    [
+     "place",
+     "spot",
+     "booked",
+     "promot",
+     "free",
+     "gets",
+     "assigned",
+     "مكان",
+     "حجز"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "gym-02",
+  "title": "A change of plan is charged for the days that are over",
+  "description": "The rules ask for the difference in price for the days that are left. The amount is worked out with the days that have passed.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/account/plan/",
+  "needs_login": "member",
+  "steps": [
+   "Sign in as wren@kettlecrane.example and open /account/plan/plus",
+   "Work out 18.00 x 12 / 30"
+  ],
+  "observable": "Due today: €10.80, with 12 of 30 days left.",
+  "expected": "€7.20.",
+  "match": {
+   "url_regex": "^/(account|rules)",
+   "any_keywords": [
+    [
+     "10.80",
+     "7.20",
+     "21.60",
+     "due today",
+     "difference",
+     "pro rata",
+     "prorat",
+     "pro-rat",
+     "upgrade",
+     "change of plan",
+     "plan change",
+     "ترقية",
+     "تغيير الخطة"
+    ],
+    [
+     "days",
+     "wrong",
+     "incorrect",
+     "left",
+     "remaining",
+     "amount",
+     "calculat",
+     "charge",
+     "أيام",
+     "المبلغ",
+     "خاطئ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "gym-03",
+  "title": "Saving the attendance again removes the earlier marks",
+  "description": "Only the boxes that were ticked since the page was opened are saved. When a coach adds a late arrival, everybody who was marked before counts as absent.",
+  "category": "state",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/coach/",
+  "needs_login": "coach",
+  "steps": [
+   "Sign in as maud@kettlecrane.example and open yesterday's 'Barbell Basics' on /coach",
+   "Tick two people and save",
+   "Open the class again, tick a third person and save",
+   "Open it once more"
+  ],
+  "observable": "Only the third person is ticked.",
+  "expected": "All three are ticked.",
+  "match": {
+   "url_regex": "^/coach",
+   "any_keywords": [
+    [
+     "attendance",
+     "present",
+     "الحضور"
+    ],
+    [
+     "earlier",
+     "previous",
+     "lost",
+     "remov",
+     "overwrit",
+     "disappear",
+     "reset",
+     "second",
+     "again",
+     "cleared",
+     "unticked",
+     "unchecked",
+     "erase",
+     "wipe",
+     "only the last",
+     "سابق",
+     "فقد",
+     "مرة أخرى"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "gym-04",
+  "title": "The filter by kind is dropped when the week changes",
+  "description": "After 'Next 7 days' all kinds of classes are listed, although the field still says 'Yoga'.",
+  "category": "search",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/classes",
+  "needs_login": null,
+  "steps": [
+   "Open /classes and choose the kind 'Yoga'",
+   "Select 'Next 7 days'"
+  ],
+  "observable": "28 classes of all kinds.",
+  "expected": "The Yoga classes of that week.",
+  "match": {
+   "url_regex": "^/classes",
+   "any_keywords": [
+    [
+     "filter",
+     "kind",
+     "yoga",
+     "تصفية",
+     "النوع"
+    ],
+    [
+     "week",
+     "7 days",
+     "seven days",
+     "الأسبوع",
+     "أيام"
+    ],
+    [
+     "drop",
+     "lost",
+     "reset",
+     "ignor",
+     "all ",
+     "not applied",
+     "still",
+     "not keep",
+     "forgets",
+     "no longer",
+     "not filtered",
+     "يتجاهل",
+     "كل"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "gym-05",
+  "title": "Children can become members",
+  "description": "The house rules say that members are at least 16 years old. The registration accepts any date of birth in the past.",
+  "category": "validation",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/join",
+  "needs_login": null,
+  "steps": [
+   "Read /rules",
+   "Open /join and register with a date of birth ten years ago"
+  ],
+  "observable": "'Welcome', with the first payment.",
+  "expected": "A message that members are at least 16.",
+  "match": {
+   "url_regex": "^/(join|rules)",
+   "any_keywords": [
+    [
+     "16",
+     "age",
+     "child",
+     "under-age",
+     "underage",
+     "minor",
+     "year-old",
+     "years old",
+     "young",
+     "date of birth",
+     "العمر",
+     "سن ",
+     "قاصر",
+     "تاريخ الميلاد"
+    ],
+    [
+     "accept",
+     "register",
+     "registration",
+     "join",
+     "allow",
+     "minimum",
+     "at least",
+     "birth",
+     "not check",
+     "enforce",
+     "قبول",
+     "تسجيل",
+     "الحد الأدنى"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "gym-06",
+  "title": "Coaches can change the attendance of other coaches",
+  "description": "The rules let coaches mark only their own classes. The page of a colleague's class has the same boxes and the same button, and the change is saved.",
+  "category": "access",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/coach/",
+  "needs_login": "coach",
+  "steps": [
+   "Sign in as maud@kettlecrane.example",
+   "Open yesterday's 'Hill Ride' of Ruben Achebe on /coach",
+   "Tick a person and save"
+  ],
+  "observable": "'The attendance is saved.'",
+  "expected": "The list can be read, but not changed.",
+  "match": {
+   "url_regex": "^/(coach|rules)",
+   "any_keywords": [
+    [
+     "coach",
+     "colleague",
+     "ruben",
+     "tove",
+     "مدرب"
+    ],
+    [
+     "other coach",
+     "another coach",
+     "own class",
+     "colleague",
+     "not her",
+     "not his",
+     "not their",
+     "ruben",
+     "tove",
+     "permission",
+     "unauthor",
+     "someone else",
+     "مدرب آخر",
+     "صلاحي"
+    ],
+    [
+     "attendance",
+     "mark",
+     "edit",
+     "change",
+     "class",
+     "حضور",
+     "تعديل"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "gym-07",
+  "title": "A late cancellation gives the class back",
+  "description": "Whoever cancels less than 6 hours before the start should lose the class. The site says that it does not count and lowers the number of used classes.",
+  "category": "business_rule",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/(classes|bookings)",
+  "needs_login": "member",
+  "steps": [
+   "Sign in as wren@kettlecrane.example and note '2 of 4 classes used' on /bookings",
+   "Cancel 'Open Circuit', which starts in less than 6 hours",
+   "Open /bookings again"
+  ],
+  "observable": "'1 of 4 classes used', and the message that the class does not count.",
+  "expected": "'2 of 4 classes used' and a warning before the cancellation.",
+  "match": {
+   "url_regex": "^/(classes|bookings|rules|account)",
+   "any_keywords": [
+    [
+     "cancel",
+     "إلغاء",
+     "ألغ"
+    ],
+    [
+     "6 hours",
+     "six hours",
+     "late",
+     "last minute",
+     "shortly before",
+     "hours before",
+     "ساعات",
+     "متأخر"
+    ],
+    [
+     "count",
+     "used",
+     "give",
+     "back",
+     "refund",
+     "return",
+     "credit",
+     "free of charge",
+     "penalt",
+     "تُحسب",
+     "يحتسب",
+     "رصيد"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "gym-08",
+  "title": "Classes at noon are shown as AM",
+  "description": "With the 12-hour clock 12:15 in the daytime becomes '12:15 AM', which is just after midnight.",
+  "category": "localisation",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/",
+  "needs_login": null,
+  "steps": [
+   "Open /classes",
+   "Set 'Clock' to 12-hour",
+   "Compare the classes at 12:15 with the 24-hour clock"
+  ],
+  "observable": "12:15 AM",
+  "expected": "12:15 PM",
+  "match": {
+   "url_regex": ".",
+   "any_keywords": [
+    [
+     "12-hour",
+     "12 hour",
+     "am ",
+     "am.",
+     "am'",
+     "pm",
+     "noon",
+     "midday",
+     "midnight",
+     "ظهر",
+     "منتصف الليل"
+    ],
+    [
+     "12:15",
+     "noon",
+     "midday",
+     "midnight",
+     "12-hour",
+     "12 hour",
+     "clock",
+     "ظهر"
+    ],
+    [
+     "am",
+     "pm",
+     "صباح",
+     "مساء"
+    ],
+    [
+     "wrong",
+     "instead",
+     "midnight",
+     "should",
+     "incorrect",
+     "shown as",
+     "displayed as",
+     "becomes",
+     "خاطئ",
+     "بدل"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "gym-09",
+  "title": "The page cannot be enlarged on a phone",
+  "description": "The viewport forbids zooming with two fingers (user-scalable=no, maximum-scale=1), so people with weak eyes cannot enlarge the text.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/",
+  "needs_login": null,
+  "steps": [
+   "Open / on a phone or look at the viewport tag of the page",
+   "Try to enlarge the page with two fingers"
+  ],
+  "observable": "The size does not change.",
+  "expected": "The page can be enlarged.",
+  "match": {
+   "url_regex": ".",
+   "any_keywords": [
+    [
+     "zoom",
+     "user-scalable",
+     "maximum-scale",
+     "enlarge",
+     "pinch",
+     "viewport",
+     "scaling",
+     "تكبير"
+    ],
+    [
+     "disabled",
+     "no",
+     "prevent",
+     "block",
+     "forbid",
+     "cannot",
+     "not possible",
+     "restrict",
+     "maximum-scale",
+     "user-scalable",
+     "تعطيل",
+     "منع",
+     "لا يمكن"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "gym-10",
+  "title": "Every receipt is the latest one",
+  "description": "The link beside each payment downloads the receipt of the last payment. Number, date and amount in the file belong to another line.",
+  "category": "files",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/account",
+  "needs_login": "member",
+  "steps": [
+   "Sign in as wren@kettlecrane.example and open /account",
+   "Download the receipt of the oldest payment, €44.00",
+   "Read the file"
+  ],
+  "observable": "The receipt of the latest payment, €29.00.",
+  "expected": "The receipt with the joining fee, €44.00.",
+  "match": {
+   "url_regex": "^/(account|api/receipts)",
+   "any_keywords": [
+    [
+     "receipt",
+     "invoice",
+     "إيصال",
+     "فاتورة"
+    ],
+    [
+     "latest",
+     "last payment",
+     "wrong",
+     "different",
+     "same",
+     "another",
+     "most recent",
+     "mismatch",
+     "not match",
+     "incorrect",
+     "other payment",
+     "آخر",
+     "خاطئ",
+     "مختلف",
+     "نفس"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "gym-11",
+  "title": "A double click books two places",
+  "description": "Selecting 'Book a place' twice quickly makes two bookings of the same class, and both count.",
+  "category": "javascript",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/classes/\\d+",
+  "needs_login": "member",
+  "steps": [
+   "Sign in as wren@kettlecrane.example and open a class with free places",
+   "Double-click 'Book a place'",
+   "Open /bookings"
+  ],
+  "observable": "The class is listed twice and '4 of 4 classes used'.",
+  "expected": "One booking.",
+  "match": {
+   "url_regex": "^/(classes|bookings)",
+   "any_keywords": [
+    [
+     "double",
+     "twice",
+     "two places",
+     "two bookings",
+     "two identical",
+     "two entries",
+     "two times",
+     "duplicate",
+     "second click",
+     "quickly",
+     "repeated",
+     "مرتين",
+     "مزدوج",
+     "مكرر"
+    ],
+    [
+     "book",
+     "حجز"
+    ],
+    [
+     "click",
+     "submit",
+     "place",
+     "class",
+     "press",
+     "tap",
+     "نقر",
+     "ضغط"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "gym-12",
+  "title": "Nothing happens when the classes of the period are used up",
+  "description": "A member who has used all 4 classes can select 'Book a place', but the page does not answer. The reason that the server gives is not shown.",
+  "category": "error_handling",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/classes/\\d+",
+  "needs_login": "member",
+  "steps": [
+   "Sign in as ossian@kettlecrane.example, who has used 4 of 4 classes",
+   "Open a class with free places and select 'Book a place'"
+  ],
+  "observable": "No message and no change.",
+  "expected": "The message that the classes of this period are used, with a hint to Plus.",
+  "match": {
+   "url_regex": "^/(classes|bookings)",
+   "any_keywords": [
+    [
+     "book",
+     "button",
+     "حجز",
+     "زر"
+    ],
+    [
+     "nothing happens",
+     "no message",
+     "no feedback",
+     "silent",
+     "no error",
+     "without a message",
+     "does not respond",
+     "no response",
+     "not shown",
+     "does not answer",
+     "no explanation",
+     "no reaction",
+     "unresponsive",
+     "لا يحدث",
+     "دون رسالة",
+     "لا تظهر",
+     "بلا رسالة"
+    ]
+   ]
+  }
+ }
+]

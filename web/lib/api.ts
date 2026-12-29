@@ -8,7 +8,7 @@ export type Run = {
   id: string;
   target_url: string;
   origin: string;
-  planner: "heuristic" | "ai";
+  planner: "heuristic" | "ai" | "agent";
   status: "queued" | "running" | "completed" | "cancelled" | "failed";
   stop_reason: string | null;
   error: string | null;
@@ -22,6 +22,9 @@ export type Run = {
   cancel_requested: boolean;
 };
 
+/** A scan in a list: its result without its steps. */
+export type RunSummary = Run & { findings: SeverityCounts; score: number | null };
+
 export type Finding = {
   fingerprint: string;
   kind: string;
@@ -32,6 +35,8 @@ export type Finding = {
   step_idx: number | null;
   evidence: Record<string, unknown>;
   occurrences: number;
+  /** False when only a new scan can show whether it is gone. */
+  can_recheck?: boolean;
   /** Reviewed fix code for this kind of problem. */
   code?: CodeSnippet[];
   /** Server-rendered text per language (same parameters, one catalogue). Absent for legacy findings. */
@@ -47,6 +52,8 @@ export type Step = {
     ok: boolean;
     error: string | null;
     passed_checks: string[];
+    /** Amounts on the page that were calculated again and are right. */
+    calculated?: string | null;
     new_findings: number;
     candidate_id: string;
     kind: string;
@@ -108,6 +115,13 @@ export type AssistantEvent =
   | { type: "ping" }
   | { type: "done"; interrupted?: boolean; reason?: string };
 
+export type VulnLookup = {
+  /** "failed": OSV.dev gave no answer, so nothing is known about this product. */
+  technologies: { name: string; version: string; ecosystem: string; source: string; status: "checked" | "failed" }[];
+  vulnerabilities: { technology: string; ecosystem: string; count: number; vulnerabilities: { id: string; cve: string | null; summary: string; severity: string; references: string[] }[] }[];
+  failed_count: number; total_vulns: number; high_count: number; medium_count: number; low_count: number;
+};
+
 export type DemoState = { enabled: false } | { enabled: true; shop_url: string; fixed: boolean };
 
 export type Dashboard = {
@@ -116,6 +130,8 @@ export type Dashboard = {
     target: string; run_id: string; scanned_at: number; previous_run_id: string | null;
     score: number | null; previous_score: number | null; engine_scores: EngineScores; open: number; resolved: number;
     urgent: (ComparedFinding & { engine: Engine })[];
+    first: (ComparedFinding & { engine: Engine })[];
+    severities: SeverityCounts;
     history: { run_id: string; at: number; score: number | null }[];
   }[];
   severity_breakdown: Partial<SeverityCounts>;
@@ -132,7 +148,36 @@ export function findingEngine(f: Finding): Engine {
   return "functional";
 }
 
+export type SiteInfo = { type?: string; purpose?: string };
+export type Mission = {
+  id: string; title: string; why?: string; status: "pending" | "running" | "passed" | "problem" | "blocked" | "skipped";
+  result?: string | null; page?: string | null;
+};
+export type Suspect = {
+  id: string; title: string; expected?: string; observed?: string;
+  status: "suspected" | "checking" | "confirmed" | "rejected"; severity?: Finding["severity"]; reason?: string | null;
+};
+export type MapNode = { id: string; url: string; title: string; shot: string | null; visits: number; tests: number; problems: number };
+export type MapEdge = { from: string; to: string; label?: string | null };
+export type AgentResult = {
+  model?: { provider: string; name: string } | null; site?: SiteInfo | null; missions?: Mission[];
+  map?: { nodes: MapNode[]; edges: MapEdge[] } | null; suspects?: Suspect[];
+};
+export type LiveControl = { wanted: "running" | "paused" | "user_control"; state: string; mine: boolean };
+export type LiveInput = { kind: "click" | "move" | "text" | "key" | "scroll" | "back"; x?: number; y?: number; text?: string; key?: string; dy?: number };
+
+/** A second look at one problem. `verdict` is null while it runs. */
+export type Recheck = { id: string; status: Run["status"]; at: number; verdict: "closed" | "still" | "unclear" | null; reason: string | null };
+
 export type RunDetail = Run & {
+  /** The latest second look per finding. */
+  rechecks?: Record<string, Recheck>;
+  /** Present while the scan runs. */
+  live?: { state: string } | null;
+  /** True when the finished scan has a recording. */
+  recording?: boolean;
+  /** Only for scans led by the AI agent. */
+  agent?: AgentResult | null;
   steps: Step[]; findings: Finding[]; events: RunEvent[];
   /** 100 minus fixed points per problem; null unless the run finished and saw a page. */
   score: number | null;
@@ -143,11 +188,13 @@ export type RunDetail = Run & {
 /** Public price list entry (GET /api/public/plans). */
 export type PublicPlan = {
   code: string; kind: "trial" | "plan" | "pack"; price_cents: number; runs: number; period_days: number;
-  max_steps: number; max_seconds: number; monitoring_domains: number; ai_budget_usd: number;
+  max_steps: number; max_seconds: number; agent_max_seconds: number; monitoring_domains: number; ai_budget_usd: number;
 };
 
 export type ApiConfig = {
   ai: { provider: string; model: string; configured: boolean; missing: string[] };
+  /** Absent when the server has no agent. */
+  agent?: { available: boolean; provider?: string | null; model?: string | null; local?: boolean; reason?: string | null; max_seconds?: number; max_steps?: number };
   limits: { max_steps: number; max_seconds: number; max_ai_cost_usd: number; max_active_runs_per_org?: number };
   dev_outbox?: boolean;
 };
@@ -172,7 +219,7 @@ export type Org = {
 };
 
 export type Me = {
-  user: { email: string; display_name: string; email_verified: boolean };
+  user: { email: string; display_name: string; email_verified: boolean; operator?: boolean };
   org: Org;
   orgs: { id: string; name: string; role: Org["role"] }[];
   prefs: ServerPrefs | null;
@@ -187,17 +234,18 @@ export type Member = {
 };
 export type Invitation = { id: string; email: string; role: "admin" | "member"; created_at: number; expires_at: number; accept_url?: string };
 
-export type SeverityCounts = { critical?: number; high: number; medium: number; low: number; info: number };
-export type Overview = {
-  status_counts: Record<string, number>;
-  totals: { runs: number; steps: number; browser_seconds: number; ai_cost_usd: number; ai_calls: number; links_checked: number; blocked_requests: number };
-  findings_by_severity: SeverityCounts;
-  recent: { id: string; target_url: string; status: Run["status"]; planner: string; created_at: number; stop_reason: string | null; steps: number; ai_cost_usd: number; findings: SeverityCounts }[];
-};
+export type SeverityCounts = { critical: number; high: number; medium: number; low: number; info: number };
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public code?: string) {
     super(message);
+  }
+}
+
+/** The response did not come from the API (no JSON `detail`): the API is down or not deployed here. */
+export class ApiUnreachable extends Error {
+  constructor(public status: number) {
+    super(`API unreachable (HTTP ${status})`);
   }
 }
 
@@ -216,6 +264,8 @@ export type Entitlement = {
   ai_left_usd: number;
   max_steps: number;
   max_seconds: number;
+  agent_max_steps: number;
+  agent_max_seconds: number;
   monitoring_domains: number;
 };
 export type Quote = {
@@ -352,6 +402,25 @@ export interface AIStatus {
 
 export type RecAction = "approve" | "dismiss" | "reopen" | "rollback";
 
+/**
+ * The error a failed response stands for. Every API error carries a JSON `detail`. Anything else (an HTML 404 or 502
+ * from the host, a proxy page) means the API itself was not reached, e.g. a web-only deployment: report it like a
+ * network failure, so the UI says "Cannot reach the API" instead of a bare status code.
+ */
+async function failure(res: Response): Promise<ApiError | ApiUnreachable> {
+  let body: { detail?: unknown } | null = null;
+  try {
+    body = await res.json();
+  } catch {
+    /* not JSON */
+  }
+  if (!body || typeof body !== "object" || !("detail" in body)) return new ApiUnreachable(res.status);
+  const d = body.detail as { message?: string; missing?: string[]; code?: unknown } | string | null;
+  const message = typeof d === "string" ? d : d?.message ? `${d.message} ${(d.missing ?? []).join("; ")}`.trim() : JSON.stringify(d);
+  const code = typeof d === "object" && d && typeof d.code === "string" ? d.code : undefined;
+  return new ApiError(res.status, message, code);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
@@ -360,25 +429,69 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     headers: { "Content-Type": "application/json", "X-Requested-With": "siteveriq", ...(init?.headers ?? {}) },
     cache: "no-store",
   });
-  if (!res.ok) {
-    let message = `HTTP ${res.status}`;
-    let code: string | undefined;
-    try {
-      const body = await res.json();
-      const d = body.detail;
-      message = typeof d === "string" ? d : d?.message ? `${d.message} ${(d.missing ?? []).join("; ")}`.trim() : JSON.stringify(d);
-      code = typeof d === "object" && d && typeof d.code === "string" ? d.code : undefined;
-    } catch {
-      /* keep status text */
-    }
-    throw new ApiError(res.status, message, code);
-  }
+  if (!res.ok) throw await failure(res);
   return res.json() as Promise<T>;
 }
 
+type EdgeSeen = { ok: boolean; status: number | null; error: string | null; headers: Record<string, string> };
+export type EdgeChange = {
+  id: string; hostname: string; measures: string[]; status: "applying" | "active" | "rolled_back" | "failed"; reason: string | null;
+  before: EdgeSeen; after: EdgeSeen | null; by_name: string; created_at: number; ended_at: number | null;
+};
+export type EdgeView = {
+  hostname: string; connected: boolean; zone: string | null; until: number | null; seen: EdgeSeen;
+  measures: { key: string; header: string; value: string; setting: string; state: string; now: string | null }[]; changes: EdgeChange[];
+};
+
+export type MachineSample = {
+  at: number; memory_total_mb: number | null; memory_free_mb: number | null; disk_total_mb: number; disk_free_mb: number; load: number | null; cpus: number | null;
+};
+export type MachineView = {
+  now: MachineSample; history: MachineSample[]; scans: { active: number; max_concurrent: number; queued_or_running: number };
+  limits: { memory_per_scan_mb: number; min_disk_mb: number; artifact_days: number };
+};
+export type LoadStage = { visitors: number; requests: number; errors: number; p50: number; p95: number; per_second: number; seconds: number };
+export type LoadTest = {
+  id: string; hostname: string; pages: string[]; visitors: number; seconds: number; status: "running" | "finished" | "stopped" | "failed"; reason: string | null;
+  stages: LoadStage[]; verdict: { served: number | null; limit: number | null; why: "errors" | "slow" | null } | null; by_name: string; created_at: number;
+};
+export type LoadList = { tests: LoadTest[]; max_visitors: number; max_seconds: number; verified_domains: string[] };
+
+export type AssessmentFinding = {
+  kind: string; severity: string; path: string; field: string; observed: string; sent: string; times: number;
+  request: { method: string; path: string; headers: Record<string, string> };
+};
+export type Assessment = {
+  id: string; hostname: string; status: "running" | "finished" | "stopped" | "failed"; reason: string | null; by_name: string; created_at: number;
+  result: { doing: string; requests: number; pages: number; fields: number; seconds: number; findings: AssessmentFinding[]; tests: Record<string, { places: number; found: number; state: string }> };
+};
+export type AssessmentList = { assessments: Assessment[]; hosts: string[]; max_requests: number; max_seconds: number; per_second: number };
+
+const edgePath = (host: string) => `/api/edge/${encodeURIComponent(host)}`;
+
 export const api = {
+  machine: () => request<MachineView>("/api/machine"),
+  assessments: () => request<AssessmentList>("/api/assessments"),
+  startAssessment: (body: { host: string; authorization_confirmed: boolean }) =>
+    request<Assessment>("/api/assessments", { method: "POST", body: JSON.stringify(body) }),
+  stopAssessment: (id: string) => request<Assessment>(`/api/assessments/${encodeURIComponent(id)}/stop`, { method: "POST" }),
+  loadTests: () => request<LoadList>("/api/load"),
+  startLoad: (body: { host: string; pages: string[]; visitors: number; seconds: number; authorization_confirmed: boolean }) =>
+    request<LoadTest>("/api/load", { method: "POST", body: JSON.stringify(body) }),
+  stopLoad: (id: string) => request<LoadTest>(`/api/load/${encodeURIComponent(id)}/stop`, { method: "POST" }),
+  edge: (host: string) => request<EdgeView>(edgePath(host)),
+  edgeConnect: (host: string, token: string) => request<EdgeView>(`${edgePath(host)}/connect`, { method: "POST", body: JSON.stringify({ token }) }),
+  edgeDisconnect: (host: string) => request<EdgeView>(`${edgePath(host)}/connect`, { method: "DELETE" }),
+  edgeApply: (host: string, measures: string[]) =>
+    request<EdgeView>(`${edgePath(host)}/apply`, { method: "POST", body: JSON.stringify({ measures, approved: true }) }),
+  edgeRollback: (id: string) => request<EdgeView>(`/api/edge/changes/${encodeURIComponent(id)}/rollback`, { method: "POST" }),
   authOptions: () => request<{ signup: boolean }>("/api/auth/options"),
   me: () => request<Me>("/api/auth/me"),
+  /** Same as me(), but 200 with `null` when signed out (no 401 noise on public pages). */
+  session: () => request<{ me: Me | null }>("/api/auth/session"),
+  /** Live demo of the preview's seeded synthetic run, in the landing snapshot's shape (404 unless enabled). */
+  showcase: () => request<unknown>("/api/showcase"),
+  showcaseArtifactUrl: (name: string) => `/api/showcase/artifacts/${encodeURIComponent(name)}`,
   login: (email: string, password: string) =>
     request<Me>("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
   register: (body: { email: string; password: string; display_name: string; org_name: string }) =>
@@ -440,7 +553,7 @@ export const api = {
     const res = await fetch(`/api/monitors/${encodeURIComponent(id)}`, {
       method: "DELETE", credentials: "same-origin", headers: { "X-Requested-With": "siteveriq" },
     });
-    if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);
+    if (!res.ok) throw await failure(res);
   },
   checkMonitor: (id: string) => request<MonitorDetail>(`/api/monitors/${encodeURIComponent(id)}/check`, { method: "POST" }),
   acceptBaseline: (id: string) => request<MonitorDetail>(`/api/monitors/${encodeURIComponent(id)}/baseline`, { method: "POST" }),
@@ -457,15 +570,23 @@ export const api = {
   exportUrl: "/api/org/export",
   deleteAccount: (password: string) =>
     request<{ deleted: boolean }>("/api/me/delete", { method: "POST", body: JSON.stringify({ password }) }),
-  health: () => request<{ status: string; version: string; demo_inbox?: boolean; fixture_only?: boolean }>("/api/health"),
+  health: () => request<{ status: string; version: string; demo_inbox?: boolean; fixture_only?: boolean; showcase?: boolean }>("/api/health"),
   aiStatus: () => request<AIStatus>("/api/ai/status"),
   aiCheck: () => request<AIStatus>("/api/ai/check", { method: "POST" }),
-  overview: () => request<Overview>("/api/overview"),
-  runs: () => request<{ runs: Run[] }>("/api/runs"),
+  runs: () => request<{ runs: RunSummary[] }>("/api/runs"),
   run: (id: string) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}`),
   create: (body: Record<string, unknown>) => request<Run>("/api/runs", { method: "POST", body: JSON.stringify(body) }),
   cancel: (id: string) => request<Run>(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+  control: (id: string, action: "pause" | "resume" | "takeover" | "release") =>
+    request<LiveControl>(`/api/runs/${encodeURIComponent(id)}/control`, { method: "POST", body: JSON.stringify({ action }) }),
+  input: (id: string, event: LiveInput) =>
+    request<{ ok: boolean }>(`/api/runs/${encodeURIComponent(id)}/input`, { method: "POST", body: JSON.stringify(event) }),
   artifactUrl: (id: string, name: string) => `/api/runs/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(name)}`,
+  fixPrompt: (id: string, lang: string, of: { finding?: string; engine?: string }) =>
+    request<{ prompt: string; count: number; left_out: number }>(`/api/runs/${encodeURIComponent(id)}/fix-prompt?${new URLSearchParams({ lang, ...of })}`),
+  recheck: (id: string, fingerprint: string) =>
+    request<Recheck>(`/api/runs/${encodeURIComponent(id)}/findings/${encodeURIComponent(fingerprint)}/recheck`, { method: "POST" }),
+  rechecks: (id: string) => request<{ rechecks: Record<string, Recheck> }>(`/api/runs/${encodeURIComponent(id)}/rechecks`),
   reportUrl: (id: string) => `/api/runs/${encodeURIComponent(id)}/report.json`,
   defense: (id: string) => request<{ recommendations: DefenseRec[]; count: number }>(`/api/runs/${encodeURIComponent(id)}/defense`),
   intelligence: (id: string) => request<{ correlations: unknown[]; prioritized_order: string[]; summary: { text: Record<string, string>; stats: Record<string, unknown> } }>(`/api/runs/${encodeURIComponent(id)}/intelligence`),
@@ -483,7 +604,7 @@ export const api = {
       method: "POST", credentials: "same-origin", signal, body: JSON.stringify(body),
       headers: { "Content-Type": "application/json", "X-Requested-With": "siteveriq" },
     });
-    if (!res.ok || !res.body) throw new ApiError(res.status, `HTTP ${res.status}`);
+    if (!res.ok || !res.body) throw await failure(res);
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let rest = "";
@@ -503,11 +624,7 @@ export const api = {
     monitor_id: string; domain: string; total_alerts: number; open_alerts: number;
     events: { type: string; at: number; key?: string; severity?: string; status?: string; by?: string; note?: string; trigger?: string; response_ms?: number; http_status?: number; params?: Record<string, unknown> }[];
   }>(`/api/monitors/${encodeURIComponent(mid)}/timeline`),
-  vulnerabilities: (runId: string) => request<{
-    technologies: { name: string; version: string; ecosystem: string; source: string }[];
-    vulnerabilities: { technology: string; ecosystem: string; count: number; vulnerabilities: { id: string; cve: string | null; summary: string; severity: string; cvss_score: number | null; references: string[] }[] }[];
-    total_vulns: number; high_count: number; medium_count: number; low_count: number;
-  }>(`/api/runs/${encodeURIComponent(runId)}/vulnerabilities`),
+  vulnerabilities: (runId: string) => request<VulnLookup>(`/api/runs/${encodeURIComponent(runId)}/vulnerabilities`),
 
   // Phase 4: Schedules
   schedules: () => request<{ schedules: Schedule[] }>("/api/schedules"),
@@ -517,7 +634,7 @@ export const api = {
     const res = await fetch(`/api/schedules/${encodeURIComponent(id)}`, {
       method: "DELETE", credentials: "same-origin", headers: { "X-Requested-With": "siteveriq" },
     });
-    if (!res.ok) throw new ApiError(res.status, `HTTP ${res.status}`);
+    if (!res.ok) throw await failure(res);
   },
 
   // Phase 4: Audit log

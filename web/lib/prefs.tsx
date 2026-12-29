@@ -26,6 +26,7 @@ export const DEFAULT_PREFS: PrefsState = {
 };
 
 const STORAGE_KEY = "sv-prefs-v1";
+const ACCENT_KEY = "sv-accent-v1"; // the last accent that passed the contrast check, and what it was checked for
 
 type Prefs = PrefsState & {
   set: (patch: Partial<PrefsState>) => void;
@@ -67,6 +68,11 @@ export function applyPrefs(p: PrefsState): void {
   if (accent && check?.ok) {
     html.style.setProperty("--accent", accent);
     html.style.setProperty("--accent-text", check.text);
+    try {
+      localStorage.setItem(ACCENT_KEY, JSON.stringify([`${p.palette}|${resolved}|${accent}`, check.text]));
+    } catch {
+      /* without storage the accent appears once the page is ready */
+    }
   } else {
     html.style.removeProperty("--accent");
     html.style.removeProperty("--accent-text");
@@ -125,6 +131,6 @@ export function usePrefs(): Prefs {
   return ctx;
 }
 
-// Runs before first paint: language, direction, palette and appearance never flash.
+// Runs before first paint: language, direction, palette, appearance and an accent that was already checked never flash.
 // Custom accents are re-validated by applyPrefs after hydration.
-export const prefsBootScript = `(function(){try{var p=JSON.parse(localStorage.getItem('${STORAGE_KEY}')||'{}')||{};var h=document.documentElement;var l=p.lang==='ar'||(!p.lang&&/^ar/i.test(navigator.language))?'ar':'en';h.lang=l;h.dir=l==='ar'?'rtl':'ltr';var pal=['owl','ironeye','forest','standard','enterprise'].indexOf(p.palette)>=0?p.palette:'owl';h.dataset.palette=pal;var a=p.appearance;if(a!=='light'&&a!=='dark'&&a!=='oled'){a=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}h.dataset.appearance=a;h.dataset.motion=p.motion==='reduce'?'reduce':'system';}catch(e){}})();`;
+export const prefsBootScript = `(function(){try{var p=JSON.parse(localStorage.getItem('${STORAGE_KEY}')||'{}')||{};var h=document.documentElement;var l=p.lang==='ar'||(!p.lang&&/^ar/i.test(navigator.language))?'ar':'en';h.lang=l;h.dir=l==='ar'?'rtl':'ltr';var pal=['owl','ironeye','forest','standard','enterprise'].indexOf(p.palette)>=0?p.palette:'owl';h.dataset.palette=pal;var a=p.appearance;if(a!=='light'&&a!=='dark'&&a!=='oled'){a=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';}h.dataset.appearance=a;h.dataset.motion=p.motion==='reduce'?'reduce':'system';var c=a==='light'?p.accentLight:p.accentDark;var k=JSON.parse(localStorage.getItem('${ACCENT_KEY}')||'[]');if(c&&k[0]===pal+'|'+a+'|'+c&&/^#[0-9a-f]{6}$/i.test(c)){h.style.setProperty('--accent',c);h.style.setProperty('--accent-text',k[1]);}}catch(e){}})();`;

@@ -30,7 +30,7 @@ test("trial, sandbox purchase, decline and refund — all in test mode", async (
   // A declined payment grants nothing.
   await page.getByTestId("buy-runs_25").click();
   await expect(page).toHaveURL(/\/billing\/checkout\?payment=pay_/);
-  await expect(page.getByTestId("checkout-item")).toHaveText("25 extra runs");
+  await expect(page.getByTestId("checkout-item")).toHaveText("25 extra scans");
   await axe(page, "checkout");
   await page.getByTestId("pay-decline").click();
   await expect(page).toHaveURL(/\/billing$/);

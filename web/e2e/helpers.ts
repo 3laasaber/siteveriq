@@ -3,6 +3,8 @@ import path from "node:path";
 
 /** Signed-in browser state written by auth.setup.ts and used by every other test. */
 export const AUTH_FILE = path.join(__dirname, "../test-results/.auth/user.json");
+/** The local synthetic shop every spec scans (see playwright.config.ts for the port). */
+export const SHOP = `http://127.0.0.1:${process.env.SITEVERIQ_E2E_SHOP_PORT ?? 8100}`;
 /** Unsafe API calls must carry this header (CSRF defence; see backend api.py). */
 export const CSRF = { "X-Requested-With": "siteveriq" };
 export const PASSWORD = "correct horse battery";
@@ -11,6 +13,10 @@ export function uniqueEmail(tag: string) {
   return `${tag}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.test`;
 }
 
+/**
+ * Creates an account through the API. Call it before the first page of the context is opened: an open /login page that
+ * hears of the new session goes to / by itself, and WebKit then reports the test's next goto() as interrupted.
+ */
 export async function register(request: APIRequestContext, email: string, org: string, name = "E2E Tester") {
   const r = await request.post("/api/auth/register", {
     headers: CSRF,
@@ -66,7 +72,7 @@ export async function resetPrefs(page: Page) {
 export async function completedFixtureRun(request: APIRequestContext) {
   const r = await request.post("/api/runs", {
     headers: CSRF,
-    data: { target_url: "http://127.0.0.1:8100/", max_steps: 30, max_seconds: 180, authorization_confirmed: true },
+    data: { target_url: `${SHOP}/`, max_steps: 30, max_seconds: 180, authorization_confirmed: true },
   });
   expect(r.status(), await r.text()).toBe(201);
   const runId: string = (await r.json()).id;

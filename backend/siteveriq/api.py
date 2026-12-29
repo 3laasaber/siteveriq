@@ -13,18 +13,20 @@ import threading
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from datetime import datetime, timezone
 from typing import Literal
 from urllib.parse import urlsplit
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 
 from . import __version__
+from .agent.model import make_model
+from .agent.runner import Account, AgentRun
 from .auth import (
     AuthError,
     LoginThrottle,
@@ -40,22 +42,31 @@ from .auth import (
 from .budget import BudgetError, BudgetLimits
 from .config import Settings, load_settings
 from .db import TERMINAL, Database
+from .not_run import checks_not_run, not_run_list
 from .orchestrator import RunContext
 from .privacy_api import PrivacyDeps, register_privacy_routes
 from .prefs import DEFAULT_PREFS, PrefsError, validate_brand_accent, validate_prefs
 from . import domains as dom
-from . import images, solutions
+from . import fix_prompt, images, live, recheck, solutions
 from .comparison import engine_scores
 from .accounts_api import Deps, register_account_routes
 from .billing import CostRates
 from .billing_api import Billing, BillingDeps, register_billing_routes
+from .assessment import register_assessment_routes
 from .assistant_api import AssistantDeps, register_assistant_routes
 from .ai_status import AIDeps, register_ai_routes
+from .edge import register_edge_routes
+from .load import register_load_routes
+from .machine import Caretaker, Machine
 from .monitoring_api import MonitoringDeps, MonitorScheduler, Monitoring, register_monitoring_routes
 from .mailer import make_mailer
 from .score import POINTS, run_score, score
-from .scope import ScopeError, validate_target
+from .scope import ScopeError, same_origin, validate_target
+from .showcase import register_showcase_routes
 from .brand import BRAND
+
+WEIGHT = ("critical", "high", "medium", "low", "info")
+TELLS = ("functional", "security", "performance")  # at equal weight, what a customer runs into comes first
 
 log = logging.getLogger(__name__)
 
@@ -65,11 +76,27 @@ OBJ_ID = RUN_ID
 SESSION_COOKIE = "sv_session"
 CSRF_HEADER, CSRF_VALUE = "x-requested-with", "siteveriq"
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
+# Requests that follow a running scan: what the pages poll, screenshots, long-lived streams, and stopping the scan.
+# They have their own, larger allowance, so watching a scan does not use up the normal one, nor the reverse.
+PROGRESS = re.compile(r"GET /api/(runs|overview|demo)"
+                      r"|GET /api/runs/[0-9a-f]{32}(/live|/recording|/clip/[^/]+|/rechecks|/artifacts/[^/]+|/compare/[0-9a-f]{32})?"
+                      r"|POST /api/runs/[0-9a-f]{32}/(cancel|control|input)")
+
+
+class TestAccount(BaseModel):
+    """A test account of the site under test. Kept in memory for one run: never stored, logged or sent to a model."""
+    role: str = Field(min_length=1, max_length=40)
+    username: str = Field(min_length=1, max_length=200)
+    password: SecretStr = Field(max_length=200)
+    login_url: str = Field(default="", max_length=2048)
 
 
 class RunRequest(BaseModel):
     target_url: str = Field(max_length=2048)
-    planner: Literal["heuristic", "ai"] = "heuristic"
+    planner: Literal["heuristic", "ai", "agent"] = "heuristic"
+    lang: Literal["en", "ar"] = "en"
+    goal: str = Field(default="", max_length=300)
+    accounts: list[TestAccount] = Field(default=[], max_length=4)
     max_steps: int = 20
     max_seconds: int = 180
     max_ai_cost_usd: float = 0.0
@@ -128,6 +155,7 @@ class Principal:
     display_name: str
     org_name: str
     email_verified: bool = True
+    session_hash: str = field(default="", repr=False)
 
     @property
     def is_admin(self) -> bool:
@@ -138,8 +166,11 @@ class Runner:
     MAX_RETRIES = 2
     RETRY_DELAY_S = 5.0
 
+    MEMORY_WAIT_S = 900.0
+
     def __init__(self, settings: Settings, db: Database, ai_client=None):
         self.settings = settings
+        self.machine = Machine(settings.data_dir, settings.memory_per_scan_mb, settings.min_disk_mb)
         self.db = db
         self.ai_client = ai_client
         self.pool = ThreadPoolExecutor(max_workers=settings.max_concurrent_runs, thread_name_prefix="run")
@@ -156,6 +187,8 @@ class Runner:
                 if self.db.cancel_requested(ctx.run_id):
                     self.db.update_run(ctx.run_id, status="cancelled", stop_reason="cancelled")
                     return
+                if not self.wait_for_memory(ctx):
+                    return
                 reason = ctx.authorize() if ctx.authorize else None
                 if reason:
                     self.db.add_event(ctx.run_id, "warning", "Run not started: ownership is no longer verified.",
@@ -170,6 +203,23 @@ class Runner:
                 self._on_complete(ctx)
 
         self.pool.submit(job)
+
+    def wait_for_memory(self, ctx: RunContext) -> bool:
+        """A browser is started only when the machine has room for it; until then the scan stays in the queue."""
+        end, said = time.time() + self.MEMORY_WAIT_S, False
+        while not self.machine.admit():
+            if self.db.cancel_requested(ctx.run_id):
+                self.db.update_run(ctx.run_id, status="cancelled", stop_reason="cancelled", finished_at=time.time())
+                return False
+            if time.time() > end:
+                self.db.add_event(ctx.run_id, "error", "The server had no free memory for another browser. Please try again later.", {})
+                self.db.update_run(ctx.run_id, status="failed", stop_reason="server_busy", error="server_busy", finished_at=time.time())
+                return False
+            if not said:
+                said = True
+                self.db.add_event(ctx.run_id, "info", "Waiting for free memory on the server.", {})
+            time.sleep(2)
+        return True
 
     def _run_with_retry(self, ctx: RunContext) -> None:
         from .worker_client import WorkerError
@@ -273,14 +323,14 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     throttle = LoginThrottle(max_failures=10)  # per email
     ip_throttle = LoginThrottle(max_failures=50)  # per client address (shared NATs need headroom)
     from .rate_limit import RateLimiter
-    api_limiter = RateLimiter(requests_per_minute=60, requests_per_hour=600)
+    api_limiter = RateLimiter(settings.api_rate_per_minute, settings.api_rate_per_hour)
+    progress_limiter = RateLimiter(settings.api_progress_per_minute, settings.api_progress_per_minute * 60)
     # Initialize Phase 4 modules
     from . import audit as audit_mod, scheduler as scheduler_mod
     audit_mod.init(db)
     scheduler_mod.init(db)
     app = FastAPI(title=f"{BRAND} API", version=__version__)
     app.state.settings, app.state.db, app.state.runner, app.state.throttle = settings, db, runner, (throttle, ip_throttle)
-    app.state.api_limiter = api_limiter
     # Verification checks are replaceable in tests (no real DNS in CI).
     app.state.check_dns, app.state.check_http = dom.check_dns, dom.check_http
 
@@ -319,17 +369,28 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         resp.headers.setdefault("Content-Security-Policy", "default-src 'none'; img-src 'self'; frame-ancestors 'none'")
         return resp
 
-    def current(request: Request) -> Principal:
+    def signed_in(request: Request) -> Principal:
         token = request.cookies.get(SESSION_COOKIE)
         s = db.session(token_hash(token)) if token and len(token) <= 128 else None
         if not s:
             raise HTTPException(401, "Sign in required.")
         return Principal(s["user_id"], s["org_id"], s["role"], s["email"], s["display_name"], s["org_name"],
-                         s["email_verified_at"] is not None)
+                         s["email_verified_at"] is not None, token_hash(token))
+
+    def current(request: Request) -> Principal:
+        """The signed-in caller. Every signed-in route depends on this, so the rate limit is enforced here only."""
+        p = signed_in(request)
+        progress = PROGRESS.fullmatch(f"{request.method} {request.url.path}")
+        ok, info = (progress_limiter if progress else api_limiter).check(p.org_id)
+        if not ok:
+            raise HTTPException(429, f"Too many requests from your organization. Try again in {info['retry_after']} s.",
+                                headers={"Retry-After": str(info["retry_after"])})
+        request.state.rate_limit = info
+        return p
 
     def optional_current(request: Request) -> Principal | None:
         try:
-            return current(request)
+            return signed_in(request)
         except HTTPException:
             return None
 
@@ -360,7 +421,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     def run_for(run_id: str, p: Principal) -> dict:
         """The only way handlers reach a run: unknown and other-tenant runs are indistinguishable (404)."""
         run = db.get_run_for_org(run_id, p.org_id) if RUN_ID.match(run_id) else None
-        if not run:
+        if not run or run["recheck_of"]:  # a second look has no report of its own: it is part of the run it belongs to
             raise HTTPException(404, "Run not found.")
         return run
 
@@ -376,10 +437,14 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         return me_payload(Principal(user_id, org_id, m.get("role", "member"), user.get("email", ""),
                                     user.get("display_name", ""), "", user.get("email_verified_at") is not None))
 
+    def is_operator(p: Principal) -> bool:
+        return p.email_verified and p.email.lower() in settings.operators
+
     def me_payload(p: Principal) -> dict:
         org = db.get_org(p.org_id) or {}
         return {
-            "user": {"email": p.email, "display_name": p.display_name, "email_verified": p.email_verified},
+            "user": {"email": p.email, "display_name": p.display_name, "email_verified": p.email_verified,
+                     "operator": is_operator(p)},
             "orgs": [{"id": m["org_id"], "name": m["name"], "role": m["role"]} for m in db.memberships_of(p.user_id)],
             "org": {"id": p.org_id, "name": org.get("name", p.org_name), "role": p.role,
                     "brand_accent": org.get("brand_accent"), "report_footer": org.get("report_footer", ""),
@@ -401,8 +466,24 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     register_monitoring_routes(app, MonitoringDeps(db=db, settings=settings, current=current, admin=admin,
                                                    verified_admin=verified_admin), monitoring)
     app.state.monitoring = monitoring
+    app.state.load = register_load_routes(app, db, settings, current, verified_admin)
+    app.state.assessments = register_assessment_routes(app, db, settings, current, verified_admin)
+    app.state.edge = register_edge_routes(app, db, settings, current, verified_admin)
     register_ai_routes(app, AIDeps(settings=settings, admin=admin, owner=owner, billing=billing))
+    register_showcase_routes(app, db, settings, billing)
     register_assistant_routes(app, AssistantDeps(settings=settings, db=db, current=current, admin=admin, run_for=run_for))
+    app.state.caretaker = Caretaker(runner.machine, db, settings.artifact_days)
+    app.state.caretaker.start()
+
+    @app.get("/api/machine")
+    def machine_view(p: Principal = Depends(current)):
+        """For the operators of this service only."""
+        if not is_operator(p):
+            raise HTTPException(404, "Not Found")
+        seen = list(runner.machine.samples)
+        return {"now": runner.machine.sample(), "history": seen[:: max(1, len(seen) // 120)], "scans": runner.queue_status() | {"queued_or_running": db.count_active()},
+                "limits": {"memory_per_scan_mb": settings.memory_per_scan_mb, "min_disk_mb": settings.min_disk_mb, "artifact_days": settings.artifact_days}}
+
     if settings.monitor_scheduler:
         app.state.monitor_scheduler = MonitorScheduler(monitoring)
         app.state.monitor_scheduler.start()
@@ -416,7 +497,13 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         return {"status": "ok", "version": __version__,
                 "demo_inbox": settings.dev_outbox and settings.mail_backend == "outbox",
                 "fixture_only": settings.fixture_only, "signup": settings.allow_signup,
-                "ai": settings.ai.provider != "none"}
+                "ai": settings.ai.provider != "none", "showcase": settings.showcase}
+
+    @app.get("/api/auth/session")
+    def session_state(request: Request):
+        """Like /api/auth/me, but a signed-out visitor gets 200 and `null` instead of a 401 (public pages)."""
+        p = optional_current(request)
+        return {"me": me_payload(p) if p else None}
 
     @app.get("/api/auth/options")
     def auth_options():
@@ -650,17 +737,26 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
 
     @app.get("/api/config")
     def config(p: Principal = Depends(current)):
-        ai = settings.ai
+        ai, e = settings.ai, billing.entitlement(p.org_id)
+        steps, seconds = billing.scan_limits(e)
         return {
             "ai": {"provider": ai.provider, "model": ai.model, "configured": ai.configured, "missing": ai.missing,
                    "price_in_per_mtok": ai.price_in_per_mtok, "price_out_per_mtok": ai.price_out_per_mtok},
-            "limits": {"max_steps": settings.max_steps_cap, "max_seconds": settings.max_seconds_cap,
+            "limits": {"max_steps": steps, "max_seconds": seconds,
                        "max_ai_cost_usd": settings.max_ai_cost_cap_usd,
                        "max_concurrent_runs": settings.max_concurrent_runs,
                        "max_active_runs_per_org": settings.max_active_runs_per_org},
+            "agent": {**agent_status(), "max_steps": e["agent_max_steps"], "max_seconds": e["agent_max_seconds"]},
             "allowed_private_targets": settings.allowed_private_targets,
             "dev_outbox": settings.dev_outbox and settings.mail_backend == "outbox",
         }
+
+    def agent_status() -> dict:
+        """Whether an autonomous scan can run right now, and if not, why."""
+        a, model = settings.agent, make_model(settings.agent, settings.ai)
+        reason = "no_model" if model is None else model.problem()
+        return {"available": reason is None, "provider": a.provider, "model": model.name if model else None,
+                "local": bool(model and model.local), "reason": reason, "max_seconds": a.max_seconds, "max_steps": a.max_steps}
 
     def not_verified(host: str) -> dict:
         return {"message": f"Verify that your organization owns {host} before testing it (Settings → Domains).",
@@ -670,17 +766,25 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     def create_run(req: RunRequest, p: Principal = Depends(verified)):
         return start_run(req, p.org_id, p.user_id)
 
-    def start_run(req: RunRequest, org_id: str, user_id: str, via: str = "manual") -> dict:
-        """Every scan starts here, by hand or on a schedule, and passes the same ownership, scope and plan checks."""
+    def start_run(req: RunRequest, org_id: str, user_id: str, via: str = "manual", again: tuple[str, dict] | None = None) -> dict:
+        """Every scan starts here, by hand or on a schedule, and passes the same ownership, scope and plan checks.
+
+        `again`: (run, finding) to look at once more. It uses no run of the plan; `recheck_finding` limits how many there are."""
         if not req.authorization_confirmed:
             raise HTTPException(400, "You must confirm you own or are authorized to test this website.")
         if req.planner == "ai" and not settings.ai.configured:
             raise HTTPException(409, {"message": "AI planner is not configured.", "missing": settings.ai.missing})
+        agent = agent_status() if req.planner == "agent" else None
+        if agent and not agent["available"]:
+            raise HTTPException(409, {"message": "The AI model for autonomous scans is not available.", "code": "agent_unavailable",
+                                      "reason": agent["reason"]})
         # Capacity first: cheap, and it avoids resolving targets for requests that cannot run.
         if db.count_active(org_id) >= settings.max_active_runs_per_org:
             raise HTTPException(429, "Your organization already has the maximum number of active runs.")
         if db.count_active() >= settings.max_concurrent_runs + settings.max_queued_runs:
             raise HTTPException(429, "Too many active runs. Try again later.")
+        if runner.machine.disk_full():
+            raise HTTPException(503, {"code": "disk_full", "message": "The server is out of storage. Please try again later."})
         # Ownership before any network work: an unverified hostname is never resolved or contacted.
         host = (urlsplit(req.target_url.strip()).hostname or "").rstrip(".").lower()
         if settings.fixture_only and dom.fixture_port(host, settings) is None:
@@ -690,25 +794,41 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         if must_verify and resolvable_name and not dom.covers(db.verified_hostnames(org_id), host):
             raise HTTPException(403, not_verified(host))
         try:
-            limits = BudgetLimits.validated(req.max_steps, req.max_seconds, req.max_ai_cost_usd, settings)
+            limits = (BudgetLimits.for_agent if agent else BudgetLimits.validated)(req.max_steps, req.max_seconds, req.max_ai_cost_usd, settings)
             target = validate_target(req.target_url, settings)
         except (BudgetError, ScopeError) as exc:
             raise HTTPException(400, str(exc)) from exc
         if must_verify and not target.private_allowed and not dom.covers(db.verified_hostnames(org_id), target.host):
             raise HTTPException(403, not_verified(target.host))  # e.g. a public IP literal: never verifiable
-        if req.planner == "ai" and limits.max_ai_cost_usd <= 0:
+        if (req.planner == "ai" or agent and not agent["local"]) and limits.max_ai_cost_usd <= 0:
             raise HTTPException(400, "AI planner needs max_ai_cost_usd > 0.")
+        if len({a.role.strip().casefold() for a in req.accounts}) != len(req.accounts):
+            raise HTTPException(400, "Give every test account a different role name.")
+        for a in req.accounts:
+            if not target.private_allowed:
+                raise HTTPException(400, {"code": "live_read_only", "message": "Test accounts work on a local copy only. A live website is read, "
+                                          "and signing in would send a form to it."})
+            if a.login_url and not same_origin(a.login_url, target):
+                raise HTTPException(400, "The sign-in page of a test account must be on the tested website.")
         # Entitlement check and charge commit together (BEGIN IMMEDIATE): concurrent requests, in this process
         # or another, cannot both spend the last run or the same AI budget.
         with db.transaction():
-            source = billing.reserve_run(org_id, limits.max_steps, limits.max_seconds, limits.max_ai_cost_usd)
-            run_id = db.create_run(org_id=org_id, created_by=user_id, target_url=target.url,
-                                   origin=target.origin, planner=req.planner, limits=limits)
-            db.add_charge(run_id, org_id, source, limits.max_ai_cost_usd)
+            source = None if again else billing.reserve_run(org_id, limits.max_steps, limits.max_seconds, limits.max_ai_cost_usd, agent=bool(agent))
+            run_id = db.create_run(org_id=org_id, created_by=user_id, target_url=target.url, origin=target.origin,
+                                   planner=recheck.PLANNER if again else req.planner, limits=limits,
+                                   recheck=(again[0], again[1]["fingerprint"]) if again else None)
+            if source:
+                db.add_charge(run_id, org_id, source, limits.max_ai_cost_usd)
         db.add_event(run_id, "info", "Run accepted", {
             "origin": target.origin, "resolved": list(target.addresses), "approved_local_fixture": target.private_allowed,
         })
-        ctx = RunContext(run_id, target, limits, req.planner, settings, db, ai_client=runner.ai_client)
+        if again:
+            ctx = recheck.Recheck(run_id, target, limits, recheck.PLANNER, settings, db, finding=again[1])
+        elif agent:
+            ctx = AgentRun(run_id, target, limits, req.planner, settings, db, ai_client=runner.ai_client, agent=settings.agent, lang=req.lang,
+                           goal=req.goal.strip(), accounts=[Account(a.role.strip(), a.username, a.password.get_secret_value(), a.login_url) for a in req.accounts])
+        else:
+            ctx = RunContext(run_id, target, limits, req.planner, settings, db, ai_client=runner.ai_client)
         ctx.org_id = org_id
         if must_verify and not target.private_allowed:
             run_host = target.host
@@ -730,16 +850,74 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
 
     @app.get("/api/runs")
     def list_runs(p: Principal = Depends(current)):
-        return {"runs": db.list_runs(p.org_id)}
+        runs = db.list_runs(p.org_id)
+        found = db.severities([r["id"] for r in runs])
+        return {"runs": [{**r, "findings": found[r["id"]],
+                          "score": run_score(r, [s for s, n in found[r["id"]].items() for _ in range(n)])} for r in runs]}
 
     @app.get("/api/runs/{run_id}")
     def get_run(run_id: str, p: Principal = Depends(current)):
         run = run_for(run_id, p)
-        findings = db.findings(run_id)
+        findings, steps = db.findings(run_id), db.steps(run_id)
         for f in findings:
             f["code"] = solutions.for_kind(f["kind"])
-        return {**run, "engine_scores": engine_scores(findings), "steps": db.steps(run_id), "findings": findings, "events": db.events(run_id),
+            f["can_recheck"] = run["status"] in TERMINAL and page_again(run, f, steps) is not None
+        ctx = runner.active.get(run_id)
+        return {**run, "live": {"state": ctx.live.state} if ctx else None,
+                "recording": ctx is None and (settings.data_dir / "artifacts" / run_id / live.RECORDING).is_file(),
+                "engine_scores": engine_scores(findings), "steps": steps, "findings": findings, "events": db.events(run_id),
+                "rechecks": db.rechecks(run_id, p.org_id),
                 "score": run_score(run, (f["severity"] for f in findings)), "score_points": POINTS}
+
+    def page_again(run: dict, finding: dict, steps: list[dict]) -> str | None:
+        lab = dom.fixture_port((urlsplit(run["target_url"]).hostname or "").lower(), settings) is not None
+        url = recheck.page_of(finding, steps, lab)
+        parts = urlsplit(url or "")
+        return url if url and f"{parts.scheme}://{parts.netloc}".lower() == run["origin"].lower() else None
+
+    @app.get("/api/runs/{run_id}/rechecks")
+    def list_rechecks(run_id: str, p: Principal = Depends(current)):
+        run_for(run_id, p)
+        return {"rechecks": db.rechecks(run_id, p.org_id)}
+
+    @app.post("/api/runs/{run_id}/findings/{fingerprint}/recheck", status_code=201)
+    def recheck_finding(run_id: str, fingerprint: str, p: Principal = Depends(verified)):
+        """Look at one problem again after it was repaired: opens its page and runs the checks that found it."""
+        run = run_for(run_id, p)
+        finding = next((f for f in db.findings(run_id) if f["fingerprint"] == fingerprint), None)
+        if not finding:
+            raise HTTPException(404, "Finding not found")
+        if run["status"] not in TERMINAL:
+            raise HTTPException(409, {"code": "scan_running", "message": "Wait until this scan has finished."})
+        url = page_again(run, finding, db.steps(run_id))
+        if url is None:
+            raise HTTPException(409, {"code": "needs_scan", "message": "Only a new scan can show whether this problem is gone."})
+        last = db.rechecks(run_id, p.org_id).get(fingerprint)
+        if last and last["verdict"] is None:
+            return last  # it is being looked at already
+        e = billing.entitlement(p.org_id)
+        if not e["live"] and e["credit_runs_left"] <= 0:
+            raise HTTPException(402, {"message": "Your trial or plan has ended. Choose a plan in Billing to keep testing.", "code": "plan_expired"})
+        if db.rechecks_since(p.org_id, time.time() - 86400) >= settings.max_rechecks_per_day:
+            raise HTTPException(429, {"code": "recheck_limit", "message": "Too many checks of single problems today. Start a new scan instead."})
+        start_run(RunRequest(target_url=url, max_steps=recheck.STEPS, max_seconds=recheck.SECONDS, authorization_confirmed=True),
+                  p.org_id, p.user_id, via="recheck", again=(run_id, finding))
+        return db.rechecks(run_id, p.org_id)[fingerprint]
+
+    @app.get("/api/runs/{run_id}/fix-prompt")
+    def get_fix_prompt(run_id: str, lang: Literal["en", "ar"] = "en", engine: Literal["all", "functional", "security", "performance"] = "all",
+                       finding: str | None = Query(None, max_length=128), p: Principal = Depends(current)):
+        """A prompt for the customer's own coding assistant: one finding, or all problems of an engine."""
+        run_for(run_id, p)
+        found = db.findings(run_id)
+        if finding:
+            found = [f for f in found if f["fingerprint"] == finding]
+            if not found:
+                raise HTTPException(404, "Finding not found")
+        else:
+            closed = {fp for fp, r in db.rechecks(run_id, p.org_id).items() if r["verdict"] == "closed"}
+            found = [f for f in found if f["severity"] != "info" and engine in ("all", f["engine"]) and f["fingerprint"] not in closed]
+        return fix_prompt.build(found, lang)
 
     @app.post("/api/runs/{run_id}/cancel")
     def cancel_run(run_id: str, p: Principal = Depends(current)):
@@ -748,6 +926,12 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             raise HTTPException(409, f"Run already {run['status']}.")
         runner.cancel(run_id)
         return db.get_run_for_org(run_id, p.org_id)
+
+    def session_ok(p: Principal) -> bool:
+        s = db.session(p.session_hash)
+        return bool(s) and s["org_id"] == p.org_id
+
+    live.register(app, current=current, run_for=run_for, runner=runner, data_dir=settings.data_dir, session_ok=session_ok)
 
     def artifact_integrity(run_id: str, steps: list[dict], findings: list[dict]) -> list[dict]:
         recorded = {s["screenshot"]: s["screenshot_sha256"] for s in steps if s.get("screenshot")}
@@ -779,6 +963,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             "findings": findings,
             "steps": steps,
             "events": db.events(run_id),
+            "checks_not_run": checks_not_run(db.events(run_id)),
             "artifacts": artifact_integrity(run_id, steps, findings),
             "notes": [
                 "Findings are derived deterministically from browser observations; each carries its evidence.",
@@ -793,7 +978,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         run = run_for(run_id, p)
         org = db.get_org(p.org_id) or {}
         steps, findings = db.steps(run_id), db.findings(run_id)
-        doc = render_report(run, findings, steps, artifact_integrity(run_id, steps, findings), org, lang)
+        doc = render_report(run, findings, steps, artifact_integrity(run_id, steps, findings), org, lang,
+                            checks_not_run(db.events(run_id)))
         return HTMLResponse(doc, headers={
             "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; "
                                        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
@@ -838,7 +1024,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             lang=lang, artifact_base_url=f"/api/runs/{run['id']}/artifacts",
             artifact_dir=settings.data_dir / "artifacts" / run["id"] if embed else None,
             comparison=compare_runs(db.findings(old["id"]), findings, old, run) if old else None,
-            org=db.get_org(p.org_id), demo=settings.fixture_only)
+            org=db.get_org(p.org_id), demo=settings.fixture_only, not_run=checks_not_run(db.events(run["id"])))
 
     @app.get("/api/runs/{run_id}/report-pro.html")
     def report_professional(run_id: str, lang: Literal["en", "ar"] = "en", p: Principal = Depends(current)):
@@ -933,10 +1119,16 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
                 "target": target, "run_id": history[-1]["id"], "scanned_at": history[-1]["created_at"],
                 "previous_run_id": history[-2]["id"] if len(history) > 1 else None,
                 "score": scores[-1], "previous_score": scores[-2] if len(scores) > 1 else None,
-                "engine_scores": engine_scores(found[-1]), "open": len(found[-1]), "resolved": resolved,
+                "engine_scores": engine_scores(found[-1]), "open": sum(f["severity"] != "info" for f in found[-1]), "resolved": resolved,
                 "urgent": [{"title": f["title"], "text": f["text"], "severity": f["severity"], "engine": f["engine"],
                             "fingerprint": f["fingerprint"], "kind": f["kind"]}
                            for f in found[-1] if f["severity"] in ("critical", "high")][:3],
+                # What to repair first, whatever its weight; notes are not problems.
+                "first": [{"title": f["title"], "text": f["text"], "severity": f["severity"], "engine": f["engine"],
+                           "fingerprint": f["fingerprint"], "kind": f["kind"]}
+                          for f in sorted((f for f in found[-1] if f["severity"] != "info"),
+                                          key=lambda f: (WEIGHT.index(f["severity"]), TELLS.index(f["engine"])))[:3]],
+                "severities": {s: sum(f["severity"] == s for f in found[-1]) for s in WEIGHT},
                 "history": [{"run_id": r["id"], "at": r["created_at"], "score": sc}
                             for r, sc in zip(history, scores)],
             })
@@ -1068,9 +1260,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
 
     # ── Phase 4: Rate limit info ─────────────────────────────────
     @app.get("/api/rate-limit")
-    def rate_limit_info(p: Principal = Depends(current)):
-        ok, info = api_limiter.check(p.org_id)
-        return {"allowed": ok, **info}
+    def rate_limit_info(request: Request, p: Principal = Depends(current)):
+        return {"allowed": True, **request.state.rate_limit}
 
     return app
 
@@ -1079,6 +1270,7 @@ REPORT_TEXT = {
     "en": {"title": "Quality report", "target": "Target", "status": "Status", "started": "Created",
            "findings": "Findings", "none": "No findings recorded.", "steps": "Steps", "evidence": "Evidence",
            "why": "Why it matters", "fix": "How to fix it", "score": "Score", "where": "Where it is",
+           "not_run": "Checks that did not run",
            "score_note": "100 minus {high} points per high, {medium} per medium and {low} per low problem found in this run. "
                          "It sums up this run only and is not a certification.",
            "intact": "intact", "altered": "ALTERED", "missing": "missing", "generated": f"Generated by {BRAND}",
@@ -1087,6 +1279,7 @@ REPORT_TEXT = {
     "ar": {"title": "تقرير الجودة", "target": "الهدف", "status": "الحالة", "started": "أُنشئ",
            "findings": "النتائج", "none": "لم تُسجَّل أي نتائج.", "steps": "الخطوات", "evidence": "الدليل",
            "why": "لماذا يهم", "fix": "طريقة الإصلاح", "score": "الدرجة", "where": "مكان المشكلة",
+           "not_run": "فحوص لم تُجرَ",
            "score_note": "100 ناقص {high} نقطة لكل مشكلة عالية و{medium} لكل متوسطة و{low} لكل منخفضة في هذا الفحص. "
                          "تلخّص هذا الفحص فقط وليست شهادة اعتماد.",
            "intact": "سليم", "altered": "مُعدَّل", "missing": "مفقود", "generated": f"أُنشئ بواسطة {BRAND}",
@@ -1113,7 +1306,7 @@ def _spot_html(f: dict, t: dict, e) -> str:
 
 
 def render_report(run: dict, findings: list[dict], steps: list[dict], artifacts: list[dict], org: dict,
-                  lang: str) -> str:
+                  lang: str, not_run: list[dict] = ()) -> str:
     """Self-contained, printable HTML report. Every dynamic value is escaped; no scripts are emitted."""
     t = REPORT_TEXT[lang]
     e = lambda v: html.escape("" if v is None else str(v), quote=True)  # noqa: E731
@@ -1177,6 +1370,7 @@ footer{{margin-top:32px;border-top:1px solid #d6dfd5;padding-top:12px}}
 {score_row}<dt>{e(t["status"])}</dt><dd>{e(run["status"])}</dd><dt>{e(t["started"])}</dt><dd dir="ltr">{e(when)}</dd></dl>
 <h2>{e(t["findings"])} ({len(findings)})</h2>
 {"<ul>" + "".join(rows) + "</ul>" if rows else f"<p>{e(t['none'])}</p>"}
+{f'<h2>{e(t["not_run"])}</h2>{not_run_list(not_run, lang)}' if not_run else ""}
 <h2>{e(t["steps"])} ({len(steps)})</h2>
 <table><thead><tr><th>#</th><th>URL</th><th>HTTP</th><th></th><th>{e(t["evidence"])}</th></tr></thead>
 <tbody>{"".join(step_rows)}</tbody></table>

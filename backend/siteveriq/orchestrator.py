@@ -14,15 +14,21 @@ import traceback
 from pathlib import Path
 from typing import Callable
 
-from . import checks, checks_audit, performance_checks, security_checks
+from . import checks, checks_audit, not_run, performance_checks, security_checks, security_probes
 from .budget import BudgetLimits, BudgetMeter
 from .config import Settings
 from .db import Database
+from .live import LiveRun, PauseTooLong
+from .messages import localized
 from .planner import AnthropicPlanner, HeuristicPlanner, PlanState, build_candidates
 from .scope import Target, looks_destructive, normalize_url, same_origin
 from .worker_client import WorkerError, WorkerProcess, WorkerTimeout
 
 INIT_TIMEOUT_S = 60.0
+
+
+def tidy(spot: dict) -> dict:
+    return {k: round(v, 4) if isinstance(v, float) else v for k, v in spot.items()}
 
 
 class Revoked(Exception):
@@ -53,7 +59,7 @@ class RunContext:
             "steps": 0, "pages_observed": 0, "links_checked": 0, "browser_seconds": 0.0,
             "ai_calls": 0, "ai_input_tokens": 0, "ai_output_tokens": 0, "ai_cost_usd": 0.0,
             "ai_fallbacks": 0, "artifact_bytes": 0, "blocked_requests": 0, "worker_rss_kb": None,
-            "pages_audited": 0,
+            "pages_audited": 0, "browser_restarts": 0,
         }
         self.links: dict[str, str] = {}  # safe in-scope link -> page where first found
         self.checked_links: dict[str, int | None] = {}
@@ -64,6 +70,9 @@ class RunContext:
         self.tls_checked_hosts: set[str] = set()  # hostnames where TLS was analyzed
         self.performance_audited: set[str] = set()  # paths whose performance was checked
         self.worker: WorkerProcess | None = None
+        self.live = LiveRun(run_id, self.artifact_dir, settings.max_pause_s)
+        self.lab = target.private_allowed  # a local copy approved by the operator; only there may a scan change anything
+        self.person_used_browser = False  # set when someone took over: the page may not be what was last seen
 
     # helpers
     def event(self, level: str, message: str, **data) -> None:
@@ -86,6 +95,29 @@ class RunContext:
         if self.revoked_reason is not None:
             raise Revoked(self.revoked_reason)
 
+    def checkpoint(self) -> None:
+        """Between actions: stop, or wait while the run is paused or a person controls the browser."""
+        self.check_cancel()
+        if self.live.held():
+            held, used = self.live.hold(self._person_input, self.check_cancel, self._no_time_left)
+            self.meter.held_s += held
+            self.person_used_browser |= used
+            self.event("info", "Scan continued after a pause.", seconds=round(held, 1), person_used_browser=used)
+
+    def skip_unsent(self, blocked: list[dict]) -> None:
+        for b in blocked:
+            entry = {"url": b["url"][:200], "reason": f"live website: {b.get('method')} request not sent"}
+            if b.get("layer") == "read_only" and entry not in self.state.skipped and len(self.state.skipped) < 50:
+                self.state.skipped.append(entry)
+
+    def _no_time_left(self, free: float) -> bool:
+        return self.meter.elapsed - free >= self.meter.limits.max_seconds
+
+    def _person_input(self, e: dict) -> None:
+        assert self.worker
+        if e["kind"] != "tick":  # an idle worker keeps painting by itself
+            self.worker.call({"cmd": "user_input", **e}, 15.0)
+
     def remaining(self, cap: float) -> float:
         return max(0.5, min(cap, self.meter.remaining_seconds))
 
@@ -98,6 +130,9 @@ class RunContext:
         for f in items:
             if self.db.upsert_finding(self.run_id, checks.with_fingerprint(f)):
                 new += 1
+                self.live.publish("finding", fingerprint=f["fingerprint"], severity=f["severity"], kind=f["kind"],
+                                  text=localized(f) or {"en": {"title": f["title"], "detail": f["detail"]}},
+                                  step=f.get("step_idx"))
         return new
 
     def absorb_links(self, obs: dict) -> None:
@@ -141,16 +176,17 @@ class RunContext:
             ev = f["evidence"]
             sel = ev.get("selector") or ev.get("table")
             src = (ev.get("resource") or {}).get("url")
-            if "spot" in ev or not (sel or src):
+            form = ev.get("form_index")
+            if "spot" in ev or not (sel or src or form is not None):
                 continue
             todo.append(f)
-            targets.append({"selector": sel} if sel else {"src": src})
+            targets.append({"selector": sel} if sel else {"src": src} if src else {"form": form})
         if not targets:
             return
         res = self.call({"cmd": "locate", "targets": targets, "shot": (self.last_obs or {}).get("screenshot")})
         for f, spot in zip(todo, res.get("spots", [])):
             if spot:
-                f["evidence"]["spot"] = {k: round(v, 4) if isinstance(v, float) else v for k, v in spot.items()}
+                f["evidence"]["spot"] = tidy(spot)
 
     def audit_page(self, obs: dict, idx: int) -> tuple[list[dict], dict | None]:
         """Quality checks, once per page of the site (a page seen again in another state is not re-audited)."""
@@ -172,18 +208,22 @@ class RunContext:
         status = (obs.get("signals") or {}).get("main_status")
         path = checks.path_of(obs.get("url", ""))
         if "observe_error" in obs or not obs.get("url", "").startswith("http") or (status or 200) >= 400 \
-                or path in self.security_audited or self.meter.remaining_seconds < 5:
+                or path in self.security_audited:
             return []
         self.security_audited.add(path)
+        if self.meter.remaining_seconds < 5:
+            not_run.record(self, "security_page", "time", [obs["url"]])
+            return []
         res = self.call({"cmd": "security_scan"})
         if not res.get("ok"):
-            self.event("warning", "Security scan did not run on this page.", url=obs.get("url"), error=res.get("error"))
+            not_run.record(self, "security_page", "failed", [obs["url"]], res.get("error"))
             return []
         sec = res["security"]
         findings: list[dict] = []
         # Analyze response headers captured during navigation
         resp_headers = (obs.get("signals") or {}).get("response_headers") or {}
-        findings += security_checks.analyze_security_headers(resp_headers, obs.get("url", ""))
+        if resp_headers:  # none are known when a script changed the page without a new navigation
+            findings += security_checks.analyze_security_headers(resp_headers, obs.get("url", ""))
         # CSP directive-level analysis
         csp_value = resp_headers.get("content-security-policy", resp_headers.get("Content-Security-Policy", ""))
         if csp_value:
@@ -199,7 +239,7 @@ class RunContext:
         # Subresource integrity
         findings += security_checks.analyze_sri(sec.get("resources", []), obs.get("url", ""))
         # Form security
-        findings += security_checks.analyze_form_security(sec.get("forms", []), obs.get("url", ""))
+        findings += security_checks.analyze_form_security(sec.get("forms", []), obs.get("url", ""), sec.get("cookies"))
         # Page source secrets (from HTML)
         html = (obs.get("signals") or {}).get("html", "")
         if html:
@@ -211,52 +251,16 @@ class RunContext:
         # TLS analysis (once per hostname, HTTPS only)
         from urllib.parse import urlparse
         parsed = urlparse(obs.get("url", ""))
-        if parsed.scheme == "https" and parsed.hostname and parsed.hostname not in self.tls_checked_hosts:
-            self.tls_checked_hosts.add(parsed.hostname)
-            findings += security_checks.analyze_tls(parsed.hostname)
-        # Sensitive path probing (once per origin)
+        if self.target.scheme == "https" and same_origin(obs.get("url", ""), self.target) \
+                and self.target.host not in self.tls_checked_hosts:
+            self.tls_checked_hosts.add(self.target.host)
+            findings += security_probes.check_tls(self)
+        # Well-known addresses, robots.txt and sitemaps (once per origin)
         origin = f"{parsed.scheme}://{parsed.netloc}"
-        if origin not in self.paths_probed_origins and self.meter.remaining_seconds > 10:
+        if origin not in self.paths_probed_origins:
             self.paths_probed_origins.add(origin)
-            paths_to_probe = [p for p, _desc in security_checks.SENSITIVE_PATHS]
-            try:
-                # Many sites answer 200 to every address. An address that cannot exist tells them apart.
-                control = self.call({"cmd": "probe_paths", "base_url": origin,
-                                     "paths": [f"ironeye-missing-{self.run_id[:8]}"]})
-                answers_everything = any((r.get("status") or 500) < 400 for r in control.get("results", []))
-                probe_res = {"ok": False} if answers_everything else \
-                    self.call({"cmd": "probe_paths", "base_url": origin, "paths": paths_to_probe})
-                if probe_res.get("ok"):
-                    accessible = []
-                    for r in probe_res.get("results", []):
-                        if r.get("status") and r["status"] < 400:
-                            rel_path = r["url"].replace(origin + "/", "", 1)
-                            accessible.append({"path": rel_path, "status": r["status"], "content_type": r.get("content_type", "")})
-                    if accessible:
-                        findings += security_checks.analyze_exposed_paths(accessible)
-            except Exception:
-                pass  # non-critical — don't fail the scan
-            # robots.txt + sitemap analysis (once per origin)
-            try:
-                robots_res = self.call({"cmd": "fetch_text", "url": origin + "/robots.txt"})
-                if robots_res.get("ok") and robots_res.get("body"):
-                    robots_findings, sitemap_urls = security_checks.analyze_robots_txt(
-                        robots_res["body"], origin
-                    )
-                    findings += robots_findings
-                    for smap_url in sitemap_urls[:3]:
-                        try:
-                            sm_res = self.call({"cmd": "fetch_text", "url": smap_url})
-                            if sm_res.get("ok") and sm_res.get("body"):
-                                findings += security_checks.analyze_sitemap(
-                                    sm_res["body"], smap_url, origin
-                                )
-                        except Exception:
-                            pass
-                else:
-                    findings += security_checks.analyze_robots_txt("", origin)[0]
-            except Exception:
-                pass
+            findings += security_probes.probe_paths(self, origin)
+            findings += security_probes.read_robots(self, origin)
         # Tag each finding with step index
         for f in findings:
             f["step_idx"] = idx
@@ -317,61 +321,14 @@ class RunContext:
         stop_reason, status, error = "no_more_actions", "completed", None
         worker_started = None
         try:
-            planner = HeuristicPlanner()
-            if self.planner_name == "ai":
-                planner = AnthropicPlanner(self.settings.ai, self.meter, client=self.ai_client)
+            self.prepare()
             self.check_cancel()
-            self.worker = WorkerProcess(self.settings.worker_memory_mb)
             worker_started = time.monotonic()
-            self.event("info", "Isolated browser worker started", pid=self.worker.pid,
-                       host_resolver_rules=self.target.host_resolver_rules())
-            init = self.call({"cmd": "init", "config": {
-                "origin": self.target.origin,
-                "host_resolver_rules": self.target.host_resolver_rules(),
-                "artifact_dir": str(self.artifact_dir),
-                "nav_timeout_ms": 15000,
-            }}, INIT_TIMEOUT_S)
-            if not init.get("ok"):
-                raise WorkerError(f"worker init failed: {init.get('error')}")
-
-            action = {"type": "goto", "url": self.target.url}
-            decision_meta = {"planner": "seed", "rationale": "Open the target URL.", "candidate_id": f"visit:{self.target.url}",
-                             "kind": "visit"}
-            while True:
-                self.check_cancel()
-                reason = self.meter.exhausted_reason()
-                if reason:
-                    stop_reason = reason
-                    break
-                self.execute_step(action, decision_meta)
-                self.save_usage()
-                self.check_cancel()
-                if self.meter.exhausted_reason():
-                    stop_reason = self.meter.exhausted_reason()
-                    break
-                # Plan the next step from what was actually observed.
-                last_obs = self.last_obs or {}
-                cands = build_candidates(last_obs, self.target, self.state, self.candidate_links())
-                context = {
-                    "page": {"url": last_obs.get("url"), "title": last_obs.get("title"),
-                             "headings": [h["text"] for h in last_obs.get("headings", [])][:10]},
-                    "recent_steps": self.recent,
-                }
-                decision = planner.choose(cands, context)
-                for k, v in decision.usage.items():
-                    if k in self.usage and isinstance(v, (int, float)):
-                        self.usage[k] = (self.usage[k] or 0) + v
-                if decision.planner != "ai" and self.planner_name == "ai":
-                    self.usage["ai_fallbacks"] += 1
-                if decision.candidate is None:
-                    stop_reason = "planner_stop" if decision.planner == "ai" else "no_more_actions"
-                    self.event("info", decision.rationale)
-                    break
-                c = decision.candidate
-                self.state.done.add(c.id)
-                action = c.action
-                decision_meta = {"planner": decision.planner, "rationale": decision.rationale,
-                                 "candidate_id": c.id, "kind": c.kind}
+            self.start_worker()
+            stop_reason = self.drive()
+        except PauseTooLong:
+            status, stop_reason = "cancelled", "paused_too_long"
+            self.event("warning", "Run stopped: it was paused for too long.")
         except Cancelled:
             status, stop_reason = "cancelled", "cancelled"
             self.event("warning", "Run cancelled by user; worker terminated.")
@@ -406,7 +363,72 @@ class RunContext:
             self.usage["skipped"] = self.state.skipped[:50]
             self.save_usage()
             db.update_run(self.run_id, status=status, stop_reason=stop_reason, error=error, finished_at=time.time())
+            self.live.finish(status)
             self.event("info", f"Run finished: {status} ({stop_reason})")
+
+    def start_worker(self) -> None:
+        self.worker = WorkerProcess(self.settings.worker_memory_mb)
+        self.worker.on_event = self.live.worker_event
+        self.event("info", "Isolated browser worker started", pid=self.worker.pid,
+                   host_resolver_rules=self.target.host_resolver_rules())
+        init = self.call({"cmd": "init", "config": {
+            **self.worker_config(),
+            "origin": self.target.origin,
+            "host_resolver_rules": self.target.host_resolver_rules(),
+            "artifact_dir": str(self.artifact_dir),
+            "first_shot": self.usage["browser_restarts"] * 10_000,  # a second browser must not write over the first one's pictures
+            "nav_timeout_ms": 15000,
+        }}, INIT_TIMEOUT_S)
+        if not init.get("ok"):
+            raise WorkerError(f"worker init failed: {init.get('error')}")
+        self.call({"cmd": "live_start"})
+
+    def prepare(self) -> None:
+        """Set up the planner before a browser is started, so that a missing key fails early."""
+        self.planner = HeuristicPlanner()
+        if self.planner_name == "ai":
+            self.planner = AnthropicPlanner(self.settings.ai, self.meter, client=self.ai_client)
+
+    def worker_config(self) -> dict:
+        # The browser refuses everything but reading on a live site, whoever asks: a planner, a model or a person in control.
+        return {"read_only": not self.lab}
+
+    def drive(self) -> str:
+        """The step loop. Returns why it stopped."""
+        action = {"type": "goto", "url": self.target.url}
+        meta = {"planner": "seed", "rationale": "Open the target URL.", "candidate_id": f"visit:{self.target.url}", "kind": "visit"}
+        while True:
+            self.checkpoint()
+            if reason := self.meter.exhausted_reason():
+                return reason
+            self.live.publish("action", step=self.meter.steps + 1, phase="start", kind=meta["kind"],
+                              label=action.get("url") or meta["candidate_id"], reason=meta["rationale"])
+            self.execute_step(action, meta)
+            self.save_usage()
+            self.checkpoint()
+            if reason := self.meter.exhausted_reason():
+                return reason
+            # Plan the next step from what was actually observed.
+            last_obs = self.last_obs or {}
+            cands = build_candidates(last_obs, self.target, self.state, self.candidate_links())
+            context = {
+                "page": {"url": last_obs.get("url"), "title": last_obs.get("title"),
+                         "headings": [h["text"] for h in last_obs.get("headings", [])][:10]},
+                "recent_steps": self.recent,
+            }
+            decision = self.planner.choose(cands, context)
+            for k, v in decision.usage.items():
+                if k in self.usage and isinstance(v, (int, float)):
+                    self.usage[k] = (self.usage[k] or 0) + v
+            if decision.planner != "ai" and self.planner_name == "ai":
+                self.usage["ai_fallbacks"] += 1
+            if decision.candidate is None:
+                self.event("info", decision.rationale)
+                return "planner_stop" if decision.planner == "ai" else "no_more_actions"
+            c = decision.candidate
+            self.state.done.add(c.id)
+            action = c.action
+            meta = {"planner": decision.planner, "rationale": decision.rationale, "candidate_id": c.id, "kind": c.kind}
 
     last_obs: dict | None = None
     last_action_url: str | None = None
@@ -422,8 +444,10 @@ class RunContext:
             self.state.visits[url] = self.state.visits.get(url, 0) + 1
             self.state.visit_version[url] = self.state.state_version
         elif action["type"] == "fill_submit":
+            if not self.lab:
+                raise PermissionError("Forms are only sent on an approved local copy.")
             result = self.call({"cmd": "fill_submit", "form": action["form"], "values": action["values"],
-                                "submit": action.get("submit")})
+                                "submit": action.get("submit"), "mark": (action.get("omitted_field") or {}).get("selector")})
             if result.get("submitted"):
                 self.state.state_version += 1
         else:
@@ -432,7 +456,9 @@ class RunContext:
         obs = result.get("observation") or {}
         if obs:
             self.usage["pages_observed"] += 1
-            self.usage["blocked_requests"] += len((obs.get("signals") or {}).get("blocked_requests", []))
+            blocked = (obs.get("signals") or {}).get("blocked_requests", [])
+            self.usage["blocked_requests"] += len(blocked)
+            self.skip_unsent(blocked)
             self.last_obs = obs
             self.absorb_links(obs)
             # Observed landing URL counts as a visit too (redirects after submit).

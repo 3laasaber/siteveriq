@@ -119,6 +119,37 @@ class AISettings:
 
 
 @dataclass(frozen=True)
+class AgentSettings:
+    provider: str = "none"  # none | ollama | anthropic
+    model: str = "qwen3-vl:4b-instruct"
+    url: str = "http://127.0.0.1:11434"
+    vision: str = "first"  # off | first (each new page once) | always
+    context: int = 8192
+    threads: int = 0
+    timeout_s: float = 300.0
+    max_seconds: int = 3600
+    max_steps: int = 400
+    opinions: bool = False  # may a problem that only the model sees, and nothing measures, count as a finding?
+
+    @classmethod
+    def from_env(cls) -> "AgentSettings":
+        e = os.environ.get
+        provider = e("SITEVERIQ_AGENT_PROVIDER", "none").strip().lower() or "none"
+        return cls(
+            provider=provider,
+            model=e("SITEVERIQ_AGENT_MODEL", cls.model).strip(),
+            url=(e("SITEVERIQ_OLLAMA_URL") or cls.url).strip().rstrip("/"),
+            vision=e("SITEVERIQ_AGENT_VISION", "always" if provider == "anthropic" else "first").strip().lower(),
+            context=int(e("SITEVERIQ_AGENT_CONTEXT", "8192")),
+            threads=int(e("SITEVERIQ_OLLAMA_THREADS", "0")),
+            timeout_s=float(e("SITEVERIQ_AGENT_TIMEOUT_S", "300")),
+            max_seconds=int(e("SITEVERIQ_AGENT_MAX_SECONDS", "3600")),
+            max_steps=int(e("SITEVERIQ_AGENT_MAX_STEPS", "400")),
+            opinions=e("SITEVERIQ_AGENT_OPINIONS", "1" if provider == "anthropic" else "0").strip() == "1",
+        )
+
+
+@dataclass(frozen=True)
 class Settings:
     data_dir: Path
     # host:port pairs that may resolve to non-public addresses (e.g. the local
@@ -132,12 +163,14 @@ class Settings:
     max_queued_runs: int
     max_links_checked: int
     command_timeout_s: float
+    max_pause_s: float
     worker_memory_mb: int
     cors_origins: list[str]
     allow_signup: bool
     session_ttl_s: float
     cookie_secure: bool
     max_active_runs_per_org: int
+    max_rechecks_per_day: int  # second looks at single problems, per organization; they use no run of the plan
     require_domain_verification: bool
     public_url: str
     mail_backend: str
@@ -155,10 +188,28 @@ class Settings:
     monitor_per_org_per_tick: int = 5
     monitor_claim_lease_s: float = 120.0
     domain_proof_ttl_s: float = 30 * 86400.0
+    # The machine, which may be shared with other projects (machine.py). Operators see its numbers; customers do not.
+    operators: tuple[str, ...] = ()
+    memory_per_scan_mb: int = 700
+    min_disk_mb: int = 1024
+    artifact_days: int = 0  # 0 keeps pictures and recordings forever
+    # Authorized load tests: visitors at once, duration, and tests at the same time on this machine.
+    load_max_visitors: int = 50
+    load_max_seconds: int = 120
+    load_max_tests: int = 2
+    # Auto defense talks to this address only. Change it only to test against a stand-in (labs/edge.py).
+    cloudflare_api: str = "https://api.cloudflare.com/client/v4"
     dev_outbox_domains: tuple[str, ...] = ()
+    # Signed-in API requests per organization. Following a running scan (see api.PROGRESS) has its own allowance.
+    api_rate_per_minute: int = 60
+    api_rate_per_hour: int = 600
+    api_progress_per_minute: int = 600
     # Preview/staging: no request leaves the machine. Only the approved private targets (the demo shop) can be
     # tested, monitored or verified; public targets and DNS verification are refused before any lookup.
     fixture_only: bool = False
+    agent: AgentSettings = field(default_factory=AgentSettings)
+    # Public read-only live demo of the seeded synthetic run (landing page). Preview and demo containers only.
+    showcase: bool = False
 
 
 def load_settings() -> Settings:
@@ -192,6 +243,7 @@ def load_settings() -> Settings:
         max_queued_runs=_int("SITEVERIQ_MAX_QUEUED_RUNS", 10),
         max_links_checked=_int("SITEVERIQ_MAX_LINKS_CHECKED", 60),
         command_timeout_s=_float("SITEVERIQ_COMMAND_TIMEOUT_S", 30.0),
+        max_pause_s=_float("SITEVERIQ_MAX_PAUSE_S", 900.0),
         worker_memory_mb=_int("SITEVERIQ_WORKER_MEMORY_MB", 0),
         cors_origins=_list("SITEVERIQ_CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"),
         allow_signup=os.environ.get("SITEVERIQ_ALLOW_SIGNUP", "true").strip().lower() in ("1", "true", "yes"),
@@ -199,6 +251,7 @@ def load_settings() -> Settings:
         # Set to true whenever the app is served over HTTPS (any non-local deployment).
         cookie_secure=os.environ.get("SITEVERIQ_COOKIE_SECURE", "false").strip().lower() in ("1", "true", "yes"),
         max_active_runs_per_org=_int("SITEVERIQ_MAX_ACTIVE_RUNS_PER_ORG", 3),
+        max_rechecks_per_day=_int("SITEVERIQ_MAX_RECHECKS_PER_DAY", 50),
         # Runs only against domains the organization has verified (approved local fixtures are exempt).
         require_domain_verification=os.environ.get("SITEVERIQ_REQUIRE_DOMAIN_VERIFICATION", "true").strip().lower()
         not in ("0", "false", "no"),
@@ -215,8 +268,21 @@ def load_settings() -> Settings:
         # Preview deployments: the dev outbox only shows mail addressed to these domains (empty: any).
         dev_outbox_domains=tuple(d.lower() for d in _list("SITEVERIQ_DEV_OUTBOX_DOMAINS", "")),
         fixture_only=os.environ.get("SITEVERIQ_FIXTURE_ONLY", "false").strip().lower() in ("1", "true", "yes"),
+        showcase=os.environ.get("SITEVERIQ_SHOWCASE", "false").strip().lower() in ("1", "true", "yes"),
         ai=ai,
+        agent=AgentSettings.from_env(),
+        api_rate_per_minute=max(1, _int("SITEVERIQ_API_RATE_PER_MINUTE", 60)),
+        api_rate_per_hour=max(1, _int("SITEVERIQ_API_RATE_PER_HOUR", 600)),
+        api_progress_per_minute=max(1, _int("SITEVERIQ_API_PROGRESS_PER_MINUTE", 600)),
         monitor_cooldown_s=_float("SITEVERIQ_MONITOR_COOLDOWN_S", 60.0),
+        operators=tuple(x.lower() for x in _list("SITEVERIQ_OPERATORS")),
+        memory_per_scan_mb=max(0, int(_float("SITEVERIQ_MEMORY_PER_SCAN_MB", 700))),
+        min_disk_mb=max(0, int(_float("SITEVERIQ_MIN_DISK_MB", 1024))),
+        artifact_days=max(0, int(_float("SITEVERIQ_ARTIFACT_DAYS", 0))),
+        load_max_visitors=max(1, int(_float("SITEVERIQ_LOAD_MAX_VISITORS", 50))),
+        load_max_seconds=max(20, int(_float("SITEVERIQ_LOAD_MAX_SECONDS", 120))),
+        load_max_tests=max(1, int(_float("SITEVERIQ_LOAD_MAX_TESTS", 2))),
+        cloudflare_api=os.environ.get("SITEVERIQ_CLOUDFLARE_API", "").strip() or "https://api.cloudflare.com/client/v4",
         monitor_max_concurrent=max(1, int(_float("SITEVERIQ_MONITOR_MAX_CONCURRENT", 4))),
         monitor_max_concurrent_per_org=max(1, int(_float("SITEVERIQ_MONITOR_MAX_CONCURRENT_PER_ORG", 2))),
         monitor_per_org_per_tick=max(1, int(_float("SITEVERIQ_MONITOR_PER_ORG_PER_TICK", 5))),

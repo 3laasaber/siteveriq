@@ -1,8 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { CSRF, register, uniqueEmail } from "./helpers";
+import { CSRF, register, uniqueEmail, SHOP } from "./helpers";
 
-const SHOP = "http://127.0.0.1:8100";
 
 async function axe(page: Page, label: string) {
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
@@ -14,7 +13,6 @@ async function axe(page: Page, label: string) {
 async function verifiedOrg(browser: Browser) {
   const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   const page = await ctx.newPage();
-  await page.goto("/login");
   await register(page.request, uniqueEmail("monitor"), "Monitor Org", "Mona Admin");
   const d = await (await page.request.post("/api/domains", { headers: CSRF, data: { domain: `${SHOP}/` } })).json();
   await page.request.post(`${SHOP}/__fixture/verification`, { data: d.instructions.http.body });
@@ -44,13 +42,13 @@ test("monitor a verified domain: hardening approval, verification by check, outa
     await expect(page.getByText("Your plan's limit is reached.")).toBeVisible();
     await axe(page, "monitoring list");
 
-    // The overview's Services card reports what is really connected (it appears once a run exists).
+    // Settings report what is really connected.
     const run = await page.request.post("/api/runs", {
       headers: CSRF,
       data: { target_url: `${SHOP}/`, max_steps: 2, max_seconds: 60, authorization_confirmed: true },
     });
     expect(run.status(), await run.text()).toBe(201);
-    await page.goto("/");
+    await page.goto("/settings");
     await expect(page.getByTestId("svc-defense")).toHaveAttribute("data-ok", "true");
     await expect(page.getByTestId("svc-defense")).toContainText("Passive checks on 1 of 1 allowed domains.");
     await expect(page.getByTestId("svc-payments")).toContainText("Sandbox payments only.");

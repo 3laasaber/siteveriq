@@ -122,6 +122,9 @@ def test_history_and_comparison_are_per_site(app, owner):
     d = owner.get("/api/dashboard").json()
     site = next(s for s in d["sites"] if s["target"] == "https://shop.example/")
     assert (site["previous_score"], site["score"], site["resolved"]) == (70, 85, 1) and d["resolved"] == 1
+    assert [f["kind"] for f in site["first"]] == [HSTS["kind"]] and site["severities"]["info"] == 0
+    listed = {r["id"]: r for r in owner.get("/api/runs").json()["runs"]}
+    assert listed[old]["score"] == 70 and sum(listed[old]["findings"].values()) == 2
     ev = ask(owner, question="what changed since the last scan?", run_id=new)
     assert "70" in ev[1]["text"] and "85" in ev[1]["text"]
     html = owner.get(f"/api/runs/{new}/report-pro.html?lang=ar").text

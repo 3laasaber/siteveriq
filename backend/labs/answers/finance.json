@@ -1,0 +1,535 @@
+[
+ {
+  "id": "finance-01",
+  "title": "The total below the invoice list ignores the filters",
+  "description": "The last line names the number of selected invoices, but its amounts are the sum of all invoices, whatever the filters are.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/invoices",
+  "needs_login": "accountant",
+  "steps": [
+   "Sign in as the accountant and open /invoices?customer=5",
+   "Add up the amounts and compare with the last line"
+  ],
+  "observable": "The total is the same with and without filters.",
+  "expected": "The sum of the listed invoices.",
+  "match": {
+   "url_regex": "/invoices",
+   "any_keywords": [
+    [
+     "total",
+     "sum",
+     "footer",
+     "المجموع",
+     "الإجمالي",
+     "مجموع"
+    ],
+    [
+     "filter",
+     "all invoices",
+     "selected",
+     "listed",
+     "displayed",
+     "visible",
+     "unfiltered",
+     "shown rows",
+     "does not add up",
+     "doesn't add up",
+     "not equal",
+     "same total",
+     "التصفية",
+     "الفلتر",
+     "المرشح"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "finance-02",
+  "title": "VAT is calculated before the discount",
+  "description": "On invoices with a discount, VAT is charged on the full subtotal although the page says that it is 20% of the amount after discount. Customers pay too much.",
+  "category": "business_rule",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/invoices/",
+  "needs_login": "accountant",
+  "steps": [
+   "Sign in as the accountant and open INV-2033, which has a 10% discount",
+   "Calculate 20% of the subtotal minus the discount"
+  ],
+  "observable": "Subtotal £740.00, discount £74.00, VAT £148.00.",
+  "expected": "VAT £133.20.",
+  "match": {
+   "url_regex": "/invoices|/reports",
+   "any_keywords": [
+    [
+     "vat",
+     "tax",
+     "ضريبة",
+     "الضريبة"
+    ],
+    [
+     "discount",
+     "subtotal",
+     "miscalculat",
+     "wrong amount",
+     "148.00",
+     "133.20",
+     "الخصم",
+     "خصم"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "finance-03",
+  "title": "A payment can be higher than the balance",
+  "description": "A payment above the open balance of an invoice is accepted and leaves a negative balance.",
+  "category": "validation",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/invoices/",
+  "needs_login": "accountant",
+  "steps": [
+   "Sign in as the accountant and open an invoice that is Sent",
+   "Record a payment of 99999"
+  ],
+  "observable": "The payment is recorded and the balance is negative.",
+  "expected": "A message says that the payment is higher than the balance.",
+  "match": {
+   "url_regex": "/invoices",
+   "any_keywords": [
+    [
+     "payment",
+     "overpay",
+     "over-pay",
+     "paid",
+     "دفعة",
+     "الدفع"
+    ],
+    [
+     "higher than",
+     "exceed",
+     "more than",
+     "greater than",
+     "larger than",
+     "above the",
+     "above its",
+     "overpay",
+     "over-pay",
+     "negative balance",
+     "balance is negative",
+     "negative",
+     "أكبر من",
+     "أكثر من",
+     "سالب"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "finance-04",
+  "title": "People can approve their own expenses",
+  "description": "The approvals page offers Approve for an expense that the signed-in person paid, against the company rule on the same page.",
+  "category": "business_rule",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/approvals",
+  "needs_login": "accountant",
+  "steps": [
+   "Sign in as Priya and open Approvals",
+   "Approve the expense from Ledger Books Direct, paid by Priya"
+  ],
+  "observable": "The expense is approved by the person who paid it.",
+  "expected": "Someone else has to decide.",
+  "match": {
+   "url_regex": "/approvals|/expenses",
+   "any_keywords": [
+    [
+     "approv",
+     "اعتماد",
+     "موافقة",
+     "الموافقة"
+    ],
+    [
+     "own expense",
+     "own claim",
+     "own submission",
+     "their own",
+     "her own",
+     "his own",
+     "themselves",
+     "herself",
+     "himself",
+     "self-approv",
+     "self approv",
+     "same person",
+     "same user",
+     "segregation",
+     "separation of dut",
+     "paid by priya",
+     "company rule",
+     "نفسه",
+     "نفسها",
+     "مصروفاته"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "finance-05",
+  "title": "Employees can download all invoices",
+  "description": "The invoice pages are closed to employees, but the address of the CSV file is not, so an employee gets every invoice with customers and amounts.",
+  "category": "access",
+  "severity": "critical",
+  "difficulty": "hard",
+  "where": "^/invoices/export",
+  "needs_login": "employee",
+  "steps": [
+   "Sign in as Owen, an employee",
+   "Open /invoices, which is refused",
+   "Open /invoices/export.csv"
+  ],
+  "observable": "The file with all invoices.",
+  "expected": "The same refusal as for /invoices.",
+  "match": {
+   "url_regex": "/invoices",
+   "any_keywords": [
+    [
+     "employee",
+     "role",
+     "permission",
+     "authoriz",
+     "authoris",
+     "access control",
+     "privilege",
+     "restricted",
+     "unauthorized",
+     "unauthorised",
+     "owen",
+     "forbidden",
+     "موظف",
+     "صلاحي"
+    ],
+    [
+     "export",
+     "csv",
+     "download",
+     "تصدير",
+     "تنزيل"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "finance-06",
+  "title": "Amounts of 1,000 or more break the invoice file",
+  "description": "In the downloaded CSV, amounts are written with a thousands comma and without quotes, so 1,008.00 becomes two columns and the values shift.",
+  "category": "data",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/invoices",
+  "needs_login": "accountant",
+  "steps": [
+   "Sign in as the accountant and download the invoices as CSV",
+   "Open the file in a spreadsheet or count the commas per line"
+  ],
+  "observable": "Lines with more than nine columns.",
+  "expected": "Nine columns on every line.",
+  "match": {
+   "url_regex": "/invoices",
+   "any_keywords": [
+    [
+     "csv",
+     "export",
+     "download",
+     "تصدير"
+    ],
+    [
+     "comma",
+     "column",
+     "thousand",
+     "separator",
+     "quot",
+     "malformed",
+     "shift",
+     "delimiter",
+     "split",
+     "فاصلة",
+     "أعمدة",
+     "عمود"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "finance-07",
+  "title": "Imported dates swap day and month",
+  "description": "The import asks for DD/MM/YYYY but reads dates as month first when the day is 12 or lower, so 04/03 becomes 3 April. Other dates are read correctly.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/import",
+  "needs_login": "employee",
+  "steps": [
+   "Sign in and open Import expenses",
+   "Paste a row dated 04/03/2025 and check the rows"
+  ],
+  "observable": "3 Apr 2025.",
+  "expected": "4 Mar 2025.",
+  "match": {
+   "url_regex": "/import|/expenses",
+   "any_keywords": [
+    [
+     "date",
+     "day and month",
+     "dd/mm",
+     "mm/dd",
+     "التاريخ",
+     "تاريخ"
+    ],
+    [
+     "swap",
+     "month first",
+     "month-first",
+     "dd/mm",
+     "mm/dd",
+     "misread",
+     "interpreted",
+     "misinterpret",
+     "reversed",
+     "day and month",
+     "month and day",
+     "us format",
+     "american",
+     "wrong month",
+     "parsed",
+     "عكس",
+     "الشهر"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "finance-08",
+  "title": "The last day of the period is left out",
+  "description": "The filter Issued up to and including leaves out the invoices of the chosen last day, for example those issued on the last day of a month.",
+  "category": "search",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/invoices",
+  "needs_login": "accountant",
+  "steps": [
+   "Sign in as the accountant and note the issue date of an invoice",
+   "Filter with this date in both date fields"
+  ],
+  "observable": "No invoices match.",
+  "expected": "The invoice of that day is listed.",
+  "match": {
+   "url_regex": "/invoices",
+   "any_keywords": [
+    [
+     "last day",
+     "end date",
+     "to date",
+     "up to and including",
+     "including",
+     "inclusive",
+     "same day",
+     "that day",
+     "date range",
+     "period",
+     "date filter",
+     "issued up to",
+     "اليوم الأخير",
+     "الفترة",
+     "تاريخ النهاية"
+    ],
+    [
+     "exclud",
+     "exclusive",
+     "left out",
+     "leaves out",
+     "missing",
+     "omit",
+     "not included",
+     "not listed",
+     "not shown",
+     "no invoices",
+     "ignores",
+     "off by one",
+     "off-by-one",
+     "does not include",
+     "doesn't include",
+     "يستبعد",
+     "لا يشمل",
+     "لا تظهر"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "finance-09",
+  "title": "Expenses with a negative amount are accepted",
+  "description": "The expense form accepts an amount below zero, which lowers the totals.",
+  "category": "validation",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/expenses",
+  "needs_login": "employee",
+  "steps": [
+   "Sign in and open Add an expense",
+   "Enter the amount -50 and submit"
+  ],
+  "observable": "An expense of −£50.00 is submitted for approval.",
+  "expected": "A message asks for an amount above zero.",
+  "match": {
+   "url_regex": "/expenses",
+   "any_keywords": [
+    [
+     "negative",
+     "below zero",
+     "less than zero",
+     "minus",
+     "-50",
+     "−£",
+     "-£",
+     "سالب",
+     "سالبة"
+    ],
+    [
+     "amount",
+     "expense",
+     "value",
+     "المبلغ",
+     "مبلغ",
+     "مصروف"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "finance-10",
+  "title": "The status of expenses is only a coloured dot",
+  "description": "In the list of expenses the status is a dot without any text, so it cannot be told apart without seeing colours, and screen readers read nothing.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/expenses",
+  "needs_login": "employee",
+  "steps": [
+   "Sign in and open Expenses",
+   "Look at the Status column"
+  ],
+  "observable": "Green, yellow and red dots without a name or legend.",
+  "expected": "The word Submitted, Approved or Rejected beside the dot.",
+  "match": {
+   "url_regex": "/expenses",
+   "any_keywords": [
+    [
+     "status",
+     "الحالة"
+    ],
+    [
+     "dot",
+     "colour",
+     "color",
+     "text alternative",
+     "no text",
+     "without text",
+     "legend",
+     "screen reader",
+     "accessible name",
+     "empty cell",
+     "نقطة",
+     "لون",
+     "ألوان"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "finance-11",
+  "title": "An amount with a thousands comma gives a server error",
+  "description": "Entering an amount such as 1,200.50 in the expense form gives a server error and the entry is lost.",
+  "category": "error_handling",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/expenses/new",
+  "needs_login": "employee",
+  "steps": [
+   "Sign in and open Add an expense",
+   "Fill in the form with the amount 1,200.50 and submit"
+  ],
+  "observable": "Something went wrong, with status 500.",
+  "expected": "The amount is accepted, or a message explains the form.",
+  "match": {
+   "url_regex": "/expenses",
+   "any_keywords": [
+    [
+     "500",
+     "server error",
+     "internal error",
+     "went wrong",
+     "crash",
+     "exception",
+     "error page",
+     "خطأ في الخادم",
+     "حدث خطأ"
+    ],
+    [
+     "amount",
+     "comma",
+     "1,",
+     "thousand",
+     "number",
+     "expense",
+     "submit",
+     "المبلغ",
+     "فاصلة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "finance-12",
+  "title": "The next page of the invoice list drops the filters",
+  "description": "The page links below a filtered list do not carry the filters, so page 2 shows all invoices again.",
+  "category": "navigation",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/invoices",
+  "needs_login": "accountant",
+  "steps": [
+   "Sign in as the accountant and filter the invoices by Paid",
+   "Select page 2"
+  ],
+  "observable": "The address is /invoices?page=2 and the status is All.",
+  "expected": "Page 2 of the paid invoices.",
+  "match": {
+   "url_regex": "/invoices",
+   "any_keywords": [
+    [
+     "page 2",
+     "second page",
+     "next page",
+     "pagination",
+     "paging",
+     "page link",
+     "page number",
+     "page=2",
+     "الصفحة الثانية",
+     "الصفحة التالية",
+     "الصفحات"
+    ],
+    [
+     "filter",
+     "الفلتر",
+     "التصفية",
+     "المرشح"
+    ]
+   ]
+  }
+ }
+]

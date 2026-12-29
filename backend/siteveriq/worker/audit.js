@@ -106,6 +106,9 @@ async ({ mobile }) => {
       if (leaks.length < 10 && (/\[object Object\]|\{\{\s*[\w.$]+\s*\}\}/.test(s) || /^(undefined|null|NaN)$/.test(s) || /[$€£]\s?NaN|NaN\s?(USD|EGP|SAR|EUR|GBP|AED)/.test(s))) {
         leaks.push({ selector: cssPath(el), text: s.slice(0, 80) });
       }
+      // The name of a text ("quiz.submit_answers") where the text itself belongs.
+      if (leaks.length < 10 && /^[a-z][a-z0-9]*(\.[a-z0-9_]+)+$/i.test(s) && (/_/.test(s) || s.split(".").length > 2) && !/\.(txt|pdf|csv|xlsx?|zip|gz|png|jpe?g|svg|json|js|css|html?|docx?|com|net|org|io)$/i.test(s)
+        && el.closest("button,label,legend,summary,h1,h2,h3,h4,th,[role=button],[role=tab],[role=menuitem]")) leaks.push({ selector: cssPath(el), text: s.slice(0, 80) });
       if (placeholders.length < 5 && /lorem ipsum dolor/i.test(s)) placeholders.push({ selector: cssPath(el), text: s.slice(0, 80) });
     }
     if (el.closest(":disabled,[aria-disabled=true]") || !/[\p{L}\p{N}]/u.test(s)) continue;
@@ -132,7 +135,7 @@ async ({ mobile }) => {
   const sizes = new Map(performance.getEntriesByType("resource").map((e) => [e.name, e.encodedBodySize]));
   for (const img of [...document.images].slice(0, 300)) {
     const src = img.currentSrc || img.src;
-    if (!src || !/^https?:/.test(src)) continue;
+    if (!src || !/^https?:/.test(src) || /\/favicon\.ico$/.test(src)) continue;  // the browser driver itself answers for this address
     if (img.complete && !img.naturalWidth && brokenImages.length < 20) brokenImages.push({ selector: cssPath(img), src });
     const r = img.getBoundingClientRect();
     const bytes = sizes.get(src) || 0;
