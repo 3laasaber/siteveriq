@@ -13,7 +13,6 @@ async function axe(page: Page, label: string) {
 async function verifiedOrg(browser: Browser) {
   const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   const page = await ctx.newPage();
-  await page.goto("/login");
   await register(page.request, uniqueEmail("monitor"), "Monitor Org", "Mona Admin");
   const d = await (await page.request.post("/api/domains", { headers: CSRF, data: { domain: `${SHOP}/` } })).json();
   await page.request.post(`${SHOP}/__fixture/verification`, { data: d.instructions.http.body });

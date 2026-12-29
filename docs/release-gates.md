@@ -22,6 +22,15 @@ and whether the part is open.
 Arabic and English phone layouts, 430 px included: no failure in 14 full runs of the suite on 7 commits, 7 in Chromium and 7 in
 WebKit (`6b14d73` to `11a7fa7`).
 
+Two more WebKit failures on 29 December were faults of the tests, not of the product:
+
+- `83860b0`, "the server page is for operators only": contrast was measured without waiting for the entrance animation. The
+  test now waits, and it passed on `ef29438`. That the animation was the cause is a conclusion, not a reproduction.
+- `ef29438`, "load test on phones": the test opened `/login`, created an account through the API and then opened `/load`,
+  while the login page heard of the new session and went to `/` by itself. The redirect during the opening of `/load` was
+  reproduced in Chromium, which tolerates it; WebKit reports the navigation as interrupted. The five places with this
+  order now create the account before any page is open.
+
 From the first CI run on, JUnit files hold the result of every test for 30 days: `backend-junit`, `ui-e2e-results` and
 `webkit-e2e-results`. No test contacts a real site, payment provider, AI provider or mail server: they use the synthetic
 shop (`backend/demo_shop/app.py`), in-process stand-ins and temporary SQLite files.

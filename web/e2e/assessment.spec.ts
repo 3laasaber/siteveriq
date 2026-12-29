@@ -6,7 +6,6 @@ test("security assessment on phones: only with proof, can be stopped, says what 
   const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 } });
   const page = await ctx.newPage();
   try {
-    await page.goto("/login");
     await register(page.request, uniqueEmail("sec"), "Sec Org", "Mona Admin");
     await page.goto("/assessment");
     await expect(page.getByTestId("sec-none")).toBeVisible();

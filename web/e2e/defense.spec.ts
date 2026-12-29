@@ -10,7 +10,6 @@ test("auto defense on phones: connect, approve, apply, see it from outside, take
   const page = await ctx.newPage();
   const outside = async () => (await page.request.get(EDGE, { headers: { "cache-control": "no-cache" } })).headers()["x-content-type-options"];
   try {
-    await page.goto("/login");
     await register(page.request, uniqueEmail("defense"), "Defense Org", "Mona Admin");
     const d = await (await page.request.post("/api/domains", { headers: CSRF, data: { domain: "localhost" } })).json();
     await page.request.post(`${SHOP}/__fixture/verification`, { data: d.instructions.http.body });

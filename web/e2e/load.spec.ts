@@ -6,7 +6,6 @@ test("load test on phones: runs in growing groups, can be stopped, shows what wa
   const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 } });
   const page = await ctx.newPage();
   try {
-    await page.goto("/login");
     await register(page.request, uniqueEmail("load"), "Load Org", "Mona Admin");
     await page.goto("/load");
     await expect(page.getByText("Prove that you control a domain first.")).toBeVisible();
@@ -47,7 +46,6 @@ test("the server page is for operators only", async ({ page }) => {
   await expect(page.locator("main").getByRole("alert")).toHaveText("This page is for the operators of this server.");
   const other = await page.context().browser()!.newContext({ storageState: { cookies: [], origins: [] }, viewport: { width: 390, height: 844 } });
   const ops = await other.newPage();
-  await ops.goto("/login");
   await register(ops.request, "operator@e2e.test", "Operators", "Op");
   await ops.goto("/machine");
   await expect(ops.getByTestId("machine")).toContainText("GB");

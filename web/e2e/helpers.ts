@@ -13,6 +13,10 @@ export function uniqueEmail(tag: string) {
   return `${tag}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}@example.test`;
 }
 
+/**
+ * Creates an account through the API. Call it before the first page of the context is opened: an open /login page that
+ * hears of the new session goes to / by itself, and WebKit then reports the test's next goto() as interrupted.
+ */
 export async function register(request: APIRequestContext, email: string, org: string, name = "E2E Tester") {
   const r = await request.post("/api/auth/register", {
     headers: CSRF,
