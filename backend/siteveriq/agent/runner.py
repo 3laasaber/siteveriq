@@ -388,18 +388,16 @@ class AgentRun(Journeys, RunContext):
             self.check_open_data()
             for i, a in enumerate(self.accounts):
                 self.explore(a, share=1 / (len(self.accounts) - i + (1 if len(self.accounts) > 1 else 0)))
-            # What one visitor did not use, another can: go back to whoever had something left.
-            left = [a for a in [None, *self.accounts] if self.left_by(a.role if a else "")] if self.accounts else []
-            for i, a in enumerate(left):
-                self.explore(a, share=0.6 / (len(left) - i), again=True)
-            for role in self.goal_seekers():
-                if self.goals_for(role):
-                    self.explore(next((a for a in self.accounts if a.role == role), None), share=0.8, again=True)
-            if self.accounts and self.lab:
-                self.check_access()
-                self.check_hidden()
-                for a in self.accounts:
-                    self.check_sign_out(a)
+            if self.accounts:
+                self.go_on()
+                if self.lab:
+                    self.check_access()
+                    self.check_hidden()
+                for _ in range(2):  # each round leaves something for signing out
+                    self.go_on()
+                if self.lab:
+                    for a in self.accounts:
+                        self.check_sign_out(a)
             self.usage["tests_left"], self.usage["pages_left"] = len(self.handed), sum(len(r[0]) for r in self.rest.values())
             reason = self.meter.exhausted_reason() or (self.cut_by if self.handed or self.usage["pages_left"] else "tested_what_was_planned")
         except TimeUp:
@@ -424,6 +422,15 @@ class AgentRun(Journeys, RunContext):
                     m["status"], m["result"] = ("passed", m["result"]) if m["ran"] else ("skipped", "not reached")
                     self.tell_mission(m)
         return reason
+
+    def go_on(self) -> None:
+        """What one visitor did not use, another can: go back to whoever had something left, then to goals nobody has reached."""
+        left = [a for a in [None, *self.accounts] if self.left_by(a.role if a else "")]
+        for i, a in enumerate(left):
+            self.explore(a, share=0.6 / (len(left) - i), again=True)
+        for role in self.goal_seekers():
+            if self.goals_for(role):
+                self.explore(next((a for a in self.accounts if a.role == role), None), share=0.6, again=True)
 
     def goal_seekers(self) -> list[str]:
         """Who can go on with goals that nobody has reached: first whoever is in the middle of one."""
