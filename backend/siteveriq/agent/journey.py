@@ -12,6 +12,7 @@ so: no prepared step takes its place.
 from __future__ import annotations
 
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 from ..scope import same_origin
@@ -46,6 +47,7 @@ class Journey:
     role: str
     start: str
     obs: dict | None = None
+    first: dict | None = None  # the page on which the goal began
     moves: list[Move] = field(default_factory=list)
     history: list[str] = field(default_factory=list)
     misses: int = 0
@@ -77,6 +79,17 @@ def holds(check: str, words_: str, before: dict, after: dict, act: dict, names: 
     return None
 
 
+def shown(words_: str, obs: dict) -> bool:
+    w = fold(words_)
+    return len(w) >= 3 and (oracles.quoted(words_, obs) or w in fold(obs["title"]))
+
+
+def shown_new(words_: str, first: dict, now: dict) -> bool:
+    """Words that were there before the first step prove nothing, unless they are now what the page is about."""
+    w = fold(words_)
+    return not shown(words_, first) or now["url"] != first["url"] and (w in fold(now["title"]) or any(w in fold(h) for h in now["headings"]))
+
+
 class Journeys:
     """Part of AgentRun."""
     journey: Journey | None = None
@@ -105,8 +118,25 @@ class Journeys:
             return True
         if j.answer is None:
             return False
-        self.turn(j)
+        with self.visiting(j.role):
+            self.turn(j)
+        if j.role != self.role:
+            self.call({"cmd": "use_session", "name": self.role})
         return True
+
+    @contextmanager
+    def visiting(self, role: str):
+        """A goal can take longer than the time of the visitor who began it. What it finds belongs to that visitor."""
+        if role == self.role:
+            yield
+            return
+        now, mine = self.role, (self.pages, self.queued, self.per_template, self.more)
+        self.role, (self.pages, self.queued, self.per_template, self.more) = role, self.rest.get(role, ([], set(), {}, []))
+        try:
+            yield
+        finally:
+            self.rest[role] = (self.pages, self.queued, self.per_template, self.more)
+            self.role, (self.pages, self.queued, self.per_template, self.more) = now, mine
 
     def begin(self, m: dict) -> None:
         m["tried"].append(self.role)
@@ -120,7 +150,7 @@ class Journeys:
             if account and self.sign_in(account) is None:
                 return self.finish("blocked", "Signing in did not work.")
             self.do("goto", value=j.start, label=j.start)
-            j.obs = self.look()
+            j.obs = j.first = self.look()
             self.ask_for_step(j)
         except WorkerError:
             self.finish("blocked", "The browser stopped answering.")
@@ -318,14 +348,15 @@ class Journeys:
         j.history.append(f"report \"{title[:60]}\": " + ("confirmed" if ok else "noted. Go on with the goal"))
 
     def claim_done(self, j: Journey, d: dict) -> None:
-        if j.moves and len(fold(d["words"])) >= 3 and oracles.quoted(d["words"], j.obs):
+        if j.moves and (on_page := shown(d["words"], j.obs)) and shown_new(d["words"], j.first, j.obs):
             for key, ans, text in j.asked_with:
                 self.memory.keep("goal", ans, *key, text=text)
             return self.finish("passed", d["words"], reached=True)
         j.unproven += 1
         if j.unproven >= 2:
             return self.finish("blocked", "The AI model said it was done, and the page does not show it.")
-        j.history.append("done: not accepted. " + ("The words you gave as proof are not on the page." if j.moves else "Nothing has been done yet."))
+        j.history.append("done: not accepted. " + ("Nothing has been done yet." if not j.moves else "Those words were there from the start and prove nothing. Copy words that only the reached goal shows."
+                                                   if on_page else "The words you gave as proof are not on the page."))
         self.ask_for_step(j)
 
     def finish(self, status: str, result: str, reached: bool = False) -> None:

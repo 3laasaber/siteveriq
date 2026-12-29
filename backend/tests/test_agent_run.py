@@ -272,7 +272,8 @@ def test_a_second_scan_asks_the_model_less_and_still_finds_a_new_fault(scan):
     run, findings, _, db, ctx = scan(Scripted(), defects=False, then=True)
     before, now = ctx.first["usage"], run["usage"]
     assert before["ai_calls_saved"] == 0 or before["ai_calls"] > now["ai_calls"]
-    assert now["ai_calls_saved"] > now["ai_calls"], (before, now)
+    # A goal that was not reached is thought about anew: only a way that led there is worth remembering.
+    assert now["ai_calls_saved"] > now["ai_calls"] - now["goal_questions"] and now["ai_calls"] < before["ai_calls"], (before, now)
     assert {"agent_not_saved", "agent_dead_control"} <= {f["kind"] for f in findings}  # measured again, although the plan was remembered
     kept = json.dumps([dict(r) for r in db._exec("SELECT * FROM agent_memory").fetchall()])
     assert "Nice Red mug" not in kept  # word hashes, not page text

@@ -123,7 +123,7 @@ def test_forms_are_refused_even_if_a_planner_asks(live_site):
 
 
 class Ready:
-    name, local = "test-model", True
+    name, provider, local = "test-model", "test", True
 
     def problem(self):
         return None

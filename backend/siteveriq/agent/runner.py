@@ -119,6 +119,7 @@ class AgentRun(Journeys, RunContext):
         self.per_template: dict[str, int] = {}
         self.reviewed: dict[str, str] = {}
         self.done: set[str] = set()
+        self.ran: dict[str, dict] = {}  # the test behind each signature in `done`
         self.results: list[str] = []
         self.changes: dict[str, list[dict]] = {}
         self.visited: dict[str, dict[str, dict]] = {}
@@ -462,8 +463,6 @@ class AgentRun(Journeys, RunContext):
             if not open_:  # no time left to act on a plan: do not ask for one
                 self.unplanned.clear()
                 self.waiting = [w for w in self.waiting if w[1] not in ("page", "next") or not w[0].cancel()]
-                if self.journey:
-                    self.finish("blocked", "The time for this visitor ended before the goal was reached.")
             elif self.missions and (len(self.visited[self.role]) >= 2 or not (self.pages or self.tests)):
                 self.guarded(lambda _: self.pursue(), Place(self.home.get(self.role) or self.target.url))
             while self.unplanned and self.missions and self.thinking_about("page") < (2 if not self.model.local else 0 if self.goal_left() and open_ else 2):
@@ -482,7 +481,7 @@ class AgentRun(Journeys, RunContext):
                 self.judge_results()
             elif open_ and self.pages:
                 self.guarded(self.visit, self.pages.pop(0))
-            elif self.waiting:
+            elif self.waiting and (open_ or self.thinking_about("step") < len(self.waiting)):  # (a goal goes on beside the next visitor)
                 self.settle(wait=True)
             elif open_ and self.more:
                 self.guarded(self.visit, self.more.pop(0))
@@ -793,12 +792,17 @@ class AgentRun(Journeys, RunContext):
             if waiting:
                 waiting.update(rank=rank, value=value, expect=expect, mission=m, by=by)
                 return
+            if (ran := self.ran.get(sig)) and m and not ran["mission"]:  # the rules were faster than the model: what they found counts for its mission
+                ran["mission"] = m
+                if ran.get("proved"):
+                    self.mission_failed(ran, ran["proved"])
             sig += "|" + fold(value) if value and o["type"] in ("search", "filter", "sort", "form") else ""
         if sig in self.done:
             return
         self.done.add(sig)
-        self.tests.append({**o, "key": f"t{len(self.done)}", "place": place, "rank": rank, "value": value, "expect": expect, "mission": m, "by": by, "sig": sig,
-                           "where": self.template(place.url)})
+        self.ran[sig] = {**o, "key": f"t{len(self.done)}", "place": place, "rank": rank, "value": value, "expect": expect, "mission": m, "by": by, "sig": sig,
+                         "where": self.template(place.url)}
+        self.tests.append(self.ran[sig])
 
     def reorder(self) -> None:
         """Let the model use the results so far to decide what comes next."""
@@ -1925,7 +1929,9 @@ class AgentRun(Journeys, RunContext):
         if any(x["same"] == same and x["lang"] != lang and x["status"] == "confirmed" for x in self.suspects) and s["kind"] not in PER_LANGUAGE:
             return True  # the same fault on the same page in its other language
         if any(x["ident"] == ident for x in self.suspects):
-            return any(x["ident"] == ident and x["status"] == "confirmed" for x in self.suspects)
+            if known := any(x["ident"] == ident and x["status"] == "confirmed" for x in self.suspects):
+                self.mission_failed(t, s["observed"])
+            return known
         if s["kind"] in ONE_CAUSE and any(x["kind"] == s["kind"] and x["status"] == "confirmed" for x in self.suspects):
             return True  # the same calculation or setting, seen on another page
         title = checks.render(s["kind"], p, self.lang)[0]
@@ -1989,11 +1995,15 @@ class AgentRun(Journeys, RunContext):
         if t["type"] not in ("visit", "goal"):
             self.memory.learned(t["type"], True)
         self.report(s, t, idx, again, proof)
-        mission = next((m for m in self.missions if m["id"] == t.get("mission")), None)
-        if mission:
-            mission.update(status="problem", result=s["observed"])
-            self.tell_mission(mission)
+        t["proved"] = s["observed"]
+        self.mission_failed(t, s["observed"])
         return True
+
+    def mission_failed(self, t: dict, observed: str) -> None:
+        """A test of this mission proved a problem, or met one that was proved before."""
+        if mission := next((m for m in self.missions if m["id"] == t.get("mission")), None):
+            mission.update(status="problem", result=observed)
+            self.tell_mission(mission)
 
     def _tell(self, entry: dict) -> None:
         self.live.publish("suspect", **{k: v for k, v in entry.items() if k not in ("ident", "kind", "same", "lang")})

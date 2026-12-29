@@ -8,20 +8,21 @@ from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from siteveriq.agent import brain
-from siteveriq.agent.journey import holds
+from siteveriq.agent.journey import Journeys, holds
 from siteveriq.agent.model import ModelError, Reply, fit
+from siteveriq.agent.runner import Account
 from tests.test_agent_run import Scripted, scan  # noqa: F401
 
 LAMP = 40
 
 
-def lamp_shop(log: list, wrong_total: bool = False) -> FastAPI:
+def lamp_shop(log: list, wrong_total: bool = False, people: bool = False) -> FastAPI:
     app = FastAPI()
     bags: dict[str, int] = {}
 
     def html(body: str) -> HTMLResponse:
         return HTMLResponse('<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width"><title>Lamps</title></head><body><header><nav>'
-                            f'<a href="/">Lamps</a> <a href="/bag">Bag</a> <a href="/about">About</a></nav></header><main>{body}</main></body></html>')
+                            f'<a href="/">Lamps</a> <a href="/bag">Bag</a> <a href="/about">About</a>' + (' <a href="/login">Sign in</a>' if people else "") + f'</nav></header><main>{body}</main></body></html>')
 
     @app.middleware("http")
     async def note(request: Request, call_next):
@@ -60,6 +61,20 @@ def lamp_shop(log: list, wrong_total: bool = False) -> FastAPI:
         total = n * LAMP + (7 if wrong_total and n >= 3 else 0)
         return html(f"<h1>Your bag</h1><table><tr><th>Item</th><th>Price</th><th>Quantity</th><th>Total</th></tr><tr><td>Desk lamp</td><td>€{LAMP}</td><td>{n}</td><td>€{total}</td></tr></table>")
 
+    @app.get("/login")
+    def login():
+        return html("<h1>Sign in</h1><form method=post action='/login'><label>User name <input name=user></label><label>Password <input type=password name=pw></label><button>Sign in</button></form>")
+
+    @app.post("/login")
+    def enter(user: str = Form(""), pw: str = Form("")):
+        r = RedirectResponse("/account", 303)
+        r.set_cookie("user", user)
+        return r
+
+    @app.get("/account")
+    def account(request: Request):
+        return html(f"<h1>Hello {request.cookies.get('user', 'stranger')}</h1><p>Your account</p>")
+
     @app.post("/wipe")
     def wipe():
         return {}
@@ -92,7 +107,7 @@ def buyer(controls: dict, text: str) -> dict:
             return {"seen": "the lamp has a quantity", "action": "type", "control": controls["Quantity"], "value": "3", "expect": "the field shows 3"}
         return {"seen": "ready to buy", "action": "click", "control": controls["Put it in the bag"], "expect": "the bag opens", "check": "words_appear", "words": "Your bag"}
     if "Item" in page and "Desk lamp" in page:
-        return {"seen": "the lamps are in the bag", "action": "done", "words": "Desk lamp"}
+        return {"seen": "the lamps are in the bag", "action": "done", "words": "Your bag"}
     return {"seen": "a lamp for sale", "action": "click", "control": controls["Desk lamp"], "expect": "the lamp's page", "check": "new_page"}
 
 
@@ -105,7 +120,7 @@ def test_the_model_buys_step_by_step_and_a_wrong_total_on_the_way_is_proved(scan
     assert run["status"] == "completed", run["error"]
     use, goal = run["usage"], run["agent"]["missions"][0]["goal"]
     assert (use["goals_tried"], use["goals_reached"]) == (1, 1)
-    assert goal["reached"] and goal["steps"] == 3 and goal["result"] == "Desk lamp"
+    assert goal["reached"] and goal["steps"] == 3 and goal["result"] == "Your bag"
     assert [s["action"]["label"] for s in db.steps(run["id"]) if s["action"]["type"] == "goal"] == \
         ['click "Desk lamp"', 'type "3" into "Quantity"', 'click "Put it in the bag"']
     assert "As expected." in model.steps[1] and len(model.steps) == use["goal_questions"] == 4
@@ -143,6 +158,13 @@ def test_done_without_proof_and_no_answer_end_the_goal_openly(scan):  # noqa: F8
     assert mission["status"] == "blocked" and "does not show it" in mission["result"]
     assert "not accepted" in model.steps[1] and run["usage"]["goal_steps"] == 0
 
+    # Words that every page had from the start prove nothing either.
+    def idle(controls, text):
+        return {"seen": "it is open", "action": "done", "words": "Desk lamp"} if "Steps so far:\n1." in text else {"seen": "menu", "action": "click", "control": controls["Bag"]}
+    model = Reader(idle)
+    run, *_ = scan(model, app=lamp_shop([]), steps=60)
+    assert not run["agent"]["missions"][0]["goal"]["reached"] and any("prove nothing" in s or "not on the page" in s for s in model.steps)
+
     def silent(controls, text):
         raise ModelError("bad_answer")
     run, *_ = scan(Reader(silent), app=lamp_shop([]), steps=60)
@@ -158,6 +180,26 @@ def test_a_live_site_is_only_read_on_the_way_to_a_goal(scan):  # noqa: F811
     run, *_ = scan(Reader(buyer), app=lamp_shop(log), steps=60, lab=False)
     assert not [x for x in log if x[0] not in ("GET", "HEAD")]
     assert not run["agent"]["missions"][0]["goal"]["reached"]
+
+
+@pytest.mark.browser
+def test_a_goal_goes_on_beside_the_next_visitor(scan, monkeypatch):  # noqa: F811
+    """A slow model needs longer for a goal than one visitor's share of the time."""
+    seen: list[tuple] = []
+    visiting, pursue = Journeys.visiting, Journeys.pursue
+
+    def noted(self, role):
+        seen.append((role, self.role))
+        return visiting(self, role)
+
+    def late(self):  # the visitor's time is over in the middle of the goal
+        return False if self.journey and len(self.journey.moves) == 1 and not self.role else pursue(self)
+    monkeypatch.setattr(Journeys, "visiting", noted)
+    monkeypatch.setattr(Journeys, "pursue", late)
+    run, _, _, _, ctx = scan(Reader(buyer), app=lamp_shop([], people=True), steps=120, accounts=[Account("Ann", "ann", "lamp-and-door")])
+    mission = run["agent"]["missions"][0]
+    assert mission["goal"]["reached"] and mission["goal"]["by"] == "" and ("", "Ann") in seen
+    assert ctx.role == "Ann" and set(ctx.visited) == {"", "Ann"}
 
 
 def page(text="", url="http://a/", n=None, head="H") -> dict:

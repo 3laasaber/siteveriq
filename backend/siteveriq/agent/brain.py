@@ -190,6 +190,6 @@ def step(goal: str, why: str, site: dict, history: list[str], obs: dict, role: s
         f"Site: {site.get('type')} - {site.get('purpose')}", f"You are {'signed in as ' + role if role else 'a visitor who is not signed in'}.",
         f"Goal: {goal}" + (f" ({why})" if why else ""),
         "Steps so far:\n" + lines_of([f"{i}. {h}" for i, h in enumerate(history, 1)][-9:]),
-        "<page>", "New since the last step: " + " / ".join(x[:90] for x in news) if news else "", describe(obs, elements=False, text=700),
+        "<page>", "New since the last step: " + " / ".join(x[:90] for x in news) if news else "", describe(obs, elements=False, text=450),
         "Controls:\n" + lines_of([control(i, e) for i, e in shown_controls(obs, STEP_CONTROLS)]), "</page>",
-        "Do not repeat a step that did not work: try another way. One step now."] if x])
+        "Do not repeat a step that did not work: try another way. If something is empty or missing, first do what fills it (open an entry, add it). One step now."] if x])
