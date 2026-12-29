@@ -37,12 +37,39 @@ jobs:
       - name: Unit tests
         run: .venv/bin/python -m pytest -q -m "not browser" --junitxml=test-results/unit.xml
       - name: Browser end-to-end tests (real Chromium, synthetic fixture)
-        run: .venv/bin/python -m pytest -q -m browser --junitxml=test-results/browser.xml
+        run: .venv/bin/python -m pytest -q -m browser --ignore-glob='tests/test_agent_*' --junitxml=test-results/browser.xml
       # Per-test results (names, outcomes, durations) as evidence for docs/release-gates.md.
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: backend-junit
+          path: backend/test-results/
+          retention-days: 30
+
+  agent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -e ".[dev]"
+          .venv/bin/python -m playwright install --with-deps chromium
+      # The scans of the autonomous agent, which take as long as all other browser tests together.
+      - name: Agent end-to-end tests (real Chromium, synthetic fixtures)
+        run: .venv/bin/python -m pytest -q -m browser tests/test_agent_*.py --junitxml=test-results/agent.xml
+      # Per-test results (names, outcomes, durations) as evidence for docs/release-gates.md.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agent-junit
           path: backend/test-results/
           retention-days: 30
 

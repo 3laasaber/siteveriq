@@ -242,13 +242,22 @@ def good_values(obs: dict, group: int, target_value: str = "", arabic: bool = Fa
                 out.append((f, str(v + 1 if hi is None or v + 1 <= hi else v - 1)))
             else:
                 text = str(synthetic(f, arabic))[:60]
-                out.append((f, text if fold(text) != fold(f["value"]) else text + " 2"))
+                out.append((f, text if fold(text) != fold(f["value"]) else _another(f, text)))
         else:
             out.append((f, str(synthetic(f, arabic))))
     text = [i for i, (f, _) in enumerate(out) if f["role"] == "field" and f["type"] in ("text", "", "textarea") and not CARD.search(words(f))]
     if target_value and len(text) == 1:
         out[text[0]] = (out[text[0]][0], target_value)
     return out
+
+
+def _another(f: dict, text: str) -> str:
+    """A second valid value of the same kind, when the field already holds the first."""
+    if f["type"] == "date" and (m := re.fullmatch(r"(\d{4}-\d\d-)(\d\d)", text)):
+        return m[1] + ("16" if m[2] != "16" else "17")
+    if (f["type"] == "tel" or re.search(r"phone|mobile|الهاتف|الجوال", words(f), re.I)) and text[-1:].isdigit():
+        return text[:-1] + str((int(text[-1]) + 1) % 10)
+    return text + " 2"
 
 
 def synthetic(f: dict, arabic: bool) -> str:

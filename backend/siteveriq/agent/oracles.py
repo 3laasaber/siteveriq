@@ -272,14 +272,18 @@ def check_language(before: dict, after: dict) -> list[dict]:
 
 FINISHED = re.compile(r"^(?:(?:status|state|الحاله)\s*:?\s*)?(completed|delivered|finished|مكتمل|مكتمله|تم التسليم|تمت الزياره|منتهي|منتهيه)$")
 CANCELLED = re.compile(r"\b(cancell?ed|called off)\b|ملغي|ملغاه|ملغى|تم (?:ال)?(?:الغاء|الإلغاء)")
-CANCEL = re.compile(r"^(cancel|call off)\b.{2,}|^(إلغاء|الغاء) .{2,}", re.I)
+CANCEL = re.compile(r"^(?:yes,? )?(?:cancel|call off)\b.{2,}|^(?:نعم[،,]? )?(?:الغاء|الغ) .{2,}")  # of folded text; "Cancel" alone closes a dialog
 
 
-def check_finished(control: str, before: dict, after: dict) -> list[dict]:
+def finished(obs: dict) -> str | None:
+    return next((x for x in map(fold, obs.get("lines", [])) if FINISHED.match(x)), None)
+
+
+def check_finished(controls: list[str], before: dict, after: dict) -> list[dict]:
     """Something already completed cannot be cancelled any more."""
-    was = next((x for x in map(fold, before.get("lines", [])) if FINISHED.match(x)), None)
+    was, control = finished(before), next((c for c in controls if CANCEL.match(fold(c))), "")
     old = {fold(x) for x in before.get("lines", [])}
-    if not was or not CANCEL.match(control) or any(FINISHED.match(fold(x)) for x in after.get("lines", [])):
+    if not was or not control or finished(after):
         return []
     said = next((x for x in after.get("lines", []) if CANCELLED.search(fold(x)) and fold(x) not in old), None)
     return [suspect("agent_finished_changed", "medium", {"control": control, "before": was, "after": said[:80]}, f"What is '{was}' stays '{was}'.",

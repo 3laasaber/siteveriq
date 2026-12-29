@@ -1,6 +1,7 @@
 """Faults that only show in the outcome of an action, on a site where people book rooms: each is found when it is there,
 and the same site without them gives no finding. No model adds anything here."""
 
+import re
 from datetime import date, timedelta
 from urllib.parse import quote
 
@@ -9,7 +10,7 @@ from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from siteveriq.agent import oracles as o
-from siteveriq.agent.actions import wrong_input
+from siteveriq.agent.actions import _another, wrong_input
 from siteveriq.agent.runner import asks_for_a_page
 
 from .test_agent_oracles import kinds, page
@@ -23,7 +24,7 @@ ROOMS = [("Garden room", "Small"), ("River room", "Large"), ("Attic room", "Smal
 def rooms_site(bad: bool) -> FastAPI:
     app = FastAPI()
     bookings: dict[int, dict] = {}
-    profile = {f"n{i}": f"Value {i}" for i in range(1, 7)}
+    profile = {f"n{i}": f"Value {i}" for i in range(1, 6)} | {"n6": "+15550100"}
 
     def html(body: str, status: int = 200) -> HTMLResponse:
         menu = '<a href="/">Rooms</a> <a href="/times">Times</a> <a href="/profile">Profile</a> <a href="/bookings/900">My last stay</a>'
@@ -63,6 +64,8 @@ def rooms_site(bad: bool) -> FastAPI:
     def booked(slot: str = Form(), name: str = Form(""), birth: str = Form("")):
         if not name or (not bad and birth > str(date.today())):
             return html("<h1>Book</h1><p role=alert>" + ("يرجى كتابة الاسم وتاريخ ميلاد صحيح" if bad else "Please write your name and a valid date of birth") + "</p>")
+        if any(b["slot"] == slot and b["state"] == "Confirmed" for b in bookings.values()):  # the same person cannot do it twice
+            return html("<h1>Book</h1><p role=alert>You already have a booking at this time</p>")
         n = len(bookings) + 1
         bookings[n] = {"slot": slot, "state": "Confirmed"}
         return RedirectResponse(f"/bookings/{n}", 303)
@@ -72,7 +75,7 @@ def rooms_site(bad: bool) -> FastAPI:
         b = {"slot": f"{START - timedelta(days=21)} 09:00", "state": "Completed"} if n == 900 and n not in bookings else bookings.get(n)
         if not b:
             return html("<h1>Not found</h1>", 404)
-        cancel = '<button>Cancel booking</button>' if b["state"] == "Confirmed" or (bad and b["state"] == "Completed") else ""
+        cancel = '<details><summary>Cancel booking</summary><p>Do you want to cancel it?</p><button>Yes, cancel it</button></details>' if b["state"] == "Confirmed" or (bad and b["state"] == "Completed") else ""
         move = f'<a href="/bookings/{n}/change">Change the time</a>' if b["state"] == "Confirmed" else ""
         return html(f'<h1>Booking {n}</h1><p>{b["state"]}</p><p>{written(date.fromisoformat(b["slot"][:10]))}</p>{move}<form method=post action="/bookings/{n}/cancel">{cancel}</form>')
 
@@ -85,6 +88,8 @@ def rooms_site(bad: bool) -> FastAPI:
 
     @app.post("/bookings/{n}/change")
     def changed(n: int, slot: str = Form()):
+        if any(b["slot"] == slot and b["state"] == "Confirmed" for b in bookings.values()):
+            return html("<h1>Change</h1><p role=alert>You already have a booking at this time</p>")
         new = len(bookings) + 1
         bookings[new] = {"slot": slot, "state": "Confirmed"}
         if not bad:
@@ -100,12 +105,14 @@ def rooms_site(bad: bool) -> FastAPI:
 
     @app.get("/profile")
     def show():
-        fields = "".join(f'<label>Detail {k[1:]} <input name={k} value="{v}"></label>' for k, v in profile.items())
+        fields = "".join(f'<label>{"Phone" if k == "n6" else f"Detail {k[1:]}"} <input name={k} value="{v}"></label>' for k, v in profile.items())
         return html(f'<h1>Profile</h1><form method=post action="/profile">{fields}<button>Save</button></form>')
 
     @app.post("/profile")
     async def save(request: Request):
         sent = await request.form()
+        if not re.fullmatch(r"\+?\d{6,15}", str(sent["n6"])):
+            return html("<h1>Profile</h1><p role=alert>Please write a valid phone number</p>", 422)
         profile.update({k: v for k, v in sent.items() if k in profile and not (bad and k == "n6")})  # the last field is forgotten
         return RedirectResponse("/profile", 303)
 
@@ -155,3 +162,17 @@ def test_a_birth_date_to_come_is_wrong_data():
     f = {"name": "Date of birth", "field_name": "birth", "type": "date", "role": "field", "required": False, "autocomplete": ""}
     why, value = wrong_input(f)
     assert value > str(date.today()) and "come" in why
+
+
+def test_a_field_that_holds_the_first_value_gets_another_valid_one():
+    f = {"name": "Phone", "field_name": "p", "type": "tel", "placeholder": ""}
+    assert _another(f, "+15550100") == "+15550101"
+    assert _another({**f, "name": "Starts", "type": "date"}, "2027-01-15") == "2027-01-16"
+    assert _another({**f, "name": "City", "type": "text"}, "Cairo") == "Cairo 2"
+
+
+def test_only_what_ends_an_entry_counts_as_cancelling():
+    done, gone = page(text="Booking 9\nCompleted"), page(text="Booking 9\nCancelled")
+    assert kinds(o.check_finished(["Yes, cancel it", "Cancel booking"], done, gone)) == ["agent_finished_changed"]
+    assert o.check_finished(["Cancel"], done, gone) == [] and o.check_finished(["Cancel booking"], page(text="Confirmed"), gone) == []
+    assert kinds(o.check_finished(["نعم، ألغِ الموعد"], page(text="مكتمل"), page(text="ملغى"))) == ["agent_finished_changed"]

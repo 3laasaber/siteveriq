@@ -132,7 +132,8 @@ model inside this setup.
 | "AI Security Intelligence" | Five fixed rules, no AI |
 | "Auto Defense" | Applies a protection only after approval and only through Cloudflare. Tested against a stand-in, never on a real account |
 | Email | Kept in a local inbox. Real sending was never tested |
-| Known-vulnerability lookup | Partly broken (see bugs) and never checked against the real service |
+| Known-vulnerability lookup | Repaired in pull request 24, and never checked against the real service |
+| Request limits | Counted in the memory of one process. With several API processes each has its own count, so the real limit is multiplied; one shared count (for example in Redis) is needed before running more than one |
 | Demo shop and landing page demo | Synthetic, with faults put there on purpose |
 | Public hosting, mobile app, Slack and webhooks | Do not exist |
 

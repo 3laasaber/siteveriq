@@ -49,6 +49,7 @@ class Place:
     clicks: tuple = ()
     came: str = "opening the address"
     missing: bool = False  # an entry that does not exist: answering 404 is right
+    done: bool = False  # a control of something already completed
 
     def key(self) -> str:
         return self.url + "".join(">" + c["name"] for c in self.clicks)
@@ -64,7 +65,7 @@ class Outcome:
 
 
 ADMIN = re.compile(r"/(admin\w*|manage(ment)?|staff|internal|back-?office|superuser)(/|$)", re.I)
-ONE_CAUSE = {"agent_garbled", "agent_percent_wrong", "agent_direction", "agent_count_stale"}  # proved once, they are not proved again on every page
+ONE_CAUSE = {"agent_garbled", "agent_percent_wrong", "agent_direction", "agent_count_stale", "agent_weekday", "agent_closed_day"}  # proved once, they are not proved again on every page
 # These send something away; their fields are expected to start again.
 PER_LANGUAGE = {"agent_untranslated", "agent_direction", "agent_garbled", "agent_weekday", "agent_judged"}  # a fault of one language, not of the page
 ODD = "+966 (5*"  # characters that people paste into a search box and that some servers take for commands
@@ -102,6 +103,8 @@ class AgentRun(RunContext):
         self.linked: dict[str, set[str]] = {}
         self.closed: set[int] = set()  # weekdays on which the site says it is closed
         self.page_lang: dict[str, str] = {}
+        self.taken: set[str] = set()  # addresses with data on which something was sent
+        self.started_at = ""  # address of the page the last test began on
         self.odd_searches: set[str] = set()
         self.listed: dict[tuple, set[str]] = {}  # (role, page) -> the addresses that page links to
         self.home: dict[str, str] = {}
@@ -405,7 +408,7 @@ class AgentRun(RunContext):
         seen[path] = mine
 
     def queue(self, place: Place) -> None:
-        t = self.template(place.url) + "".join(">" + fold(re.sub(r"\d+", "#", c["name"])) for c in place.clicks)
+        t = self.template(place.url) + "".join(">" + fold(re.sub(r"\d+", "#", c["name"])) for c in place.clicks) + ("|done" if place.done else "")
         if place.key() in self.queued or len(place.clicks) > 3:
             return
         if self.per_template.get(t, 0) >= MAX_PER_TEMPLATE:
@@ -488,8 +491,11 @@ class AgentRun(RunContext):
         opts = options(obs, self.target, self.lab)
         if buy := next((o["el"] for o in opts if o["type"] == "form" and ADDS.search(o["el"]["name"])), None):
             self.buys.setdefault(self.template(place.url), buy)
+        if oracles.finished(obs):  # what may be done to an entry depends on its state
+            opts = [{**o, "label": o["label"] + " on something already completed", "done": True} if o["type"] == "click" and any(
+                oracles.CANCEL.match(fold(x)) for x in (o["el"]["name"], *[c["name"] for c in place.clicks])) else o for o in opts]
         # A filled cart offers other tests than the empty one had.
-        name = lambda o: fold(re.sub(r"\d+", "#", f"{o['type']}|{o['el']['name'] if o['type'] in ('form', 'click') else o['label']}"))  # noqa: E731
+        name = lambda o: fold(re.sub(r"\d+", "#", f"{o['type']}|{o.get('done', '')}|{o['el']['name'] if o['type'] in ('form', 'click') else o['label']}"))  # noqa: E731
         before = self.offered.get(f"{self.role}|{key}")
         self.offered[f"{self.role}|{key}"] = (before or set()) | {name(o) for o in opts}
         known = self.reviewed.get(key)
@@ -502,7 +508,7 @@ class AgentRun(RunContext):
         # Everything the page offers is queued at once. The model's choices jump that queue when they arrive.
         base = {"tile": 43, "search": 40, "filter": 40, "pages": 42, "sort": 44, "column": 46, "range": 46, "form": 41, "bad": 50, "click": 55}
         for o in opts:
-            ends = 30 if oracles.CANCEL.match(o["el"]["name"]) else 0  # what ends an entry comes after everything else that can be tried on it
+            ends = 30 if oracles.CANCEL.match(fold(o["el"]["name"])) else 0  # what ends an entry comes after everything else that can be tried on it
             self.add_test(o, place, base[o["type"]] + ends - self.head_start.get(o["type"], 0) + (15 if o["el"]["nav"] else 0) + self.seen_by_others(o, place), by="coverage")
         if self.lab:
             for o in [o for o in opts if o["type"] == "search" or (o["type"] == "form" and any(
@@ -571,7 +577,7 @@ class AgentRun(RunContext):
     def add_test(self, o: dict, place: Place, rank: int, value: str = "", expect: str = "", mission: int = 0, by: str = "coverage") -> None:
         sig = f"{self.role}|{self.template(place.url)}|{'>'.join(c['name'] for c in place.clicks)}|{o['type']}|{fold(re.sub(r'[0-9]+', '#', o['label']))}"
         shared = o["el"]["nav"] or o["type"] == "click" and o["el"]["group"] is None and len(o["el"]["name"]) < 25
-        if shared and o["type"] == "click":  # the same menu button on every page is one test
+        if shared and o["type"] == "click" and not o.get("done"):  # the same menu button on every page is one test
             sig = f"{o['type']}|{o['el']['name']}|{o['el']['nav']}"
         m = self.missions[mission - 1]["id"] if 0 < mission <= len(self.missions) else None
         if by == "ai":  # it may be waiting, or already done with other data: then the model's own data is a new test
@@ -688,6 +694,9 @@ class AgentRun(RunContext):
         if same_origin(a["url"], self.target) and (a["signals"].get("main_status") or 200) < 400:
             self.follow(a)  # a filled cart links to the checkout, an empty one does not
         opened = t["type"] == "click" and t["el"]["role"] != "menuitem" and any(e["role"] == "menuitem" for e in a["elements"]) and not any(e["role"] == "menuitem" for e in out.before["elements"])
+        if t["type"] == "click" and not opened and a["url"] == out.before["url"]:  # a part of the page that was folded away: its buttons were on no page so far
+            controls = lambda o: {(e["role"], fold(e["name"])) for e in o["elements"] if e["role"] in ("button", "field", "select") and e["name"]}  # noqa: E731
+            opened = bool(controls(a) - controls(out.before)) and controls(a) >= controls(out.before)
         if (self.page_key(a) == self.page_key(out.before) and not opened) or (a["signals"].get("main_status") or 200) >= 400:
             return
         moved = a["url"] != out.before["url"]
@@ -697,11 +706,12 @@ class AgentRun(RunContext):
                 self.plan_page(a, place, self.page_key(a), self.meter.steps)
             self.queue(place)
         elif not moved and t["type"] == "click":
-            self.queue(Place(t["place"].url, (*t["place"].clicks, _slim(t["el"])), came=f"\"{t['el']['name'][:60]}\""))
+            self.queue(Place(t["place"].url, (*t["place"].clicks, _slim(t["el"])), came=f"\"{t['el']['name'][:60]}\"", done=bool(t.get("done"))))
 
     def perform(self, t: dict) -> Outcome | None:
         """Run a test from a fresh load of its page. The same code runs again to prove a problem."""
         kind = t["type"]
+        t["place"] = self.not_taken(t["place"])
         before, act = self.go(t["place"])
         if kind == "visit":
             return Outcome(before, before, act)
@@ -710,6 +720,8 @@ class AgentRun(RunContext):
             return None
         self.remember(before)
         out = getattr(self, "_" + kind)(t, el, before)
+        if out and any(r["method"] not in ("GET", "HEAD", "OPTIONS") and (r["status"] or 500) < 400 for r in out.act.get("requests", [])):
+            self.taken.add(normalize_url(t["place"].url))
         if out and not out.suspects:
             out.suspects = oracles.check_told(out.before, out.after, out.act)
         if out and any(r["method"] not in ("GET", "HEAD", "OPTIONS") and (r["status"] or 500) < 400 for r in out.act.get("requests", [])) \
@@ -717,14 +729,25 @@ class AgentRun(RunContext):
             self.changes[self.role].append({**t, "before": {"elements": before["elements"]}})
         return out
 
+    def not_taken(self, place: Place) -> Place:
+        """An address for one time or seat can be used once. The next test takes another one from the same list."""
+        if (url := normalize_url(place.url)) not in self.taken or not once(url):
+            return place
+        path = urlsplit(url).path
+        for (role, _), links in self.listed.items():
+            for other in sorted(links) if role == self.role and url in links else []:
+                if urlsplit(other).path == path and once(other) and other not in self.taken:
+                    return Place(other, place.clicks, place.came, done=place.done)
+        return place
+
     def _click(self, t: dict, el: dict, before: dict) -> Outcome:
         act = self.do("check", el, "false" if el["checked"] else "true") if el["role"] == "checkbox" else self.do("click", el)
         after = self.look()
         found = oracles.check_dead(el, before, after, act) or oracles.check_menu(el, before, after, act) or self.old_left(t, el, after)
-        if not found and (done := oracles.check_finished(el["name"], before, after)):
+        if not found and (done := oracles.check_finished([el["name"], *[c["name"] for c in t["place"].clicks]], before, after)):
             later, _ = self.go(t["place"])  # it can be done only once, so reading it again is the proof
-            if any(oracles.CANCELLED.search(fold(x)) for x in later.get("lines", [])) and not any(oracles.FINISHED.match(fold(x)) for x in later.get("lines", [])):
-                done[0]["evidence"]["read_again"] = True
+            if any(oracles.CANCELLED.search(fold(x)) for x in later.get("lines", [])) and not oracles.finished(later):
+                done[0]["again"] = Place(t["place"].url), lambda o: not oracles.finished(o)
                 return Outcome(before, later, act, done)
         if not found and after["url"] == before["url"] and oracles.order_of(after) != oracles.order_of(before) and oracles.check_undone(el["name"], before, after, before):
             later, _ = self.go(Place(t["place"].url))
@@ -1084,7 +1107,7 @@ class AgentRun(RunContext):
     def still_offered(self, t: dict, after: dict) -> list[dict]:
         """A time or a seat that was just taken must not be offered to the next person."""
         link = normalize_url(t["place"].url)
-        if t["place"].clicks or urlsplit(after["url"]).path == urlsplit(link).path or not (oracles.SLOT.search(link) or TAKEN_ONCE.search(urlsplit(link).query)):
+        if t["place"].clicks or urlsplit(after["url"]).path == urlsplit(link).path or not once(link):
             return []
         for (role, page), links in list(self.listed.items()):
             if role != self.role or link not in links or urlsplit(page).path == urlsplit(link).path:
@@ -1092,8 +1115,9 @@ class AgentRun(RunContext):
             obs, _ = self.go(Place(page))
             e = next((e for e in obs["elements"] if e["role"] == "link" and not e.get("disabled") and normalize_url(e.get("href") or "") == link), None)
             if e and not oracles.ROOM.search(obs["text"]):
-                return [suspect("agent_still_offered", "high", {"offer": e["name"][:60], "path": checks.path_of(page)},
-                                f"'{e['name'][:60]}' is no longer offered after it was taken.", f"{checks.path_of(page)} still offers it.", e["name"][:60])]
+                s = suspect("agent_still_offered", "high", {"offer": e["name"][:60], "path": checks.path_of(page)},
+                            f"'{e['name'][:60]}' is no longer offered after it was taken.", f"{checks.path_of(page)} still offers it.", e["name"][:60])
+                return [{**s, "again": (Place(page), lambda o: any(e["role"] == "link" and not e.get("disabled") and normalize_url(e.get("href") or "") == link for e in o["elements"]))}]
             return []
         return []
 
@@ -1103,11 +1127,11 @@ class AgentRun(RunContext):
         if not was or not now or was[1] != now[1] or was[2] == now[2] or not (MOVES.search(was[3] or "") or MOVES.search(el["name"])) or (after["signals"].get("main_status") or 200) >= 400:
             return []
         path = was[1] + was[2]
-        old, _ = self.go(Place(self.target.origin + path))
-        if (old["signals"].get("main_status") or 200) >= 400 or urlsplit(old["url"]).path != path or GONE.search(fold(old["text"])):
+        stays = lambda o: (o["signals"].get("main_status") or 200) < 400 and urlsplit(o["url"]).path == path and not GONE.search(fold(o["text"]))  # noqa: E731
+        if not stays(self.go(Place(self.target.origin + path))[0]):
             return []
-        return [suspect("agent_old_left", "high", {"old": path, "new": now[1] + now[2]}, f"After the change, {path} is replaced or marked as moved.",
-                        f"{now[1] + now[2]} was made and {path} is still there as before.")]
+        return [{"again": (Place(self.target.origin + path), stays), **suspect("agent_old_left", "high", {"old": path, "new": now[1] + now[2]}, f"After the change, {path} is replaced or marked as moved.",
+                        f"{now[1] + now[2]} was made and {path} is still there as before.")}]
 
     def _markup(self, t: dict, el: dict, before: dict) -> Outcome | None:
         """Does typed text become part of the page's code? Local copies only (see plan_page)."""
@@ -1152,15 +1176,15 @@ class AgentRun(RunContext):
         """Repeat the test in a new session. Only what happens again, and survives a second look, becomes a finding."""
         where = self.template(t["place"].url)
         p = s["params"]
-        if s["kind"] in ("agent_no_keyboard", "agent_badge_wrong", "agent_undone", "agent_false_success"):  # one component used on many pages
-            ident = checks.fingerprint(s["kind"], fold(re.sub(r"\S*[@\d]\S*", "#", str(p.get("control") or p.get("label") or p.get("message")))).split()[:2])
+        if s["kind"] in ("agent_no_keyboard", "agent_badge_wrong", "agent_undone", "agent_false_success", "agent_untranslated"):  # one component used on many pages
+            ident = checks.fingerprint(s["kind"], fold(re.sub(r"\S*[@\d]\S*", "#", str(p.get("control") or p.get("label") or p.get("message") or p.get("text")))).split()[:2])
         elif s["kind"] == "agent_not_saved" and t.get("el"):
             ident = checks.fingerprint(s["kind"], fold(t["el"]["name"]), fold(p["field"]))
         else:
             ident = checks.fingerprint(s["kind"], where, fold(str(p.get("rule") or p.get("field") or p.get("control") or p.get("filter") or p.get("order") or p.get("label")
                                                                    or (p.get("title") if s["kind"] == "agent_judged" else ""))))
         lang = self.page_lang.get(self.role, "")
-        same = f"{s['kind']}|{where}|{t['el']['selector'] if t.get('el') else ''}"
+        same = f"{s['kind']}|{self.template(self.started_at) if self.started_at else where}|{t['el']['selector'] if t.get('el') else ''}"
         if any(x["same"] == same and x["lang"] != lang and x["status"] == "confirmed" for x in self.suspects) and s["kind"] not in PER_LANGUAGE:
             return True  # the same fault on the same page in its other language
         if any(x["ident"] == ident for x in self.suspects):
@@ -1173,7 +1197,7 @@ class AgentRun(RunContext):
         self.suspects.append(entry)
         self.usage["suspects"] += 1
         self._tell(entry)
-        again = self.look() if s["evidence"].pop("read_again", False) else self.repeat(s, t)
+        again = self.read_again(*s.pop("again")) if s.get("again") else self.repeat(s, t)
         if again is None:
             entry.update(status="suspected", reason="It did not happen again in a new session.")
         elif s["kind"] == "agent_judged" and not self.agent.opinions:
@@ -1226,6 +1250,27 @@ class AgentRun(RunContext):
 
     def _tell(self, entry: dict) -> None:
         self.live.publish("suspect", **{k: v for k, v in entry.items() if k not in ("ident", "kind", "same", "lang")})
+
+    def read_again(self, place: Place, holds) -> dict | None:
+        """What was done can be done only once (the time is taken now), so its result is read in a new session instead: as
+        somebody else would see it, then signed in."""
+        account, self.quiet = next((a for a in self.accounts if a.role == self.role), None), True
+        try:
+            for name in (CHECK, self.role):
+                self.call({"cmd": "new_session" if name == CHECK else "use_session", "name": name})
+                if name == CHECK and account and self.sign_in(account) is None:
+                    continue
+                if name == CHECK and (lang := self.switch.get(self.role)):
+                    self.do("goto", value=lang, label=lang)
+                obs, _ = self.go(place)
+                if holds(obs):
+                    return obs
+                if name == CHECK and urlsplit(obs["url"]).path == urlsplit(place.url).path and (obs["signals"].get("main_status") or 200) < 400:
+                    return None  # it was shown, and is right
+            return None
+        finally:
+            self.quiet = False
+            self.call({"cmd": "use_session", "name": self.role})
 
     def repeat(self, s: dict, t: dict) -> dict | None:
         """The observation that shows the problem again, or None. Second try: after the changes made so far (a filled cart)."""
@@ -1323,6 +1368,7 @@ class AgentRun(RunContext):
 
     def remember(self, obs: dict) -> None:
         self.page_lang[self.role] = obs.get("lang") or ""
+        self.started_at = obs["url"]
         self.closed |= oracles.closed_days(obs)
         if self.quiet:
             return
@@ -1578,6 +1624,11 @@ def _grouped(found: list[dict]) -> list[dict]:
             first[k] = {**f, "evidence": dict(f["evidence"]), "fingerprint": checks.fingerprint(*k)}
             out.append(first[k])
     return out
+
+
+def once(url: str) -> bool:
+    """The address names one time, seat or room."""
+    return bool(oracles.SLOT.search(url) or TAKEN_ONCE.search(urlsplit(url).query))
 
 
 def asks_for_a_page(act: dict) -> bool:
