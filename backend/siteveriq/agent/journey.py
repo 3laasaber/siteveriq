@@ -11,6 +11,7 @@ so: no prepared step takes its place.
 
 from __future__ import annotations
 
+import re
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -24,6 +25,8 @@ from .oracles import fold
 SESSION = "goal"
 MAX_MOVES = 14  # steps for one goal
 MAX_MISSES = 3  # steps in a row that were refused, failed or changed nothing
+ABOUT_CODE = re.compile(r"\bcodes?\b|coupon|promo|discount|voucher|كود|كوبون|خصم|قسيمة", re.I)
+ABOUT_DELIVERY = re.compile(r"deliver|shipping|شحن|توصيل", re.I)
 FIELDS = ("field", "select", "checkbox", "radio", "switch")
 
 
@@ -168,25 +171,42 @@ class Journeys:
             self.call({"cmd": "use_session", "name": self.role})
 
     # ---------- decide ----------
-    def ask_for_step(self, j: Journey) -> None:
+    def ask_for_step(self, j: Journey, arrived: bool = False) -> None:
+        """What to do next. `arrived`: something new is on the page, so first a short question whether the goal is reached already."""
         j.answer = None
-        text = brain.step(j.mission["title"], j.mission.get("why") or "", self.site, j.history, j.obs, j.role, self.lab, j.news, self.told(j))
-        key = ["step", j.role, j.mission["title"], "\n".join(j.history), [brain.control(i, e) for i, e in brain.shown_controls(j.obs, brain.STEP_CONTROLS)]]
+        about = [j.role, j.mission["title"], "\n".join(j.history), [brain.control(i, e) for i, e in brain.shown_controls(j.obs, brain.STEP_CONTROLS)]]
+        if arrived:
+            def looked(ans: dict | None) -> None:
+                proof = self.proof(j, ans["words"], ans["shows"]) if ans and ans["decision"] == "done" else ""
+                if proof:
+                    j.answer = {"action": "done", "seen": ans["shows"], "words": proof}
+                else:  # not there yet, or it says so without any proof on the page
+                    self.ask_for_step(j)
+            return self.put_question(j, ["arrived", *about], brain.arrived(j.mission["title"], j.history, j.obs), brain.ARRIVED, looked, 120, "Answer in JSON.")
+        text = brain.step(j.mission["title"], self.site, j.history, j.obs, j.role, self.lab, j.news, self.told(j))
 
         def use(ans: dict | None) -> None:
+            j.answer = ans if ans is not None else {"action": "none"}
+        self.put_question(j, ["step", *about], text, brain.STEP, use, 190, brain.SYSTEM)
+
+    def put_question(self, j: Journey, key: list, text: str, schema: dict, then, max_tokens: int, system: str) -> None:
+        def use(ans: dict | None) -> None:
             if self.journey is j:
-                j.answer = ans if ans is not None else {"action": "none"}
                 if ans is not None:
-                    j.asked_with.append((key, ans, j.obs["text"]))
-        if known := self.recall("goal", *key, text=j.obs["text"]):
+                    j.asked_with.append((key, ans, page))
+                then(ans)
+        page = j.obs["text"]
+        if known := self.recall("goal", *key, text=page):
             use(known)
         else:
             self.usage["goal_questions"] += 1
-            self.later("step", text, brain.STEP, use, max_tokens=190)
+            self.later("step", text, schema, use, max_tokens=max_tokens, system=system)
 
     def told(self, j: Journey) -> list[str]:
-        """What a visitor who had read the site would know: the words of its own offers."""
-        return [w for w in dict.fromkeys([w for _, _, w in self.codes] + [w for _, w in self.promised]) if not oracles.quoted(w, j.obs)][:3]
+        """What a visitor who had read the site would know about this goal: the words of its own offers. Others would only lead astray."""
+        goal = j.mission["title"]
+        known = ([w for _, _, w in self.codes] if ABOUT_CODE.search(goal) else []) + ([w for _, w in self.promised] if ABOUT_DELIVERY.search(goal) else [])
+        return [w for w in dict.fromkeys(known) if not oracles.quoted(w, j.obs)][:3]
 
     # ---------- act and verify ----------
     def turn(self, j: Journey) -> None:
@@ -219,7 +239,7 @@ class Journeys:
             elif j.misses >= MAX_MISSES:
                 self.finish("blocked", "Three steps in a row led nowhere.")
             else:
-                self.ask_for_step(j)
+                self.ask_for_step(j, arrived=bool(j.news) and move.op not in ("type", "choose", "tick"))
         except WorkerError:
             self.finish("blocked", "The browser stopped answering.")
             raise
@@ -366,16 +386,25 @@ class Journeys:
         j.history.append(f"report \"{title[:60]}\": " + ("confirmed" if ok else "noted. Go on with the goal"))
 
     def claim_done(self, j: Journey, d: dict) -> None:
-        if j.moves and (on_page := shown(d["words"], j.obs)) and shown_new(d["words"], j.first, j.obs):
-            for key, ans, text in j.asked_with:
-                self.memory.keep("goal", ans, *key, text=text)
-            return self.finish("passed", d["words"], reached=True)
+        on_page = bool(j.moves) and shown(d["words"], j.obs)
+        if proof := self.proof(j, d["words"], d["seen"]):
+            return self.arrived(j, proof)
         j.unproven += 1
         if j.unproven >= 2:
             return self.finish("blocked", "The AI model said it was done, and the page does not show it.")
         j.history.append("done: not accepted. " + ("Nothing has been done yet." if not j.moves else "Those words were there from the start and prove nothing. Copy words that only the reached goal shows."
                                                    if on_page else "The words you gave as proof are not on the page."))
         self.ask_for_step(j)
+
+    def proof(self, j: Journey, words_: str, seen: str) -> str:
+        """Words of the answer that are on the page and were not there from the start."""
+        said = [words_, *re.split(r"\s+/\s+|(?<=[.!?])\s+", seen)]
+        return next((w for w in said if j.moves and shown(w, j.obs) and shown_new(w, j.first, j.obs)), "")
+
+    def arrived(self, j: Journey, proof: str) -> None:
+        for key, ans, text in j.asked_with:
+            self.memory.keep("goal", ans, *key, text=text)
+        self.finish("passed", proof, reached=True)
 
     def finish(self, status: str, result: str, reached: bool = False) -> None:
         j, self.journey = self.journey, None

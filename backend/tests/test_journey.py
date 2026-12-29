@@ -85,18 +85,21 @@ def lamp_shop(log: list, wrong_total: bool = False, people: bool = False) -> Fas
 class Reader(Scripted):
     """`policy(page, text)` gets the controls as {name: number} and the whole question, and answers with one step."""
 
-    def __init__(self, policy, goal="Buy three lamps"):
+    def __init__(self, policy, goal="Buy three lamps", arrived=lambda text: "not_done"):
         super().__init__()
-        self.policy, self.goal, self.steps = policy, goal, []
+        self.policy, self.goal, self.steps, self.arrived, self.looks = policy, goal, [], arrived, []
 
     def ask(self, system, text, schema, image=None, max_tokens=0):
         if schema is brain.UNDERSTAND:
             return Reply(fit({"type": "shop", "purpose": "sells lamps", "missions": [{"title": self.goal, "why": "sales"}]}, schema), 10, 5, 0.0, 0.01)
+        if schema is brain.ARRIVED:
+            self.looks.append(text)
+            return Reply(fit({"shows": "Your bag / 3 lamps", "decision": self.arrived(text), "words": "all is well"}, schema), 5, 3, 0.0, 0.01)
         if schema is not brain.STEP:
             return super().ask(system, text, schema, image, max_tokens)
         self.steps.append(text)
         controls = {m[2]: int(m[1]) for m in re.finditer(r'^\[(\d+)\] \w+ "([^"]*)"', text, re.M)}
-        answer = {"seen": "", "control": 0, "value": "", "expect": "", "check": "nothing_to_check", "words": "", **self.policy(controls, text)}
+        answer = {"seen": "", "missing": "", "control": 0, "value": "", "expect": "", "check": "nothing_to_check", "words": "", **self.policy(controls, text)}
         return Reply(fit(answer, schema), 10, 5, 0.0, 0.01)
 
 
@@ -124,12 +127,22 @@ def test_the_model_buys_step_by_step_and_a_wrong_total_on_the_way_is_proved(scan
     assert [s["action"]["label"] for s in db.steps(run["id"]) if s["action"]["type"] == "goal"] == \
         ['click "Desk lamp"', 'type "3" into "Quantity"', 'click "Put it in the bag"']
     assert 'Not sent yet: press "Put it in the bag".' in model.steps[2]  # what was typed counts only when it is sent
-    assert "As expected." in model.steps[1] and len(model.steps) == use["goal_questions"] == 4
+    assert "As expected." in model.steps[1] and len(model.steps) == 4 and len(model.looks) == 2 and use["goal_questions"] == 6  # not after typing
     sums = [f for f in findings if "€127" in str(f["evidence"])]
     assert bool(sums) == wrong
     if wrong:
         assert sums[0]["evidence"]["proof"] == "reproduced"
         assert any('type "3"' in s for s in sums[0]["evidence"]["steps"]), sums[0]["evidence"]["steps"]
+
+
+@pytest.mark.browser
+def test_a_goal_that_is_reached_ends_and_only_with_proof(scan):  # noqa: F811
+    """The short question says "done" from the first page on. It counts only where the page shows something of what it saw."""
+    model = Reader(buyer, arrived=lambda text: "done")
+    run, *_ = scan(model, app=lamp_shop([]), steps=80)
+    goal = run["agent"]["missions"][0]["goal"]
+    assert goal["reached"] and goal["steps"] == 3 and goal["result"] == "Your bag"
+    assert len(model.looks) == 2 and len(model.steps) == 3  # no question about a further step
 
 
 @pytest.mark.browser
@@ -204,6 +217,29 @@ def test_a_goal_goes_on_beside_the_next_visitor(scan, monkeypatch):  # noqa: F81
 
 
 @pytest.mark.browser
+def test_time_that_is_left_goes_to_goals_nobody_has_reached(scan, monkeypatch):  # noqa: F811
+    """Every visitor's share is over and everything else is tested, but the scan still has time."""
+    from dataclasses import replace
+
+    from siteveriq.agent.runner import AgentRun
+    explore = AgentRun.explore
+
+    def busy(self, account, share, again=False):  # no turn for a goal within the shares
+        on, self.agent = self.agent, replace(self.agent, goals=again)
+        try:
+            return explore(self, account, share, again)
+        finally:
+            self.agent = on
+    monkeypatch.setattr(AgentRun, "explore", busy)
+    people = [Account(n, n.lower(), "lamp-and-door") for n in ("Ann", "Bob")]
+
+    def from_account(controls, text):
+        return {"action": "click", "control": controls["Lamps"]} if "Your account" in text.partition("<page>")[2] else buyer(controls, text)
+    run, *_ = scan(Reader(from_account), app=lamp_shop([], people=True), steps=150, accounts=people)
+    assert run["agent"]["missions"][0]["goal"]["reached"], run["agent"]["missions"]
+
+
+@pytest.mark.browser
 def test_walking_in_circles_is_told_and_ends(scan):  # noqa: F811
     """The same step on the same page leads to the same place."""
     def circle(controls, text):
@@ -230,9 +266,11 @@ def test_what_the_site_offers_elsewhere_is_told_on_the_way(scan):  # noqa: F811
     @app.get("/")
     def home():
         return HTMLResponse('<!doctype html><title>Lamps</title><main><h1>Lamps</h1><p>Use code LIGHT15 for 15% off everything.</p><a href="/lamp">Desk lamp</a> <a href="/offer">Offer</a></main>')
-    model = Reader(buyer)
-    scan(model, app=app, steps=60)
+    model, other = Reader(buyer, "Pay with the discount code"), Reader(buyer)
+    for m in (model, other):
+        scan(m, app=app, steps=60)
     said = [s.partition("<page>")[0] for s in model.steps]
+    assert "Read elsewhere" not in "".join(other.steps)  # it has nothing to do with that goal
     assert "LIGHT15" not in said[0] and "Read elsewhere on this site: Use code LIGHT15 for 15% off everything." in said[1]  # the first page shows it itself
 
 

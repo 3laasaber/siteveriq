@@ -115,7 +115,8 @@ class Scripted:
                 id(brain.FORM): {"values": []}, id(brain.JUDGE): {"problems": []}, id(brain.JUDGE_ONE): {"problems": []},
                 id(brain.REVIEW): {"reason": "looked again", "decision": self.review},
                 id(brain.NEXT): {"reason": "", "order": []},
-                id(brain.STEP): {"seen": "nothing to do here", "action": "stuck", "control": 0, "value": "", "expect": "", "check": "nothing_to_check", "words": ""},
+                id(brain.ARRIVED): {"shows": "", "decision": "not_done", "words": ""},
+                id(brain.STEP): {"seen": "nothing to do here", "missing": "", "action": "stuck", "control": 0, "value": "", "expect": "", "check": "nothing_to_check", "words": ""},
                 id(brain.ACCESS): {"reason": "personal phone numbers", "decision": "must_be_blocked"}}[id(schema)]
         return Reply(fit(data, schema), 10, 5, 0.0, 0.01)
 

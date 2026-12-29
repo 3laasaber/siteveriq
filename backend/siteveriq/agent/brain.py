@@ -47,8 +47,9 @@ NEXT = obj(reason=s(120), order=arr(s(5), 12))
 FORM = obj(values=arr(obj(field=INT, value=s(300)), 8))
 # One step towards a goal. `seen` comes first: a small model decides better after it has said what is in front of it.
 STEP_CONTROLS = 30
-STEP = obj(seen=s(120), action=s(0, ["click", "type", "choose", "tick", "send_form", "go_back", "done", "stuck", "problem"]), control=INT, value=s(80), expect=s(90),
+STEP = obj(seen=s(120), missing=s(70), action=s(0, ["click", "type", "choose", "tick", "send_form", "go_back", "done", "stuck", "problem"]), control=INT, value=s(80), expect=s(90),
            check=s(0, ["words_appear", "words_gone", "new_page", "list_shorter", "list_longer", "refused", "nothing_to_check"]), words=s(60))
+ARRIVED = obj(shows=s(120), decision=s(0, ["done", "not_done", "not_sure"]), words=s(60))
 ACCESS = obj(reason=s(160), decision=s(0, ["must_be_blocked", "may_be_allowed", "not_sure"]))
 
 
@@ -178,22 +179,33 @@ def access(page_title: str, url: str, excerpt: str, owner: str, visitor: str) ->
         f"Should a site let \"{visitor}\" see this? must_be_blocked: private, administrative or another person's data."])
 
 
-def step(goal: str, why: str, site: dict, history: list[str], obs: dict, role: str, lab: bool, news: list[str], told: list[str] = ()) -> str:
+def arrived(goal: str, history: list[str], obs: dict) -> str:
+    """A question of its own: asked inside the question for the next step, a small model says yes to everything or never stops."""
+    return "\n".join([
+        "Somebody uses a website to reach a goal. Look at the page that is open now and decide whether the goal is done.",
+        "shows: what this page shows about the goal. decision: done when the goal as it is written has been carried out, even if one could go on from here; "
+        "not_done when a part of it has not happened yet. words: the exact words of the page that prove it.",
+        f"Goal: {goal}", "Steps so far:\n" + lines_of([f"{i}. {h}" for i, h in enumerate(history, 1)][-9:]),
+        "<page>", describe(obs, elements=False, text=450), "</page>"])
+
+
+def step(goal: str, site: dict, history: list[str], obs: dict, role: str, lab: bool, news: list[str], told: list[str] = ()) -> str:
     """The next step towards a goal. What never changes comes first, so that a local model reads it only once."""
     shown = shown_controls(obs, STEP_CONTROLS)
     return "\n".join([x for x in [
         "You are at the browser. Reach the goal the way a real user would, one step at a time.",
         "action: click a link or button; type (value: the text); choose an entry of a list (value: its text); tick a box; send_form: control is a form's button, "
         "every empty field gets good data and the button is pressed (to search: value is the word, control the search button); go_back; done as soon as this page shows that the goal is reached; stuck when it cannot be reached here; problem when the site itself is clearly wrong.",
+        "seen: the words on this page that matter for the goal. missing: what the goal asks for and this page does not show yet, or: nothing. "
         "control: the number in brackets. expect: what should happen. check: how the page shows it. words: the exact words that must appear or go. "
         "For done, words copies the text on the page that proves it. For problem, seen says what is wrong and words copies it from the page.",
         "" if lab else "This is a live website: only look, search and navigate.",
         f"Site: {site.get('type')} - {site.get('purpose')}", f"You are {'signed in as ' + role if role else 'a visitor who is not signed in'}.",
-        f"Goal: {goal}" + (f" ({why})" if why else ""),
+        f"Goal: {goal}",
         "Read elsewhere on this site: " + " / ".join(x[:140] for x in told) if told else "",
         "Steps so far:\n" + lines_of([f"{i}. {h}" for i, h in enumerate(history, 1)][-9:]),
         "<page>", "New since the last step: " + " / ".join(x[:90] for x in news) if news else "", describe(obs, elements=False, text=450),
         "Controls of this page:\n" + lines_of([control(i, e) for i, e in shown if not e["nav"]]),
         "Menus, the same on every page:\n" + lines_of([control(i, e) for i, e in shown if e["nav"]]), "</page>",
         "Do not repeat a step that did not work: try another way. If something is empty or missing, first do what fills it (open an entry, add it). "
-        "If this page already shows what the goal asks for, answer done. One step now."] if x])
+        "One step now."] if x])

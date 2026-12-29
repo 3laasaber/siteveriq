@@ -120,7 +120,7 @@ def test_modes(service):
 
 
 def test_without_ai_nothing_is_decided():
-    for schema in (brain.UNDERSTAND, brain.PAGE, brain.JUDGE, brain.JUDGE_ONE, brain.NEXT, brain.FORM, brain.STEP, brain.REVIEW, brain.ACCESS):
+    for schema in (brain.UNDERSTAND, brain.PAGE, brain.JUDGE, brain.JUDGE_ONE, brain.NEXT, brain.FORM, brain.STEP, brain.ARRIVED, brain.REVIEW, brain.ACCESS):
         r = NoModel().ask("", "", schema)
         assert not any(isinstance(v, list) and v for v in r.data.values()) and r.data.get("action", "stuck") == "stuck" and r.data.get("decision", "not_sure") == "not_sure"
 

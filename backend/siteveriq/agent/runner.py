@@ -217,10 +217,10 @@ class AgentRun(Journeys, RunContext):
     # ---------- thinking ----------
     # The browser never waits for the model unless there is nothing else to do: questions are asked in the background,
     # one at a time, and `settle` applies the answers between two browser actions.
-    def later(self, about: str, text: str, schema: dict, then, image: bytes | None = None, max_tokens: int = 450) -> None:
+    def later(self, about: str, text: str, schema: dict, then, image: bytes | None = None, max_tokens: int = 450, system: str = brain.SYSTEM) -> None:
         if self.agent.vision == "off":
             image = None
-        system = brain.SYSTEM + "\n" + brain.LANGUAGE[self.lang]
+        system += "\n" + brain.LANGUAGE[self.lang]
         if self.lang != "en":  # a small model forgets this unless it is the last thing it reads
             text += "\n" + brain.LANGUAGE[self.lang]
 
@@ -392,6 +392,9 @@ class AgentRun(Journeys, RunContext):
             left = [a for a in [None, *self.accounts] if self.left_by(a.role if a else "")] if self.accounts else []
             for i, a in enumerate(left):
                 self.explore(a, share=0.6 / (len(left) - i), again=True)
+            for role in self.goal_seekers():
+                if self.goals_for(role):
+                    self.explore(next((a for a in self.accounts if a.role == role), None), share=0.8, again=True)
             if self.accounts and self.lab:
                 self.check_access()
                 self.check_hidden()
@@ -421,6 +424,18 @@ class AgentRun(Journeys, RunContext):
                     m["status"], m["result"] = ("passed", m["result"]) if m["ran"] else ("skipped", "not reached")
                     self.tell_mission(m)
         return reason
+
+    def goal_seekers(self) -> list[str]:
+        """Who can go on with goals that nobody has reached: first whoever is in the middle of one."""
+        now = [self.journey.role] if self.journey else []
+        return [r for r in dict.fromkeys([*now, *(a.role for a in self.accounts), ""]) if r in self.rest] if self.accounts else []
+
+    def goals_for(self, role: str) -> bool:
+        now, self.role = self.role, role
+        try:
+            return self.goal_left()
+        finally:
+            self.role = now
 
     def left_by(self, role: str) -> bool:
         return bool(self.rest.get(role, ([],))[0]) or any(t["role"] == role for t in self.handed)
