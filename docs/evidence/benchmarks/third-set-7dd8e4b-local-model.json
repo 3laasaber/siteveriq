@@ -1,0 +1,606 @@
+[
+ {
+  "lab": "library",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_seconds",
+  "error": null,
+  "model": {
+   "provider": "ollama",
+   "name": "qwen3-vl:4b-instruct"
+  },
+  "defects": 12,
+  "hits": 2,
+  "seconds": 1200,
+  "model_calls": 34,
+  "model_seconds": 1132.8,
+  "tokens_in": 32701,
+  "tokens_out": 4510,
+  "cost_usd": 0.0,
+  "tests_run": 51,
+  "pages": 24,
+  "tests_left": null,
+  "pages_left": null,
+  "browser_restarts": 0,
+  "peak_mb": 1662,
+  "least_free_mb": 8010,
+  "suspects": 4,
+  "dropped_suspects": [
+   "Borrowing rules"
+  ],
+  "detected": {
+   "library-08": [
+    "Page returned HTTP 403"
+   ],
+   "library-09": [
+    "The text runs in the wrong direction",
+    "Arabic page is not right-to-left"
+   ]
+  },
+  "missed": [
+   "library-01",
+   "library-02",
+   "library-03",
+   "library-04",
+   "library-05",
+   "library-06",
+   "library-07",
+   "library-10",
+   "library-11",
+   "library-12"
+  ],
+  "neutral": 3,
+  "notes": 2,
+  "unmatched": [
+   {
+    "kind": "agent_detail_differs",
+    "severity": "medium",
+    "title": "A list and the page it opens show different data",
+    "detail": "'The Ferry Timetable' has 2026-12-21 in the list and 2027-01-14 on its own page.",
+    "url": "http://127.0.0.1:60403/titles/13",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_sort_wrong",
+    "severity": "medium",
+    "title": "Sorting gives a wrong order",
+    "detail": "In the order 'By title', the clock under the hill comes directly before counting the tides.",
+    "url": "http://127.0.0.1:60403/catalogue?q=&subject=&format=&sort=",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "http_4xx_page",
+    "severity": "medium",
+    "title": "Page returned HTTP 404",
+    "detail": "/desk/loans/5/return returned HTTP 404.",
+    "url": "http://127.0.0.1:60403/desk/loans/5/return",
+    "proof": "measured"
+   },
+   {
+    "kind": "images_not_lazy",
+    "severity": "low",
+    "title": "Most images not lazy-loaded",
+    "detail": "Only 0 of 8 images use lazy loading.",
+    "url": "http://127.0.0.1:60403/catalogue",
+    "proof": "measured"
+   }
+  ]
+ },
+ {
+  "lab": "library",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_seconds",
+  "error": null,
+  "model": {
+   "provider": "ollama",
+   "name": "qwen3-vl:4b-instruct"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 1200,
+  "model_calls": 39,
+  "model_seconds": 1132.0,
+  "tokens_in": 34613,
+  "tokens_out": 4548,
+  "cost_usd": 0.0,
+  "tests_run": 50,
+  "pages": 23,
+  "tests_left": null,
+  "pages_left": null,
+  "browser_restarts": 0,
+  "peak_mb": 1661,
+  "least_free_mb": 8241,
+  "suspects": 2,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 3,
+  "notes": 2,
+  "unmatched": [
+   {
+    "kind": "agent_detail_differs",
+    "severity": "medium",
+    "title": "A list and the page it opens show different data",
+    "detail": "'The Ferry Timetable' has 2026-12-21 in the list and 2027-01-14 on its own page.",
+    "url": "http://127.0.0.1:36299/titles/13",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_sort_wrong",
+    "severity": "medium",
+    "title": "Sorting gives a wrong order",
+    "detail": "In the order 'By title', the clock under the hill comes directly before counting the tides.",
+    "url": "http://127.0.0.1:36299/catalogue?q=&subject=&format=&sort=",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "http_4xx_page",
+    "severity": "medium",
+    "title": "Page returned HTTP 403",
+    "detail": "/titles/8/reserve returned HTTP 403.",
+    "url": "http://127.0.0.1:36299/titles/8/reserve",
+    "proof": "measured"
+   },
+   {
+    "kind": "images_not_lazy",
+    "severity": "low",
+    "title": "Most images not lazy-loaded",
+    "detail": "Only 0 of 8 images use lazy loading.",
+    "url": "http://127.0.0.1:36299/catalogue",
+    "proof": "measured"
+   }
+  ]
+ },
+ {
+  "lab": "estate",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_seconds",
+  "error": null,
+  "model": {
+   "provider": "ollama",
+   "name": "qwen3-vl:4b-instruct"
+  },
+  "defects": 12,
+  "hits": 0,
+  "seconds": 1200,
+  "model_calls": 33,
+  "model_seconds": 1085.7,
+  "tokens_in": 35225,
+  "tokens_out": 3660,
+  "cost_usd": 0.0,
+  "tests_run": 74,
+  "pages": 32,
+  "tests_left": null,
+  "pages_left": null,
+  "browser_restarts": 0,
+  "peak_mb": 1738,
+  "least_free_mb": 8091,
+  "suspects": 8,
+  "dropped_suspects": [
+   "The form accepts wrong input",
+   "The form accepts wrong input",
+   "The form accepts wrong input"
+  ],
+  "detected": {},
+  "missed": [
+   "estate-01",
+   "estate-02",
+   "estate-03",
+   "estate-04",
+   "estate-05",
+   "estate-06",
+   "estate-07",
+   "estate-08",
+   "estate-09",
+   "estate-10",
+   "estate-11",
+   "estate-12"
+  ],
+  "neutral": 4,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_not_saved",
+    "severity": "high",
+    "title": "Saved changes are lost",
+    "detail": "'الإيجار السنوي بالريال' was changed to '12.50' and sent; after reloading it is '21500'.",
+    "url": "http://127.0.0.1:45749/agent/homes/105",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_not_saved",
+    "severity": "high",
+    "title": "Saved changes are lost",
+    "detail": "'السعر بالريال' was changed to '12.50' and sent; after reloading it is '865000'.",
+    "url": "http://127.0.0.1:45749/agent/homes/101",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_not_saved",
+    "severity": "high",
+    "title": "Saved changes are lost",
+    "detail": "'Price in riyals' was changed to '12.50' and sent; after reloading it is '865000'.",
+    "url": "http://127.0.0.1:45749/en/agent/homes/101",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "a11y_unnamed_control",
+    "severity": "medium",
+    "title": "Interactive control has no accessible name",
+    "detail": "WCAG 4.1.2: <button> #main > div > div > div > div > button:nth-of-type(1) has no accessible name.",
+    "url": "http://127.0.0.1:45749/en/homes/115",
+    "proof": "measured"
+   },
+   {
+    "kind": "agent_invalid_accepted",
+    "severity": "medium",
+    "title": "The form accepts wrong input",
+    "detail": "'Price in riyals' accepted a value that should be refused: '-3'.",
+    "url": "http://127.0.0.1:45749/en/agent/homes/101",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_invalid_accepted",
+    "severity": "medium",
+    "title": "The form accepts wrong input",
+    "detail": "'السعر بالريال' accepted a value that should be refused: '-3'.",
+    "url": "http://127.0.0.1:45749/agent/homes/101",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "http_4xx_page",
+    "severity": "medium",
+    "title": "Page returned HTTP 403",
+    "detail": "/homes/115/viewing returned HTTP 403.",
+    "url": "http://127.0.0.1:45749/homes/115/viewing",
+    "proof": "measured"
+   },
+   {
+    "kind": "http_4xx_page",
+    "severity": "medium",
+    "title": "Page returned HTTP 403",
+    "detail": "/en/homes/115/viewing returned HTTP 403.",
+    "url": "http://127.0.0.1:45749/en/homes/115/viewing",
+    "proof": "measured"
+   },
+   {
+    "kind": "images_not_lazy",
+    "severity": "low",
+    "title": "Most images not lazy-loaded",
+    "detail": "Only 0 of 6 images use lazy loading.",
+    "url": "http://127.0.0.1:45749/homes?deal=rent&type=&district=&beds=&max=&sort=",
+    "proof": "measured"
+   },
+   {
+    "kind": "images_not_lazy",
+    "severity": "low",
+    "title": "Most images not lazy-loaded",
+    "detail": "Only 0 of 6 images use lazy loading.",
+    "url": "http://127.0.0.1:45749/en/homes?deal=rent&type=&district=&beds=&max=&sort=",
+    "proof": "measured"
+   }
+  ]
+ },
+ {
+  "lab": "estate",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_seconds",
+  "error": null,
+  "model": {
+   "provider": "ollama",
+   "name": "qwen3-vl:4b-instruct"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 1200,
+  "model_calls": 35,
+  "model_seconds": 1118.3,
+  "tokens_in": 39420,
+  "tokens_out": 3822,
+  "cost_usd": 0.0,
+  "tests_run": 75,
+  "pages": 32,
+  "tests_left": null,
+  "pages_left": null,
+  "browser_restarts": 0,
+  "peak_mb": 1766,
+  "least_free_mb": 8075,
+  "suspects": 6,
+  "dropped_suspects": [
+   "The form accepts wrong input",
+   "The form accepts wrong input"
+  ],
+  "detected": {},
+  "missed": [],
+  "neutral": 4,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_not_saved",
+    "severity": "high",
+    "title": "Saved changes are lost",
+    "detail": "'السعر بالريال' was changed to '12.50' and sent; after reloading it is '865000'.",
+    "url": "http://127.0.0.1:42631/agent/homes/101",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_not_saved",
+    "severity": "high",
+    "title": "Saved changes are lost",
+    "detail": "'Price in riyals' was changed to '12.50' and sent; after reloading it is '865000'.",
+    "url": "http://127.0.0.1:42631/en/agent/homes/101",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_invalid_accepted",
+    "severity": "medium",
+    "title": "The form accepts wrong input",
+    "detail": "'Price in riyals' accepted a value that should be refused: '-3'.",
+    "url": "http://127.0.0.1:42631/en/agent/homes/101",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_invalid_accepted",
+    "severity": "medium",
+    "title": "The form accepts wrong input",
+    "detail": "'السعر بالريال' accepted a value that should be refused: '-3'.",
+    "url": "http://127.0.0.1:42631/agent/homes/101",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "http_4xx_page",
+    "severity": "medium",
+    "title": "Page returned HTTP 403",
+    "detail": "/homes/115/viewing returned HTTP 403.",
+    "url": "http://127.0.0.1:42631/homes/115/viewing",
+    "proof": "measured"
+   },
+   {
+    "kind": "http_4xx_page",
+    "severity": "medium",
+    "title": "Page returned HTTP 403",
+    "detail": "/en/homes/115/viewing returned HTTP 403.",
+    "url": "http://127.0.0.1:42631/en/homes/115/viewing",
+    "proof": "measured"
+   },
+   {
+    "kind": "images_not_lazy",
+    "severity": "low",
+    "title": "Most images not lazy-loaded",
+    "detail": "Only 0 of 6 images use lazy loading.",
+    "url": "http://127.0.0.1:42631/homes?deal=rent&type=&district=&beds=&max=&sort=",
+    "proof": "measured"
+   },
+   {
+    "kind": "images_not_lazy",
+    "severity": "low",
+    "title": "Most images not lazy-loaded",
+    "detail": "Only 0 of 6 images use lazy loading.",
+    "url": "http://127.0.0.1:42631/en/homes?deal=rent&type=&district=&beds=&max=&sort=",
+    "proof": "measured"
+   }
+  ]
+ },
+ {
+  "lab": "gym",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_seconds",
+  "error": null,
+  "model": {
+   "provider": "ollama",
+   "name": "qwen3-vl:4b-instruct"
+  },
+  "defects": 12,
+  "hits": 1,
+  "seconds": 1200,
+  "model_calls": 38,
+  "model_seconds": 1138.8,
+  "tokens_in": 32392,
+  "tokens_out": 4266,
+  "cost_usd": 0.0,
+  "tests_run": 58,
+  "pages": 21,
+  "tests_left": null,
+  "pages_left": null,
+  "browser_restarts": 0,
+  "peak_mb": 1638,
+  "least_free_mb": 8214,
+  "suspects": 0,
+  "dropped_suspects": [],
+  "detected": {
+   "gym-09": [
+    "Zooming is blocked on phones"
+   ]
+  },
+  "missed": [
+   "gym-01",
+   "gym-02",
+   "gym-03",
+   "gym-04",
+   "gym-05",
+   "gym-06",
+   "gym-07",
+   "gym-08",
+   "gym-10",
+   "gym-11",
+   "gym-12"
+  ],
+  "neutral": 1,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "layout_shift",
+    "severity": "medium",
+    "title": "Content jumps around while loading",
+    "detail": "Layout shift 1 in our single test load; above 0.25 counts as poor.",
+    "url": "http://127.0.0.1:46103/classes",
+    "proof": "measured"
+   }
+  ]
+ },
+ {
+  "lab": "gym",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_seconds",
+  "error": null,
+  "model": {
+   "provider": "ollama",
+   "name": "qwen3-vl:4b-instruct"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 1200,
+  "model_calls": 38,
+  "model_seconds": 1103.2,
+  "tokens_in": 34595,
+  "tokens_out": 4333,
+  "cost_usd": 0.0,
+  "tests_run": 56,
+  "pages": 21,
+  "tests_left": null,
+  "pages_left": null,
+  "browser_restarts": 0,
+  "peak_mb": 1626,
+  "least_free_mb": 8905,
+  "suspects": 0,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 1,
+  "notes": 1,
+  "unmatched": []
+ },
+ {
+  "lab": "helpdesk",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_seconds",
+  "error": null,
+  "model": {
+   "provider": "ollama",
+   "name": "qwen3-vl:4b-instruct"
+  },
+  "defects": 12,
+  "hits": 1,
+  "seconds": 1200,
+  "model_calls": 45,
+  "model_seconds": 1133.5,
+  "tokens_in": 35186,
+  "tokens_out": 4421,
+  "cost_usd": 0.0,
+  "tests_run": 100,
+  "pages": 28,
+  "tests_left": null,
+  "pages_left": null,
+  "browser_restarts": 0,
+  "peak_mb": 1857,
+  "least_free_mb": 8894,
+  "suspects": 3,
+  "dropped_suspects": [
+   "A message appears in the wrong language"
+  ],
+  "detected": {
+   "helpdesk-10": [
+    "Page returned HTTP 404"
+   ]
+  },
+  "missed": [
+   "helpdesk-01",
+   "helpdesk-02",
+   "helpdesk-03",
+   "helpdesk-04",
+   "helpdesk-05",
+   "helpdesk-06",
+   "helpdesk-07",
+   "helpdesk-08",
+   "helpdesk-09",
+   "helpdesk-11",
+   "helpdesk-12"
+  ],
+  "neutral": 3,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_search_miss",
+    "severity": "medium",
+    "title": "Search misses an entry that exists",
+    "detail": "Searching for 'Mixer' does not show '4813 صوت مرتفع من الخلاط Samira Khalaf, Mixer M1' (1 missing).",
+    "url": "http://127.0.0.1:51411/desk?queue=all&q=Mixer&sort=",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "http_4xx_page",
+    "severity": "medium",
+    "title": "Page returned HTTP 403",
+    "detail": "/tickets/new returned HTTP 403.",
+    "url": "http://127.0.0.1:51411/tickets/new",
+    "proof": "measured"
+   }
+  ]
+ },
+ {
+  "lab": "helpdesk",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_seconds",
+  "error": null,
+  "model": {
+   "provider": "ollama",
+   "name": "qwen3-vl:4b-instruct"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 1200,
+  "model_calls": 49,
+  "model_seconds": 1093.8,
+  "tokens_in": 41609,
+  "tokens_out": 4758,
+  "cost_usd": 0.0,
+  "tests_run": 101,
+  "pages": 28,
+  "tests_left": null,
+  "pages_left": null,
+  "browser_restarts": 0,
+  "peak_mb": 1859,
+  "least_free_mb": 8773,
+  "suspects": 3,
+  "dropped_suspects": [
+   "A message appears in the wrong language"
+  ],
+  "detected": {},
+  "missed": [],
+  "neutral": 3,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_search_miss",
+    "severity": "medium",
+    "title": "Search misses an entry that exists",
+    "detail": "Searching for 'Oven' does not show '4810 Recipe book in French Nadja Crewe, Oven O7' (2 missing).",
+    "url": "http://127.0.0.1:34881/desk?queue=all&q=Oven&sort=",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "http_4xx_page",
+    "severity": "medium",
+    "title": "Page returned HTTP 403",
+    "detail": "/tickets/new returned HTTP 403.",
+    "url": "http://127.0.0.1:34881/tickets/new",
+    "proof": "measured"
+   }
+  ]
+ }
+]

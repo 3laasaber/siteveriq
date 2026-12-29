@@ -2,8 +2,8 @@
 
 Updated on 29 December 2026. This page only repeats measured results. The raw files are in [evidence/benchmarks](evidence/benchmarks).
 
-**The release target is at least 90% recall and 95% precision on sites nobody has seen. The best blind result is 31% and 55%.
-The release stays blocked.**
+**The release target is at least 90% recall and 95% precision on sites nobody has seen. The best blind result is 31% and 55%,
+the latest one 8% and 32%. The release stays blocked.**
 
 ## What the words mean
 
@@ -15,6 +15,44 @@ The release stays blocked.**
   Repeats and general remarks are left out.
 - **Not confirmed**: the tester suspected something, could not repeat it, and said so. It is not counted as found.
 - A scan that ends without a result, by an error or for lack of memory, is **invalid**. It is reported and never counted as completed.
+
+## Third set: the matched comparison, without and with the local model
+
+A library, an estate agent, a gym and a help desk, 12 faults each, with correct behaviour that looks suspicious added on purpose. Frozen code
+`7dd8e4b`, the same sites, the same limit of 1,200 s, the same machine (4 processor cores, 16 GB). 16 of 16 scans valid, cost $0.
+
+**The local model found nothing that the scan without it had not found.** Both proved the same 4 of 48 faults, and in both about one claim in
+three was right. Asking the model took 93% of the time, so every scan with it ran into the time limit.
+
+Without a model (every scan finished what it had planned):
+
+| Site | Proven faults (recall) | Claims that were right (precision) | False claims, repaired site | Not confirmed, faulty / repaired | Tests run | Time | Peak memory |
+|---|---|---|---|---|---|---|---|
+| Library | 1 of 12 | 2 of 5 | 3 | 0 / 0 | 48 / 47 | 220 s / 219 s | 1,677 MB |
+| Estate agent | 1 of 12 | 2 of 10 | 7 | 4 / 3 | 79 / 79 | 543 s / 512 s | 1,813 MB |
+| Gym | 1 of 12 | 1 of 1 | 0 | 0 / 0 | 56 / 56 | 248 s / 255 s | 1,773 MB |
+| Help desk | 1 of 12 | 1 of 3 | 2 | 0 / 0 | 96 / 96 | 406 s / 404 s | 1,901 MB |
+| **All** | **4 of 48 (8%)** | **6 of 19 (32%)** | 12 | | 557 | | |
+
+With `qwen3-vl:4b-instruct` on the processor (every scan ended by the time limit):
+
+| Site | Proven faults (recall) | Claims that were right (precision) | False claims, repaired site | Not confirmed, faulty / repaired | Tests run | Questions to the model | Time | Peak memory |
+|---|---|---|---|---|---|---|---|---|
+| Library | 1 of 12 | 2 of 6 | 3 | 1 / 0 | 51 / 50 | 34 / 39 | 1200 s / 1200 s | 1,662 MB |
+| Estate agent | 1 of 12 | 2 of 9 | 6 | 3 / 2 | 74 / 75 | 33 / 35 | 1200 s / 1200 s | 1,766 MB |
+| Gym | 1 of 12 | 1 of 1 | 0 | 0 / 0 | 58 / 56 | 38 / 38 | 1200 s / 1200 s | 1,638 MB |
+| Help desk | 1 of 12 | 1 of 3 | 2 | 1 / 1 | 100 / 101 | 45 / 49 | 1200 s / 1200 s | 1,859 MB |
+| **All** | **4 of 48 (8%)** | **6 of 19 (32%)** | 11 | | 565 | 311 | | |
+
+- In the strictest reading it is 3 of 48 both times; one decision was close.
+- One claim with the model could not be decided without a browser. It is left out.
+- The tester raised a false alarm on one of the traps, on the library site, in all four scans of it.
+- The result is far below the second set (31%). The sites are not equally difficult, so this does not show that the code became worse. It does
+  show that **what was learned from earlier sites hardly carried over**.
+- The container restarted after the fifth scan with the model. The three missing scans (gym repaired, help desk) were run afterwards. The gym scan
+  that the restart had cut off, and one more that ran beside other tests, were thrown away unread by the developer. The reader noticed that
+  a discarded scan had at least one finding which the counted one does not have: results of the same code vary.
+- The memory is that of the scan and the browser, without the model.
 
 ## Second set: four unseen sites, without an AI model
 
@@ -75,7 +113,8 @@ After the faults had been read and general rules were written for their kinds, w
 ## Goals pursued by the local model
 
 One scan each of the shop that the agent was developed on, so **not blind**, with `qwen3-vl:4b-instruct` on 4 processor cores, limit 1,200 s, cost $0.
-A goal counts as reached when words that were not on the page at the start prove it.
+A goal counted as reached when words that were not on the page at the start proved it. **That rule was too weak** (see below) and was replaced in
+`2247803`: code now looks for the state itself. The numbers have to be measured again.
 
 | Code | Goals reached | Questions | Tokens in / out | Time | Peak memory | Not reached |
 |---|---|---|---|---|---|---|
@@ -87,9 +126,7 @@ the scan, without the model.
 
 ## Open
 
-- A third set (library, estate agent, gym, help desk) exists and has not been read or measured. It will be used for the matched comparison: the
-  same frozen commit, the same sites and the same limits, once without and once with the local model.
-- No blind result exists for the version in which the model pursues goals step by step.
+- A fourth set of unseen sites. The third may be read now, so later results on it are not blind.
 - The limit of 256 MB for stored prompts has not been shown to hold over repeated long runs.
 - Cloud and mixed modes were not measured. They cost money and need the owner's approval.
 

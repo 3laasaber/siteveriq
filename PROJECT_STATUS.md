@@ -50,7 +50,7 @@ the page or a person in control. The browser stops everything else (`test_read_o
 ## Agent benchmark
 
 All blind results with recall, precision, memory, time and raw files: [docs/benchmarks.md](docs/benchmarks.md). Best blind result: 15 of 48 faults, 55%
-of the claims right. The release target is 90% and 95%, so the release is blocked.
+of the claims right. Latest, on four more unseen sites: **4 of 48 and 32%, and the local model added nothing** (same faults with and without it). The release target is 90% and 95%, so the release is blocked.
 
 Five synthetic sites (`backend/labs`): a store, a learning site in Arabic and English, an order administration, a task board
 (single-page app) and a client portal with five kinds of accounts. Each has 12 known defects and a repaired version. The
@@ -143,7 +143,7 @@ The next version, `e2fee40`, measured and judged in the same way: **15 of 48 pro
 on the repaired ones, 5 of 18 keyword hits for a wrong reason, 8 of 8 scans valid, $0. The rules added after reading the finance site
 raised that site to 10 of 12 and these unseen sites by one fault. **They did not generalize.** The causes of the false claims are repaired in
 later commits; whether that holds is measured on four more unseen sites (library, estate agent, gym, help desk), which also
-contain correct behaviour that looks suspicious. No result exists for them yet.
+contain correct behaviour that looks suspicious. **It did not hold**: 4 of 48 proven, 6 of 19 claims right, with and without the local model.
 
 **The same four sites again, after their faults were read. This is not blind and says nothing about sites that nobody has seen.** Without a
 model, 8 of 8 scans valid, $0, 1.8 to 2.4 GB of memory, keyword score:
