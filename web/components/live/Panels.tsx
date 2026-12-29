@@ -179,7 +179,7 @@ export function ActionLog({ state, start }: { state: LiveState; start: number | 
                 {a.observed && <span className="help" dir="auto"> {a.observed}</span>}
               </span>
               {worst.has(a.step) ? <SeverityBadge severity={worst.get(a.step)!} />
-                : <span className="help">{i === 0 && !a.done ? t("log.now") : a.ok === false ? t("log.bad") : <Icon name="check" size={16} label={t("log.ok")} />}</span>}
+                : <span className="help">{i === 0 && !a.done ? t("log.now") : a.ok === false ? t("log.bad") : a.undecided ? t("log.undecided") : <Icon name="check" size={16} label={t("log.ok")} />}</span>}
             </li>
           ))}
         </ol>

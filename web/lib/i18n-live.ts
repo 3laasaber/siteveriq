@@ -132,6 +132,7 @@ export const liveEn = {
   "log.empty": "Steps appear here as they happen.",
   "log.ok": "Done",
   "log.bad": "Did not work",
+  "log.undecided": "Not decided",
   "log.now": "Now",
 
   "budget.steps": "Steps",
@@ -415,6 +416,7 @@ export const liveAr: Record<keyof typeof liveEn, string> = {
   "log.empty": "تظهر الخطوات هنا أولًا بأول.",
   "log.ok": "تم",
   "log.bad": "لم ينجح",
+  "log.undecided": "غير محسوم",
   "log.now": "الآن",
 
   "budget.steps": "الخطوات",

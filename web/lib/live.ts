@@ -12,6 +12,8 @@ export type LiveAction = {
   /** A whole test, made of the clicks and typing that follow it. */
   test?: boolean;
   mission?: string | null; at: number; done: boolean; ok?: boolean; observed?: string;
+  /** The test ran, but says nothing about the site, for good or bad. */
+  undecided?: boolean;
 };
 export type LiveFinding = Pick<Finding, "fingerprint" | "severity" | "kind" | "text"> & { step: number | null; at: number };
 export type LiveSuspect = Suspect & { at: number };
@@ -67,7 +69,7 @@ export function reduce(s: LiveState, e: Raw): LiveState {
       const done = e.phase === "done";
       const a: LiveAction = {
         step: Number(e.step), kind: String(e.kind ?? ""), label: String(e.label ?? ""), at: e.at, done,
-        ...(e.test ? { test: true } : {}), ...pick(e, ["reason", "expect", "value", "observed", "mission"]), ...(typeof e.ok === "boolean" ? { ok: e.ok } : {}),
+        ...(e.test ? { test: true } : {}), ...pick(e, ["reason", "expect", "value", "observed", "mission"]), ...(typeof e.ok === "boolean" ? { ok: e.ok } : {}), ...(e.undecided ? { undecided: true } : {}),
       };
       const from = done ? s.actions.findLastIndex((x) => x.step === a.step && x.kind === a.kind && !!x.test === !!a.test) : -1;
       if (from >= 0) {

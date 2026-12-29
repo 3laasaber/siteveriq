@@ -11,12 +11,22 @@ Start a scan with `planner: "agent"`. Code: `backend/siteveriq/agent/`.
 | The oracles (`oracles.py`) | Whether a result is wrong, where it can be calculated: search, filters, sorting, pages, sums, discounts, saved data, chosen options |
 | The outcomes (`outcomes.py`) | Whether what the page shows afterwards keeps to the page's own rules: limits it names, periods already booked, a discount from a certain length, extras taken out again, a declined card, votes, hidden data, public answers with secret fields |
 | The facts (`facts.py`) | Whether two places agree: every row of a table is compared with the page it opens, column by column, also after something was changed. It knows nothing about the kind of site |
+| The inputs (`inputs.py`) | What a field takes: from its name, its example, and the message with which the site refused the last try |
 
 An order is followed step by step: a page that a sent form leads to is tested before anything else, so the scan reaches the
 payment page. Tests that the time of one account did not reach are done by the next account on the same page.
 
 The model never gets a free command. It picks from a numbered list of tests that the code built for that page, so it cannot
 leave the site, exceed the limits or press something the code calls destructive.
+
+## Forms with rules of their own
+
+A form that refuses ordinary data says nothing yet about the site. The agent reads the message ("Enter an amount, for example
+48.20", "It cannot be in the future"), corrects the data and sends it again, at most twice. What the code cannot read is put to
+the model, once per form; its answer is checked (no real addresses, passwords, cards or code) before it is typed.
+
+Until a form has taken ordinary data, "the wrong value was refused" proves nothing, unless the message names that field. Such a
+test ends as **not decided** and is counted in the report. This applies to approved local copies only: elsewhere no form is sent.
 
 ## How a problem becomes a finding
 
@@ -41,7 +51,8 @@ testing. Each answer is used as soon as it arrives. The report counts tests chos
 
 - **Per organization** (`agent_memory`): plans, results that were fine and reviewed answers. They are reused while the page
   has the same structure and nearly the same text, at most five times, and only for the same model, language and goal. Stored
-  as hashes and short plans, never page text. Deleting a domain deletes its memory.
+  as hashes and short plans, never page text, except the invented form data that a site accepted: it is typed again next time,
+  with dates kept as a distance from today. Deleting a domain deletes its memory.
 - **Across customers** (`agent_skill`): two numbers per kind of test, how often it ran and how often it found something. No
   site, page or customer is recorded. Kinds that find more run earlier.
 

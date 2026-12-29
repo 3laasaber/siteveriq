@@ -247,6 +247,21 @@ def test_a_model_that_cannot_answer_ends_the_scan_openly(scan):
 
 
 @pytest.mark.browser
+def test_a_model_that_dies_in_the_middle_is_not_a_success_and_what_was_proved_stays(scan):
+    class Dies(Scripted):
+        """Like a model server that the system stops for its memory: good answers, then none."""
+        def ask(self, system, text, schema, image=None, max_tokens=0):
+            if len(self.seen) >= 3:
+                raise ModelError("not_running")
+            return super().ask(system, text, schema, image, max_tokens)
+    run, findings, _, db, _ = scan(Dies())
+    assert run["status"] == "failed" and "not_running" in run["error"]
+    assert run["usage"]["ai_calls"] >= 1 and [f for f in findings if f["kind"].startswith("agent_")]
+    assert any(e["message"] == "The scan stopped: the AI model is not available." for e in db.events(run["id"]))
+    assert all(m["status"] not in ("pending", "running") for m in run["agent"]["missions"])
+
+
+@pytest.mark.browser
 def test_a_second_scan_asks_the_model_less_and_still_finds_a_new_fault(scan):
     run, findings, _, db, ctx = scan(Scripted(), defects=False, then=True)
     before, now = ctx.first["usage"], run["usage"]
