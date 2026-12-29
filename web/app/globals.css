@@ -877,6 +877,11 @@ pre { overflow-x: auto; }
 .code-block[dir="rtl"] { text-align: right; }
 .fix-prompt .code-block pre { white-space: pre-wrap; overflow-wrap: anywhere; max-block-size: 420px; overflow-y: auto; font-family: inherit; font-size: 0.9rem; }
 .problems > .fix-prompt { margin-block: var(--s3); }
+.recheck { margin-block: var(--s3); }
+.recheck [role="status"] p { margin-block: var(--s2) 0; }
+.recheck-closed b { color: var(--ok); }
+.recheck-still b { color: var(--high); }
+.recheck-unclear b { color: var(--medium); }
 
 /* ---------- Before and after ---------- */
 .cmp { display: grid; gap: var(--s4); margin-top: var(--s3); }

@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { completedFixtureRun, resetPrefs, setPrefs, SHOP } from "./helpers";
 
 // Dashboard, assistant, before/after comparison, schedules and activity log, against real scans of the local test shop.
@@ -17,6 +17,11 @@ async function axe(page: Page) {
 
 async function noSidewaysScroll(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+}
+
+/** The first problem is open from the start. */
+async function openCard(card: Locator) {
+  if ((await card.locator("details").first().getAttribute("open")) === null) await card.locator("summary").first().click();
 }
 
 async function setShop(page: Page, fixed: boolean) {
@@ -95,6 +100,39 @@ test("every problem has a prompt for the customer's own coding assistant, and al
   await noSidewaysScroll(page);
   await axe(page);
   await page.getByTestId("fix-prompt-all").screenshot({ path: "test-results/fix-prompt-ar.png" });
+});
+
+test("one repaired problem is checked again on its own, and the answer is right before and after the repair", async ({ page }) => {
+  await setShop(page, false);
+  const id = await completedFixtureRun(page.request);
+  await page.goto(`/runs/${id}`);
+  const card = page.locator('[data-kind="broken_link"]').first();
+  await openCard(card);
+  const verdict = card.getByTestId("recheck-verdict");
+  await card.getByRole("button", { name: "Check if it is fixed" }).click();
+  await expect(verdict).toHaveAttribute("data-verdict", "still", { timeout: 60_000 });
+  await expect(card.getByTestId("fixed")).toHaveCount(0);
+  await setPrefs(page, { lang: "ar" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await openCard(card);
+  try {
+    await setShop(page, true);
+    await card.getByRole("button", { name: "تأكد مرة أخرى" }).click();
+    await expect(verdict).toHaveAttribute("data-verdict", "closed", { timeout: 60_000 });
+  } finally {
+    await setShop(page, false);
+  }
+  await expect(verdict).toContainText("تم الإصلاح.");
+  await expect(card.getByTestId("fixed")).toBeVisible();
+  await noSidewaysScroll(page);
+  await axe(page);
+  await card.screenshot({ path: "test-results/recheck-ar.png" });
+  // A wrong total was shown by a test with a full basket: opening a page cannot tell whether it is right now.
+  const sum = page.locator('[data-kind="business_logic_subtotal"]').first();
+  await openCard(sum);
+  await expect(sum.getByTestId("recheck-scan")).toBeVisible();
+  await expect(sum.getByTestId("recheck")).toHaveCount(0);
 });
 
 test("the assistant answers about a chosen scan and says where the answer came from", async ({ page }) => {

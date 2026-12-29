@@ -170,6 +170,7 @@ class Settings:
     session_ttl_s: float
     cookie_secure: bool
     max_active_runs_per_org: int
+    max_rechecks_per_day: int  # second looks at single problems, per organization; they use no run of the plan
     require_domain_verification: bool
     public_url: str
     mail_backend: str
@@ -250,6 +251,7 @@ def load_settings() -> Settings:
         # Set to true whenever the app is served over HTTPS (any non-local deployment).
         cookie_secure=os.environ.get("SITEVERIQ_COOKIE_SECURE", "false").strip().lower() in ("1", "true", "yes"),
         max_active_runs_per_org=_int("SITEVERIQ_MAX_ACTIVE_RUNS_PER_ORG", 3),
+        max_rechecks_per_day=_int("SITEVERIQ_MAX_RECHECKS_PER_DAY", 50),
         # Runs only against domains the organization has verified (approved local fixtures are exempt).
         require_domain_verification=os.environ.get("SITEVERIQ_REQUIRE_DOMAIN_VERIFICATION", "true").strip().lower()
         not in ("0", "false", "no"),

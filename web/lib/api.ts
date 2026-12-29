@@ -32,6 +32,8 @@ export type Finding = {
   step_idx: number | null;
   evidence: Record<string, unknown>;
   occurrences: number;
+  /** False when only a new scan can show whether it is gone. */
+  can_recheck?: boolean;
   /** Reviewed fix code for this kind of problem. */
   code?: CodeSnippet[];
   /** Server-rendered text per language (same parameters, one catalogue). Absent for legacy findings. */
@@ -159,7 +161,12 @@ export type AgentResult = {
 export type LiveControl = { wanted: "running" | "paused" | "user_control"; state: string; mine: boolean };
 export type LiveInput = { kind: "click" | "move" | "text" | "key" | "scroll" | "back"; x?: number; y?: number; text?: string; key?: string; dy?: number };
 
+/** A second look at one problem. `verdict` is null while it runs. */
+export type Recheck = { id: string; status: Run["status"]; at: number; verdict: "closed" | "still" | "unclear" | null; reason: string | null };
+
 export type RunDetail = Run & {
+  /** The latest second look per finding. */
+  rechecks?: Record<string, Recheck>;
   /** Present while the scan runs. */
   live?: { state: string } | null;
   /** True when the finished scan has a recording. */
@@ -579,6 +586,9 @@ export const api = {
   artifactUrl: (id: string, name: string) => `/api/runs/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(name)}`,
   fixPrompt: (id: string, lang: string, of: { finding?: string; engine?: string }) =>
     request<{ prompt: string; count: number; left_out: number }>(`/api/runs/${encodeURIComponent(id)}/fix-prompt?${new URLSearchParams({ lang, ...of })}`),
+  recheck: (id: string, fingerprint: string) =>
+    request<Recheck>(`/api/runs/${encodeURIComponent(id)}/findings/${encodeURIComponent(fingerprint)}/recheck`, { method: "POST" }),
+  rechecks: (id: string) => request<{ rechecks: Record<string, Recheck> }>(`/api/runs/${encodeURIComponent(id)}/rechecks`),
   reportUrl: (id: string) => `/api/runs/${encodeURIComponent(id)}/report.json`,
   defense: (id: string) => request<{ recommendations: DefenseRec[]; count: number }>(`/api/runs/${encodeURIComponent(id)}/defense`),
   intelligence: (id: string) => request<{ correlations: unknown[]; prioritized_order: string[]; summary: { text: Record<string, string>; stats: Record<string, unknown> } }>(`/api/runs/${encodeURIComponent(id)}/intelligence`),

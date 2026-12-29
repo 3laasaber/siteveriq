@@ -79,3 +79,19 @@ def test_a_page_that_has_not_changed_yet(still_the_list):
     row = "PO-3112 | 27 Dec 2026"
     seen = page(text="Today 29 Dec 2026\nPO-3112 27 Dec", collections=[{**table([["PO-3112", "27 Dec 2026"]]), "items": [row if still_the_list else "Bolts | 3"]}])
     assert kinds(o.check_detail(row.replace("27", "26") if not still_the_list else row, "PO-3112", seen)) == ([] if still_the_list else ["agent_detail_differs"])
+
+
+def test_the_steps_of_an_order_in_words_of_the_site_itself():
+    steps = ["تم استلام الطلب", "قيد التحضير", "في الطريق", "مكتمل"]
+    road = {"kind": "list", "count": 4, "items": steps}
+    assert o.finished({"lines": ["الطلب", *steps, "إلغاء الطلب"], "collections": [road]}) is None
+    assert o.finished({"lines": ["Baking", "Cooling", "Completed"], "collections": [{"kind": "list", "count": 3, "items": ["Baking", "Cooling", "Completed"]}]}) is None
+    facts = {"kind": "list", "count": 3, "items": ["Order 17", "Completed", "3 May 2027"]}  # a list of facts is no road
+    assert o.finished({"lines": facts["items"], "collections": [facts]})
+
+
+@pytest.mark.parametrize("extra", ["Garlic sauce +AED 4.00", "صلصة الثوم +4.00 درهم", "Extra bread + $2"])
+def test_a_price_that_depends_on_what_was_chosen(extra):
+    assert o.check_detail("Shish tawook Grilled vegetables AED 49.00", "Shish tawook", page(text=f"Shish tawook AED 46.00\n{extra}")) == []
+    # A telephone number is no surcharge.
+    assert kinds(o.check_detail("Shish tawook AED 49.00", "Shish tawook", page(text="Shish tawook AED 46.00\nCall +971 4 555 0100"))) == ["agent_detail_differs"]

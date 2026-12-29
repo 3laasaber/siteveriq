@@ -384,6 +384,9 @@ class Database:
             self._conn.execute("ALTER TABLE runs ADD COLUMN created_by TEXT")
         if "agent_json" not in cols:
             self._conn.execute("ALTER TABLE runs ADD COLUMN agent_json TEXT")
+        for col in ("recheck_of", "recheck_finding"):  # a second look at one finding of an earlier run (recheck.py)
+            if col not in cols:
+                self._conn.execute(f"ALTER TABLE runs ADD COLUMN {col} TEXT")
         fcols = {r[1] for r in self._conn.execute("PRAGMA table_info(findings)")}
         if "msg" not in fcols:
             self._conn.execute("ALTER TABLE findings ADD COLUMN msg TEXT")
@@ -435,17 +438,34 @@ class Database:
 
     # runs
     def create_run(self, *, org_id: str, created_by: str, target_url: str, origin: str, planner: str,
-                   limits) -> str:
+                   limits, recheck: tuple[str, str] | None = None) -> str:
         if not org_id:
             raise ValueError("A run must belong to an organization.")
         run_id = uuid.uuid4().hex
         self._exec(
             "INSERT INTO runs (id,org_id,created_by,target_url,origin,planner,status,max_steps,max_seconds,"
-            "max_ai_cost_usd,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            "max_ai_cost_usd,created_at,recheck_of,recheck_finding) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (run_id, org_id, created_by, target_url, origin, planner, "queued", limits.max_steps,
-             limits.max_seconds, limits.max_ai_cost_usd, time.time()),
+             limits.max_seconds, limits.max_ai_cost_usd, time.time(), *(recheck or (None, None))),
         )
         return run_id
+
+    def rechecks(self, run_id: str, org_id: str) -> dict[str, dict]:
+        """The latest second look at each finding of a run."""
+        rows = self._exec("SELECT id,recheck_finding,status,usage_json,created_at,finished_at FROM runs"
+                          " WHERE recheck_of=? AND org_id=? ORDER BY created_at", (run_id, org_id)).fetchall()
+        out = {}
+        for r in rows:
+            got = json.loads(r["usage_json"] or "{}").get("recheck") or {}
+            done = r["status"] not in ("queued", "running")
+            # One that did not finish (stopped, failed) says nothing.
+            out[r["recheck_finding"]] = {"id": r["id"], "status": r["status"], "at": r["finished_at"] or r["created_at"],
+                                         "verdict": (got.get("verdict") if r["status"] == "completed" else None) or "unclear" if done else None,
+                                         "reason": (got.get("reason") if r["status"] == "completed" else None) or "stopped" if done else None}
+        return out
+
+    def rechecks_since(self, org_id: str, since: float) -> int:
+        return self._exec("SELECT COUNT(*) FROM runs WHERE org_id=? AND recheck_of IS NOT NULL AND created_at>=?", (org_id, since)).fetchone()[0]
 
     def update_run(self, run_id: str, **fields: Any) -> None:
         if "usage" in fields:
@@ -477,7 +497,7 @@ class Database:
 
     def list_runs(self, org_id: str, limit: int = 50) -> list[dict]:
         rows = self._exec(
-            "SELECT * FROM runs WHERE org_id=? ORDER BY created_at DESC LIMIT ?", (org_id, limit)
+            "SELECT * FROM runs WHERE org_id=? AND recheck_of IS NULL ORDER BY created_at DESC LIMIT ?", (org_id, limit)
         ).fetchall()
         return [{k: v for k, v in _run(r).items() if k != "agent"} for r in rows]  # the agent's record is long
 
@@ -494,7 +514,7 @@ class Database:
             ).fetchall():
                 per_run[run_id][sev] = n
         status_counts = {s: n for s, n in self._exec(
-            "SELECT status, COUNT(*) FROM runs WHERE org_id=? GROUP BY status", (org_id,)).fetchall()}
+            "SELECT status, COUNT(*) FROM runs WHERE org_id=? AND recheck_of IS NULL GROUP BY status", (org_id,)).fetchall()}
         all_runs = self._exec("SELECT usage_json FROM runs WHERE org_id=?", (org_id,)).fetchall()
         totals = {"runs": sum(status_counts.values()), "steps": 0, "browser_seconds": 0.0, "ai_cost_usd": 0.0,
                   "ai_calls": 0, "links_checked": 0, "blocked_requests": 0}
@@ -821,7 +841,7 @@ class Database:
         return round(total, 6)
 
     def finished_usages(self, org_id: str, limit: int = 50) -> list[dict]:
-        rows = self._exec("SELECT usage_json FROM runs WHERE org_id=? AND status='completed'"
+        rows = self._exec("SELECT usage_json FROM runs WHERE org_id=? AND status='completed' AND recheck_of IS NULL"
                           " ORDER BY created_at DESC LIMIT ?", (org_id, limit)).fetchall()
         return [json.loads(r[0] or "{}") for r in rows]
 

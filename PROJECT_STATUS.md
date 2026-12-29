@@ -142,8 +142,20 @@ contain correct behaviour that looks suspicious. No result exists for them yet.
 
 Every finding, and all problems of a scan together, can be copied as a prompt in English or Arabic. It is built from the finding and the reviewed
 catalogue without a model, so it costs nothing. Secrets and address values are taken out, and words copied from the scanned site are quoted and
-announced as data, so that a site cannot give orders to the assistant. Whether a repair worked is shown by the next scan, not by the prompt.
+announced as data, so that a site cannot give orders to the assistant. Problems that a second look found closed are left out.
 The quality of repairs made with it has not been measured.
+
+### Is one problem really gone?
+
+"Check if it is fixed" beside a finding opens the page it was seen on twice and runs the check that found it again (`recheck.py`). The answer is
+fixed, still there, or not certain with the reason. "Fixed" is given only when the same check ran on the same page both times and found nothing.
+A page that now leads elsewhere, answers with an error, or has another problem of the same kind gives "not certain".
+
+- It passes the same ownership, scope and capacity checks as a scan, uses no run of the plan and no AI, and is limited to 50 a day per organization.
+- Measured on the local shop: 13 of 13 problems were still there before the repair and 13 of 13 fixed after it, and a complete scan of the repaired
+  shop agreed with every answer (`tests/test_recheck.py`, `e2e/product.spec.ts`).
+- Limit: problems that only a test can show, such as a wrong total or another customer's order, and problems on pages behind a sign-in need a
+  new scan, and the page says so. The report and the score of the original scan do not change.
 
 ### Memory of the local model
 

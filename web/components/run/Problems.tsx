@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api, findingEngine, type Engine, type Finding, type RunDetail } from "@/lib/api";
+import { api, findingEngine, type Engine, type Finding, type Recheck, type RunDetail } from "@/lib/api";
 import { pathOf } from "@/lib/live";
 import { usePrefs } from "@/lib/prefs";
 import { fill } from "@/lib/i18n-live";
 import { SeverityBadge, formatNumber } from "@/app/ui";
 import { Icon } from "@/components/Icon";
 import { FixPrompt, Solutions } from "@/components/RichText";
+import { RecheckButton, useRechecks } from "./Recheck";
 import { byWeight, titleOf } from "./Verdict";
 
 const PROOFS = new Set(["measured", "reproduced", "ai_reviewed"]);
@@ -18,6 +19,7 @@ export type OpenRequest = { fingerprint: string; n: number };
 export function Problems({ run, open, onWatch }: { run: RunDetail; open: OpenRequest | null; onWatch: ((f: Finding) => void) | null }) {
   const { t, lang } = usePrefs();
   const [engine, setEngine] = useState<Engine | "all">("all");
+  const { looks, start } = useRechecks(run);
   const sorted = [...run.findings].sort(byWeight);
   const problems = sorted.filter((f) => f.severity !== "info");
   const notes = sorted.filter((f) => f.severity === "info");
@@ -50,14 +52,14 @@ export function Problems({ run, open, onWatch }: { run: RunDetail; open: OpenReq
       <div data-testid="findings">
         {problems.length === 0 ? <p>{t("f.none")}</p> : shown.length === 0 ? <p>{t("f.noneFilter")}</p> : (
           <ul className="findings">
-            {shown.map((f, i) => <FindingCard key={f.fingerprint} f={f} runId={run.id} first={i === 0} open={open} onWatch={onWatch} />)}
+            {shown.map((f, i) => <FindingCard key={f.fingerprint} f={f} runId={run.id} first={i === 0} look={looks[f.fingerprint]} recheck={start} open={open} onWatch={onWatch} />)}
           </ul>
         )}
         {notes.length > 0 && (
           <details className="fold" data-testid="notes">
             <summary>{t("f.notes")} <span className="count">{formatNumber(notes.length, lang)}</span></summary>
             <ul className="findings">
-              {notes.map((f) => <FindingCard key={f.fingerprint} f={f} runId={run.id} first={false} open={open} onWatch={onWatch} />)}
+              {notes.map((f) => <FindingCard key={f.fingerprint} f={f} runId={run.id} first={false} look={looks[f.fingerprint]} recheck={start} open={open} onWatch={onWatch} />)}
             </ul>
           </details>
         )}
@@ -84,8 +86,8 @@ export function Problems({ run, open, onWatch }: { run: RunDetail; open: OpenReq
   );
 }
 
-function FindingCard({ f, runId, first, open, onWatch }: {
-  f: Finding; runId: string; first: boolean; open: OpenRequest | null; onWatch: ((f: Finding) => void) | null;
+function FindingCard({ f, runId, first, look, recheck, open, onWatch }: {
+  f: Finding; runId: string; first: boolean; look?: Recheck; recheck: (fingerprint: string) => Promise<void>; open: OpenRequest | null; onWatch: ((f: Finding) => void) | null;
 }) {
   const { t, lang } = usePrefs();
   const [shown, setShown] = useState(first);
@@ -115,6 +117,7 @@ function FindingCard({ f, runId, first, open, onWatch }: {
               <span>{t(`engine.${engine}`)}</span>
               {f.url && <bdi className="path" dir="ltr">{pathOf(f.url)}</bdi>}
               {proof && <span className="proof" data-testid="proof" data-proof={proof}><Icon name="check" size={13} /> {t(`proof.${proof}`)}</span>}
+              {look?.verdict === "closed" && <span className="proof" data-testid="fixed"><Icon name="check" size={13} /> {t("recheck.badge")}</span>}
               {f.occurrences > 1 && <span>×{formatNumber(f.occurrences, lang)} {t("occurrences")}</span>}
             </span>
           </div>
@@ -126,6 +129,7 @@ function FindingCard({ f, runId, first, open, onWatch }: {
             {text?.fix && <p className="finding-fix"><b>{t("howToFix")}</b> {text.fix}</p>}
             <Solutions items={f.code} />
             <FixPrompt runId={runId} finding={f.fingerprint} />
+            <RecheckButton f={f} look={look} start={recheck} />
             {proof && <p className="help">{t(`proofWhy.${proof}`)}</p>}
             <dl className="kv">
               {f.url && <><dt>URL</dt><dd className="mono" dir="ltr">{f.url}</dd></>}

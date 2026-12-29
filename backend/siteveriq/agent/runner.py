@@ -542,12 +542,12 @@ class AgentRun(RunContext):
         if place.missing:
             if sig.get("main_status") and sig["main_status"] < 500:
                 new = 0
-            self.log_step(idx, "visit", place.url, place.came, obs, act, new, began)
+            self.log_step(idx, "visit", place.url, place.came, obs, act, new, began, clicks=len(place.clicks))
             return
         self.ask_for_nothing(place)
         self.map_page(obs, place)
         self.remember(obs)
-        self.log_step(idx, "visit", place.url, place.came, obs, act, new, began)
+        self.log_step(idx, "visit", place.url, place.came, obs, act, new, began, clicks=len(place.clicks))
         for s in self.numbers(obs):
             self.raise_suspect(s, {"type": "visit", "place": place, "label": f"open {self.template(place.url)}"}, idx)
         if (act.get("status") or 200) >= 400:
@@ -2020,12 +2020,12 @@ class AgentRun(RunContext):
             self.edges[(last, key)] = (label or place.came)[:60]
         self._at = key
 
-    def log_step(self, idx: int, kind: str, label: str, why: str, obs: dict, act: dict, new: int, began: float, t: dict | None = None) -> None:
+    def log_step(self, idx: int, kind: str, label: str, why: str, obs: dict, act: dict, new: int, began: float, t: dict | None = None, clicks: int | None = None) -> None:
         self.meter.record_step()
         sig = obs["signals"]
         self.db.add_step(self.run_id, {
             "idx": idx, "planner": "agent", "rationale": why[:500], "url": obs["url"], "status_code": sig.get("main_status"),
-            "action": {"type": kind, "label": label, "value": (t or {}).get("value") or None, "role": self.role or None},
+            "action": {"type": kind, "label": label, "value": (t or {}).get("value") or None, "role": self.role or None, "clicks": clicks},
             "outcome": {"ok": act.get("ok", True), "error": act.get("error"), "title": obs["title"], "passed_checks": self.passed if kind == "visit" else [], "calculated": oracles.right_sums(obs) or None,
                         "new_findings": new, "candidate_id": label, "kind": kind, "lang": obs.get("lang"), "dir": obs.get("dir"),
                         "mission": (t or {}).get("mission"), "signals": {k: v for k, v in sig.items() if k != "html"}},

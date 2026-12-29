@@ -352,8 +352,11 @@ STEPS = re.compile(r"(?:order )?(?:received|placed|confirmed|accepted|approved|s
 def finished(obs: dict) -> str | None:
     """The state "completed". Not when it stands in a row of steps: there it is what comes last, not what is."""
     lines = [fold(x) for x in obs.get("lines", [])]
+    roads = [{fold(i) for i in c["items"]} for c in obs.get("collections", []) if c["kind"] == "list" and c["count"] >= 3]
     for i, x in enumerate(lines):
         if FINISHED.match(x):
+            if any(x in road and all(len(y) <= 40 and not re.search(r"\d", y) for y in road) for road in roads):  # whatever words the site has for its steps
+                continue
             near = {re.sub(r"^\d+[.)]?\s*", "", y) for y in lines[max(0, i - 6):i + 4]} - {x}
             if sum(bool(STEPS.fullmatch(y)) for y in near) < 2:
                 return x
@@ -379,14 +382,21 @@ def prices(text: str) -> set[Decimal]:
     return {parse_money(a or b) for a, b in re.findall(rf"{cur}\s*({num})|({num})\s*{cur}(?!\s*\d)", fold(text))}  # "4.8 €120": the sign belongs to what follows
 
 
+SURCHARGE = re.compile(r"\+\s*(?:(?:[$€£]|egp|usd|eur|sar|aed|جنيه|ريال)\s*\d|\d[\d,٬]*(?:[.٫]\d+)?\s*(?:[$€£]|egp|usd|eur|sar|aed|جنيه|درهم|ريال))")
+
+
 def check_detail(row: str, title: str, detail: dict) -> list[dict]:
     """An entry in a list and the page it opens must show the same dates and amounts."""
     if any(fold(row) == fold(i) for c in detail.get("collections", []) for i in c["items"]):
         return []  # still the list, or a page that repeats it: not what the entry's own page says
     if not re.search(r"[^\W\d_]", title) and prices(title):  # a tile such as "£6,362.20": a figure, not an entry
         return []
+    text = detail.get("text", "")
+    choices = SURCHARGE.search(fold(text))  # "Garlic sauce +AED 4.00": the price of a line depends on what was chosen for it
     for what, read, show in (("date", dates, lambda v: "-".join(f"{x:02d}" for x in v)), ("amount", prices, str)):
-        a, b = read(row), read(detail.get("text", ""))
+        a, b = read(row), read(text)
+        if what == "amount" and choices:
+            continue
         if what == "amount":  # the amounts of a list on that page are those of other things
             inner = {p for c in detail.get("collections", []) if c["count"] >= 2 for i in c["items"] for p in prices(i)}
             b = b if a & b else b - inner

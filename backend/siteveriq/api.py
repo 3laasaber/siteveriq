@@ -47,7 +47,7 @@ from .orchestrator import RunContext
 from .privacy_api import PrivacyDeps, register_privacy_routes
 from .prefs import DEFAULT_PREFS, PrefsError, validate_brand_accent, validate_prefs
 from . import domains as dom
-from . import fix_prompt, images, live, solutions
+from . import fix_prompt, images, live, recheck, solutions
 from .comparison import engine_scores
 from .accounts_api import Deps, register_account_routes
 from .billing import CostRates
@@ -76,7 +76,7 @@ UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 # Requests that follow a running scan: what the pages poll, screenshots, long-lived streams, and stopping the scan.
 # They have their own, larger allowance, so watching a scan does not use up the normal one, nor the reverse.
 PROGRESS = re.compile(r"GET /api/(runs|overview|demo)"
-                      r"|GET /api/runs/[0-9a-f]{32}(/live|/recording|/artifacts/[^/]+|/compare/[0-9a-f]{32})?"
+                      r"|GET /api/runs/[0-9a-f]{32}(/live|/recording|/rechecks|/artifacts/[^/]+|/compare/[0-9a-f]{32})?"
                       r"|POST /api/runs/[0-9a-f]{32}/(cancel|control|input)")
 
 
@@ -418,7 +418,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     def run_for(run_id: str, p: Principal) -> dict:
         """The only way handlers reach a run: unknown and other-tenant runs are indistinguishable (404)."""
         run = db.get_run_for_org(run_id, p.org_id) if RUN_ID.match(run_id) else None
-        if not run:
+        if not run or run["recheck_of"]:  # a second look has no report of its own: it is part of the run it belongs to
             raise HTTPException(404, "Run not found.")
         return run
 
@@ -763,8 +763,10 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     def create_run(req: RunRequest, p: Principal = Depends(verified)):
         return start_run(req, p.org_id, p.user_id)
 
-    def start_run(req: RunRequest, org_id: str, user_id: str, via: str = "manual") -> dict:
-        """Every scan starts here, by hand or on a schedule, and passes the same ownership, scope and plan checks."""
+    def start_run(req: RunRequest, org_id: str, user_id: str, via: str = "manual", again: tuple[str, dict] | None = None) -> dict:
+        """Every scan starts here, by hand or on a schedule, and passes the same ownership, scope and plan checks.
+
+        `again`: (run, finding) to look at once more. It uses no run of the plan; `recheck_finding` limits how many there are."""
         if not req.authorization_confirmed:
             raise HTTPException(400, "You must confirm you own or are authorized to test this website.")
         if req.planner == "ai" and not settings.ai.configured:
@@ -808,14 +810,18 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         # Entitlement check and charge commit together (BEGIN IMMEDIATE): concurrent requests, in this process
         # or another, cannot both spend the last run or the same AI budget.
         with db.transaction():
-            source = billing.reserve_run(org_id, limits.max_steps, limits.max_seconds, limits.max_ai_cost_usd, agent=bool(agent))
-            run_id = db.create_run(org_id=org_id, created_by=user_id, target_url=target.url,
-                                   origin=target.origin, planner=req.planner, limits=limits)
-            db.add_charge(run_id, org_id, source, limits.max_ai_cost_usd)
+            source = None if again else billing.reserve_run(org_id, limits.max_steps, limits.max_seconds, limits.max_ai_cost_usd, agent=bool(agent))
+            run_id = db.create_run(org_id=org_id, created_by=user_id, target_url=target.url, origin=target.origin,
+                                   planner=recheck.PLANNER if again else req.planner, limits=limits,
+                                   recheck=(again[0], again[1]["fingerprint"]) if again else None)
+            if source:
+                db.add_charge(run_id, org_id, source, limits.max_ai_cost_usd)
         db.add_event(run_id, "info", "Run accepted", {
             "origin": target.origin, "resolved": list(target.addresses), "approved_local_fixture": target.private_allowed,
         })
-        if agent:
+        if again:
+            ctx = recheck.Recheck(run_id, target, limits, recheck.PLANNER, settings, db, finding=again[1])
+        elif agent:
             ctx = AgentRun(run_id, target, limits, req.planner, settings, db, ai_client=runner.ai_client, agent=settings.agent, lang=req.lang,
                            goal=req.goal.strip(), accounts=[Account(a.role.strip(), a.username, a.password.get_secret_value(), a.login_url) for a in req.accounts])
         else:
@@ -846,14 +852,51 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     @app.get("/api/runs/{run_id}")
     def get_run(run_id: str, p: Principal = Depends(current)):
         run = run_for(run_id, p)
-        findings = db.findings(run_id)
+        findings, steps = db.findings(run_id), db.steps(run_id)
         for f in findings:
             f["code"] = solutions.for_kind(f["kind"])
+            f["can_recheck"] = run["status"] in TERMINAL and page_again(run, f, steps) is not None
         ctx = runner.active.get(run_id)
         return {**run, "live": {"state": ctx.live.state} if ctx else None,
                 "recording": ctx is None and (settings.data_dir / "artifacts" / run_id / live.RECORDING).is_file(),
-                "engine_scores": engine_scores(findings), "steps": db.steps(run_id), "findings": findings, "events": db.events(run_id),
+                "engine_scores": engine_scores(findings), "steps": steps, "findings": findings, "events": db.events(run_id),
+                "rechecks": db.rechecks(run_id, p.org_id),
                 "score": run_score(run, (f["severity"] for f in findings)), "score_points": POINTS}
+
+    def page_again(run: dict, finding: dict, steps: list[dict]) -> str | None:
+        lab = dom.fixture_port((urlsplit(run["target_url"]).hostname or "").lower(), settings) is not None
+        url = recheck.page_of(finding, steps, lab)
+        parts = urlsplit(url or "")
+        return url if url and f"{parts.scheme}://{parts.netloc}".lower() == run["origin"].lower() else None
+
+    @app.get("/api/runs/{run_id}/rechecks")
+    def list_rechecks(run_id: str, p: Principal = Depends(current)):
+        run_for(run_id, p)
+        return {"rechecks": db.rechecks(run_id, p.org_id)}
+
+    @app.post("/api/runs/{run_id}/findings/{fingerprint}/recheck", status_code=201)
+    def recheck_finding(run_id: str, fingerprint: str, p: Principal = Depends(verified)):
+        """Look at one problem again after it was repaired: opens its page and runs the checks that found it."""
+        run = run_for(run_id, p)
+        finding = next((f for f in db.findings(run_id) if f["fingerprint"] == fingerprint), None)
+        if not finding:
+            raise HTTPException(404, "Finding not found")
+        if run["status"] not in TERMINAL:
+            raise HTTPException(409, {"code": "scan_running", "message": "Wait until this scan has finished."})
+        url = page_again(run, finding, db.steps(run_id))
+        if url is None:
+            raise HTTPException(409, {"code": "needs_scan", "message": "Only a new scan can show whether this problem is gone."})
+        last = db.rechecks(run_id, p.org_id).get(fingerprint)
+        if last and last["verdict"] is None:
+            return last  # it is being looked at already
+        e = billing.entitlement(p.org_id)
+        if not e["live"] and e["credit_runs_left"] <= 0:
+            raise HTTPException(402, {"message": "Your trial or plan has ended. Choose a plan in Billing to keep testing.", "code": "plan_expired"})
+        if db.rechecks_since(p.org_id, time.time() - 86400) >= settings.max_rechecks_per_day:
+            raise HTTPException(429, {"code": "recheck_limit", "message": "Too many checks of single problems today. Start a new scan instead."})
+        start_run(RunRequest(target_url=url, max_steps=recheck.STEPS, max_seconds=recheck.SECONDS, authorization_confirmed=True),
+                  p.org_id, p.user_id, via="recheck", again=(run_id, finding))
+        return db.rechecks(run_id, p.org_id)[fingerprint]
 
     @app.get("/api/runs/{run_id}/fix-prompt")
     def get_fix_prompt(run_id: str, lang: Literal["en", "ar"] = "en", engine: Literal["all", "functional", "security", "performance"] = "all",
@@ -866,7 +909,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             if not found:
                 raise HTTPException(404, "Finding not found")
         else:
-            found = [f for f in found if f["severity"] != "info" and engine in ("all", f["engine"])]
+            closed = {fp for fp, r in db.rechecks(run_id, p.org_id).items() if r["verdict"] == "closed"}
+            found = [f for f in found if f["severity"] != "info" and engine in ("all", f["engine"]) and f["fingerprint"] not in closed]
         return fix_prompt.build(found, lang)
 
     @app.post("/api/runs/{run_id}/cancel")
