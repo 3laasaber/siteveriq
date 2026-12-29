@@ -48,6 +48,22 @@ the model, once per form; its answer is checked (no real addresses, passwords, c
 Until a form has taken ordinary data, "the wrong value was refused" proves nothing, unless the message names that field. Such a
 test ends as **not decided** and is counted in the report. This applies to approved local copies only: elsewhere no form is sent.
 
+## The rules that a site writes about itself
+
+A site often says what it promises: "Members are at least 16 years old", "at most three viewings at the same time", "between 9:00 and
+17:00". `agent/house.py` reads such sentences, in English and Arabic: ages, amounts, numbers of things at once, opening hours, closed
+days, and values that are confidential. Pages named "rules", "terms" and the like are read early.
+
+- Each rule is tried on the forms it is about, with otherwise good data that breaks this one rule. Taking it is a problem.
+- A value on a page that breaks a rule, or that the site calls confidential, is a problem too.
+- The model may read up to three such pages in a scan. A rule of the model counts only if its sentence and its number stand on the page.
+- A rule for one kind of account ("an agent can give ...") is tried only as that kind of account. Advertising ("save up to $30"), questions
+  and words such as "usually" are not rules.
+
+The report quotes the sentence. Tests that need several steps of this kind are in `agent/trials.py`, together with others that need more
+than one action: a control pressed twice, a file beside every row, a calculator field by field, a list of one's own from which one entry is
+taken out again. A rule is tried until the site has answered once; the same try in another language or account is left out.
+
 ## How a problem becomes a finding
 
 1. A test or the model raises a suspicion.

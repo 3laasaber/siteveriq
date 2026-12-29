@@ -9,12 +9,13 @@ from datetime import date
 from urllib.parse import urlsplit
 
 from .. import checks
-from ..scope import normalize_url
+from ..scope import normalize_url, same_origin
 from . import brain, flows, house, inputs, oracles
 from .actions import CARD, fields_of, find, off_limits, submit_of, words
 from .oracles import fold, main_list, suspect
 
 NEXT_PART = re.compile(r"^(?:next|following|later|older)\b.{0,24}$|^(?:ال)?(?:التالي|القادم|القادمه|الاسبوع القادم|الشهر القادم).{0,16}$")
+COLLECTS = re.compile(r"^(?:add|save|keep|follow|favou?rite|bookmark|remember|اضف|اضافه|احفظ|تابع)\b")
 ACTS = re.compile(r"^(?:book|reserve|order|pay|buy|place|send|submit|join|enrol|register|request|confirm|احجز|اطلب|ادفع|اشتر|ارسل|سجل|انضم|تاكيد)\b")
 MODEL_READS = 3  # pages with rules that the model reads in one scan
 
@@ -34,7 +35,7 @@ class Trials:
 
     def keep_rules(self, found: list[dict]) -> None:
         for r in found:
-            if len(self.house) < 40 and not any(fold(r["quote"]) == fold(k["quote"]) for k in self.house):
+            if len(self.house) < 40 and not any(fold(r["quote"]) == fold(k["quote"]) or r["kind"] != "most" and house.same_rule(r, k) for k in self.house):
                 self.house.append(r)
                 self.house_new = True
 
@@ -61,17 +62,29 @@ class Trials:
         for (role, _, _), (o, place, fields, about) in list(self.known_forms.items()):
             if role != self.role:
                 continue
+            signup = len(fields) > 2 and any(f["type"] == "password" for f in fields)
+            if any(f["type"] == "password" for f in fields) and not signup:  # signing in: "viewing" is only where it leads to
+                continue
             for r in self.house:
-                if not house.applies(r, self.role):
+                # The same form in another language, or for another account, is the same code: a second try only where the first one decided nothing.
+                once = (r["kind"], str(r.get("n") or r.get("from") or fold(r["quote"])), flows.language_twin(self.template(place.url)), len(fields))
+                if not house.applies(r, self.role) or self.rule_tried.get(once, 0) >= 2:
                     continue
+                before = len(self.tests)
                 button, same_page = o["el"]["name"], urlsplit(r["url"]).path == urlsplit(place.url).path
                 for x in house.tests(r, fields, button, about, same_page, date.today()):
-                    signup = len(fields) > 2 and any(f["type"] == "password" for f in fields)
-                    self.add_test({**o, "type": "bad", "field": x["field"], "bad": x["bad"], "why": x["why"], "rule": r["quote"], "also": x.get("also") or [], **({"signup": True} if signup else {}),
+                    self.add_test({**o, "type": "bad", "field": x["field"], "bad": x["bad"], "why": x["why"], "rule": r["quote"], "rule_key": (*once, "bad"), "also": x.get("also") or [], **({"signup": True} if signup else {}),
                                    "label": f"send the form \"{button}\" with {x['why']}, against the rule \"{r['quote'][:80]}\""}, place, 33, expect=f"The site keeps its own rule: {r['quote'][:120]}")
                 if house.counted(r, button, place.url, [" ".join(about)]):
-                    self.add_test({**o, "type": "many", "times": r["n"] + 1, "rule": r["quote"], "label": f"send the form \"{button}\" {r['n'] + 1} times, against the rule \"{r['quote'][:80]}\""}, place, 36, expect=f"The site keeps its own rule: {r['quote'][:120]}")
+                    self.add_test({**o, "type": "many", "times": r["n"] + 1, "rule": r["quote"], "rule_key": (*once, "many"), "label": f"send the form \"{button}\" {r['n'] + 1} times, against the rule \"{r['quote'][:80]}\""}, place, 36, expect=f"The site keeps its own rule: {r['quote'][:120]}")
+                self.rule_tried[once] = self.rule_tried.get(once, 0) + (len(self.tests) > before)
         self.tests.sort(key=lambda t: t["rank"])
+
+    def rule_over(self, t: dict) -> None:
+        """What the site does with this rule is known now: the same try in another language or account would only repeat it."""
+        kind = t["rule_key"]
+        self.rule_tried[kind[:-1]] = 9
+        self.tests = [x for x in self.tests if not (x.get("rule_key") == kind and (x["type"] == "many" or x["why"] == t["why"]))]
 
     def _many(self, t: dict, el: dict, before: dict):
         """One more than the site allows, each on a page of its own where there are several."""
@@ -79,7 +92,7 @@ class Trials:
         known = [u for u in dict.fromkeys([*self.visited.get(self.role, {}), *sorted(self.linked.get(self.role, set()))]) if self.template(u) == kind and u != normalize_url(t["place"].url)]
         places = [t["place"], *[type(t["place"])(u, t["place"].clicks) for u in known[:t["times"] + 3]]]
         places += [t["place"]] * max(0, t["times"] - len(places))
-        misses = 0
+        misses, made = 0, []
         for i, place in enumerate(places):
             if i:
                 before, _ = self.go(place)
@@ -97,6 +110,10 @@ class Trials:
                     return got
                 continue
             sent, out = sent + 1, got
+            made.append(urlsplit(got.after["url"]).path)
+            if sent > 1 and re.search(r"\d", made[-1]) and made[-1] == made[-2] == urlsplit(got.before["url"]).path and place == places[0]:
+                got.suspects, got.unclear = [], True  # the same entry was saved again, and there is still one of it
+                return got
             if sent >= t["times"]:
                 shown = " / ".join(oracles.added_lines(got.before, got.after, 2))[:160]
                 got.suspects = [suspect("agent_rule_ignored", "medium", {"rule": t["rule"], "field": t["el"]["name"][:60], "entered": f"{sent} ×"}, f"The site refuses number {sent} and explains why.",
@@ -196,23 +213,70 @@ class Trials:
             got = self.call({"cmd": "fetch_as_user", "url": url})
             if got.get("ok") and got["status"] == 200 and urlsplit(got["url"]).path == urlsplit(url).path:
                 out[url] = fold(got["text"]).count(fold(title))
-        return out
+        if any(out.values()):
+            return out
+        # A page that is drawn in the browser has no entries in its source: then only looking at it counts.
+        lists = sorted((u for u in out if (self.role, u) in self.list_rows), key=lambda u: ("", u) in self.list_rows)
+        for url in lists[:4]:
+            if self.meter.remaining_seconds > 0:
+                out[url] = fold(self.go(self.place_of(url))[0]["text"]).count(fold(title))
+        return {u: out[u] for u in lists[:4]}
 
     def _twice(self, t: dict, el: dict, before: dict):
         title = next((h for h in before.get("headings", []) if 4 <= len(h) <= 80), "")
         if not title or not self.role:
             return None
         was = self.counts_of(title)
+        before, _ = self.go(t["place"])  # counting can have opened other pages
+        if (el := find(t["el"], before)) is None:
+            return None
         act = self.do("double", el)
         after = self.look()
         sent = [r for r in act.get("requests", []) if r["method"] == "POST" and 200 <= (r["status"] or 0) < 400]
         if len(sent) < 2 or len({r["url"] for r in sent[:2]}) != 1:
-            return self.outcome(before, after, act, [], ["Pressed twice quickly, it is sent once."])
+            return self.outcome(before, after, act, flows.silent_error(el["name"], before, after, act), ["Pressed twice quickly, it is sent once."])
         now = self.counts_of(title)
         more = next(((u, now[u] - was[u]) for u in was if u in now and now[u] - was[u] >= 2), None)
         found = [suspect("agent_sent_twice", "high", {"control": el["name"][:60], "entry": title, "path": checks.path_of(more[0]), "more": more[1]}, f"'{title}' is there once more, not twice.",
                          f"{checks.path_of(more[0])} names it {more[1]} times more than before.", el["name"][:60])] if more else []
-        return self.outcome(before, after, act, found, ["Sent twice, counted once."])
+        if found:  # it can be booked once only, so the proof is that it is still there twice
+            found[0]["again"] = self.place_of(more[0]), lambda o, n=was[more[0]] + 2: fold(o["text"]).count(fold(title)) >= n
+        return self.outcome(before, after, act, found, [] if found else ["Sent twice, counted once."])
+
+    # ---------- a list of one's own ----------
+    def _collect(self, t: dict, el: dict, before: dict):
+        """Put this entry and two others on the list that the control speaks of, take one out again, and see which one is gone."""
+        kind, start = self.template(t["place"].url), t["place"]
+        others = [u for u in sorted(self.linked.get(self.role, set())) if self.template(u) == kind and u != normalize_url(start.url)][:6]
+        after, act, added = before, {}, []
+        for place in [start, *map(self.place_of, others)]:
+            if len(added) == 3 or self.meter.remaining_seconds <= 0:
+                break
+            if place is not start:
+                before, _ = self.go(place)
+                el = find(t["el"], before)
+            title = next((h for h in before.get("headings", []) if 3 <= len(h) <= 100), "")
+            if el is None or not title:
+                continue
+            act = self.do("click", el)
+            after = self.look()
+            if act.get("ok") and after["state"] != before["state"]:
+                added.append(title)
+        if len(added) < 2:
+            return self.outcome(before, after, act, [], ["Only one entry could be put on the list."], True)
+        about = house.stems(t["el"]["name"])
+        links = {normalize_url(e["href"]): bool(about & house.stems(e["name"])) for e in after["elements"] if e["role"] == "link" and same_origin(e.get("href") or "", self.target)
+                 and not off_limits(e, self.target) and self.template(e["href"]) != kind}
+        for url in sorted(links, key=lambda u: not links[u])[:4]:
+            page, _ = self.go(self.place_of(url))
+            outs = [e for e in page["elements"] if e["role"] in ("button", "clickable") and e.get("entry") and flows.TAKE_OUT.match(fold(e["name"]))]
+            if len(outs) < 2 or sum(fold(a) in fold(page["text"]) for a in added) < 2:
+                continue
+            act = self.do("click", outs[0])
+            after = self.look()
+            found = flows.removed_more(outs[0]["name"], page, after) or flows.removed_other(outs[0]["entry"], outs[0]["name"], page, after)
+            return self.outcome(page, after, act, found, [] if found else [f"'{outs[0]['entry'][:60]}' was taken out, and nothing else."])
+        return self.outcome(before, after, act, [], ["No page shows this list."], True)
 
     # ---------- files that belong to a row ----------
     def check_row_files(self) -> None:
@@ -236,7 +300,7 @@ class Trials:
             return
         for c in obs.get("collections", []):
             links = [u for u in c.get("links") or [] if u]
-            if len(links) >= 2 and len(set(links)) == len(links) and all(self.is_a_file(u) for u in links):
+            if len(links) >= 2 and all(self.is_a_file(u) for u in links):
                 self.row_files.setdefault(self.role, {})[obs["url"]] = [(u, i) for u, i in zip(c["links"], c["items"]) if u]
         if not oracles.has_more_pages(obs):
             self.list_rows[(self.role, obs["url"])] = [fold(t) for t in lst["items"]]

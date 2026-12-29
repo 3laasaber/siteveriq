@@ -26,7 +26,7 @@ from .model import BudgetSpent, ModelError, make_model
 from .oracles import fold, main_list, suspect
 from .texts import SECURITY
 from .thinker import Thinker
-from .trials import ACTS, NEXT_PART, Trials, calculator
+from .trials import ACTS, COLLECTS, NEXT_PART, Trials, calculator
 
 MAX_PER_TEMPLATE = 3
 MAX_RESTARTS = 2  # of the browser in one scan
@@ -100,7 +100,7 @@ SENDS = re.compile(r"\b(add|buy|send|search|subscribe|order|book|post|create|inv
 
 
 class AgentRun(Journeys, Trials, RunContext):
-    outcome = Outcome
+    outcome, place_of = Outcome, Place
 
     def __init__(self, *args, agent, accounts=(), goal: str = "", lang: str = "en", model=None, mode: str | None = None, **kw):
         super().__init__(*args, **kw)
@@ -130,6 +130,8 @@ class AgentRun(Journeys, Trials, RunContext):
         self.house: list[dict] = []  # rules that the site writes about itself (see house.py)
         self.house_read: set[str] = set()
         self.house_new = False
+        self.rule_tried: dict[tuple, int] = {}
+        self.told_files: set[tuple[str, str]] = set()  # (what is wrong, kind of file): once, however many files of that kind there are
         self.rules_asked = self.rules_first = 0
         self.known_forms: dict[tuple, tuple] = {}  # (role, kind of page, button) -> (test, place, fields, what the page is about)
         self.row_files: dict[str, dict[str, list[tuple[str, str]]]] = {}  # role -> page -> (file, the row it stands in)
@@ -850,6 +852,11 @@ class AgentRun(Journeys, Trials, RunContext):
                          "where": self.template(place.url)}
         self.tests.append(self.ran[sig])
 
+    def another(self, place: Place) -> Place:
+        """The same kind of page for another entry: what was just done here cannot be done here again."""
+        here, kind = normalize_url(place.url), self.template(place.url)
+        return next((Place(u, place.clicks) for u in sorted(self.linked.get(self.role, set())) if u != here and self.template(u) == kind), place)
+
     def reorder(self) -> None:
         """Let the model use the results so far to decide what comes next."""
         if len(self.tests) < 4 or not self.missions or not self.usage["ai_calls"] or not self.may_judge():
@@ -888,9 +895,11 @@ class AgentRun(Journeys, Trials, RunContext):
             return
         if self.lab and self.role and t["type"] == "click" and t["el"]["role"] == "button" and ACTS.search(fold(t["el"]["name"])) \
                 and any(r["method"] == "POST" and r["type"] in ("fetch", "xhr") and 200 <= (r["status"] or 0) < 300 for r in out.act.get("requests", [])):
-            kind = self.template(t["place"].url)
-            other = next((u for u in sorted(self.linked.get(self.role, set())) if self.template(u) == kind and u != normalize_url(t["place"].url)), None)
-            self.add_test({"id": "", "type": "twice", "el": t["el"], "label": f"press \"{t['el']['name'][:60]}\" twice quickly"}, Place(other, t["place"].clicks) if other else t["place"], 38, by="coverage")
+            self.add_test({"id": "", "type": "twice", "el": t["el"], "label": f"press \"{t['el']['name'][:60]}\" twice quickly"}, self.another(t["place"]), 38, by="coverage")
+            self.tests.sort(key=lambda x: x["rank"])
+        if self.lab and t["type"] == "click" and t["el"]["role"] == "button" and not t["place"].clicks and COLLECTS.search(fold(t["el"]["name"])) and not ADDS.search(fold(t["el"]["name"])) \
+                and not out.suspects and out.after["url"] == out.before["url"] and out.after["state"] != out.before["state"] and self.template(t["place"].url) != urlsplit(t["place"].url).path:
+            self.add_test({"id": "", "type": "collect", "el": t["el"], "label": f"use \"{t['el']['name'][:60]}\" for several entries and take one out again"}, self.another(t["place"]), 38, by="coverage")
             self.tests.sort(key=lambda x: x["rank"])
         sig = out.after["signals"]
         key = self.page_key(out.after)
@@ -925,6 +934,8 @@ class AgentRun(Journeys, Trials, RunContext):
                     self.unjudged.append({"t": t, "idx": idx, "before": out.before, "after": out.after, "facts": out.facts,
                                           "text": text})
         self.results.append(f"{t['label'][:80]}: {verdict}. {observed[:100]}")
+        if t.get("rule_key") and not out.unclear:
+            self.rule_over(t)
         changed = any(r["method"] not in ("GET", "HEAD", "OPTIONS") and (r["status"] or 500) < 400 for r in out.act.get("requests", []))
         page = normalize_url(out.after["url"])
         if changed and self.lab and page in self.entries.get(self.role, {}) and self.spread.get(self.role, 0) < 6:
@@ -1161,7 +1172,7 @@ class AgentRun(Journeys, Trials, RunContext):
         if urlsplit(after["url"]).path != urlsplit(before["url"]).path:  # a search field in the header answers with another list than the one here
             corpus = self.corpus.get(self.list_key(after), [])
         suspects, facts = oracles.check_search(query, before, after, corpus)
-        if suspects and suspects[0]["kind"] == "agent_search_miss" and oracles.not_searched(el["name"], query, main_list(before)):
+        if suspects and suspects[0]["kind"] == "agent_search_miss" and oracles.not_searched(el["name"], query, main_list(before), main_list(after)):
             suspects = []
         found = (main_list(after) or {}).get("count", 0)
         if not suspects and found and any(fold(query) in fold(c) for c in corpus):
@@ -1649,6 +1660,8 @@ class AgentRun(Journeys, Trials, RunContext):
         if sent and not no and flows.came_back([(s, v) for s, _, _, v in typed], el["name"], before, after, act):
             return Outcome(before, after, act, [suspect("agent_silent_error", "medium", {"control": el["name"][:80], "status": next((r["status"] for r in act["requests"] if r["method"] == "POST"), "")},
                                                         "The page says what is wrong, in words.", f"The form with {t['why']} in \"{f['name']}\" came back without a word.", el["name"][:80])])
+        if sent and not no and flows.answered(act) and urlsplit(after["url"]).path == urlsplit(before["url"]).path and not oracles.added_lines(before, after) and not after.get("messages") and find(t["el"], after):
+            return Outcome(before, after, act, [], ["The same form came back without a word, so nothing says whether it was taken."], unclear=True)
         if sent and not no and after["state"] != before["state"]:
             shown = f"The form was accepted. Now shown: {' / '.join(oracles.added_lines(before, after, 3))[:200]}"
             if t.get("limit"):  # the page itself names the limit: no opinion is involved
@@ -2001,8 +2014,8 @@ class AgentRun(Journeys, Trials, RunContext):
         """Repeat the test in a new session. Only what happens again, and survives a second look, becomes a finding."""
         where = self.template(t["place"].url)
         p = s["params"]
-        if s["kind"] in ("agent_no_keyboard", "agent_badge_wrong", "agent_undone", "agent_false_success", "agent_untranslated", "agent_lang_wrong"):  # one component used on many pages
-            ident = checks.fingerprint(s["kind"], fold(re.sub(r"\S*[@\d]\S*", "#", str(p.get("control") or p.get("label") or p.get("message") or p.get("text") or p.get("declared")))).split()[:2])
+        if s["kind"] in ("agent_no_keyboard", "agent_badge_wrong", "agent_undone", "agent_false_success", "agent_untranslated", "agent_lang_wrong", "agent_number_reversed"):  # one component used on many pages
+            ident = checks.fingerprint(s["kind"], fold(re.sub(r"\S*[@\d]\S*", "#", str(p.get("control") or p.get("label") or p.get("message") or p.get("text") or p.get("declared") or p.get("number")))).split()[:2])
         elif s["kind"] == "agent_not_saved" and t.get("el"):
             ident = checks.fingerprint(s["kind"], fold(t["el"]["name"]), fold(p["field"]))
         else:
@@ -2467,6 +2480,10 @@ class AgentRun(Journeys, Trials, RunContext):
                                          "The export is refused, as its page is.", f"HTTP 200 with {text.count(chr(10))} rows for '{visitor}'."), page, path)
 
     def report_file(self, s: dict, page: str, path: str) -> None:
+        once = (s["kind"], re.sub(r"\d+", "#", path))
+        if once in self.told_files:
+            return
+        self.told_files.add(once)
         idx, began = self.meter.steps + 1, time.time()
         obs, act = self.go(Place(page))
         s["quote"] = s["params"]["label"]

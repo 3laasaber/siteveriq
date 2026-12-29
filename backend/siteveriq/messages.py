@@ -387,8 +387,8 @@ MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
         "ar": ("صور كبيرة الحجم", "{count} صورة أكبر بمرتين+ من حجم العرض."),
     },
     "images_not_lazy": {
-        "en": ("Images not lazy-loaded", "Only {lazy} of {total} images use lazy loading."),
-        "ar": ("صور بدون تحميل كسول", "فقط {lazy} من {total} صورة تستخدم التحميل الكسول."),
+        "en": ("Images far below are loaded at once", "{late} images far below the first screen are loaded together with the page."),
+        "ar": ("صور بعيدة أسفل الصفحة تُحمَّل فورًا", "{late} صورة بعيدة أسفل الشاشة الأولى تُحمَّل مع الصفحة مباشرة."),
     },
     "cert_expiring": {
         "en": ("SSL certificate expires in {days} days", "Renew it before {not_after}."),

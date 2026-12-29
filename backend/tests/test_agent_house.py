@@ -108,6 +108,8 @@ def test_a_refusal_without_words():
     act = lambda status, method="POST": {"requests": [{"method": method, "status": status, "url": "/b", "type": "fetch"}], "dialogs": []}  # noqa: E731
     same, said = page(text="Book a place"), page(text="Book a place\nYou have used all your classes")
     assert kinds(flows.silent_error("Book a place", same, same, act(409))) == ["agent_silent_error"]
+    old = page(text="Phone\nPlease write a valid phone number", messages=["Please write a valid phone number"])  # the answer to the last try is still there
+    assert flows.silent_error("Save", old, old, act(422)) == []
     assert flows.silent_error("Book", same, said, act(409)) == [] == flows.silent_error("Book", same, same, act(200)) == flows.silent_error("Book", same, same, act(404, "GET"))
 
 
@@ -123,6 +125,25 @@ def test_receipts():
     assert flows.other_file(rows) is None
     assert flows.other_file([(row, rows[1][1]) for row, _ in rows])[0] == rows[0][0]
     assert flows.other_file([(row, "Thank you") for row, _ in rows]) is None
+    short = [("R-7120 | Saturday 12 September | €44.00 | Download", ""), ("R-7123 | Friday 11 December | €29.00 | Download", "")]  # a list without the year
+    last = "Receipt R-7123\nDate 11 December 2026\nTotal EUR 29.00"
+    assert flows.other_file([(row, last) for row, _ in short])[1:] == ("12/09, r-7120, 44.00", "11/12, r-7123, 29.00")
+    assert flows.other_file([(short[0][0], "Receipt R-7120\nDate 12 September 2026\nTotal EUR 44.00"), (short[1][0], last)]) is None
+
+
+def test_one_rule_is_tried_once():
+    a, b, c = (rules(x)[0] for x in ("You can have at most 3 viewings at the same time.", "You can have 3 upcoming viewings at the same time.", "You can have at most 3 reservations at the same time."))
+    assert house.same_rule(a, b) and not house.same_rule(a, c)
+    assert house.counted(a, "Ask for a viewing", "/homes/3/viewing", ["Viewing"])
+    assert not house.counted(a, "Save the new time", "/viewings/3", ["Viewing"])  # still the same viewing
+
+
+def test_a_refusal_is_what_the_site_says_and_not_an_empty_form():
+    empty = [{"name": "Message", "message": "Please fill out this field."}]
+    before, after = page(text="Give credit"), page(text="Give credit\nA credit of €51.00 was given.") | {"invalid": empty}
+    sent = {"requests": [{"method": "POST", "status": 303, "type": "document", "url": "http://x/credit"}]}
+    assert not oracles.refused(before, after, sent, ["Message", "Amount"])
+    assert oracles.refused(before, before | {"invalid": empty}, {"requests": []}, ["Message"])
 
 
 def test_words_for_programmers_and_periods():
@@ -320,3 +341,12 @@ def test_a_site_that_does_not_keep_its_own_rules(scan, bad):  # noqa: F811
     assert {x["kind"] for x in mine} == (WANT if bad else set()), [(x["kind"], x["params"]) for x in mine]
     broken = sorted({x["params"]["rule"] for x in mine if x["kind"] == "agent_rule_ignored"})
     assert broken == (["Members are at least 16 years old.", "We call you from Monday to Friday between 9:00 and 17:00.", "You can have at most two tours at the same time."] if bad else [])
+
+
+def test_the_same_form_again_without_a_word():
+    parts = [{"role": "button", "name": "Send", "selector": "#s", "value": None}, {"role": "field", "name": "Subject", "selector": "#t", "value": ""}]
+    form = page(text="Open a ticket") | {"elements": parts}
+    act = lambda status: {"requests": [{"method": "POST", "status": status, "type": "document", "url": "http://x/new"}]}  # noqa: E731
+    assert flows.came_back([("#t", "")], "Send", form, form, act(200))
+    assert not flows.came_back([("#t", "")], "Send", form, form, act(303))  # it was saved, and the form shows what is stored
+    assert not flows.came_back([("#t", "")], "Send", form, page(text="Open a ticket\nWrite a subject.") | {"elements": parts}, act(200))

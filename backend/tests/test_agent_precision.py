@@ -136,6 +136,9 @@ def test_titles_are_filed_without_their_article():
 def test_a_search_covers_only_what_its_label_names():
     lst = table([["4813", "Loud noise", "Samira", "Mixer M1"], ["4814", "Leak", "Jory", "Kettle"]], heads=("Number", "Subject", "Customer", "Product"))
     assert o.not_searched("Number, subject or customer", "Mixer", lst) and not o.not_searched("Number, subject or customer", "noise", lst)
+    both = table([["4810", "Recipe book", "Nadja Crewe, Oven O7"], ["4811", "Oven door", "Osman, Oven O7"]], heads=("Number", "Subject", "Customer"))
+    found = {**both, "titles": both["titles"][1:]}
+    assert o.not_searched("Number, subject or customer", "Oven", both, found) and not o.not_searched("Number, subject or customer", "Nadja", both, {**both, "titles": []})
     assert not o.not_searched("Search", "Mixer", lst) and not o.not_searched("Number, subject or product", "Mixer", lst)
 
 

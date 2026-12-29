@@ -71,8 +71,9 @@ def has_more_pages(obs: dict) -> bool:
 
 
 # ---------- search ----------
-def not_searched(label: str, query: str, lst: dict | None) -> bool:
-    """The field says what it searches ("Number, subject or customer"), and the word stands only in another column ("Product")."""
+def not_searched(label: str, query: str, lst: dict | None, after: dict | None = None) -> bool:
+    """The field says what it searches ("Number, subject or customer"), and in the entries that are not found the word stands only in
+    another column ("Product"), or behind the customer's name: "Samira Khalaf, Mixer M1"."""
     parts = [x for x in re.split(r"\s*(?:[,،/]|\bor\b|\band\b|\bو(?=\w)|\bاو\b)\s*", fold(re.sub(r"\([^)]*\)", "", label))) if x]
     if len(parts) < 2 or not lst:
         return False
@@ -83,8 +84,9 @@ def not_searched(label: str, query: str, lst: dict | None) -> bool:
     if not any(named):
         return False
     q = fold(query)
-    cols = {i for r in lst["cells"] for i, c in enumerate(r) if i < len(heads) and q in fold(c)}
-    return bool(cols) and not any(named[i] for i in cols)
+    shown = {fold(t) for t in (after or {}).get("titles", [])}
+    rows = [r for t, r in zip(lst["titles"], lst["cells"]) if fold(t) not in shown and any(q in fold(c) for c in r)]
+    return bool(rows) and not any(named[i] and q in fold(re.split(r"[,،]", c)[0]) for r in rows for i, c in enumerate(r) if i < len(heads))
 
 
 def check_search(query: str, before: dict | None, after: dict, corpus: list[str]) -> tuple[list[dict], list[str]]:
@@ -327,6 +329,14 @@ def dates(text: str) -> set[tuple[int, int, int]]:
     return out
 
 
+def days_of(text: str) -> set[tuple[int, int]]:
+    """(day, month) of every date that is written out, with or without its year."""
+    t = fold(text)
+    out = {(d, m) for _, m, d in dates(text)}
+    out |= {(int(d), MONTHS[m]) for d, m in re.findall(rf"\b(\d{{1,2}})\s+({_NAMES})\b", t)}
+    return out | {(int(d), MONTHS[m]) for m, d in re.findall(rf"\b({_NAMES})\.?\s+(\d{{1,2}})(?!\d|:)", t)}
+
+
 DAYS = {n: i for i, names in enumerate((
     "monday mon الاثنين الإثنين", "tuesday tue tues الثلاثاء", "wednesday wed الاربعاء", "thursday thu thurs الخميس", "friday fri الجمعة", "saturday sat السبت", "sunday sun الاحد"))
         for n in (fold(x) for x in names.split())}
@@ -461,7 +471,7 @@ def check_detail(row: str, title: str, detail: dict) -> list[dict]:
         return []  # still the list, or a page that repeats it: not what the entry's own page says
     if not re.search(r"[^\W\d_]", title) and prices(title):  # a tile such as "£6,362.20": a figure, not an entry
         return []
-    text = detail.get("text", "")
+    text = "\n".join(detail.get("lines") or [detail.get("text", "")])  # line by line: which words explain a date
     choices = SURCHARGE.search(fold(text))  # "Garlic sauce +AED 4.00": the price of a line depends on what was chosen for it
     for what, read, show in (("date", dates, lambda v: "-".join(f"{x:02d}" for x in v)), ("amount", prices, str)):
         a, b = read(row), read(text)
@@ -1003,7 +1013,9 @@ def refused(before: dict, after: dict, act: dict, fields: list[str] | None = Non
     """The site turned the input down: the browser or the page said so, or the server answered 4xx.
     `fields`: names in the form that was sent. An empty newsletter field in the footer is not about this form."""
     here = urlsplit(after["url"]).path == urlsplit(before["url"]).path  # an empty field on the next page is no refusal
-    if (here and any(fields is None or i["name"] in fields for i in after.get("invalid") or [])) or any((r["status"] or 0) in range(400, 500) for r in act.get("requests", [])):
+    # The browser holds a form back before anything is sent. After that, an empty required field is only the same form, ready for the next one.
+    sent = any(r["method"] not in ("GET", "HEAD", "OPTIONS") or r.get("type") == "document" for r in act.get("requests", []))
+    if (here and not sent and any(fields is None or i["name"] in fields for i in after.get("invalid") or [])) or any((r["status"] or 0) in range(400, 500) for r in act.get("requests", [])):
         return True
     old = {fold(x) for x in before.get("lines", [])}
     says = [x for x in after.get("lines", []) if fold(x) not in old]

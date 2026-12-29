@@ -138,6 +138,24 @@
     if (!parents.has(p)) parents.set(p, {});
     (parents.get(p)[key] = parents.get(p)[key] || []).push(el);
   }
+  // A field with its label is part of a form, not an entry. "Lamp €20 [quantity]" is one: more than the label is left.
+  const isField = (e) => {
+    const own = [...e.querySelectorAll("input:not([type=hidden]),select,textarea")];
+    if (!own.length || e.querySelector("a[href],h2,h3,h4,img")) return false;
+    let rest = clean(e.innerText);
+    const notes = own.flatMap((f) => (f.getAttribute("aria-describedby") || "").split(/\s+/).map((i) => i && document.getElementById(i)));
+    for (const x of [...e.querySelectorAll("label,legend,select,button"), ...notes]) if (x) rest = rest.replace(clean(x.innerText), "");
+    return rest.trim().length < 3;
+  };
+  // One list under several headings, a day or a department each: the entries are what stands below them.
+  const below = (e) => {
+    const lists = [...e.querySelectorAll("ul,ol")].filter((l) => !l.parentElement.closest("li"));
+    const head = e.querySelector("h2,h3,h4,h5");
+    if (lists.length !== 1 || !head || lists[0].contains(head)) return null;
+    const own = [...lists[0].children].filter((l) => l.tagName === "LI" && visible(l));
+    const rest = clean(e.innerText).length - clean(lists[0].innerText).length - clean(head.innerText).length;
+    return own.length && rest < 20 && own.every((l) => l.querySelector("a[href],h3,h4,h5,h6")) ? own : null;
+  };
   for (const [p, byKey] of parents) for (const [key, list] of Object.entries(byKey)) {
     const long = list.filter((e) => visible(e) && clean(e.innerText).length > 5);
     // A short entry of a real list stays in it: "مكتمل" has five letters, "Completed" nine.
@@ -145,8 +163,12 @@
     const lone = items.length === 1 && ["LI", "ARTICLE"].includes(items[0].tagName) && items[0].querySelector("h2,h3,h4,h5");  // one search result
     if ((items.length < 2 && !lone) || (!lone && key.endsWith(".") && !["LI", "ARTICLE"].includes(items[0].tagName) && items.length < 3)) continue;
     if ([...seen].some((s) => s !== p && s.contains(p))) continue;
+    if (items.filter(isField).length > items.length / 2) continue;
+    if (items.filter((e) => [...e.querySelectorAll("table")].some((t) => t.rows.length > 2)).length > items.length / 2) continue;  // parts of a page with a table each, not entries
     if (items.every((e) => e.tagName === "A" && clean(e.innerText).length < 25)) continue;
     seen.add(p);
+    const parts = items.length > 1 && items[0].tagName !== "LI" ? items.map(below) : [null];
+    if (parts.every(Boolean) && parts.flat().length > 2) items.splice(0, items.length, ...parts.flat());
     collections.push({ kind: "list", selector: cssPath(p), headers: [], count: items.length, footer: !!p.closest("footer,header"), items: items.slice(0, 60).map((e) => clean(e.innerText, 300)),
       parts: items.slice(0, 60).map((e) => (e.innerText || "").split(/[\n·•|,،/]/).map((x) => clean(x, 60)).filter(Boolean).slice(0, 20)), titles: items.slice(0, 60).map(lead), links: items.slice(0, 60).map(link) });
   }

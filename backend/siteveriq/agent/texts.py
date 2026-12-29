@@ -20,8 +20,8 @@ MESSAGES = {
         "ar": ("الأرقام العربية تُتجاهل", "الحقل '{field}' يعمل مع {plain}، لكن {value} لا يغير شيئًا وتظهر القائمة كاملة."),
     },
     "agent_silent_error": {
-        "en": ("Something is refused, and the page does not say so", "'{control}' was refused (HTTP {status}), and no text on the page says that it failed or why."),
-        "ar": ("الموقع يرفض الطلب ولا يخبر المستخدم", "تم رفض '{control}' (HTTP {status})، ولا يوجد نص في الصفحة يقول إنه فشل أو لماذا."),
+        "en": ("Something is refused, and the page does not say so", "'{control}' was not accepted, and no text on the page says that it failed or why."),
+        "ar": ("الموقع يرفض الطلب ولا يخبر المستخدم", "لم يُقبل '{control}'، ولا يوجد نص في الصفحة يقول إنه فشل أو لماذا."),
     },
     "agent_field_ignored": {
         "en": ("A calculator ignores one of its fields", "With {values} in '{field}' the result stays the same, while it changes with '{other}'."),

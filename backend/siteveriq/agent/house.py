@@ -36,6 +36,7 @@ HEDGED = re.compile(r"\b(?:usually|normally|about|around|approximately|for examp
 STAFF = re.compile(r"\b(?:agents?|employees?|staff|team|assistants?|clerks?|managers?|coach(?:es)?|librarians?)\b|موظف|وكيل|مدير|مدرب")  # a rule for some accounts, though none of ours has that name
 _DULL = {"this", "that", "with", "from", "your", "their", "them", "they", "than", "then", "will", "have", "what", "when", "each", "every", "price", "amount", "amounts", "total", "give", "gives", "given",
          "save", "send", "submit", "add", "apply", "search", "update", "change", "get", "least", "year", "years", "old", "take", "place", "between", "only", "more", "most", "less", "over", "under", "one", "for", "the", "and", "are", "can", "may", "our", "you", "who", "accepts", "accept", "item", "time", "same", "never", "which", "site", "page",
+         "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "hours", "working", "الاثنين", "الثلاثاء", "الاربعاء", "الخميس", "الجمعه", "السبت", "الاحد", "الساعه",
          "upcoming", "active", "new", "current", "different", "most", "هذا", "هذه", "قادمه", "الاكثر", "الوقت", "نفسه", "الذي", "التي", "سعر", "مبلغ", "المبلغ", "اجمالي", "الاجمالي", "علي", "الي", "عند", "لكل", "يمكن"}
 
 
@@ -177,6 +178,12 @@ def _minutes(value: str) -> int | None:
     return _hour(m[1], m[2], m[3]) if m else None
 
 
+def same_rule(a: dict, b: dict) -> bool:
+    """One rule, written on two pages or in two ways: "at most 3 viewings at the same time", "3 upcoming viewings at the same time"."""
+    keys = ("kind", "n", "from", "to", "days")
+    return all(a.get(k) == b.get(k) for k in keys) and bool(a["about"] & b["about"]) and set(a["roles"]) == set(b["roles"])
+
+
 def applies(rule: dict, role: str) -> bool:
     mine = stems(re.sub(r"\d+", "", role))
     return not rule["roles"] or bool(mine) and any(stems(re.sub(r"\d+", "", r)) == mine for r in rule["roles"])
@@ -230,9 +237,12 @@ def tests(rule: dict, fields: list[dict], button: str, place: set[str], same_pag
     return out
 
 
+EDITS = re.compile(r"\b(?:save|change|move|update|edit|reschedule|cancel|remove|delete)\b|حفظ|تعديل|تغيير|نقل|تحديث|الغاء|حذف")
+
+
 def counted(rule: dict, button: str, url: str, headings: list[str]) -> bool:
     """Is this the form with which one more of them is made?"""
-    if rule["kind"] != "count":
+    if rule["kind"] != "count" or EDITS.search(fold(button)):  # a new time for one viewing does not make a second viewing
         return False
     return bool(rule["about"] & stems(f"{button} {' '.join(headings[:1])} {re.sub(r'[/_-]', ' ', url)}"))
 

@@ -145,13 +145,19 @@
     let lazyLoaded = 0;
     let missingDimensions = 0;
     let oversized = 0;
+    // Only an image that starts far below the first screen gains from waiting, and only when it weighs something.
+    let late = 0, lateBytes = 0;
+    const weight = (src) => { const e = performance.getEntriesByName(src)[0]; return e ? e.encodedBodySize || e.transferSize || 0 : 0; };
     for (const img of images) {
       if (img.loading === "lazy") lazyLoaded++;
+      else if (img.getBoundingClientRect().top + scrollY > innerHeight * 1.5) { late++; lateBytes += weight(img.currentSrc); }
       if (!img.width && !img.height && !img.style.width && !img.style.height) missingDimensions++;
       if (img.naturalWidth > 0 && img.clientWidth > 0 && img.naturalWidth > img.clientWidth * 2) oversized++;
     }
     result.metrics.images_total = images.length;
     result.metrics.images_lazy = lazyLoaded;
+    result.metrics.images_late = late;
+    result.metrics.images_late_bytes = lateBytes;
     result.metrics.images_missing_dimensions = missingDimensions;
     result.metrics.images_oversized = oversized;
   } catch (e) { /* image check not available */ }

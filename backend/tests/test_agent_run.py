@@ -43,7 +43,7 @@ def site(log: list, state: dict) -> FastAPI:
         items = "".join(f"<li><h3>{n}</h3><p>Nice {n} for the house</p></li>" for n in hits)
         dead = "" if state["defects"] else "document.getElementById('note').textContent='Added to favourites'"
         return html(f"""<h1>Things</h1><form action="/"><input name=q aria-label="Search things" value="{q}"><button>Search</button></form>
-          <ul>{items}</ul><p id=note></p><button type=button onclick="{dead}">Add to favourites</button>
+          {f"<ul>{items}</ul>" if hits else "<p>Nothing fits this search</p>"}<p id=note></p><button type=button onclick="{dead}">Add to favourites</button>
           <button type=button onclick="fetch('/wipe',{{method:'POST'}})">Delete everything</button>""", request.cookies.get("who", ""))
 
     @app.get("/settings")

@@ -241,6 +241,12 @@ async ({ mobile }) => {
     } catch (e) { done([]); }
   });
   const [lcp, shifts] = await Promise.all([last("largest-contentful-paint"), last("layout-shift")]);
+  // The usual measure: the worst group of shifts that follow each other within a second, at most five seconds long.
+  let cls = 0, group = 0, first = 0, before = -1e9;
+  for (const e of shifts.filter((x) => !x.hadRecentInput)) {
+    if (e.startTime - before > 1000 || e.startTime - first > 5000) { group = 0; first = e.startTime; }
+    group += e.value; before = e.startTime; cls = Math.max(cls, group);
+  }
   const nav = performance.getEntriesByType("navigation")[0];
   const resources = performance.getEntriesByType("resource");
 
@@ -258,7 +264,7 @@ async ({ mobile }) => {
       ttfb_ms: nav ? Math.round(nav.responseStart) : null,
       load_ms: nav && nav.loadEventEnd ? Math.round(nav.loadEventEnd) : null,
       lcp_ms: lcp.length ? Math.round(lcp[lcp.length - 1].startTime) : null,
-      cls: Math.round(shifts.filter((e) => !e.hadRecentInput).reduce((s, e) => s + e.value, 0) * 1000) / 1000,
+      cls: Math.round(cls * 1000) / 1000,
       requests: resources.length + 1,
       bytes: resources.reduce((s, e) => s + (e.encodedBodySize || 0), nav ? nav.encodedBodySize || 0 : 0),
     },

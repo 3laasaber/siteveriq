@@ -8,7 +8,7 @@ from decimal import Decimal
 from urllib.parse import urlsplit
 
 from ..checks import ARABIC_DIGITS, parse_money
-from .oracles import AMOUNT, BAD, SUB, TOTAL, amounts, dates, fold, main_list, prices, suspect
+from .oracles import AMOUNT, BAD, SUB, TOTAL, amounts, days_of, fold, main_list, prices, suspect
 
 # ---------- how many are left ----------
 _LEFT = re.compile(r"(?<![\d.,])(\d{1,3}) (?:[^\W\d_]+ ){0,2}?(?:left|remaining|available|in stock)\b(?! (?:of|to) )|\b(?:left|remaining|available|in stock|المتبقي|المتاح|متبقي)\s*[:(]?\s*(\d{1,3})\b(?![.,]\d)|(\d{1,3}) (?:[^\W\d_]+ )?(?:متبقي|متبقيه|متاح|متاحه)\b")
@@ -201,16 +201,23 @@ def silent_error(control: str, before: dict, after: dict, act: dict) -> list[dic
     no = next((r for r in act.get("requests", []) if r["method"] not in ("GET", "HEAD", "OPTIONS") and 400 <= (r["status"] or 0) < 600), None)
     if not no or no["status"] == 401 or act.get("dialogs") or after.get("invalid") or after["url"] != before["url"] or after.get("overlay") and not before.get("overlay"):
         return []
+    if after.get("messages") or any(BAD.search(x) for x in after.get("lines", [])):  # still there from the last try
+        return []
     if [fold(x) for x in after.get("lines", [])] != [fold(x) for x in before.get("lines", [])] or [fold(x) for x in after.get("messages", [])] != [fold(x) for x in before.get("messages", [])]:
         return []
     return [suspect("agent_silent_error", "medium", {"control": control[:80], "status": no["status"]}, "The page says that it did not work, and why.",
                     f"The server answered HTTP {no['status']}. Nothing on the page changed.", control[:80])]
 
 
+def answered(act: dict) -> bool:
+    """The server answered the form with a page. A site that has saved something sends the browser on instead (303)."""
+    return any(r["method"] == "POST" and r.get("type") == "document" and not 300 <= (r["status"] or 0) < 400 for r in act.get("requests", []))
+
+
 def came_back(typed: list[tuple[str, str]], control: str, before: dict, after: dict, act: dict) -> bool:
     """The same form again, with what was typed still in it and without a new word: it was not taken, and no text says so.
     `typed`: (selector, value) of the texts that were sent."""
-    if urlsplit(after["url"]).path != urlsplit(before["url"]).path or not any(r["method"] == "POST" and r.get("type") == "document" for r in act.get("requests", [])):
+    if urlsplit(after["url"]).path != urlsplit(before["url"]).path or not answered(act):
         return False
     now = {e["selector"]: e for e in after.get("elements", [])}
     old = {fold(x) for x in before.get("lines", [])}
@@ -233,17 +240,23 @@ def removed_other(entry: str, control: str, before: dict, after: dict) -> list[d
     return []
 
 
+def _marks(text: str) -> set[tuple]:
+    """What tells one entry from another: its number, its day and its sum."""
+    f = fold(text)
+    out = {("sum", str(p)) for p in prices(text)} | {("ref", m) for m in re.findall(r"\b(?:[a-z]{1,4}[-#]?)?\d{4,}\b", f) if not re.fullmatch(r"(?:19|20)\d\d", m)}
+    # The year is often left out in a list, and the day of the week never helps.
+    return out | {("day", f"{d:02d}/{m:02d}") for d, m in days_of(f)}
+
+
 def other_file(rows: list[tuple[str, str]]) -> tuple[str, str, str] | None:
     """`rows`: (what the list says, the text of its file). (row, what is missing, what stands there instead) when a file belongs to another row."""
-    marks = [{*(("day", d) for d in dates(row)), *(("sum", p) for p in prices(row))} for row, _ in rows]
+    marks = [_marks(row) for row, _ in rows]
     for i, (row, text) in enumerate(rows):
-        others = set().union(*[m for j, m in enumerate(marks) if j != i]) if len(rows) > 1 else set()
-        own = marks[i] - others
-        there = {*(("day", d) for d in dates(text)), *(("sum", p) for p in prices(text))}
+        others = set().union(*[m for j, m in enumerate(marks) if j != i])
+        own, there = marks[i] - others, _marks(text)
         wrong = there & (others - marks[i])
-        say = lambda m: "-".join(f"{x:02d}" for x in m[1]) if m[0] == "day" else str(m[1])  # noqa: E731
         if len(own) >= 2 and not own & there and len(wrong) >= 2:
-            return row, ", ".join(sorted(map(say, own))), ", ".join(sorted(map(say, wrong)))
+            return row, ", ".join(x for _, x in sorted(own)), ", ".join(x for _, x in sorted(wrong))
     return None
 
 
