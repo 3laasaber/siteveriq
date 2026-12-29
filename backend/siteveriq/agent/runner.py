@@ -761,7 +761,7 @@ class AgentRun(RunContext):
         if changed and self.lab and page in self.entries.get(self.role, {}) and self.spread.get(self.role, 0) < 6:
             self.spread[self.role] = self.spread.get(self.role, 0) + 1
             self.compare_entry(page)  # what was changed here must also be changed in the list
-        self.live.publish("action", step=idx, phase="done", test=True, kind=t["type"], label=t["label"], ok=verdict != "problem", observed=observed, mission=t["mission"])
+        self.live.publish("action", step=idx, phase="done", test=True, kind=t["type"], label=t["label"], ok=verdict != "problem", undecided=verdict == "unclear", observed=observed, mission=t["mission"])
         if mission and not mission["result"]:
             mission["result"] = observed
 

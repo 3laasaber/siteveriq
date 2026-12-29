@@ -518,6 +518,7 @@ CODE = {
     "agent_currency": [("javascript", "javascript", "export const money = (n, currency) => new Intl.NumberFormat(lang, { style: 'currency', currency }).format(n);\nmoney(order.total, order.currency);")],
     "agent_opens_other": [("javascript", "javascript", "pin.dataset.id = home.id;\npin.onclick = () => show(homes.find((h) => h.id === pin.dataset.id));   // not homes[index]")],
     "agent_input_lost": [("python", "python", "if errors:\n    return render(\"new.html\", values=form, errors=errors, status_code=422)   # not values={}")],
+    "agent_colour_only": [("html", "html", "<td><span class=\"dot late\" aria-hidden=\"true\"></span> Late</td>   <!-- the word says it, the colour only helps -->")],
     "agent_limit_ignored": [("python", "python", "if form.guests > home.sleeps:\n    errors[\"guests\"] = f\"This home sleeps at most {home.sleeps}.\"")],
     "agent_threshold": [("python", "python", "discount = rate if nights >= LONG_STAY else 0   # \"7 nights or more\" includes 7")],
     "agent_overlap": [("sql", "sql", "SELECT 1 FROM bookings WHERE home_id = :home AND starts < :end AND ends > :start;   -- a row: not free")],
