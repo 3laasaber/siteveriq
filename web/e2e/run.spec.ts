@@ -96,6 +96,26 @@ test("start a run from the UI, watch it live, and inspect real evidence", async 
   await page.screenshot({ path: "test-results/run-completed-ar.png", fullPage: false });
   await axe(page);
 
+  // A link for somebody without an account opens this report only, in the chosen language, until it is stopped.
+  await page.getByTestId("share").locator("summary").click();
+  await page.locator("#share-lang").selectOption("en");
+  await page.getByTestId("share-make").click();
+  const link = await page.getByTestId("share-url").inputValue();
+  const guest = await (await page.context().browser()!.newContext({ storageState: { cookies: [], origins: [] } })).newPage();
+  expect((await guest.goto(link))!.status()).toBe(200);
+  await expect(guest.locator("html")).toHaveAttribute("lang", "en");
+  await expect(guest.locator("article").first()).toBeVisible();
+  await expect(page.getByTestId("share-link")).toHaveCount(1);
+  await page.getByTestId("share").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/run-share-ar.png" });
+  await axe(page);
+  await page.getByTestId("share-stop").click();
+  await expect(page.getByTestId("share-link")).toHaveCount(0);
+  await expect(page.getByTestId("share-url")).toHaveCount(0);
+  expect((await guest.goto(link))!.status()).toBe(404);
+  await expect(guest.getByRole("heading", { name: "رابط التقرير لم يعد يعمل" })).toBeVisible();
+  await guest.context().close();
+
   // Dark appearance passes contrast checks too.
   await page.getByTestId("daynight").click();
   await expect(page.locator("html")).toHaveAttribute("data-appearance", "dark");

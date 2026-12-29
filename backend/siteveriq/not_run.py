@@ -16,6 +16,7 @@ CHECKS = {
     "sitemap": ("Sitemap check", "فحص خريطة الموقع"),
     "security_page": ("Security checks of a page", "فحوص الأمان لصفحة"),
     "quality_page": ("Accessibility and quality checks of a page", "فحوص الوصول والجودة لصفحة"),
+    "axe_page": ("Accessibility rules of axe-core on a page", "قواعد axe-core للوصول في صفحة"),
     "performance_page": ("Speed checks of a page", "فحوص السرعة لصفحة"),
     "phone_page": ("Phone layout check of a page", "فحص عرض الموبايل لصفحة"),
 }

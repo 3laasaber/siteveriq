@@ -489,6 +489,9 @@ export type AssessmentList = { assessments: Assessment[]; hosts: string[]; max_r
 
 const edgePath = (host: string) => `/api/edge/${encodeURIComponent(host)}`;
 
+/** A link that opens one report without an account. */
+export type ShareLink = { id: string; lang: "en" | "ar"; created_at: number; expires_at: number; opened: number; last_opened_at: number | null };
+
 export const api = {
   machine: () => request<MachineView>("/api/machine"),
   assessments: () => request<AssessmentList>("/api/assessments"),
@@ -597,6 +600,11 @@ export const api = {
   run: (id: string) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}`),
   create: (body: Record<string, unknown>) => request<Run>("/api/runs", { method: "POST", body: JSON.stringify(body) }),
   cancel: (id: string) => request<Run>(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+  shares: (id: string) => request<{ shares: ShareLink[] }>(`/api/runs/${encodeURIComponent(id)}/shares`),
+  share: (id: string, days: number, lang: "en" | "ar") =>
+    request<{ share: ShareLink; path: string }>(`/api/runs/${encodeURIComponent(id)}/shares`, { method: "POST", body: JSON.stringify({ days, lang }) }),
+  stopShare: (id: string, share: string) =>
+    request<{ ok: boolean }>(`/api/runs/${encodeURIComponent(id)}/shares/${encodeURIComponent(share)}`, { method: "DELETE" }),
   computers: () => request<{ devices: Computer[]; max: number }>("/api/devices"),
   pairCode: () => request<{ code: string; expires_at: number }>("/api/devices/codes", { method: "POST" }),
   removeComputer: (id: string) => request<{ ok: boolean }>(`/api/devices/${encodeURIComponent(id)}`, { method: "DELETE" }),

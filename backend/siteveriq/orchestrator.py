@@ -223,6 +223,8 @@ class RunContext:
             self.event("warning", "Page quality checks did not run on this page.", url=obs.get("url"), error=res.get("error"))
             return [], None
         self.usage["pages_audited"] += 1
+        if error := (res["audit"].get("axe") or {}).get("error"):
+            self.event("warning", "The accessibility rules of axe-core did not run on this page.", check="axe_page", url=obs.get("url"), error=error)
         return checks_audit.analyze_audit(res["audit"], obs, idx), res["audit"].get("speed")
 
     def audit_security(self, obs: dict, idx: int) -> list[dict]:

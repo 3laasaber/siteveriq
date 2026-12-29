@@ -105,7 +105,7 @@ def test_every_signed_in_route_goes_through_the_limiter(app):
               "/api/auth/verify-email", "/api/auth/password-reset", "/api/auth/password-reset/confirm",
               "/api/invitations/lookup", "/api/invitations/accept", "/api/billing/webhook/{provider_name}",
               "/api/public/plans", "/api/dev/outbox",
-              "/api/auth/session", "/api/showcase", "/api/showcase/artifacts/{name}",
+              "/api/auth/session", "/api/showcase", "/api/showcase/artifacts/{name}", "/api/shared/{token}",
               # A paired computer has a token of its own and a limit of its own (device_api.py).
               "/api/runner/pair", "/api/runner/next", "/api/runner/runs/{run_id}/sync", "/api/runner/runs/{run_id}/files/{name}"}
     missing = {r.path for r in app.routes if getattr(r, "dependant", None) and r.path.startswith("/api/")

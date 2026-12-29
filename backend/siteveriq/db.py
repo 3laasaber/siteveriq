@@ -306,6 +306,19 @@ CREATE TABLE IF NOT EXISTS finding_marks (
   at REAL NOT NULL,
   PRIMARY KEY (org_id, origin, fingerprint)
 );
+CREATE TABLE IF NOT EXISTS report_shares (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL,
+  run_id TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  lang TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at REAL NOT NULL,
+  expires_at REAL NOT NULL,
+  opened INTEGER NOT NULL DEFAULT 0,
+  last_opened_at REAL
+);
+CREATE INDEX IF NOT EXISTS report_shares_run ON report_shares(org_id, run_id);
 CREATE TABLE IF NOT EXISTS agent_memory (
   org_id TEXT NOT NULL,
   origin TEXT NOT NULL,

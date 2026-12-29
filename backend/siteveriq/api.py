@@ -47,7 +47,7 @@ from .orchestrator import RunContext
 from .privacy_api import PrivacyDeps, register_privacy_routes
 from .prefs import DEFAULT_PREFS, PrefsError, validate_brand_accent, validate_prefs
 from . import domains as dom
-from . import device_api, fix_prompt, images, live, recheck, solutions, standing
+from . import device_api, fix_prompt, images, live, recheck, shares, solutions, standing
 from .device_api import RemoteRun
 from .comparison import engine_scores
 from .accounts_api import Deps, register_account_routes
@@ -1079,24 +1079,24 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             "summary": summary,
         }
 
-    def client_report(run: dict, p: Principal, lang: str, embed: bool) -> str:
+    def client_report(run: dict, org_id: str, lang: str, embed: bool) -> str:
         from .assistant_api import previous_run
         from .comparison import compare_runs
         from .defense import generate_recommendations
         from .intelligence import correlate_findings
         from .report_pdf import generate_report_html
-        findings = standing.apply(run, db.findings(run["id"]), db.steps(run["id"]), db, p.org_id)
-        old = previous_run(db, p.org_id, run)
+        findings = standing.apply(run, db.findings(run["id"]), db.steps(run["id"]), db, org_id)
+        old = previous_run(db, org_id, run)
         return generate_report_html(
             run, findings, defense_recs=generate_recommendations(findings), correlations=correlate_findings(findings),
             lang=lang, artifact_base_url=f"/api/runs/{run['id']}/artifacts",
             artifact_dir=settings.data_dir / "artifacts" / run["id"] if embed else None,
             comparison=compare_runs(db.findings(old["id"]), findings, old, run) if old else None,
-            org=db.get_org(p.org_id), demo=settings.fixture_only, not_run=checks_not_run(db.events(run["id"])))
+            org=db.get_org(org_id), demo=settings.fixture_only, not_run=checks_not_run(db.events(run["id"])))
 
     @app.get("/api/runs/{run_id}/report-pro.html")
     def report_professional(run_id: str, lang: Literal["en", "ar"] = "en", p: Principal = Depends(current)):
-        doc = client_report(run_for(run_id, p), p, lang, embed=False)
+        doc = client_report(run_for(run_id, p), p.org_id, lang, embed=False)
         return HTMLResponse(doc, headers={
             "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src data:; "
                                        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
@@ -1110,13 +1110,16 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         if run["status"] not in TERMINAL:
             raise HTTPException(409, "The report is ready when the scan ends.")
         try:
-            data = render_pdf(client_report(run, p, lang, embed=True))
+            data = render_pdf(client_report(run, p.org_id, lang, embed=True))
         except PdfError as exc:
             log.warning("PDF report failed for %s: %s", run_id, exc)
             raise HTTPException(503, "The PDF could not be made now. Try again, or print the web report.") from exc
         return Response(data, media_type="application/pdf",
                         headers={"Content-Disposition": f'attachment; filename="ironeye-{run_id[:8]}-{lang}.pdf"',
                                  "Cache-Control": "private, no-store"})
+
+    shares.register(app, db=db, verified_admin=verified_admin, current=current, run_for=run_for, audit=audit_mod, client_ip=_client_ip,
+                    report=lambda run, org_id, lang: client_report(run, org_id, lang, embed=True))
 
     @app.get("/api/runs/{run_id}/compare/{other_id}")
     def compare_runs_endpoint(run_id: str, other_id: str, lang: Literal["en", "ar"] = "en", p: Principal = Depends(current)):

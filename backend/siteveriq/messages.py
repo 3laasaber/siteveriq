@@ -102,6 +102,10 @@ MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
         "en": ("Broken link (HTTP {status})", "Link to {path} returns HTTP {status}."),
         "ar": ("رابط معطّل (HTTP {status})", "الرابط إلى {path} يعيد HTTP {status}."),
     },
+    "a11y_rule": {
+        "en": ("{name}", "WCAG {wcag}, axe rule {rule}: {selector}. {count} place(s) on this page."),
+        "ar": ("{name}", "WCAG {wcag}، قاعدة axe ‏{rule}: ‏{selector}. عدد المواضع في الصفحة: {count}."),
+    },
     "a11y_contrast": {
         "en": ("Text is too faint to read comfortably",
                "WCAG 1.4.3: “{text}” is {fg} on {bg}: contrast {ratio}:1, at least {need}:1 is needed. {count} place(s) on this page."),
@@ -456,6 +460,7 @@ class _Safe(dict):
 
 def render(msg: str, params: dict, lang: str) -> tuple[str, str]:
     title, detail = MESSAGES[msg][lang]
+    params = {k: v.get(lang) if isinstance(v, dict) else v for k, v in params.items()}  # a word that differs by language
     values = _Safe({k: ("" if v is None else str(v)) for k, v in params.items()})
     return title.format_map(values), detail.format_map(values)
 

@@ -94,6 +94,12 @@ FIXES: dict[str, dict[str, tuple[str, str]]] = {
         "ar": ("مستخدم قارئ الشاشة يسمع «زر» أو «رابط» فقط ولا يعرف وظيفته.",
                'ضع نصًا داخل العنصر، أو أضف aria-label="…" إن كان يحتوي على أيقونة فقط.'),
     },
+    "a11y_rule": {
+        "en": ("People who use a screen reader or only the keyboard get wrong information here, or cannot go on.",
+               "The technical evidence says what the rule expects on this element. Change it there, then check again."),
+        "ar": ("من يستخدم قارئ الشاشة أو لوحة المفاتيح وحدها تصله هنا معلومة خاطئة أو لا يستطيع المتابعة.",
+               "الدليل التقني يوضح ما تتوقعه القاعدة من هذا العنصر. صحّحه هناك ثم أعد الفحص."),
+    },
     "a11y_contrast": {
         "en": ("The text is hard to read, above all on a phone in daylight.",
                "Darken the text or lighten the background until the ratio reaches the required value."),

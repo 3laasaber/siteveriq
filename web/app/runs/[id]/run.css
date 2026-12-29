@@ -344,3 +344,11 @@
 .event-log { font-size: var(--fs-sm); overflow-wrap: anywhere; }
 
 .compare .field { max-inline-size: 420px; }
+
+/* links to the report for people without an account */
+.share { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 0 var(--s4); margin-block: var(--s4); }
+.share summary { min-block-size: 48px; display: flex; align-items: center; font-weight: 600; color: var(--accent); cursor: pointer; }
+.share[open] { padding-block-end: var(--s4); }
+.share-form { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: end; } .share-form .field { margin: 0; flex: 0 1 200px; }
+.share-url { display: flex; flex-wrap: wrap; gap: var(--s2); margin-block-start: var(--s2); } .share-url input { flex: 1 1 260px; min-inline-size: 0; }
+.share-links { list-style: none; margin: var(--s4) 0 0; padding: 0; } .share-links li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2) var(--s4); padding-block: 10px; border-block-start: 1px solid var(--line); }

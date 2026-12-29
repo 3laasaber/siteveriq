@@ -154,6 +154,7 @@ CODE: dict[str, list[tuple[str, str, str]]] = {
     "a11y_img_alt": [("html", "html", '<img src="/plant.webp" alt="Small green desk plant">\n<!-- decoration only -->\n<img src="/divider.svg" alt="">')],
     "a11y_field_label": _LABEL,
     "a11y_unnamed_control": [("html", "html", '<button type="button" aria-label="Close">\n  <svg aria-hidden="true">...</svg>\n</button>')],
+    "a11y_rule": [("html", "html", '<!-- Native elements bring name, role and keyboard with them -->\n<ul>\n  <li><button type="button">Add to cart</button></li>\n</ul>\n<iframe src="/map" title="Map of our shop"></iframe>')],
     "a11y_contrast": [("css", "css", "/* #bbb on white is 1.9:1. Text needs 4.5:1 */\n.help { color: #595959; }  /* 7:1 on white */")],
     "mobile_viewport": _META["mobile"], "mobile_zoom_blocked": _META["mobile"],
     "mobile_overflow": [("css", "css", "img, video, iframe { max-width: 100%; height: auto; }\n.row { display: flex; flex-wrap: wrap; gap: 12px; }\n.table-box { overflow-x: auto; }")],

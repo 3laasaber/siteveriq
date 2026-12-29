@@ -32,7 +32,15 @@ from playwright.sync_api import sync_playwright
 from siteveriq.worker.agent_ops import MAX_TABS, AgentOps
 
 OBSERVE_JS = (Path(__file__).parent / "observe.js").read_text(encoding="utf-8")
+AXE_JS = Path(__file__).parent / "axe.min.js"  # axe-core, MPL 2.0, unchanged
 AUDIT_JS = (Path(__file__).parent / "audit.js").read_text(encoding="utf-8")
+AXE_RUN = """Promise.race([
+  axe.run(document, {runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], resultTypes: ["violations"], iframes: false}).then((r) => ({
+    version: axe.version,
+    violations: r.violations.slice(0, 40).map((v) => ({rule: v.id, impact: v.impact, count: v.nodes.length,
+      nodes: v.nodes.slice(0, 5).map((n) => ({selector: String([].concat(n.target[0]).pop()).slice(0, 300), html: n.html.slice(0, 200), why: (n.failureSummary || "").slice(0, 300)}))}))})),
+  new Promise((_, no) => setTimeout(() => no(new Error("axe took longer than 7 s")), 7000)),
+])"""
 SECURITY_OBSERVE_JS = (Path(__file__).parent / "security_observe.js").read_text(encoding="utf-8")
 PERFORMANCE_OBSERVE_JS = (Path(__file__).parent / "performance_observe.js").read_text(encoding="utf-8")
 PHONE = {"width": 390, "height": 844}
@@ -481,7 +489,30 @@ class Worker(AgentOps):
                 return bad;
             }""", [x["src"] for x in out["brokenImages"]]))
             out["brokenImages"] = [x for x in out["brokenImages"] if x["src"] in bad]
+        out["axe"] = self.axe()
         return {"ok": True, "audit": out}
+
+    def axe(self) -> dict:
+        """axe-core on the page as it is now, in a world of its own: the page's scripts cannot see or change it, and its rules
+        for scripts (CSP) do not stop it. Frames are left out: the scan tests one website."""
+        cdp = None
+        try:
+            cdp = self.page.context.new_cdp_session(self.page)
+            frame = cdp.send("Page.getFrameTree")["frameTree"]["frame"]["id"]
+            world = cdp.send("Page.createIsolatedWorld", {"frameId": frame, "worldName": "ironeye-axe"})["executionContextId"]
+            cdp.send("Runtime.evaluate", {"contextId": world, "expression": AXE_JS.read_text(encoding="utf-8")})
+            got = cdp.send("Runtime.evaluate", {"contextId": world, "awaitPromise": True, "returnByValue": True, "timeout": 8000, "expression": AXE_RUN})
+            if "exceptionDetails" in got:
+                return {"error": str(got["exceptionDetails"].get("text"))[:200]}
+            return got["result"]["value"]
+        except PlaywrightError as exc:
+            return {"error": str(exc)[:200]}
+        finally:
+            try:
+                if cdp:
+                    cdp.detach()
+            except PlaywrightError:
+                pass
 
     def security_scan(self) -> dict:
         """Collect security-relevant observations from the current page."""

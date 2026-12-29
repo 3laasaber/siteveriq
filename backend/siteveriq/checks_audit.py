@@ -11,6 +11,7 @@ import ipaddress
 import re
 from urllib.parse import urlsplit
 
+from .a11y_rules import OWN, RULES
 from .checks import _finding, path_of
 
 LCP_POOR_MS = 4000
@@ -40,6 +41,15 @@ def analyze_audit(audit: dict, obs: dict, step_idx: int) -> list[dict]:
         add("a11y_contrast", "medium" if c["ratio"] < 3 else "low",
             {"text": c["text"], "ratio": c["ratio"], "need": c["need"], "fg": c["fg"], "bg": c["bg"], "count": c["count"]},
             c, c["fg"], c["bg"])  # one finding per colour pair: the same style repeats on every page
+    for v in (audit.get("axe") or {}).get("violations", []):
+        if v["rule"] in OWN or v["rule"] not in RULES or not v["nodes"]:
+            continue
+        wcag, en, ar = RULES[v["rule"]]
+        first = v["nodes"][0]
+        add("a11y_rule", "medium" if v["impact"] in ("critical", "serious") else "low",
+            {"rule": v["rule"], "wcag": wcag, "name": {"en": en, "ar": ar}, "count": v["count"], "selector": first["selector"]},
+            {"selector": first["selector"], "html": first["html"], "why": first["why"], "tool": f"axe-core {audit['axe']['version']}",
+             "more": [n["selector"] for n in v["nodes"][1:]]}, v["rule"])  # one finding for a rule: the same template repeats it
     for x in audit.get("leaks", []):
         add("content_leak", "medium", {"text": x["text"]}, x, p, x["selector"])
     for x in audit.get("placeholders", []):
