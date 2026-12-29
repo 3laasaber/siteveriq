@@ -68,6 +68,7 @@ services:
       OLLAMA_MAX_LOADED_MODELS: "1"
       OLLAMA_NO_CLOUD: "1"
       OLLAMA_NOPRUNE: "1"  # never delete a model that is still downloading
+      LLAMA_ARG_CACHE_RAM: "256"  # MB of old prompts to keep. The default of 8 GB grows past the memory limit below within an hour of scanning
     volumes:
       - ironeye-ollama:/root/.ollama
     networks: [ai]

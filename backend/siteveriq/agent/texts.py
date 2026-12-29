@@ -1,8 +1,72 @@
 """Texts of the problems found by the agent's tests: (title, detail) and (why it matters, how to fix it)."""
 
-SECURITY = {"agent_access", "agent_logout", "agent_file_open", "agent_idor", "agent_markup"}
+SECURITY = {"agent_access", "agent_logout", "agent_file_open", "agent_idor", "agent_markup", "agent_open_data", "agent_private_shown"}
 
 MESSAGES = {
+    "agent_raw_code": {
+        "en": ("Signs in the text appear as code", "The page shows '{text}'."),
+        "ar": ("رموز في النص تظهر ككود", "تعرض الصفحة '{text}'."),
+    },
+    "agent_tab_wrong": {
+        "en": ("A list contains entries that do not belong in it", "'{tab}' contains an entry that says '{says}': {entry}"),
+        "ar": ("قائمة فيها عناصر لا تخصها", "قائمة '{tab}' فيها عنصر مكتوب فيه '{says}': {entry}"),
+    },
+    "agent_closed_form": {
+        "en": ("A form is offered although the page says it is closed", "The page says '{notice}' and still offers '{control}'."),
+        "ar": ("نموذج متاح رغم أن الصفحة تقول إنه مغلق", "تقول الصفحة '{notice}' وما زالت تعرض '{control}'."),
+    },
+    "agent_currency": {
+        "en": ("One page shows another currency", "{amount} is shown in {shown} here and in {usual} on the other pages."),
+        "ar": ("صفحة تعرض عملة مختلفة", "المبلغ {amount} يظهر هنا بعملة {shown} وفي باقي الصفحات بعملة {usual}."),
+    },
+    "agent_opens_other": {
+        "en": ("A control opens the wrong entry", "'{control}' opens '{opened}'."),
+        "ar": ("زر يفتح عنصرًا آخر", "استخدام '{control}' يفتح '{opened}'."),
+    },
+    "agent_input_lost": {
+        "en": ("A refused form loses what was typed", "After the message, '{field}' is empty and has to be written again."),
+        "ar": ("النموذج المرفوض يفقد ما كُتب فيه", "بعد رسالة الخطأ يصبح '{field}' فارغًا ويجب كتابته من جديد."),
+    },
+    "agent_limit_ignored": {
+        "en": ("A limit that the page names is not enforced", "The page allows {limit} in '{field}', and {entered} was accepted."),
+        "ar": ("حد مكتوب في الصفحة ولا يتم تطبيقه", "الصفحة تسمح بـ {limit} في '{field}' وتم قبول {entered}."),
+    },
+    "agent_threshold": {
+        "en": ("A discount is missing exactly at its limit", "The page says '{promise}'. With {count} there is no discount, with {next} there is."),
+        "ar": ("الخصم لا يُحسب عند الحد نفسه", "تقول الصفحة '{promise}'. مع {count} لا يوجد خصم، ومع {next} يوجد."),
+    },
+    "agent_overlap": {
+        "en": ("Days that are already taken can be booked again", "{start} to {end} is offered, although {taken} is taken."),
+        "ar": ("أيام محجوزة يمكن حجزها مرة أخرى", "الفترة من {start} إلى {end} متاحة رغم أن {taken} محجوزة."),
+    },
+    "agent_extra_kept": {
+        "en": ("Something taken out of the order stays in it", "'{choice}' was ticked, taken out again, and is still in the order."),
+        "ar": ("إضافة تم إلغاؤها تبقى في الطلب", "تم اختيار '{choice}' ثم إلغاؤه، وما زال موجودًا في الطلب."),
+    },
+    "agent_declined_ok": {
+        "en": ("An order counts as paid although the card was declined", "The payment for {ref} was declined, and {path} says '{says}'."),
+        "ar": ("طلب يُعتبر مدفوعًا رغم رفض البطاقة", "تم رفض الدفع للطلب {ref}، ومع ذلك تعرض {path} الحالة '{says}'."),
+    },
+    "agent_forgotten": {
+        "en": ("A change is forgotten after reloading", "'{control}' changes the page, and after a reload everything is as before."),
+        "ar": ("التغيير يضيع بعد إعادة التحميل", "استخدام '{control}' يغيّر الصفحة، وبعد إعادة التحميل يعود كل شيء كما كان."),
+    },
+    "agent_vote_repeat": {
+        "en": ("One person can count more than once", "Using '{control}' {times} times moved the number from {first} to {last}."),
+        "ar": ("شخص واحد يُحتسب أكثر من مرة", "استخدام '{control}' عدد {times} مرات غيّر الرقم من {first} إلى {last}."),
+    },
+    "agent_private_shown": {
+        "en": ("Something hidden in the settings is public", "'{option}' is switched off, and {path} shows it to everybody."),
+        "ar": ("بيانات مخفية في الإعدادات تظهر للجميع", "الخيار '{option}' مغلق، ومع ذلك تعرضه {path} للجميع."),
+    },
+    "agent_open_data": {
+        "en": ("The data behind a public page holds too much", "{path} answers everybody with these fields: {fields}."),
+        "ar": ("بيانات الصفحة العامة تحتوي على أكثر من اللازم", "{path} يعيد لأي زائر هذه الحقول: {fields}."),
+    },
+    "agent_loading": {
+        "en": ("The page never finishes loading", "It still says '{text}' after several seconds."),
+        "ar": ("الصفحة لا تنتهي من التحميل", "ما زالت تعرض '{text}' بعد عدة ثوانٍ."),
+    },
     "agent_weekday": {
         "en": ("The day of the week does not fit the date", "{date} is shown as '{shown}', but it is a {right}."),
         "ar": ("اسم اليوم لا يطابق التاريخ", "يظهر التاريخ {date} على أنه '{shown}' بينما هو يوم '{right}'."),
@@ -179,6 +243,70 @@ MESSAGES = {
 }
 
 FIXES = {
+    "agent_raw_code": {
+        "en": ("The text looks broken, and titles are hard to read.", "Escape text once, where it is written into the page, not also when it is stored."),
+        "ar": ("النص يبدو معطوبًا والعناوين صعبة القراءة.", "حوّل الرموز مرة واحدة عند كتابة النص في الصفحة، وليس عند التخزين أيضًا."),
+    },
+    "agent_tab_wrong": {
+        "en": ("People work through this list and waste time on entries that are done.", "Compare the condition of the list with its name, above all < against <=."),
+        "ar": ("الناس تعتمد على هذه القائمة فيضيع وقتها على عناصر منتهية.", "قارن شرط القائمة باسمها، خصوصًا الفرق بين < و <=."),
+    },
+    "agent_closed_form": {
+        "en": ("The rule is only a sentence: nothing enforces it.", "Check the state on the server when the form arrives, and hide the form with the same check."),
+        "ar": ("القاعدة مجرد جملة ولا شيء يطبقها.", "تحقق من الحالة على الخادم عند وصول النموذج، وأخفِ النموذج بنفس الشرط."),
+    },
+    "agent_currency": {
+        "en": ("The customer cannot tell what will be charged.", "Format every amount with one function that knows the currency of the order."),
+        "ar": ("العميل لا يعرف المبلغ الذي سيدفعه فعلًا.", "نسّق كل المبالغ بدالة واحدة تعرف عملة الطلب."),
+    },
+    "agent_opens_other": {
+        "en": ("People choose one thing and get the data of another.", "Find the entry by its id, not by its position in a list that may be sorted differently."),
+        "ar": ("يختار الشخص شيئًا فتظهر له بيانات شيء آخر.", "ابحث عن العنصر برقمه المميز، لا بترتيبه في قائمة قد تكون مرتبة بشكل مختلف."),
+    },
+    "agent_input_lost": {
+        "en": ("Writing a long text twice makes people give up.", "Render the form again with the values that were sent, together with the message."),
+        "ar": ("كتابة نص طويل مرتين تجعل الناس تترك الموقع.", "اعرض النموذج مرة أخرى بالقيم المرسلة مع رسالة الخطأ."),
+    },
+    "agent_limit_ignored": {
+        "en": ("Orders come in that cannot be fulfilled.", "Check the limit of this entry on the server, not only a general one."),
+        "ar": ("تصل طلبات لا يمكن تنفيذها.", "تحقق على الخادم من الحد الخاص بهذا العنصر، وليس من حد عام فقط."),
+    },
+    "agent_threshold": {
+        "en": ("Customers who count on the offer pay more than promised.", "Use >= for \"or more\", and test the limit itself."),
+        "ar": ("العميل الذي يعتمد على العرض يدفع أكثر مما وُعد به.", "استخدم >= مع عبارة «أو أكثر»، واختبر الحد نفسه."),
+    },
+    "agent_overlap": {
+        "en": ("Two customers arrive for the same thing on the same day.", "Two periods overlap when each one starts before the other ends. Let the database refuse it as well."),
+        "ar": ("يصل عميلان لنفس المكان في نفس اليوم.", "تتداخل فترتان عندما تبدأ كل منهما قبل نهاية الأخرى. اجعل قاعدة البيانات ترفض ذلك أيضًا."),
+    },
+    "agent_extra_kept": {
+        "en": ("Customers pay for something they do not want.", "Replace the stored choices with the ones that were sent. A box without a tick sends nothing."),
+        "ar": ("يدفع العميل مقابل شيء لا يريده.", "استبدل الاختيارات المحفوظة بالمرسلة. المربع غير المحدد لا يرسل شيئًا."),
+    },
+    "agent_declined_ok": {
+        "en": ("Goods or services are given away without payment.", "Change the order only after the payment provider confirms the payment."),
+        "ar": ("يتم تقديم الخدمة أو المنتج بدون مقابل.", "لا تغيّر حالة الطلب إلا بعد تأكيد مزود الدفع."),
+    },
+    "agent_forgotten": {
+        "en": ("People do the same thing again every day.", "Send the change to the server and store it for the account."),
+        "ar": ("يكرر الناس نفس الخطوة كل يوم.", "أرسل التغيير إلى الخادم واحفظه في الحساب."),
+    },
+    "agent_vote_repeat": {
+        "en": ("The numbers can be pushed up or down by anybody.", "Store one vote for each person and entry, and calculate the number from the votes."),
+        "ar": ("يمكن لأي شخص رفع الأرقام أو خفضها.", "احفظ صوتًا واحدًا لكل شخص ولكل عنصر، واحسب الرقم من الأصوات."),
+    },
+    "agent_private_shown": {
+        "en": ("The site breaks its promise about personal data.", "Check the setting on the server where the page is built."),
+        "ar": ("الموقع يخالف وعده بخصوص البيانات الشخصية.", "تحقق من الإعداد على الخادم عند بناء الصفحة."),
+    },
+    "agent_open_data": {
+        "en": ("Anyone who opens the browser's tools can collect it.", "List the fields that may be public, and send only those."),
+        "ar": ("أي شخص يفتح أدوات المتصفح يستطيع جمعها.", "حدد الحقول المسموح بنشرها وأرسلها وحدها."),
+    },
+    "agent_loading": {
+        "en": ("People wait for something that never comes.", "Handle an empty answer and an error in the script, and say so on the page."),
+        "ar": ("ينتظر الناس شيئًا لن يظهر.", "عالج النتيجة الفارغة والخطأ في السكربت، واعرض رسالة واضحة."),
+    },
     "agent_weekday": {
         "en": ("People come on the wrong day.", "Take the name of the day from the date itself, with the platform's date functions."),
         "ar": ("يحضر الناس في يوم خاطئ.", "استخرج اسم اليوم من التاريخ نفسه بدوال التاريخ المدمجة."),
@@ -368,6 +496,22 @@ _ACCESS = [("python", "python", "@app.get(\"/admin/people\")\ndef people(user=De
            ("node", "javascript", "app.use('/admin', (req, res, next) => req.user?.role === 'admin' ? next() : res.sendStatus(403));")]
 
 CODE = {
+    "agent_raw_code": [("python", "python", "title = form.title                # stored as typed\nreturn templates.TemplateResponse(request, \"search.html\", {\"title\": title})   # the template escapes it once")],
+    "agent_tab_wrong": [("sql", "sql", "SELECT * FROM threads t WHERE NOT EXISTS (SELECT 1 FROM replies r WHERE r.thread_id = t.id);")],
+    "agent_closed_form": [("python", "python", "if thread.locked:\n    raise HTTPException(409, \"New replies are closed\")   # the template hides the form with the same field")],
+    "agent_currency": [("javascript", "javascript", "export const money = (n, currency) => new Intl.NumberFormat(lang, { style: 'currency', currency }).format(n);\nmoney(order.total, order.currency);")],
+    "agent_opens_other": [("javascript", "javascript", "pin.dataset.id = home.id;\npin.onclick = () => show(homes.find((h) => h.id === pin.dataset.id));   // not homes[index]")],
+    "agent_input_lost": [("python", "python", "if errors:\n    return render(\"new.html\", values=form, errors=errors, status_code=422)   # not values={}")],
+    "agent_limit_ignored": [("python", "python", "if form.guests > home.sleeps:\n    errors[\"guests\"] = f\"This home sleeps at most {home.sleeps}.\"")],
+    "agent_threshold": [("python", "python", "discount = rate if nights >= LONG_STAY else 0   # \"7 nights or more\" includes 7")],
+    "agent_overlap": [("sql", "sql", "SELECT 1 FROM bookings WHERE home_id = :home AND starts < :end AND ends > :start;   -- a row: not free")],
+    "agent_extra_kept": [("python", "python", "draft.extras = [x for x in EXTRAS if x in form.getlist(\"extra\")]   # not draft.extras + new ones")],
+    "agent_declined_ok": [("python", "python", "result = provider.charge(order)\nif result.approved:\n    order.status = \"paid\"   # nowhere else")],
+    "agent_forgotten": [("javascript", "javascript", "const r = await fetch('/api/notifications/read', { method: 'POST' });\nif (r.ok) markAllAsRead();   // the page changes only after it is stored")],
+    "agent_vote_repeat": [("sql", "sql", "CREATE UNIQUE INDEX one_vote ON votes (post_id, user_id);\nSELECT coalesce(sum(value), 0) FROM votes WHERE post_id = :id;")],
+    "agent_private_shown": [("python", "python", "public = {\"name\": user.name}\nif user.show_email:\n    public[\"email\"] = user.email")],
+    "agent_open_data": [("python", "python", "PUBLIC = (\"id\", \"name\", \"price\")\nreturn [{k: row[k] for k in PUBLIC} for row in rows]   # not the whole row")],
+    "agent_loading": [("javascript", "javascript", "const rows = await load();\nstatus.textContent = rows.length ? `${rows.length} found` : 'Nothing matches these filters';")],
     "agent_search_miss": _SEARCH, "agent_search_variant": _SEARCH, "agent_search_ignored": _SEARCH,
     "agent_filter_wrong": _FILTER, "agent_filter_drops": _FILTER, "agent_sort_wrong": _SORT,
     "agent_pages_repeat": _PAGES, "agent_total_mismatch": _PAGES,

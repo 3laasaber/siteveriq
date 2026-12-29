@@ -227,7 +227,8 @@ class AgentOps:
                 const doc = (r.headers.get('content-type') || '').includes('html') ? new DOMParser().parseFromString(body.replace(/</g, ' <'), 'text/html') : null;
                 if (doc) doc.querySelectorAll('script,style,nav,header,footer').forEach((e) => e.remove());
                 return {ok: true, status: r.status, url: r.url, type: r.headers.get('content-type') || '', title: doc ? doc.title : '',
-                        text: (doc ? doc.body.textContent : body).replace(/\\s+/g, ' ').trim().slice(0, 6000)};
+                        text: (doc ? doc.body.textContent : body).replace(/\\s+/g, ' ').trim().slice(0, 20000),
+                        links: doc ? [...doc.querySelectorAll('a[href]')].slice(0, 400).map((a) => { try { return new URL(a.getAttribute('href'), r.url).href; } catch (e) { return ''; } }) : []};
             } catch (e) { return {ok: false, error: String(e).slice(0, 200)}; } finally { clearTimeout(t); }
         }""", url)
 

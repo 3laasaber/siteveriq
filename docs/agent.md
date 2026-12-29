@@ -9,6 +9,10 @@ Start a scan with `planner: "agent"`. Code: `backend/siteveriq/agent/`.
 | The model (`brain.py`, `model.py`) | What the site is for, the missions, which tests matter on each page, the test data, whether a result makes sense, whether two customers' pages should be separate |
 | The code (`runner.py`, `actions.py`) | What is allowed, every click and key press, the order when the model has not answered yet, all limits |
 | The oracles (`oracles.py`) | Whether a result is wrong, where it can be calculated: search, filters, sorting, pages, sums, discounts, saved data, chosen options |
+| The outcomes (`outcomes.py`) | Whether what the page shows afterwards keeps to the page's own rules: limits it names, periods already booked, a discount from a certain length, extras taken out again, a declined card, votes, hidden data, public answers with secret fields |
+
+An order is followed step by step: a page that a sent form leads to is tested before anything else, so the scan reaches the
+payment page. Tests that the time of one account did not reach are done by the next account on the same page.
 
 The model never gets a free command. It picks from a numbered list of tests that the code built for that page, so it cannot
 leave the site, exceed the limits or press something the code calls destructive.

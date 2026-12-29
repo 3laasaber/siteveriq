@@ -127,7 +127,7 @@ def report(lab: str, fixed: bool, data: dict) -> dict:
     result = score(data["findings"], answers, json.loads((HERE / "neutral.json").read_text()), fixed)
     return {"lab": lab, "state": "fixed" if fixed else "defective", "status": run["status"], "stop_reason": run["stop_reason"], "error": run["error"],
             "model": (run["agent"] or {}).get("model"), "defects": 0 if fixed else len(answers), "hits": len(result["detected"]),
-            "seconds": round(use.get("elapsed_seconds", 0)), "model_calls": use["ai_calls"], "model_seconds": use.get("model_seconds"),
+            "seconds": round(use.get("elapsed_seconds", 0)), "model_calls": use["ai_calls"] if ((run["agent"] or {}).get("model") or {}).get("provider") != NoModel.provider else 0, "model_seconds": use.get("model_seconds"),
             "tokens_in": use["ai_input_tokens"], "tokens_out": use["ai_output_tokens"], "cost_usd": use["ai_cost_usd"],
             "tests_run": use.get("tests_run"), "pages": len(((run["agent"] or {}).get("map") or {}).get("nodes") or []),
             "suspects": use.get("suspects"), "dropped_suspects": [s["title"] for s in (run["agent"] or {}).get("suspects", []) if s["status"] != "confirmed"], **result}

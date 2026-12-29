@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import re
 from collections.abc import Collection
-from datetime import date
+from datetime import date, timedelta
 from urllib.parse import parse_qsl, urlsplit
 
 from ..checks import parse_money
 from ..planner import SENSITIVE_FIELD, synthetic_value
 from ..scope import Target, looks_destructive, same_origin
+from . import outcomes
 from .oracles import NEXT, fold, main_list, next_control, price_of, tile_number
 
 SEARCH = re.compile(r"search|find|بحث|ابحث|^q$", re.I)
@@ -22,6 +23,7 @@ SKIP_FILE = re.compile(r"\.(pdf|csv|xlsx?|zip|docx?|png|jpe?g|svg|xml|json|txt)$
 COUPON = re.compile(r"coupon|promo|discount|voucher|gift code|كوبون|كود الخصم|قسيمة", re.I)
 CARD = re.compile(r"card|cc-|cvv|cvc|expir|\bexp\b|بطاقة", re.I)
 LOW, HIGH = re.compile(r"min|from|low|من|الأدنى", re.I), re.compile(r"max|to\b|high|up to|إلى|الأقصى", re.I)
+AGREE = re.compile(r"agree|terms|accept|newsletter|remember|أوافق|الشروط|تذكرني", re.I)
 PASSWORD = "Test-Pass-4821"  # for accounts invented during a test on a local copy, never a real one
 
 
@@ -141,6 +143,9 @@ def options(obs: dict, target: Target, lab: bool) -> list[dict]:
     for g in dict.fromkeys(e["group"] for e in els if e["group"] is not None):
         fields = [f for f in fields_of(obs, g) if f["selector"] not in used]
         btn = submit_of(obs, g)
+        if lab and btn and btn["role"] == "button" and not off_limits(btn, target) and any(f["type"] == "checkbox" and not AGREE.search(words(f)) for f in fields) and not any(f["role"] == "field" for f in fields):
+            add("untick", btn, f"tick a choice, send \"{btn['name']}\", then go back and take it out", group=g)
+            used.discard(btn["selector"])
         if not fields or not btn or btn["selector"] in used or off_limits(btn, target) or not any(f["role"] in ("field", "select", "radio") for f in fields):
             continue
         if any(o["type"] in ("search", "filter", "range", "sort") and o["el"]["group"] == g for o in out):
@@ -152,9 +157,15 @@ def options(obs: dict, target: Target, lab: bool) -> list[dict]:
         names = ", ".join(f["name"] for f in fields[:7])
         add("form", btn, f"fill in and send the form \"{btn['name']}\" ({names}) with good data", group=g)
         for f in fields:
+            most = outcomes.limit_of(f, obs) if f["role"] == "field" else None
+            if most and not (parse_money(f["max"] or "") or 10**9) <= most:
+                add("bad", btn, f"send the form \"{btn['name']}\" with more than the {most} the page allows in \"{f['name']}\"", group=g, field=f, bad=str(most + 1), why=f"more than {most}", limit=most)
             for bad in wrong_inputs(f):
                 if sum(o["type"] == "bad" and o["group"] == g for o in out) < 5:
                     add("bad", btn, f"send the form \"{btn['name']}\" with {bad[0]} in \"{f['name']}\"", group=g, field=f, bad=bad[1], why=bad[0])
+        free = [f for f in fields if f["role"] == "field" and f["type"] in ("text", "textarea", "") and not f["value"] and not CARD.search(words(f) + " " + f["autocomplete"])]
+        if len(free) >= 2 and not any(o["type"] == "bad" and o["group"] == g and o["bad"] == "" for o in out):  # a refusal, to see what the form does with the rest
+            add("bad", btn, f"send the form \"{btn['name']}\" without \"{free[0]['name']}\"", group=g, field=free[0], bad="", why="nothing", trial=True)
     seen: set[str] = set()
     for e in els:
         if len(out) >= 26:
@@ -245,10 +256,20 @@ def good_values(obs: dict, group: int, target_value: str = "", arabic: bool = Fa
                 out.append((f, text if fold(text) != fold(f["value"]) else _another(f, text)))
         else:
             out.append((f, str(synthetic(f, arabic))))
+    if pair := outcomes.span([f for f, _ in out]):  # a stay ends after it begins
+        first = next(v for f, v in out if f is pair[0])
+        out = [(f, days_after(first, 3) if f is pair[1] else v) for f, v in out]
     text = [i for i, (f, _) in enumerate(out) if f["role"] == "field" and f["type"] in ("text", "", "textarea") and not CARD.search(words(f))]
     if target_value and len(text) == 1:
         out[text[0]] = (out[text[0]][0], target_value)
     return out
+
+
+def days_after(day: str, n: int) -> str:
+    try:
+        return str(date.fromisoformat(day) + timedelta(n))
+    except ValueError:
+        return day
 
 
 def _another(f: dict, text: str) -> str:

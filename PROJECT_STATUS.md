@@ -73,7 +73,38 @@ How to read this:
   administration.
 - Missed: rules a person must understand (approving one's own document, a plan's limit, a discount for each seat) and
   buttons the agent does not press because they look destructive (deactivate, archive).
-- The same benchmark with the local AI model has not been run on these five sites yet, so its added value is unknown.
+
+### Blind results on four new sites
+
+A clinic, a holiday rental, a forum and a finance site were written by a separate agent that did not read the tester, 12
+defects each. The code of a run was frozen before the run. The number is the automatic keyword score; "remarks" counts
+everything else that was reported on the repaired site, right or wrong.
+
+| Site | With the local model, `ee42aa5` | Without a model, `c411eb1` |
+|---|---|---|
+| Clinic | 2 of 12, 6 remarks, 1,206 s, 36 questions | Not blind: improved on this site |
+| Rental | 1 of 12, 5 remarks, 799 s, 20 questions | 1 of 12, 4 remarks, 219 s |
+| Forum | 2 of 12, 4 remarks, 1,239 s, 36 questions | 2 of 12, 2 remarks, 439 s |
+| Finance | Invalid: the machine ran out of memory. To be repeated | 2 of 12, 3 remarks, 393 s |
+
+**This is the honest measure of the agent on a site nobody prepared it for: weak.** It proves what it reports, and it missed
+most defects of these sites. Improving it on the clinic did not help on the others. The cost was $0.
+
+The answers of the clinic, the rental and the forum were then read and general rules were written for their kinds of defects.
+With them, without a model (read by a person; keyword score in brackets):
+
+| Site, no longer blind | Found | Time | False alarms, repaired site |
+|---|---|---|---|
+| Clinic (`c411eb1`) | 12 of 12 (8) | 585 s | 0 |
+| Rental | 12 of 12 (10) | 660 s | 0 |
+| Forum | 12 of 12 (10) | 342 s | 0 |
+
+These show that the rules work, not that the agent finds as much elsewhere. The finance site stays unread for that.
+
+### Memory of the local model
+
+The model server reached 13.9 GB after 82 minutes of scanning, because by default it keeps up to 8 GB of earlier prompts. Five runs
+broke on a computer with 16 GB. Both compose files now limit that store to 256 MB (`LLAMA_ARG_CACHE_RAM`).
 
 ### What learning saves
 

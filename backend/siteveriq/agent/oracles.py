@@ -295,7 +295,7 @@ ROOM = re.compile(r"\b\d+\s*(places?|seats?|spots?|left|remaining|available)\b|(
 
 def prices(text: str) -> set[Decimal]:
     cur, num = r"(?:[$€£]|egp|usd|eur|sar|aed|جنيه|ريال|ج\.م|ر\.س)", r"\d[\d,٬]*(?:[.٫]\d+)?"
-    return {parse_money(a or b) for a, b in re.findall(rf"{cur}\s*({num})|({num})\s*{cur}", fold(text))}
+    return {parse_money(a or b) for a, b in re.findall(rf"{cur}\s*({num})|({num})\s*{cur}(?!\s*\d)", fold(text))}  # "4.8 €120": the sign belongs to what follows
 
 
 def check_detail(row: str, title: str, detail: dict) -> list[dict]:
@@ -389,21 +389,31 @@ def claimed_total(obs: dict) -> int | None:
     return None
 
 
+def stated_total(pages: list[dict], counted: int) -> int | None:
+    """"22 threads" above a list, the same on each of its pages, and more than one page holds."""
+    size = (main_list(pages[0]) or {}).get("count", 0)
+    same = set.intersection(*({x for x in o.get("lines", [])} for o in pages))
+    inside = {fold(i) for o in pages for c in o.get("collections", []) for i in c["items"]}
+    found = {int(m[1]) for x in same if (m := re.fullmatch(r"(\d{1,5}) [^\W\d_]{3,20}(?: found| in total| in all)?", fold(x.translate(ARABIC_DIGITS))))
+             and not any(fold(x) in i for i in inside)}
+    return next(iter(found)) if len(found) == 1 and all(n > size and abs(n - counted) < size for n in found) else None
+
+
 def check_pages(pages: list[dict], complete: bool) -> list[dict]:
     """`pages`: observations of page 1, 2, 3… of one list; `complete`: the last page was reached."""
     seen: dict[str, int] = {}
-    rows = 0
+    twins = 0  # two entries of one page that read alike are still two
     out = []
     for n, obs in enumerate(pages, 1):
         for item in (main_list(obs) or {}).get("items", []):
-            rows += 1
             k = fold(item)
+            twins += seen.get(k) == n
             if k in seen and seen[k] != n and not out:
                 out.append(suspect("agent_pages_repeat", "medium", {"entry": item[:90], "a": seen[k], "b": n},
                                    "Every entry should appear on one page only.", f"The same entry is on page {seen[k]} and page {n}.", item[:120]))
             seen.setdefault(k, n)
-    total = claimed_total(pages[0]) if pages else None
-    if complete and total and len(pages) > 1 and len(seen) != total:
+    total = (claimed_total(pages[0]) or stated_total(pages, len(seen))) if pages else None
+    if complete and total and len(pages) > 1 and len(seen) + twins != total:
         out.append(suspect("agent_total_mismatch", "medium", {"claimed": total, "counted": len(seen)},
                            f"The page says there are {total} entries.", f"All pages together show {len(seen)} different entries."))
     return out
@@ -709,7 +719,7 @@ def check_garbled(obs: dict) -> list[dict]:
 def check_keyboard(obs: dict) -> list[dict]:
     """Something that looks and works like a button for the mouse only."""
     for e in obs.get("elements", []):
-        if e["role"] == "clickable" and e["tag"] in ("div", "span", "p", "i") and e.get("focusable") is False and 2 <= len(e["name"]) <= 40 and not e["nav"]:
+        if e["role"] == "clickable" and e["tag"] in ("div", "span", "p", "i") and e.get("focusable") is False and (2 <= len(e["name"]) <= 40 or re.fullmatch(r"[^\w\s]", e["name"])) and not e["nav"]:
             return [suspect("agent_no_keyboard", "medium", {"control": e["name"]}, "Every button can be reached with the Tab key.",
                             f"'{e['name']}' is a plain <{e['tag']}>: it takes no focus and is not announced as a button.", e["name"])]
     return []
