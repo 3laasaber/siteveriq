@@ -1,0 +1,595 @@
+[
+ {
+  "lab": "events",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 4,
+  "seconds": 427,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 96,
+  "pages": 46,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1749,
+  "least_free_mb": 12787,
+  "suspects": 1,
+  "dropped_suspects": [],
+  "detected": {
+   "events-01": [
+    "Form field has no accessible label",
+    "Form field has no accessible label",
+    "Form field has no accessible label",
+    "Form field has no accessible label",
+    "Form field has no accessible label",
+    "Form field has no accessible label"
+   ],
+   "events-02": [
+    "Filter hides entries that match"
+   ],
+   "events-06": [
+    "One account can read another account's data"
+   ],
+   "events-11": [
+    "A file cannot be downloaded",
+    "A file cannot be downloaded"
+   ]
+  },
+  "missed": [
+   "events-03",
+   "events-04",
+   "events-05",
+   "events-07",
+   "events-08",
+   "events-09",
+   "events-10",
+   "events-12"
+  ],
+  "neutral": 5,
+  "notes": 1,
+  "unmatched": []
+ },
+ {
+  "lab": "events",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 421,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 94,
+  "pages": 45,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1742,
+  "least_free_mb": 12787,
+  "suspects": 1,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 5,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_filter_drops",
+    "severity": "high",
+    "title": "Filter hides entries that match",
+    "detail": "'Tides and Timber: Building Boats Today' belongs to 'Theatre' but disappears when this filter is used (1 hidden).",
+    "url": "http://127.0.0.1:45257/events?q=&category=Theatre&from=&to=&sort=",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "jobs",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 6,
+  "seconds": 482,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 60,
+  "pages": 31,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 2171,
+  "least_free_mb": 12643,
+  "suspects": 8,
+  "dropped_suspects": [],
+  "detected": {
+   "jobs-01": [
+    "Broken link (HTTP 404)"
+   ],
+   "jobs-03": [
+    "The filter is switched off on the next page",
+    "The filter is switched off on the next page"
+   ],
+   "jobs-04": [
+    "A button cannot be used with the keyboard"
+   ],
+   "jobs-09": [
+    "Filter shows entries that do not match"
+   ],
+   "jobs-10": [
+    "One account can read another account's data"
+   ],
+   "jobs-12": [
+    "A list and the page it opens show different data"
+   ]
+  },
+  "missed": [
+   "jobs-02",
+   "jobs-05",
+   "jobs-06",
+   "jobs-07",
+   "jobs-08",
+   "jobs-11"
+  ],
+  "neutral": 5,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_filter_drops",
+    "severity": "high",
+    "title": "Filter hides entries that match",
+    "detail": "'Purchasing officer' belongs to 'Engineering' but disappears when this filter is used (1 hidden).",
+    "url": "http://127.0.0.1:52523/jobs?q=&category=Engineering&town=&type=&pay=",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_idor",
+    "severity": "high",
+    "title": "One account can read another account's data",
+    "detail": "'employer 3' sees data of 'employer 4' by changing the number in the address: /jobs/120",
+    "url": "http://127.0.0.1:52523/jobs/120",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "jobs",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 537,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 131,
+  "pages": 30,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 2175,
+  "least_free_mb": 12643,
+  "suspects": 4,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 5,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_filter_drops",
+    "severity": "high",
+    "title": "Filter hides entries that match",
+    "detail": "'Purchasing officer' belongs to 'Engineering' but disappears when this filter is used (1 hidden).",
+    "url": "http://127.0.0.1:37501/jobs?q=&category=Engineering&town=&type=&pay=",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_filter_wrong",
+    "severity": "high",
+    "title": "Filter shows entries that do not match",
+    "detail": "With 'Offer' chosen, the list still contains: History 26 December 2026 Application received 27 December 2026 Moved to In review 27 Decem",
+    "url": "http://127.0.0.1:37501/employer/applications/503",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_idor",
+    "severity": "high",
+    "title": "One account can read another account's data",
+    "detail": "'employer 3' sees data of 'employer 4' by changing the number in the address: /jobs/120",
+    "url": "http://127.0.0.1:37501/jobs/120",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_detail_differs",
+    "severity": "medium",
+    "title": "A list and the page it opens show different data",
+    "detail": "'Accounts assistant' has 2027-01-24 in the list and 2027-01-13 on its own page.",
+    "url": "http://127.0.0.1:37501/jobs/103",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "kitchen",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_steps",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 1,
+  "seconds": 930,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 180,
+  "pages": 36,
+  "tests_left": 3,
+  "pages_left": 10,
+  "browser_restarts": 0,
+  "peak_mb": 2172,
+  "least_free_mb": 11300,
+  "suspects": 13,
+  "dropped_suspects": [
+   "The form accepts wrong input"
+  ],
+  "detected": {
+   "kitchen-03": [
+    "Raw code is visible to visitors"
+   ]
+  },
+  "missed": [
+   "kitchen-01",
+   "kitchen-02",
+   "kitchen-04",
+   "kitchen-05",
+   "kitchen-06",
+   "kitchen-07",
+   "kitchen-08",
+   "kitchen-09",
+   "kitchen-10",
+   "kitchen-11",
+   "kitchen-12"
+  ],
+  "neutral": 6,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_sum_wrong",
+    "severity": "high",
+    "title": "The amounts do not add up",
+    "detail": "49.00 × 2 should give 98.00, but 'Shish tawook Grilled vegetables, Hot' shows 95.00.",
+    "url": "http://127.0.0.1:39235/en/basket",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_sum_wrong",
+    "severity": "high",
+    "title": "The amounts do not add up",
+    "detail": "49.00 × 2 should give 98.00, but 'شيش طاووق خضار مشوية، حار' shows 95.00.",
+    "url": "http://127.0.0.1:39235/ar/basket",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_finished_changed",
+    "severity": "medium",
+    "title": "Something already completed can still be cancelled",
+    "detail": "It was 'مكتمل'. After 'إلغاء الطلب' the page says 'تم إلغاء طلبك.'.",
+    "url": "http://127.0.0.1:39235/ar/order/Q-2047",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_untranslated",
+    "severity": "medium",
+    "title": "A message appears in the wrong language",
+    "detail": "The message 'البريد الإلكتروني أو كلمة المرور غير صحيحة.' is not in the language of the page.",
+    "url": "http://127.0.0.1:39235/ar/signin",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_untranslated",
+    "severity": "medium",
+    "title": "A message appears in the wrong language",
+    "detail": "The message 'تم تحديث السلة.' is not in the language of the page.",
+    "url": "http://127.0.0.1:39235/ar/basket",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_untranslated",
+    "severity": "medium",
+    "title": "A message appears in the wrong language",
+    "detail": "The message 'يرجى مراجعة ما يلي:' is not in the language of the page.",
+    "url": "http://127.0.0.1:39235/ar/register",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "images_not_lazy",
+    "severity": "low",
+    "title": "Most images not lazy-loaded",
+    "detail": "Only 0 of 17 images use lazy loading.",
+    "url": "http://127.0.0.1:39235/en/menu",
+    "proof": "measured"
+   },
+   {
+    "kind": "images_not_lazy",
+    "severity": "low",
+    "title": "Most images not lazy-loaded",
+    "detail": "Only 0 of 17 images use lazy loading.",
+    "url": "http://127.0.0.1:39235/ar/menu",
+    "proof": "measured"
+   }
+  ]
+ },
+ {
+  "lab": "kitchen",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_steps",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 833,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 180,
+  "pages": 36,
+  "tests_left": 4,
+  "pages_left": 7,
+  "browser_restarts": 0,
+  "peak_mb": 1970,
+  "least_free_mb": 11308,
+  "suspects": 4,
+  "dropped_suspects": [
+   "The form accepts wrong input"
+  ],
+  "detected": {},
+  "missed": [],
+  "neutral": 6,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_sum_wrong",
+    "severity": "high",
+    "title": "The amounts do not add up",
+    "detail": "49.00 × -3 should give -147.00, but 'Shish tawook Grilled vegetables, Hot' shows 147.00.",
+    "url": "http://127.0.0.1:49855/en/basket",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_sum_wrong",
+    "severity": "high",
+    "title": "The amounts do not add up",
+    "detail": "49.00 × -3 should give -147.00, but 'شيش طاووق خضار مشوية، حار' shows 147.00.",
+    "url": "http://127.0.0.1:49855/ar/basket",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_finished_changed",
+    "severity": "medium",
+    "title": "Something already completed can still be cancelled",
+    "detail": "It was 'مكتمل'. After 'إلغاء الطلب' the page says 'تم إلغاء طلبك.'.",
+    "url": "http://127.0.0.1:49855/ar/order/Q-2047",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "images_not_lazy",
+    "severity": "low",
+    "title": "Most images not lazy-loaded",
+    "detail": "Only 0 of 17 images use lazy loading.",
+    "url": "http://127.0.0.1:49855/en/menu",
+    "proof": "measured"
+   },
+   {
+    "kind": "images_not_lazy",
+    "severity": "low",
+    "title": "Most images not lazy-loaded",
+    "detail": "Only 0 of 12 images use lazy loading.",
+    "url": "http://127.0.0.1:49855/ar/menu?diet=veg",
+    "proof": "measured"
+   }
+  ]
+ },
+ {
+  "lab": "depot",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 7,
+  "seconds": 299,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 48,
+  "pages": 12,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1949,
+  "least_free_mb": 11440,
+  "suspects": 13,
+  "dropped_suspects": [
+   "The form accepts wrong input"
+  ],
+  "detected": {
+   "depot-02": [
+    "A number does not match the list it opens",
+    "A number does not match the list it opens"
+   ],
+   "depot-03": [
+    "Sorting gives a wrong order",
+    "Sorting gives a wrong order",
+    "Sorting gives a wrong order"
+   ],
+   "depot-06": [
+    "The browser's Back button does not work",
+    "The browser's Back button does not work",
+    "A list and the page it opens show different data"
+   ],
+   "depot-07": [
+    "A list and the page it opens show different data"
+   ],
+   "depot-09": [
+    "Filter hides entries that match",
+    "The amounts do not add up"
+   ],
+   "depot-11": [
+    "Uncaught JavaScript error"
+   ],
+   "depot-12": [
+    "A page is open to people who should not see it",
+    "A page is open to people who should not see it"
+   ]
+  },
+  "missed": [
+   "depot-01",
+   "depot-04",
+   "depot-05",
+   "depot-08",
+   "depot-10"
+  ],
+  "neutral": 1,
+  "notes": 2,
+  "unmatched": [
+   {
+    "kind": "agent_tile_wrong",
+    "severity": "medium",
+    "title": "A number does not match the list it opens",
+    "detail": "'0 Approved orders on the way' says 0, but the list it opens has 2 entries.",
+    "url": "http://127.0.0.1:39565/orders?status=Approved",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "depot",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 292,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 57,
+  "pages": 12,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1848,
+  "least_free_mb": 11445,
+  "suspects": 4,
+  "dropped_suspects": [
+   "The form accepts wrong input"
+  ],
+  "detected": {},
+  "missed": [],
+  "neutral": 1,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_access",
+    "severity": "high",
+    "title": "A page is open to people who should not see it",
+    "detail": "'buyer' can open /staff, which belongs to 'manager', by typing its address.",
+    "url": "http://127.0.0.1:40151/staff",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_filter_drops",
+    "severity": "high",
+    "title": "Filter hides entries that match",
+    "detail": "'PO-3107 Voltway Electrical' belongs to 'Received' but disappears when this filter is used (1 hidden).",
+    "url": "http://127.0.0.1:40151/orders?status=Received",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_tile_wrong",
+    "severity": "medium",
+    "title": "A number does not match the list it opens",
+    "detail": "'7 Items to reorder' says 7, but the list it opens has 200 entries.",
+    "url": "http://127.0.0.1:40151/stock?low=1",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_tile_wrong",
+    "severity": "medium",
+    "title": "A number does not match the list it opens",
+    "detail": "'0 Approved orders on the way' says 0, but the list it opens has 2 entries.",
+    "url": "http://127.0.0.1:40151/orders?status=Approved",
+    "proof": "reproduced"
+   }
+  ]
+ }
+]

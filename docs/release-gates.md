@@ -1,24 +1,30 @@
 # Release gates
 
-This page is about branch `claude/m9-autonomous-agent` (pull request 25), code at `aec0826`, 29 December 2026.
+This page is about branch `claude/m9-autonomous-agent` (pull request 25), code at `e1f19e9`, 29 December 2026.
 
-- **Pass** needs an automated test that ran and passed in GitHub CI on the code named: [run 52483733125](https://github.com/3laasaber/siteveriq/actions/runs/52483733125).
+- **Pass** needs an automated test that ran and passed in GitHub CI on the code named: [run 52538986485](https://github.com/3laasaber/siteveriq/actions/runs/52538986485).
 - **Unverified** means that nothing has exercised it on this code.
 
 ## CI results on this code
 
 | Suite | Result |
 |---|---|
-| Backend, without a browser | 1,096 passed, 0 failed |
-| Backend, real Chromium | 78 passed, 0 failed (53, and 25 of the agent) |
-| Web, Playwright on the production build, Chromium, with axe | 68 passed, 0 failed |
-| Web, WebKit: desktop Safari and iPhone profiles | 57 passed, 0 failed |
+| Backend, without a browser | 1,214 passed, 0 failed |
+| Backend, real Chromium | 103 passed, 0 failed (72, and 31 of the agent) |
+| Web, Playwright on the production build, Chromium, with axe | 77 passed, 0 failed |
+| Web, WebKit: desktop Safari and iPhone profiles | 61 passed, 0 failed |
 
 "The demo timeline is keyboard operable" failed in WebKit in 4 runs on 28 and 29 December (`9396467`, `203e36f`, `c411eb1`, `fbee2a4`). The
 last one recorded the mouse: pressed on a heading, released on the line below it, so the browser clicked neither. **The page had moved under the
 pointer**, a fault of the landing page: with slow fonts or pictures its lower part jumped by 63 and 70 pixels in Chromium. The room for
 pictures is now kept free and a font that comes late is not swapped in. A new test holds fonts and pictures back for 0.9 seconds
-and demands that nothing moves; it failed before the repair. That WebKit is stable now has to be shown by the next runs.
+and demands that nothing moves; it failed before the repair.
+
+That repair brought a new fault, found on `1a44364`: the WebKit job ran into its limit of 30 minutes because five tests waited for pages
+that never finished loading. The page asked for the same font twice, in a header and in the page, and the font could not be kept by the
+browser. In WebKit 6 of 60 reloads then never ended. Without the header, or with a font that may be kept, it was 0 of 60 each. Both are
+done now: 0 of 300 reloads, a new test reloads a page again and again, and the WebKit job passed on `e1f19e9`. One green run does
+not show that WebKit is stable for good.
 
 Arabic and English phone layouts, 430 px included: no failure in 14 full runs of the suite on 7 commits, 7 in Chromium and 7 in
 WebKit (`6b14d73` to `11a7fa7`).

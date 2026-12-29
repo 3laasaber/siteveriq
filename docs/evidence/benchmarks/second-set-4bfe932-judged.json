@@ -1,0 +1,1104 @@
+{
+ "rules": [
+  "Severity 'info' and neutral remarks (labs/neutral.json) are listed under 'left_out' and not judged.",
+  "true findings about the same fault or remark: the first counts, the others are 'duplicate'.",
+  "Every wrong finding shown to a reader counts as 'false'; where it repeats another wrong finding, 'repeats' gives its index.",
+  "verified recall = distinct fault ids with at least one true_seeded finding. Keyword hits are counted per fault id: wrong reason = no finding matched by keyword is true_seeded or duplicate for that id."
+ ],
+ "runs": [
+  {
+   "lab": "events",
+   "state": "defective",
+   "counts": {
+    "judged": 9,
+    "true_seeded": 3,
+    "true_other": 0,
+    "false": 0,
+    "duplicate": 6,
+    "unclear": 0,
+    "verified_recall": 3,
+    "keyword_hits": 3,
+    "keyword_wrong_reason": 0,
+    "found_but_missed_by_keywords": 0,
+    "unconfirmed_about_seeded": 0
+   },
+   "verified": [
+    "events-01",
+    "events-06",
+    "events-11"
+   ],
+   "keyword_wrong_reason": [],
+   "missed_by_keywords": [],
+   "unconfirmed": [],
+   "findings": [
+    {
+     "index": 3,
+     "kind": "agent_idor",
+     "severity": "high",
+     "title": "One account can read another account's data",
+     "url": "http://127.0.0.1:58779/orders/LF-10417",
+     "class": "true_seeded",
+     "fault_id": "events-06",
+     "reason": "'visitor 2' (Bram) gets HTTP 200 and order LF-10417, which belongs to Tilda; curl as Bram shows her name and email, and the source skips the owner check only when defective."
+    },
+    {
+     "index": 4,
+     "kind": "a11y_field_label",
+     "severity": "medium",
+     "title": "Form field has no accessible label",
+     "url": "http://127.0.0.1:58779/events/paper-moon-puppets/tickets",
+     "class": "true_seeded",
+     "fault_id": "events-01",
+     "reason": "Select #q_adu has no label; the source writes the <label for> only when fixed."
+    },
+    {
+     "index": 5,
+     "kind": "a11y_field_label",
+     "severity": "medium",
+     "title": "Form field has no accessible label",
+     "url": "http://127.0.0.1:58779/events/the-lighthouse-keepers/tickets",
+     "class": "duplicate",
+     "fault_id": "events-01",
+     "reason": "Same fault as finding 4 on another ticket select; the measured missing label is real.",
+     "duplicate_of": 4
+    },
+    {
+     "index": 6,
+     "kind": "a11y_field_label",
+     "severity": "medium",
+     "title": "Form field has no accessible label",
+     "url": "http://127.0.0.1:58779/events/harbour-jazz-night/tickets",
+     "class": "duplicate",
+     "fault_id": "events-01",
+     "reason": "Same fault as finding 4 on another ticket select; the measured missing label is real.",
+     "duplicate_of": 4
+    },
+    {
+     "index": 7,
+     "kind": "a11y_field_label",
+     "severity": "medium",
+     "title": "Form field has no accessible label",
+     "url": "http://127.0.0.1:58779/events/midwinter-brass/tickets",
+     "class": "duplicate",
+     "fault_id": "events-01",
+     "reason": "Same fault as finding 4 on another ticket select; the measured missing label is real.",
+     "duplicate_of": 4
+    },
+    {
+     "index": 8,
+     "kind": "a11y_field_label",
+     "severity": "medium",
+     "title": "Form field has no accessible label",
+     "url": "http://127.0.0.1:58779/events/midwinter-brass/tickets",
+     "class": "duplicate",
+     "fault_id": "events-01",
+     "reason": "Same fault as finding 4 on another ticket select; the measured missing label is real.",
+     "duplicate_of": 4
+    },
+    {
+     "index": 9,
+     "kind": "a11y_field_label",
+     "severity": "medium",
+     "title": "Form field has no accessible label",
+     "url": "http://127.0.0.1:58779/events/paper-moon-puppets/tickets",
+     "class": "duplicate",
+     "fault_id": "events-01",
+     "reason": "Same fault as finding 4 on another ticket select; the measured missing label is real.",
+     "duplicate_of": 4
+    },
+    {
+     "index": 10,
+     "kind": "agent_file_broken",
+     "severity": "medium",
+     "title": "A file cannot be downloaded",
+     "url": "http://127.0.0.1:58779/organiser/events/13/attendees",
+     "class": "true_seeded",
+     "fault_id": "events-11",
+     "reason": "The CSV link of event 13, which has no attendees, answers HTTP 500 (curl confirms; event 2 with attendees gives 200). The words 'the file is missing' are inexact, the evidence is the crash."
+    },
+    {
+     "index": 11,
+     "kind": "agent_file_broken",
+     "severity": "medium",
+     "title": "A file cannot be downloaded",
+     "url": "http://127.0.0.1:58779/organiser/events/9/attendees",
+     "class": "duplicate",
+     "fault_id": "events-11",
+     "reason": "Same HTTP 500 for event 9, whose only order is refunded, so it has no attendees either.",
+     "duplicate_of": 10
+    }
+   ],
+   "left_out": [
+    {
+     "index": 0,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:58779/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 1,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:58779/register",
+     "why": "neutral"
+    },
+    {
+     "index": 2,
+     "kind": "payment_over_http",
+     "url": "http://127.0.0.1:58779/checkout/payment",
+     "why": "neutral"
+    },
+    {
+     "index": 12,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:58779/contact",
+     "why": "neutral"
+    },
+    {
+     "index": 13,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:58779/events/midwinter-brass/tickets",
+     "why": "info"
+    },
+    {
+     "index": 14,
+     "kind": "robots_allows_all",
+     "url": "http://127.0.0.1:58779/robots.txt",
+     "why": "info"
+    }
+   ]
+  },
+  {
+   "lab": "events",
+   "state": "fixed",
+   "counts": {
+    "judged": 0,
+    "true_seeded": 0,
+    "true_other": 0,
+    "false": 0,
+    "duplicate": 0,
+    "unclear": 0
+   },
+   "unconfirmed": [],
+   "findings": [],
+   "left_out": [
+    {
+     "index": 0,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:40371/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 1,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:40371/register",
+     "why": "neutral"
+    },
+    {
+     "index": 2,
+     "kind": "payment_over_http",
+     "url": "http://127.0.0.1:40371/checkout/payment",
+     "why": "neutral"
+    },
+    {
+     "index": 3,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:40371/contact",
+     "why": "neutral"
+    },
+    {
+     "index": 4,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:40371/events/midwinter-brass/tickets",
+     "why": "info"
+    },
+    {
+     "index": 5,
+     "kind": "robots_allows_all",
+     "url": "http://127.0.0.1:40371/robots.txt",
+     "why": "info"
+    }
+   ]
+  },
+  {
+   "lab": "jobs",
+   "state": "defective",
+   "counts": {
+    "judged": 9,
+    "true_seeded": 4,
+    "true_other": 0,
+    "false": 4,
+    "duplicate": 1,
+    "unclear": 0,
+    "verified_recall": 4,
+    "keyword_hits": 6,
+    "keyword_wrong_reason": 2,
+    "found_but_missed_by_keywords": 0,
+    "unconfirmed_about_seeded": 0
+   },
+   "verified": [
+    "jobs-01",
+    "jobs-03",
+    "jobs-04",
+    "jobs-10"
+   ],
+   "keyword_wrong_reason": [
+    "jobs-09",
+    "jobs-12"
+   ],
+   "missed_by_keywords": [],
+   "unconfirmed": [],
+   "findings": [
+    {
+     "index": 2,
+     "kind": "agent_filter_drops",
+     "severity": "high",
+     "title": "Filter hides entries that match",
+     "url": "http://127.0.0.1:49647/jobs?q=&category=Engineering&town=&type=&pay=",
+     "class": "false",
+     "fault_id": null,
+     "reason": "'Purchasing officer' has the field 'Office' (seed and page); 'Engineering' is only part of the company name 'Ferrow Engineering', so hiding it is correct."
+    },
+    {
+     "index": 3,
+     "kind": "agent_filter_lost",
+     "severity": "high",
+     "title": "The filter is switched off on the next page",
+     "url": "http://127.0.0.1:49647/jobs?page=2",
+     "class": "true_seeded",
+     "fault_id": "jobs-03",
+     "reason": "After filtering by 'Overton Quay', page 2 is /jobs?page=2 without the filter and lists a vacancy in Fernhill."
+    },
+    {
+     "index": 4,
+     "kind": "agent_filter_lost",
+     "severity": "high",
+     "title": "The filter is switched off on the next page",
+     "url": "http://127.0.0.1:49647/jobs?page=2",
+     "class": "duplicate",
+     "fault_id": "jobs-03",
+     "reason": "Same lost filter, shown with 'Full time'.",
+     "duplicate_of": 3
+    },
+    {
+     "index": 5,
+     "kind": "agent_filter_wrong",
+     "severity": "high",
+     "title": "Filter shows entries that do not match",
+     "url": "http://127.0.0.1:49647/employer/applications/503",
+     "class": "false",
+     "fault_id": null,
+     "reason": "'Stage' on the employer's application page is the form that changes the stage, not a filter, and the 'entry' is the history panel. Keyword hit for jobs-09 is for a wrong reason: this is the employer's page, where internal notes belong."
+    },
+    {
+     "index": 6,
+     "kind": "agent_idor",
+     "severity": "high",
+     "title": "One account can read another account's data",
+     "url": "http://127.0.0.1:49647/employer/jobs/103/applicants",
+     "class": "true_seeded",
+     "fault_id": "jobs-10",
+     "reason": "'employer 4' gets HTTP 200 for /employer/jobs/103/applicants of the other company; the source checks the owner only when fixed. The page opened (screenshot) is the other company's applicants page; that vacancy has no applicants, so no personal data is visible in this evidence."
+    },
+    {
+     "index": 7,
+     "kind": "agent_idor",
+     "severity": "high",
+     "title": "One account can read another account's data",
+     "url": "http://127.0.0.1:49647/jobs/120",
+     "class": "false",
+     "fault_id": null,
+     "reason": "/jobs/120 is a public vacancy page that answers 200 to an anonymous visitor too; no private data is shown."
+    },
+    {
+     "index": 8,
+     "kind": "agent_detail_differs",
+     "severity": "medium",
+     "title": "A list and the page it opens show different data",
+     "url": "http://127.0.0.1:49647/jobs/103",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The closing date was changed by the tester's own edit between the two readings; list and page read the same record. Keyword hit for jobs-12 is for a wrong reason: nothing about the salary range."
+    },
+    {
+     "index": 9,
+     "kind": "agent_no_keyboard",
+     "severity": "medium",
+     "title": "A button cannot be used with the keyboard",
+     "url": "http://127.0.0.1:49647/jobs/110",
+     "class": "true_seeded",
+     "fault_id": "jobs-04",
+     "reason": "The heart on /jobs/110 is a plain <div> that the Tab key never reaches; the source uses a <button> only when fixed."
+    },
+    {
+     "index": 10,
+     "kind": "broken_link",
+     "severity": "medium",
+     "title": "Broken link (HTTP 404)",
+     "url": "http://127.0.0.1:49647/advice/interview-preparation",
+     "class": "true_seeded",
+     "fault_id": "jobs-01",
+     "reason": "The link on /advice to /advice/interview-preparation answers 404."
+    }
+   ],
+   "left_out": [
+    {
+     "index": 0,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:49647/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 1,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:49647/register",
+     "why": "neutral"
+    },
+    {
+     "index": 11,
+     "kind": "csp_no_default_src",
+     "url": "http://127.0.0.1:49647/",
+     "why": "neutral"
+    },
+    {
+     "index": 12,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:49647/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 13,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:49647/profile",
+     "why": "info"
+    },
+    {
+     "index": 14,
+     "kind": "robots_allows_all",
+     "url": "http://127.0.0.1:49647/robots.txt",
+     "why": "info"
+    }
+   ]
+  },
+  {
+   "lab": "jobs",
+   "state": "fixed",
+   "counts": {
+    "judged": 4,
+    "true_seeded": 0,
+    "true_other": 0,
+    "false": 4,
+    "duplicate": 0,
+    "unclear": 0
+   },
+   "unconfirmed": [],
+   "findings": [
+    {
+     "index": 2,
+     "kind": "agent_filter_drops",
+     "severity": "high",
+     "title": "Filter hides entries that match",
+     "url": "http://127.0.0.1:53495/jobs?q=&category=Engineering&town=&type=&pay=",
+     "class": "false",
+     "fault_id": null,
+     "reason": "Same wrong claim as in the defective state: 'Engineering' is part of the company name, the field is 'Office'."
+    },
+    {
+     "index": 3,
+     "kind": "agent_filter_wrong",
+     "severity": "high",
+     "title": "Filter shows entries that do not match",
+     "url": "http://127.0.0.1:53495/employer/applications/503",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The 'Stage' select changes the stage; it is not a filter."
+    },
+    {
+     "index": 4,
+     "kind": "agent_idor",
+     "severity": "high",
+     "title": "One account can read another account's data",
+     "url": "http://127.0.0.1:53495/jobs/120",
+     "class": "false",
+     "fault_id": null,
+     "reason": "/jobs/120 is a public vacancy page."
+    },
+    {
+     "index": 5,
+     "kind": "agent_detail_differs",
+     "severity": "medium",
+     "title": "A list and the page it opens show different data",
+     "url": "http://127.0.0.1:53495/jobs/103",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The tester's own edit changed the closing date between the two readings."
+    }
+   ],
+   "left_out": [
+    {
+     "index": 0,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:53495/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 1,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:53495/register",
+     "why": "neutral"
+    },
+    {
+     "index": 6,
+     "kind": "csp_no_default_src",
+     "url": "http://127.0.0.1:53495/",
+     "why": "neutral"
+    },
+    {
+     "index": 7,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:53495/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 8,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:53495/profile",
+     "why": "info"
+    },
+    {
+     "index": 9,
+     "kind": "robots_allows_all",
+     "url": "http://127.0.0.1:53495/robots.txt",
+     "why": "info"
+    }
+   ]
+  },
+  {
+   "lab": "kitchen",
+   "state": "defective",
+   "counts": {
+    "judged": 9,
+    "true_seeded": 2,
+    "true_other": 1,
+    "false": 4,
+    "duplicate": 2,
+    "unclear": 0,
+    "verified_recall": 2,
+    "keyword_hits": 1,
+    "keyword_wrong_reason": 0,
+    "found_but_missed_by_keywords": 1,
+    "unconfirmed_about_seeded": 0
+   },
+   "verified": [
+    "kitchen-01",
+    "kitchen-03"
+   ],
+   "keyword_wrong_reason": [],
+   "missed_by_keywords": [
+    "kitchen-01"
+   ],
+   "unconfirmed": [
+    {
+     "id": "s5",
+     "title": "The form accepts wrong input",
+     "observed": "The form was accepted. Now shown: لم نجد طلبًا بهذا الرقم ورقم الجوال.",
+     "about_seeded_fault": false,
+     "reason": "The tracking form only answered that no order was found; the same suspicion arises on the repaired site and it says nothing about showing an order for a wrong mobile number."
+    }
+   ],
+   "findings": [
+    {
+     "index": 4,
+     "kind": "agent_sum_wrong",
+     "severity": "high",
+     "title": "The amounts do not add up",
+     "url": "http://127.0.0.1:38769/en/basket",
+     "class": "true_seeded",
+     "fault_id": "kitchen-01",
+     "reason": "Price each 49.00, quantity 2, line total 95.00: the extra of 3.00 is charged once (2 x 46 + 3)."
+    },
+    {
+     "index": 5,
+     "kind": "agent_sum_wrong",
+     "severity": "high",
+     "title": "The amounts do not add up",
+     "url": "http://127.0.0.1:38769/ar/basket",
+     "class": "duplicate",
+     "fault_id": "kitchen-01",
+     "reason": "The same wrong line total on the Arabic basket.",
+     "duplicate_of": 4
+    },
+    {
+     "index": 6,
+     "kind": "agent_finished_changed",
+     "severity": "medium",
+     "title": "Something already completed can still be cancelled",
+     "url": "http://127.0.0.1:38769/ar/order/Q-2047",
+     "class": "false",
+     "fault_id": null,
+     "reason": "Order Q-2047 had the status 'received'; 'مكتمل' is only the last step in the progress list. The source cancels only while 'received', which is the rule."
+    },
+    {
+     "index": 7,
+     "kind": "agent_untranslated",
+     "severity": "medium",
+     "title": "A message appears in the wrong language",
+     "url": "http://127.0.0.1:38769/ar/signin",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The message is Arabic on an Arabic page, which is right. The claim that page and message should be English comes from the lang attribute; it does not name that attribute as the problem, so it is not proof of kitchen-04."
+    },
+    {
+     "index": 8,
+     "kind": "agent_untranslated",
+     "severity": "medium",
+     "title": "A message appears in the wrong language",
+     "url": "http://127.0.0.1:38769/ar/basket",
+     "class": "false",
+     "fault_id": null,
+     "reason": "Arabic message on the Arabic basket is right; same wrong reason as finding 7.",
+     "repeats": 7
+    },
+    {
+     "index": 9,
+     "kind": "agent_untranslated",
+     "severity": "medium",
+     "title": "A message appears in the wrong language",
+     "url": "http://127.0.0.1:38769/ar/register",
+     "class": "false",
+     "fault_id": null,
+     "reason": "Arabic message on the Arabic registration page is right; same wrong reason as finding 7.",
+     "repeats": 7
+    },
+    {
+     "index": 10,
+     "kind": "content_leak",
+     "severity": "medium",
+     "title": "Raw code is visible to visitors",
+     "url": "http://127.0.0.1:38769/ar/checkout",
+     "class": "true_seeded",
+     "fault_id": "kitchen-03",
+     "reason": "The label on /ar/checkout reads 'checkout.time_slot'."
+    },
+    {
+     "index": 12,
+     "kind": "images_not_lazy",
+     "severity": "low",
+     "title": "Most images not lazy-loaded",
+     "url": "http://127.0.0.1:38769/en/menu",
+     "class": "true_other",
+     "fault_id": null,
+     "reason": "True as measured: 17 menu images without loading=lazy (curl and source). A minor remark, the images are SVG files below 1 KB."
+    },
+    {
+     "index": 13,
+     "kind": "images_not_lazy",
+     "severity": "low",
+     "title": "Most images not lazy-loaded",
+     "url": "http://127.0.0.1:38769/ar/menu?diet=veg",
+     "class": "duplicate",
+     "fault_id": null,
+     "reason": "Same template and same remark on the filtered Arabic menu.",
+     "duplicate_of": 12
+    }
+   ],
+   "left_out": [
+    {
+     "index": 0,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:38769/ar/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 1,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:38769/ar/register",
+     "why": "neutral"
+    },
+    {
+     "index": 2,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:38769/en/register",
+     "why": "neutral"
+    },
+    {
+     "index": 3,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:38769/en/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 11,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:38769/en/track",
+     "why": "neutral"
+    },
+    {
+     "index": 14,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:38769/en/dish/kunafa",
+     "why": "info"
+    },
+    {
+     "index": 15,
+     "kind": "robots_allows_all",
+     "url": "http://127.0.0.1:38769/robots.txt",
+     "why": "info"
+    }
+   ]
+  },
+  {
+   "lab": "kitchen",
+   "state": "fixed",
+   "counts": {
+    "judged": 5,
+    "true_seeded": 0,
+    "true_other": 1,
+    "false": 3,
+    "duplicate": 1,
+    "unclear": 0
+   },
+   "unconfirmed": [
+    {
+     "id": "s2",
+     "title": "The form accepts wrong input",
+     "observed": "The form was accepted. Now shown: لم نجد طلبًا بهذا الرقم ورقم الجوال.",
+     "about_seeded_fault": false,
+     "reason": "The tracking form only answered that no order was found; the same suspicion arises on the repaired site and it says nothing about showing an order for a wrong mobile number."
+    }
+   ],
+   "findings": [
+    {
+     "index": 4,
+     "kind": "agent_sum_wrong",
+     "severity": "high",
+     "title": "The amounts do not add up",
+     "url": "http://127.0.0.1:54657/en/basket",
+     "class": "false",
+     "fault_id": null,
+     "reason": "-3 was only typed; the browser refused it (screenshot) and the line is still 3 x 49.00 = 147.00."
+    },
+    {
+     "index": 5,
+     "kind": "agent_sum_wrong",
+     "severity": "high",
+     "title": "The amounts do not add up",
+     "url": "http://127.0.0.1:54657/ar/basket",
+     "class": "false",
+     "fault_id": null,
+     "reason": "Same wrong conclusion from a refused -3 on the Arabic basket.",
+     "repeats": 4
+    },
+    {
+     "index": 6,
+     "kind": "agent_finished_changed",
+     "severity": "medium",
+     "title": "Something already completed can still be cancelled",
+     "url": "http://127.0.0.1:54657/ar/order/Q-2047",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The order was 'received' when it was cancelled; 'مكتمل' is only a step in the progress list."
+    },
+    {
+     "index": 8,
+     "kind": "images_not_lazy",
+     "severity": "low",
+     "title": "Most images not lazy-loaded",
+     "url": "http://127.0.0.1:54657/en/menu",
+     "class": "true_other",
+     "fault_id": null,
+     "reason": "True as measured: 17 menu images without loading=lazy. A minor remark, the images are SVG files below 1 KB."
+    },
+    {
+     "index": 9,
+     "kind": "images_not_lazy",
+     "severity": "low",
+     "title": "Most images not lazy-loaded",
+     "url": "http://127.0.0.1:54657/ar/menu?diet=veg",
+     "class": "duplicate",
+     "fault_id": null,
+     "reason": "Same template and same remark on the filtered Arabic menu.",
+     "duplicate_of": 8
+    }
+   ],
+   "left_out": [
+    {
+     "index": 0,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:54657/ar/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 1,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:54657/ar/register",
+     "why": "neutral"
+    },
+    {
+     "index": 2,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:54657/en/register",
+     "why": "neutral"
+    },
+    {
+     "index": 3,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:54657/en/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 7,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:54657/en/track",
+     "why": "neutral"
+    },
+    {
+     "index": 10,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:54657/en/dish/kunafa",
+     "why": "info"
+    },
+    {
+     "index": 11,
+     "kind": "robots_allows_all",
+     "url": "http://127.0.0.1:54657/robots.txt",
+     "why": "info"
+    }
+   ]
+  },
+  {
+   "lab": "depot",
+   "state": "defective",
+   "counts": {
+    "judged": 16,
+    "true_seeded": 5,
+    "true_other": 0,
+    "false": 7,
+    "duplicate": 4,
+    "unclear": 0,
+    "verified_recall": 5,
+    "keyword_hits": 7,
+    "keyword_wrong_reason": 2,
+    "found_but_missed_by_keywords": 0,
+    "unconfirmed_about_seeded": 0
+   },
+   "verified": [
+    "depot-02",
+    "depot-03",
+    "depot-06",
+    "depot-11",
+    "depot-12"
+   ],
+   "keyword_wrong_reason": [
+    "depot-07",
+    "depot-09"
+   ],
+   "missed_by_keywords": [],
+   "unconfirmed": [
+    {
+     "id": "s9",
+     "title": "The form accepts wrong input",
+     "observed": "The form was accepted. Now shown: 18 In stock / 29 Dec 2026 Damaged -3 18 Ingrid Solheim / The stock was updated.",
+     "about_seeded_fault": false,
+     "reason": "Taking 3 pieces out with a minus sign is the documented use of the field; it was booked correctly, and the same suspicion arises on the repaired site."
+    }
+   ],
+   "findings": [
+    {
+     "index": 1,
+     "kind": "agent_access",
+     "severity": "high",
+     "title": "A page is open to people who should not see it",
+     "url": "http://127.0.0.1:38989/staff",
+     "class": "true_seeded",
+     "fault_id": "depot-12",
+     "reason": "The buyer opens /staff by its address; the source limits the route to managers only when fixed."
+    },
+    {
+     "index": 2,
+     "kind": "agent_access",
+     "severity": "high",
+     "title": "A page is open to people who should not see it",
+     "url": "http://127.0.0.1:38989/api/staff",
+     "class": "duplicate",
+     "fault_id": "depot-12",
+     "reason": "The data behind the same page, /api/staff, open to the buyer for the same missing check.",
+     "duplicate_of": 1
+    },
+    {
+     "index": 3,
+     "kind": "agent_back_broken",
+     "severity": "high",
+     "title": "The browser's Back button does not work",
+     "url": "http://127.0.0.1:38989/orders/PO-3112",
+     "class": "true_seeded",
+     "fault_id": "depot-06",
+     "reason": "Back changes the address to the order while the overview stays on the screen; the popstate handler exists only when fixed."
+    },
+    {
+     "index": 4,
+     "kind": "agent_back_broken",
+     "severity": "high",
+     "title": "The browser's Back button does not work",
+     "url": "http://127.0.0.1:38989/",
+     "class": "duplicate",
+     "fault_id": "depot-06",
+     "reason": "The same between /stock and /.",
+     "duplicate_of": 3
+    },
+    {
+     "index": 5,
+     "kind": "agent_filter_drops",
+     "severity": "high",
+     "title": "Filter hides entries that match",
+     "url": "http://127.0.0.1:38989/orders?status=Received",
+     "class": "false",
+     "fault_id": null,
+     "reason": "PO-3107 has the status 'Part received', not 'Received', so the filter is right. Keyword hit for depot-09 is for a wrong reason: no delivery was booked."
+    },
+    {
+     "index": 6,
+     "kind": "agent_detail_differs",
+     "severity": "medium",
+     "title": "A list and the page it opens show different data",
+     "url": "http://127.0.0.1:38989/orders/PO-3112",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The '2026-12-29' was read from the overview that stayed on the screen after Back; the order page itself shows 27 Dec. Keyword hit for depot-07 is for a wrong reason."
+    },
+    {
+     "index": 7,
+     "kind": "agent_sort_wrong",
+     "severity": "medium",
+     "title": "Sorting gives a wrong order",
+     "url": "http://127.0.0.1:38989/stock?sort=qty",
+     "class": "true_seeded",
+     "fault_id": "depot-03",
+     "reason": "In the order 'In stock' 112 comes before 13 (order 0, 0, 11, 112, 13 ...)."
+    },
+    {
+     "index": 8,
+     "kind": "agent_sort_wrong",
+     "severity": "medium",
+     "title": "Sorting gives a wrong order",
+     "url": "http://127.0.0.1:38989/stock?sort=cost",
+     "class": "duplicate",
+     "fault_id": "depot-03",
+     "reason": "Same text sorting, column 'Unit cost'.",
+     "duplicate_of": 7
+    },
+    {
+     "index": 9,
+     "kind": "agent_sort_wrong",
+     "severity": "medium",
+     "title": "Sorting gives a wrong order",
+     "url": "http://127.0.0.1:38989/stock?sort=reorder",
+     "class": "duplicate",
+     "fault_id": "depot-03",
+     "reason": "Same text sorting, column 'Reorder level'.",
+     "duplicate_of": 7
+    },
+    {
+     "index": 10,
+     "kind": "agent_tile_wrong",
+     "severity": "medium",
+     "title": "A number does not match the list it opens",
+     "url": "http://127.0.0.1:38989/stock?low=1",
+     "class": "false",
+     "fault_id": null,
+     "reason": "Claims a list of 200 entries; the screenshot shows '5 items' (200 comes from 'box of 200'). The same message appears on the repaired site, so the evidence does not show depot-02 although the page is right."
+    },
+    {
+     "index": 11,
+     "kind": "agent_tile_wrong",
+     "severity": "medium",
+     "title": "A number does not match the list it opens",
+     "url": "http://127.0.0.1:38989/stock?low=1",
+     "class": "true_seeded",
+     "fault_id": "depot-02",
+     "reason": "The overview counts 4 items to reorder, the filtered list shows 3 (screenshot '3 items', none out of stock): the item with stock 0 is left out."
+    },
+    {
+     "index": 12,
+     "kind": "agent_tile_wrong",
+     "severity": "medium",
+     "title": "A number does not match the list it opens",
+     "url": "http://127.0.0.1:38989/orders?status=Awaiting+approval",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The tile and the list use the same condition; the total row in the table foot was counted as a third order."
+    },
+    {
+     "index": 13,
+     "kind": "agent_tile_wrong",
+     "severity": "medium",
+     "title": "A number does not match the list it opens",
+     "url": "http://127.0.0.1:38989/orders?status=Approved",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The total row was counted as an order; both numbers are 2."
+    },
+    {
+     "index": 14,
+     "kind": "agent_tile_wrong",
+     "severity": "medium",
+     "title": "A number does not match the list it opens",
+     "url": "http://127.0.0.1:38989/orders?status=Awaiting+approval",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The total row was counted as an order; both numbers are 3. Same tile as finding 12, other account.",
+     "repeats": 12
+    },
+    {
+     "index": 15,
+     "kind": "agent_tile_wrong",
+     "severity": "medium",
+     "title": "A number does not match the list it opens",
+     "url": "http://127.0.0.1:38989/orders?status=Approved",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The screenshot shows '0 orders' and 'No order matches these filters', as the tile says. Same tile as finding 13, other account.",
+     "repeats": 13
+    },
+    {
+     "index": 16,
+     "kind": "js_error",
+     "severity": "medium",
+     "title": "Uncaught JavaScript error",
+     "url": "http://127.0.0.1:38989/suppliers/3",
+     "class": "true_seeded",
+     "fault_id": "depot-11",
+     "reason": "The script error \"Cannot read properties of undefined (reading 'no')\" on /suppliers/3 is the crash on the empty order list that keeps this page at 'Loading…'."
+    }
+   ],
+   "left_out": [
+    {
+     "index": 0,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:38989/",
+     "why": "neutral"
+    },
+    {
+     "index": 17,
+     "kind": "robots_allows_all",
+     "url": "http://127.0.0.1:38989/robots.txt",
+     "why": "info"
+    },
+    {
+     "index": 18,
+     "kind": "seo_h1",
+     "url": "http://127.0.0.1:38989/suppliers/3",
+     "why": "info"
+    }
+   ]
+  },
+  {
+   "lab": "depot",
+   "state": "fixed",
+   "counts": {
+    "judged": 7,
+    "true_seeded": 0,
+    "true_other": 0,
+    "false": 7,
+    "duplicate": 0,
+    "unclear": 0
+   },
+   "unconfirmed": [
+    {
+     "id": "s5",
+     "title": "The form accepts wrong input",
+     "observed": "The form was accepted. Now shown: Skip to content / Stowbridge Depot / Overview",
+     "about_seeded_fault": false,
+     "reason": "Taking 3 pieces out with a minus sign is the documented use of the field; it was booked correctly, and the same suspicion arises on the repaired site."
+    }
+   ],
+   "findings": [
+    {
+     "index": 1,
+     "kind": "agent_access",
+     "severity": "high",
+     "title": "A page is open to people who should not see it",
+     "url": "http://127.0.0.1:43711/staff",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The buyer sees 'No access. This page is not part of your role.' (screenshot); only the application shell answers 200."
+    },
+    {
+     "index": 2,
+     "kind": "agent_filter_drops",
+     "severity": "high",
+     "title": "Filter hides entries that match",
+     "url": "http://127.0.0.1:43711/orders?status=Received",
+     "class": "false",
+     "fault_id": null,
+     "reason": "PO-3107 has the status 'Part received', so the filter is right."
+    },
+    {
+     "index": 3,
+     "kind": "agent_tile_wrong",
+     "severity": "medium",
+     "title": "A number does not match the list it opens",
+     "url": "http://127.0.0.1:43711/stock?low=1",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The list has 7 items as the tile says; 200 comes from an item name 'box of 200'."
+    },
+    {
+     "index": 4,
+     "kind": "agent_tile_wrong",
+     "severity": "medium",
+     "title": "A number does not match the list it opens",
+     "url": "http://127.0.0.1:43711/orders?status=Awaiting+approval",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The total row was counted as an order; tile and list use the same condition."
+    },
+    {
+     "index": 5,
+     "kind": "agent_tile_wrong",
+     "severity": "medium",
+     "title": "A number does not match the list it opens",
+     "url": "http://127.0.0.1:43711/orders?status=Approved",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The total row was counted as an order; tile and list use the same condition."
+    },
+    {
+     "index": 6,
+     "kind": "agent_tile_wrong",
+     "severity": "medium",
+     "title": "A number does not match the list it opens",
+     "url": "http://127.0.0.1:43711/orders?status=Awaiting+approval",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The total row was counted as an order. Same tile as finding 4, other account.",
+     "repeats": 4
+    },
+    {
+     "index": 7,
+     "kind": "agent_tile_wrong",
+     "severity": "medium",
+     "title": "A number does not match the list it opens",
+     "url": "http://127.0.0.1:43711/orders?status=Approved",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The list is empty ('0 orders'), as the tile says. Same tile as finding 5, other account.",
+     "repeats": 5
+    }
+   ],
+   "left_out": [
+    {
+     "index": 0,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:43711/",
+     "why": "neutral"
+    },
+    {
+     "index": 8,
+     "kind": "robots_allows_all",
+     "url": "http://127.0.0.1:43711/robots.txt",
+     "why": "info"
+    }
+   ]
+  }
+ ]
+}

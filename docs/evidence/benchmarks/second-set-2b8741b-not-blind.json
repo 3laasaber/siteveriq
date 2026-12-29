@@ -1,0 +1,499 @@
+[
+ {
+  "lab": "jobs",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 6,
+  "seconds": 556,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 65,
+  "pages": 32,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 2349,
+  "least_free_mb": 12317,
+  "suspects": 8,
+  "dropped_suspects": [],
+  "detected": {
+   "jobs-01": [
+    "Broken link (HTTP 404)"
+   ],
+   "jobs-03": [
+    "The filter is switched off on the next page",
+    "The filter is switched off on the next page"
+   ],
+   "jobs-04": [
+    "A button cannot be used with the keyboard"
+   ],
+   "jobs-05": [
+    "The form does not apply a rule that it states"
+   ],
+   "jobs-10": [
+    "One account can read another account's data"
+   ],
+   "jobs-12": [
+    "The end may lie before the beginning"
+   ]
+  },
+  "missed": [
+   "jobs-02",
+   "jobs-06",
+   "jobs-07",
+   "jobs-08",
+   "jobs-09",
+   "jobs-11"
+  ],
+  "neutral": 5,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_no_effect",
+    "severity": "high",
+    "title": "The page confirms a change that was not made",
+    "detail": "'Withdraw application' answered 'Your application was withdrawn.', and everything is as it was before.",
+    "url": "http://127.0.0.1:41179/applications/502",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "jobs",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 564,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 134,
+  "pages": 31,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 2292,
+  "least_free_mb": 12316,
+  "suspects": 0,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 5,
+  "notes": 1,
+  "unmatched": []
+ },
+ {
+  "lab": "events",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 7,
+  "seconds": 617,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 84,
+  "pages": 46,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1887,
+  "least_free_mb": 12943,
+  "suspects": 7,
+  "dropped_suspects": [],
+  "detected": {
+   "events-01": [
+    "Form field has no accessible label",
+    "Form field has no accessible label",
+    "Form field has no accessible label",
+    "Form field has no accessible label",
+    "Form field has no accessible label",
+    "Form field has no accessible label"
+   ],
+   "events-03": [
+    "The amount to pay changes without a reason"
+   ],
+   "events-04": [
+    "A discount code can be used again and again"
+   ],
+   "events-05": [
+    "A limit that the page names is not enforced",
+    "A limit that the page names is not enforced"
+   ],
+   "events-06": [
+    "One account can read another account's data"
+   ],
+   "events-07": [
+    "The amount to pay changes without a reason",
+    "The form does not apply a rule that it states"
+   ],
+   "events-11": [
+    "A file cannot be downloaded",
+    "A file cannot be downloaded"
+   ]
+  },
+  "missed": [
+   "events-02",
+   "events-08",
+   "events-09",
+   "events-10",
+   "events-12"
+  ],
+  "neutral": 5,
+  "notes": 1,
+  "unmatched": []
+ },
+ {
+  "lab": "events",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 458,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 81,
+  "pages": 45,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1846,
+  "least_free_mb": 12950,
+  "suspects": 0,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 5,
+  "notes": 1,
+  "unmatched": []
+ },
+ {
+  "lab": "depot",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 8,
+  "seconds": 284,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 48,
+  "pages": 12,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1963,
+  "least_free_mb": 13019,
+  "suspects": 12,
+  "dropped_suspects": [
+   "The form accepts wrong input"
+  ],
+  "detected": {
+   "depot-02": [
+    "A number does not match the list it opens",
+    "A number does not match the list it opens"
+   ],
+   "depot-03": [
+    "Sorting gives a wrong order",
+    "Sorting gives a wrong order",
+    "Sorting gives a wrong order"
+   ],
+   "depot-04": [
+    "A window ignores the keyboard"
+   ],
+   "depot-06": [
+    "The browser's Back button does not work",
+    "The browser's Back button does not work",
+    "A list and the page it opens show different data"
+   ],
+   "depot-07": [
+    "A list and the page it opens show different data"
+   ],
+   "depot-09": [
+    "The amounts do not add up"
+   ],
+   "depot-11": [
+    "Uncaught JavaScript error"
+   ],
+   "depot-12": [
+    "A page is open to people who should not see it",
+    "A page is open to people who should not see it"
+   ]
+  },
+  "missed": [
+   "depot-01",
+   "depot-05",
+   "depot-08",
+   "depot-10"
+  ],
+  "neutral": 1,
+  "notes": 2,
+  "unmatched": []
+ },
+ {
+  "lab": "depot",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 262,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 57,
+  "pages": 12,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1823,
+  "least_free_mb": 13019,
+  "suspects": 1,
+  "dropped_suspects": [
+   "The form accepts wrong input"
+  ],
+  "detected": {},
+  "missed": [],
+  "neutral": 1,
+  "notes": 1,
+  "unmatched": []
+ },
+ {
+  "lab": "kitchen",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_seconds",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 4,
+  "seconds": 1180,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 182,
+  "pages": 36,
+  "tests_left": 24,
+  "pages_left": 60,
+  "browser_restarts": 0,
+  "peak_mb": 2300,
+  "least_free_mb": 12162,
+  "suspects": 24,
+  "dropped_suspects": [
+   "The form accepts wrong input",
+   "Taking out one entry takes out others too",
+   "Taking out one entry takes out others too"
+  ],
+  "detected": {
+   "kitchen-02": [
+    "The form does not apply a rule that it states",
+    "The form does not apply a rule that it states",
+    "The form does not apply a rule that it states",
+    "The form does not apply a rule that it states"
+   ],
+   "kitchen-03": [
+    "Raw code is visible to visitors"
+   ],
+   "kitchen-04": [
+    "The page declares the wrong language"
+   ],
+   "kitchen-05": [
+    "Changing the language empties the basket"
+   ]
+  },
+  "missed": [
+   "kitchen-01",
+   "kitchen-06",
+   "kitchen-07",
+   "kitchen-08",
+   "kitchen-09",
+   "kitchen-10",
+   "kitchen-11",
+   "kitchen-12"
+  ],
+  "neutral": 6,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_sum_wrong",
+    "severity": "high",
+    "title": "The amounts do not add up",
+    "detail": "49.00 × 2 should give 98.00, but 'Shish tawook Grilled vegetables, Hot' shows 95.00.",
+    "url": "http://127.0.0.1:38007/en/basket",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_sum_wrong",
+    "severity": "high",
+    "title": "The amounts do not add up",
+    "detail": "49.00 × 2 should give 98.00, but 'شيش طاووق خضار مشوية، حار' shows 95.00.",
+    "url": "http://127.0.0.1:38007/ar/basket",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_rule_ignored",
+    "severity": "medium",
+    "title": "The form does not apply a rule that it states",
+    "detail": "The page says 'درجة الحرارة (مطلوب)', yet it accepted: (empty) ('درجة الحرارة (مطلوب)').",
+    "url": "http://127.0.0.1:38007/ar/basket",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_rule_ignored",
+    "severity": "medium",
+    "title": "The form does not apply a rule that it states",
+    "detail": "The page says 'الطبق الجانبي (مطلوب)', yet it accepted: (empty) ('الطبق الجانبي (مطلوب)').",
+    "url": "http://127.0.0.1:38007/ar/basket",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_rule_ignored",
+    "severity": "medium",
+    "title": "The form does not apply a rule that it states",
+    "detail": "The page says 'الحجم (مطلوب)', yet it accepted: (empty) ('الحجم (مطلوب)').",
+    "url": "http://127.0.0.1:38007/ar/basket",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "images_not_lazy",
+    "severity": "low",
+    "title": "Most images not lazy-loaded",
+    "detail": "Only 0 of 17 images use lazy loading.",
+    "url": "http://127.0.0.1:38007/en/menu",
+    "proof": "measured"
+   },
+   {
+    "kind": "images_not_lazy",
+    "severity": "low",
+    "title": "Most images not lazy-loaded",
+    "detail": "Only 0 of 17 images use lazy loading.",
+    "url": "http://127.0.0.1:38007/ar/menu",
+    "proof": "measured"
+   }
+  ]
+ },
+ {
+  "lab": "kitchen",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_steps",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 926,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 198,
+  "pages": 36,
+  "tests_left": 7,
+  "pages_left": 23,
+  "browser_restarts": 0,
+  "peak_mb": 1995,
+  "least_free_mb": 12150,
+  "suspects": 2,
+  "dropped_suspects": [
+   "The form accepts wrong input"
+  ],
+  "detected": {},
+  "missed": [],
+  "neutral": 6,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_finished_changed",
+    "severity": "medium",
+    "title": "Something already completed can still be cancelled",
+    "detail": "It was 'مكتمل'. After 'إلغاء الطلب' the page says 'تم إلغاء طلبك.'.",
+    "url": "http://127.0.0.1:55245/ar/order/Q-2047",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "images_not_lazy",
+    "severity": "low",
+    "title": "Most images not lazy-loaded",
+    "detail": "Only 0 of 17 images use lazy loading.",
+    "url": "http://127.0.0.1:55245/en/menu",
+    "proof": "measured"
+   },
+   {
+    "kind": "images_not_lazy",
+    "severity": "low",
+    "title": "Most images not lazy-loaded",
+    "detail": "Only 0 of 12 images use lazy loading.",
+    "url": "http://127.0.0.1:55245/ar/menu?diet=veg",
+    "proof": "measured"
+   }
+  ]
+ }
+]
