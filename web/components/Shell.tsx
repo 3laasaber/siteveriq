@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ApiError, api } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
@@ -273,7 +273,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </a>
       <div className="shell">
         <nav className="rail" aria-label={t("mainNav")}>
-          <div className="rail-inner">
+          <div className="rail-inner" style={{ "--nav-count": nav.length } as CSSProperties}>
             <Link href="/" className="rail-brand">
               <IronEyeMark size={28} />
               <span className="visually-hidden">{t("appName")}</span>

@@ -36,7 +36,10 @@ test("security assessment on phones: only with proof, can be stopped, says what 
       await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
       const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
       expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`)).toEqual([]);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      // names what is too wide, so that a failure says where to look
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth ? [] : [document.documentElement.scrollWidth, innerWidth,
+        ...[...document.querySelectorAll("body *")].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 0.5 || r.left < -0.5); })
+          .slice(0, 6).map((e) => `${e.tagName}.${e.className} ${Math.round(e.getBoundingClientRect().left)}..${Math.round(e.getBoundingClientRect().right)}`)])).toEqual([]);
       expect(await page.locator("main").innerText()).not.toMatch(/sec\.\w+/);
       await page.screenshot({ path: info.outputPath(`assessment-${lang}.png`), fullPage: true });
     }
