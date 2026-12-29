@@ -144,6 +144,7 @@ class AgentRun(RunContext):
         self.rows: dict[str, tuple[str, str]] = {}  # address -> how a list describes the entry that opens there
         self.row_read: dict[str, int] = {}  # address -> how many changes had been sent when that list was read
         self.sent = 0
+        self.addresses = 0  # invented e-mail addresses used so far
         self.list_fields: dict[str, set[str]] = {}  # path -> names of its search and filter fields
         self.files: dict[str, dict[str, tuple[str, str]]] = {}  # role -> address of a file -> (link text, page)
         self.switch: dict[str, str] = {}  # role -> the address that chose the language in use
@@ -1265,7 +1266,7 @@ class AgentRun(RunContext):
         if no:
             facts.append("This account was invented for the test and does not exist: refusing it is right." if any(f["type"] == "password" for f, _ in values)
                          else "The site did not accept this data. Decide whether refusing it was right.")
-        elif used and (wrong := oracles.check_code(code, after)):
+        elif used and (wrong := [*oracles.check_code(code, after), *self.code_again(code[0], el, after)]):
             suspects = wrong
         elif lost := oracles.check_choices(chosen, after):
             suspects = lost
@@ -1285,6 +1286,21 @@ class AgentRun(RunContext):
                 self.usage["forms_learned"] += 1
                 self.memory.keep("form", known, key)
         return Outcome(before, after, act, suspects, facts, unclear=no and not secret and not suspects)
+
+    def code_again(self, code: str, el: dict, after: dict) -> list[dict]:
+        """A discount code that is used already must not lower the price once more."""
+        btn = find(el, after)
+        field = next((f for f in fields_of(after, btn["group"]) if f["role"] == "field" and COUPON.search(words(f))), None) if btn else None
+        total = lambda o: next((r[1] for r in reversed(oracles.amounts(o)) if oracles.TOTAL.search(r[0]) and not oracles.SUB.search(r[0])), None)  # noqa: E731
+        was = total(after)
+        if not field or not was:
+            return []
+        self.put(field, code)
+        self.do("click", btn)
+        now = total(self.look())
+        if now is None or now >= was:
+            return []
+        return [suspect("agent_code_repeat", "high", {"code": code, "before": str(was), "after": str(now)}, f"'{code}' lowers the price once.", f"Entered again, it lowered the total from {was} to {now}.")]
 
     def _limit(self, t: dict, el: dict, before: dict) -> Outcome | None:
         """An empty bag, a purchase just above the promised amount, then the pages that show what is charged."""
@@ -1365,12 +1381,15 @@ class AgentRun(RunContext):
             if due is None:
                 return None
             t.update(bad=f"{due + 1:f}", limit=str(due))
-        values = [(g, v) for g, v in self.good(before, el) if g["selector"] != f["selector"]]
+        values = [(g, v) for g, v in self.good(before, el) if g["selector"] != f["selector"] and (not t.get("left_out") or g["field_name"] != t["left_out"])]
         typed = [(g["selector"], g["name"], g["tag"], v) for g, v in values if g["role"] == "field" and g["type"] in ("text", "textarea", "") and v and not CARD.search(words(g) + " " + g["autocomplete"])]
-        self._fill([*values, (f, t["bad"])])
+        if t.get("rule"):  # an address that is already registered would be refused for that reason
+            self.addresses += 1
+            values = [(g, f"qa.rule-{self.run_id[:6]}-{self.addresses}@example.test" if g["role"] == "field" and v.endswith("@example.test") else v) for g, v in values]
+        self._fill(values if t.get("left_out") else [*values, (f, t["bad"])])
         act = self.do("click", el)
         after = self.look()
-        t["value"] = t["bad"] or "(empty)"
+        t["value"] = t["why"] if f["type"] == "password" else t["bad"] or "(empty)"
         t["expect"] = t["expect"] or f"The site refuses {t['why']} in \"{f['name']}\" and explains why."
         sent = any(r["method"] not in ("GET", "HEAD", "OPTIONS") and 200 <= (r["status"] or 0) < 400 for r in act.get("requests", []))
         no = oracles.refused(before, after, act, [f["name"] for f in fields_of(before, el["group"])])
@@ -1383,6 +1402,8 @@ class AgentRun(RunContext):
                     was = oracles.prices(before["text"])
                     s["again"] = Place(after["url"]), lambda o: outcomes.overdrawn(o) or (much in oracles.prices(o["text"]) and much not in was)
                 return Outcome(before, after, act, [s])
+            if t.get("rule"):
+                return Outcome(before, after, act, [suspect("agent_rule_ignored", "medium", {"rule": t["rule"], "field": f.get("legend") or f["name"], "entered": t["value"]}, t["expect"], shown, "")])
             if t.get("may"):  # both are right, taking it and explaining the format; only a failure is not
                 return Outcome(before, after, act, [], ["An amount with a thousands comma was accepted."])
             if t.get("trial"):

@@ -251,6 +251,14 @@ MESSAGES = {
         "en": ("The page declares the wrong language", "The page says lang=\"{declared}\", but it is written in the language \"{real}\"."),
         "ar": ("الصفحة تعلن لغة غير لغتها", "الصفحة مكتوب فيها lang=\"{declared}\" بينما نصها باللغة \"{real}\"."),
     },
+    "agent_rule_ignored": {
+        "en": ("The form does not apply a rule that it states", "The page says '{rule}', yet it accepted: {entered} ('{field}')."),
+        "ar": ("النموذج لا يطبق قاعدة مكتوبة فيه", "الصفحة تقول '{rule}'، ومع ذلك قبلت: {entered} ('{field}')."),
+    },
+    "agent_code_repeat": {
+        "en": ("A discount code can be used again and again", "The code '{code}', entered a second time, lowered the total once more: from {before} to {after}."),
+        "ar": ("كود الخصم يمكن استخدامه أكثر من مرة في نفس الطلب", "عند إدخال الكود '{code}' مرة ثانية انخفض الإجمالي مرة أخرى: من {before} إلى {after}."),
+    },
     "agent_judged": {"en": ("{title}", "Expected: {expected} Seen: {observed}"), "ar": ("{title}", "المتوقع: {expected} الموجود: {observed}")},
 }
 
@@ -503,6 +511,14 @@ FIXES = {
         "en": ("Screen readers read it with the wrong voice, and browsers offer to translate it.", "Set lang and dir on <html> from the language of the page."),
         "ar": ("قارئ الشاشة ينطق النص بلغة خاطئة، والمتصفح يعرض ترجمته.", "اضبط lang و dir في <html> حسب لغة الصفحة."),
     },
+    "agent_rule_ignored": {
+        "en": ("People rely on the rule, and wrong or weak data is stored.", "Check the rule on the server and answer with the same words beside the field."),
+        "ar": ("المستخدم يعتمد على القاعدة، وتُحفظ بيانات خاطئة أو ضعيفة.", "تحقق من القاعدة على الخادم، واعرض نفس الكلام بجوار الحقل."),
+    },
+    "agent_code_repeat": {
+        "en": ("Anyone can bring the price down to almost nothing.", "Store the code with the order and calculate the discount from the full price each time."),
+        "ar": ("يمكن لأي شخص تقليل السعر إلى ما يقارب الصفر.", "احفظ الكود مع الطلب واحسب الخصم كل مرة من السعر الكامل."),
+    },
     "agent_judged": {
         "en": ("The tester judged that this works against the visitor.", "Repeat the steps in the evidence, and correct what the page shows."),
         "ar": ("رأى المختبِر أن هذا يضر الزائر.", "كرّر الخطوات المذكورة في الدليل، ثم صحّح ما تعرضه الصفحة."),
@@ -526,6 +542,8 @@ CODE = {
     "agent_currency": [("javascript", "javascript", "export const money = (n, currency) => new Intl.NumberFormat(lang, { style: 'currency', currency }).format(n);\nmoney(order.total, order.currency);")],
     "agent_opens_other": [("javascript", "javascript", "pin.dataset.id = home.id;\npin.onclick = () => show(homes.find((h) => h.id === pin.dataset.id));   // not homes[index]")],
     "agent_input_lost": [("python", "python", "if errors:\n    return render(\"new.html\", values=form, errors=errors, status_code=422)   # not values={}")],
+    "agent_rule_ignored": [("python", "python", "if form.email != form.email_again:\n    errors[\"email_again\"] = \"The two addresses are not the same.\"")],
+    "agent_code_repeat": [("python", "python", "order.code = code                      # one place for one code, not a list\norder.total = full_price(order) * (1 - rate(code))   # never order.total * (1 - rate)")],
     "agent_lang_wrong": [("html", "html", "<html lang=\"ar\" dir=\"rtl\">   <!-- the language of this page, not of the template -->")],
     "agent_colour_only": [("html", "html", "<td><span class=\"dot late\" aria-hidden=\"true\"></span> Late</td>   <!-- the word says it, the colour only helps -->")],
     "agent_limit_ignored": [("python", "python", "if form.guests > home.sleeps:\n    errors[\"guests\"] = f\"This home sleeps at most {home.sleeps}.\"")],

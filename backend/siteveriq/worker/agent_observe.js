@@ -30,6 +30,21 @@
     return clean(el.getAttribute("aria-label") || byId || label || own || el.placeholder || el.title
       || (img && img.alt) || (["submit", "button", "reset"].includes(el.type) ? el.value : "") || el.name || "");
   };
+  // The small text that explains a field: named by the field itself, or the only other words in its box.
+  const hintOf = (el) => {
+    const ids = (el.getAttribute("aria-describedby") || "").split(/\s+/).map((i) => i && document.getElementById(i)).filter(Boolean).map((e) => e.innerText);
+    if (ids.length) return clean(ids.join(" "), 200);
+    const box = (el.closest("label") || el).parentElement;
+    if (!box || box.tagName === "FORM" || box.querySelectorAll(FIELD).length !== 1) return "";
+    return clean([...box.querySelectorAll("small,p,span,div")].filter((e) => visible(e) && !e.closest("label") && !e.children.length).map((e) => e.innerText).join(" "), 200);
+  };
+  const legendOf = (el) => {
+    const g = el.closest("fieldset,[role=radiogroup],[role=group]");
+    if (!g) return "";
+    const own = g.tagName === "FIELDSET" && g.querySelector("legend");
+    const by = (g.getAttribute("aria-labelledby") || "").split(/\s+/).map((i) => i && document.getElementById(i)).filter(Boolean).map((e) => e.innerText).join(" ");
+    return clean(own ? own.innerText : g.getAttribute("aria-label") || by, 120);
+  };
   // Forms without a <form> element (common in single-page apps) are grouped by the nearest box holding fields and a button.
   const FIELD = "input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]),select,textarea";
   const BTN = "button,[role=button],input[type=submit],input[type=button]";
@@ -77,6 +92,7 @@
       expanded: el.getAttribute("aria-expanded"), current: [el.getAttribute("aria-current"), el.getAttribute("aria-selected")].find((v) => v && v !== "false") || null,
       nav: !!(el.closest("nav,header,footer,[role=navigation]") || (tag === "a" && el.closest("aside"))),
       focusable: el.tabIndex >= 0,
+      hint: field ? hintOf(el) : "", legend: ["radio", "checkbox"].includes(type) || tag === "select" ? legendOf(el) : "",
       posts: !!el.form && el.form.method === "post",  // its form changes something
       asks: !!el.form && el.form.method === "get" && (el.form.hasAttribute("method") || el.form.hasAttribute("action")),  // its form only opens a page
       submit: type === "submit" || (tag === "button" && !el.getAttribute("type") && !!el.form),
