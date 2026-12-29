@@ -114,8 +114,9 @@ remembers what was accepted, and reports a test that proves nothing as "not deci
 
 ### A second set of four unseen sites
 
-Events, jobs, a kitchen shop and a depot, 12 defects each, by a separate agent. The person who improves the tester has not read
-these sites, their answers or their single results, only the counts below.
+Events, jobs, a kitchen shop and a depot, 12 defects each, by a separate agent. Both results below are for code that was frozen before
+anybody who improves the tester had read these sites, their answers or their single results. They have been read since then, so every
+later result on them is no longer blind.
 
 An independent agent read every finding against the source of the sites and reported only counts. Without a model, `4bfe932`:
 
@@ -130,6 +131,19 @@ An independent agent read every finding against the source of the sites and repo
 **About half of the distinct findings on the faulty sites were wrong** (15 of 30, repeats left out). On three of four unseen sites the
 agent reported problems that are not there. That is the most important thing to repair before anybody pays for a report. 4 of the
 17 keyword hits were for a wrong reason and 1 proven fault was missed by the keywords. No scan ended early. The cost was $0.
+
+The next version, `e2fee40`, measured and judged in the same way: **15 of 48 proven (31%)**, 13 false claims on the faulty sites and 12
+on the repaired ones, 5 of 18 keyword hits for a wrong reason, 8 of 8 scans valid, $0. The rules added after reading the finance site
+raised that site to 10 of 12 and these unseen sites by one fault. **They did not generalize.** The causes of the false claims are repaired in
+later commits; whether that holds is measured on four more unseen sites (library, estate agent, gym, help desk), which also
+contain correct behaviour that looks suspicious. No result exists for them yet.
+
+### Prompts for the customer's own coding assistant
+
+Every finding, and all problems of a scan together, can be copied as a prompt in English or Arabic. It is built from the finding and the reviewed
+catalogue without a model, so it costs nothing. Secrets and address values are taken out, and words copied from the scanned site are quoted and
+announced as data, so that a site cannot give orders to the assistant. Whether a repair worked is shown by the next scan, not by the prompt.
+The quality of repairs made with it has not been measured.
 
 ### Memory of the local model
 

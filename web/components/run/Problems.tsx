@@ -8,7 +8,7 @@ import { usePrefs } from "@/lib/prefs";
 import { fill } from "@/lib/i18n-live";
 import { SeverityBadge, formatNumber } from "@/app/ui";
 import { Icon } from "@/components/Icon";
-import { Solutions } from "@/components/RichText";
+import { FixPrompt, Solutions } from "@/components/RichText";
 import { byWeight, titleOf } from "./Verdict";
 
 const PROOFS = new Set(["measured", "reproduced", "ai_reviewed"]);
@@ -46,6 +46,7 @@ export function Problems({ run, open, onWatch }: { run: RunDetail; open: OpenReq
           ))}
         </div>
       )}
+      {shown.length > 1 && <FixPrompt runId={run.id} engine={engine} />}
       <div data-testid="findings">
         {problems.length === 0 ? <p>{t("f.none")}</p> : shown.length === 0 ? <p>{t("f.noneFilter")}</p> : (
           <ul className="findings">
@@ -124,6 +125,7 @@ function FindingCard({ f, runId, first, open, onWatch }: {
             {text?.why && <p><b>{t("whyItMatters")}</b> {text.why}</p>}
             {text?.fix && <p className="finding-fix"><b>{t("howToFix")}</b> {text.fix}</p>}
             <Solutions items={f.code} />
+            <FixPrompt runId={runId} finding={f.fingerprint} />
             {proof && <p className="help">{t(`proofWhy.${proof}`)}</p>}
             <dl className="kv">
               {f.url && <><dt>URL</dt><dd className="mono" dir="ltr">{f.url}</dd></>}

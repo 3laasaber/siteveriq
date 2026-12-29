@@ -65,6 +65,38 @@ test("a repaired site shows what was fixed, on the run page, the dashboard and i
   }
 });
 
+test("every problem has a prompt for the customer's own coding assistant, and all of them have one together", async ({ page, context, browserName }) => {
+  if (browserName === "chromium") await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const id = await completedFixtureRun(page.request);
+  await page.goto(`/runs/${id}`);
+  const one = page.getByTestId("findings").getByTestId("fix-prompt").first();
+  await one.locator("summary").click();
+  await expect(one.locator("pre")).toContainText("A tester found 1 problem in it");
+  await expect(one.locator("pre")).toContainText("Write an automated test");
+  await one.getByRole("button", { name: "Copy" }).click();
+  if (browserName === "chromium") {
+    await expect(one.getByRole("button", { name: "Copied" })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("A tester found 1 problem in it");
+  }
+  const all = page.getByTestId("fix-prompt-all");
+  await all.locator("summary").click();
+  await expect(all.locator("pre")).toContainText("## Problem 2");
+  // It follows the chosen kind of problem.
+  await page.getByTestId("engine-tabs").getByRole("button", { name: /security/i }).click();
+  const n = (await (await page.request.get(`/api/runs/${id}/fix-prompt?engine=security`)).json()).count as number;
+  await expect(all.locator("pre")).toContainText(n === 1 ? "found 1 problem" : `found ${n} problems`);
+  await axe(page);
+  await setPrefs(page, { lang: "ar" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await page.getByTestId("fix-prompt-all").locator("summary").click();
+  await expect(page.getByTestId("fix-prompt-all").locator("pre")).toContainText("القواعد");
+  await expect(page.getByTestId("fix-prompt-all").locator("figure")).toHaveAttribute("dir", "rtl");
+  await noSidewaysScroll(page);
+  await axe(page);
+  await page.getByTestId("fix-prompt-all").screenshot({ path: "test-results/fix-prompt-ar.png" });
+});
+
 test("the assistant answers about a chosen scan and says where the answer came from", async ({ page }) => {
   const id = await completedFixtureRun(page.request);
   await page.goto(`/runs/${id}`);

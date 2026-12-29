@@ -1,13 +1,14 @@
 "use client";
 
-import { Fragment, useState, type ReactNode } from "react";
-import type { CodeSnippet } from "@/lib/api";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { api, type CodeSnippet } from "@/lib/api";
+import { fill } from "@/lib/i18n-live";
 import { usePrefs } from "@/lib/prefs";
 import { formatNumber } from "@/app/ui";
 import { Icon } from "./Icon";
 
-/** Code is always left to right, also on the Arabic pages. */
-export function CodeBlock({ code, label }: { code: string; label?: string }) {
+/** Code is always left to right, also on the Arabic pages. `dir`: for a text in sentences. */
+export function CodeBlock({ code, label, dir = "ltr" }: { code: string; label?: string; dir?: "ltr" | "rtl" }) {
   const { t } = usePrefs();
   const [copied, setCopied] = useState(false);
   async function copy() {
@@ -20,7 +21,7 @@ export function CodeBlock({ code, label }: { code: string; label?: string }) {
     }
   }
   return (
-    <figure className="code-block" dir="ltr">
+    <figure className="code-block" dir={dir}>
       <figcaption>
         <span>{label}</span>
         <button type="button" className="code-copy" onClick={copy}>
@@ -41,6 +42,34 @@ export function Solutions({ items, open = false }: { items?: CodeSnippet[]; open
       <summary>{t("code.title")} ({formatNumber(items.length, lang)})</summary>
       <p className="help">{t("code.note")}</p>
       {items.map((s, i) => <CodeBlock key={i} code={s.code} label={s.technology} />)}
+    </details>
+  );
+}
+
+/** A prompt that repairs one finding or several. It is loaded when it is opened. */
+export function FixPrompt({ runId, finding, engine }: { runId: string; finding?: string; engine?: string }) {
+  const { t, lang } = usePrefs();
+  const of = `${lang}|${finding ?? ""}|${engine ?? ""}`;
+  const [open, setOpen] = useState(false);
+  const [got, setGot] = useState<{ of: string; prompt: string; count: number; left_out: number } | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!open || got?.of === of) return;
+    let live = true;
+    setFailed(false);
+    api.fixPrompt(runId, lang, finding ? { finding } : { engine: engine ?? "all" })
+      .then((r) => live && setGot({ of, ...r }))
+      .catch(() => live && setFailed(true));
+    return () => { live = false; };
+  }, [open, of, got, runId, lang, finding, engine]);
+  const now = got?.of === of ? got : null;
+  return (
+    <details className="solutions fix-prompt" data-testid={finding ? "fix-prompt" : "fix-prompt-all"} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>{t(finding ? "prompt.title" : "prompt.all")}</summary>
+      <p className="help">{t("prompt.note")}</p>
+      {now && now.left_out > 0 && <p className="help">{fill(t("prompt.some"), { n: formatNumber(now.count, lang), rest: formatNumber(now.left_out, lang) })}</p>}
+      {failed && <p role="alert">{t("prompt.failed")}</p>}
+      {now ? <CodeBlock code={now.prompt} label={t("prompt.title")} dir={lang === "ar" ? "rtl" : "ltr"} /> : !failed && <p className="help" role="status">{t("prompt.loading")}</p>}
     </details>
   );
 }

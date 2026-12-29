@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from typing import Literal
 from urllib.parse import urlsplit
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field, SecretStr
@@ -47,7 +47,7 @@ from .orchestrator import RunContext
 from .privacy_api import PrivacyDeps, register_privacy_routes
 from .prefs import DEFAULT_PREFS, PrefsError, validate_brand_accent, validate_prefs
 from . import domains as dom
-from . import images, live, solutions
+from . import fix_prompt, images, live, solutions
 from .comparison import engine_scores
 from .accounts_api import Deps, register_account_routes
 from .billing import CostRates
@@ -854,6 +854,20 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
                 "recording": ctx is None and (settings.data_dir / "artifacts" / run_id / live.RECORDING).is_file(),
                 "engine_scores": engine_scores(findings), "steps": db.steps(run_id), "findings": findings, "events": db.events(run_id),
                 "score": run_score(run, (f["severity"] for f in findings)), "score_points": POINTS}
+
+    @app.get("/api/runs/{run_id}/fix-prompt")
+    def get_fix_prompt(run_id: str, lang: Literal["en", "ar"] = "en", engine: Literal["all", "functional", "security", "performance"] = "all",
+                       finding: str | None = Query(None, max_length=128), p: Principal = Depends(current)):
+        """A prompt for the customer's own coding assistant: one finding, or all problems of an engine."""
+        run_for(run_id, p)
+        found = db.findings(run_id)
+        if finding:
+            found = [f for f in found if f["fingerprint"] == finding]
+            if not found:
+                raise HTTPException(404, "Finding not found")
+        else:
+            found = [f for f in found if f["severity"] != "info" and engine in ("all", f["engine"])]
+        return fix_prompt.build(found, lang)
 
     @app.post("/api/runs/{run_id}/cancel")
     def cancel_run(run_id: str, p: Principal = Depends(current)):

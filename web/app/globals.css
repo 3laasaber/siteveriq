@@ -874,6 +874,9 @@ pre { overflow-x: auto; }
 .code-copy:hover { background: var(--accent-soft); }
 .code-block pre { margin: 0; padding: var(--s3); overflow-x: auto; font-family: var(--mono); font-size: 0.82rem; line-height: 1.55; }
 .code-block code { font-family: inherit; }
+.code-block[dir="rtl"] { text-align: right; }
+.fix-prompt .code-block pre { white-space: pre-wrap; overflow-wrap: anywhere; max-block-size: 420px; overflow-y: auto; font-family: inherit; font-size: 0.9rem; }
+.problems > .fix-prompt { margin-block: var(--s3); }
 
 /* ---------- Before and after ---------- */
 .cmp { display: grid; gap: var(--s4); margin-top: var(--s3); }

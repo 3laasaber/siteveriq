@@ -577,6 +577,8 @@ export const api = {
   input: (id: string, event: LiveInput) =>
     request<{ ok: boolean }>(`/api/runs/${encodeURIComponent(id)}/input`, { method: "POST", body: JSON.stringify(event) }),
   artifactUrl: (id: string, name: string) => `/api/runs/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(name)}`,
+  fixPrompt: (id: string, lang: string, of: { finding?: string; engine?: string }) =>
+    request<{ prompt: string; count: number; left_out: number }>(`/api/runs/${encodeURIComponent(id)}/fix-prompt?${new URLSearchParams({ lang, ...of })}`),
   reportUrl: (id: string) => `/api/runs/${encodeURIComponent(id)}/report.json`,
   defense: (id: string) => request<{ recommendations: DefenseRec[]; count: number }>(`/api/runs/${encodeURIComponent(id)}/defense`),
   intelligence: (id: string) => request<{ correlations: unknown[]; prioritized_order: string[]; summary: { text: Record<string, string>; stats: Record<string, unknown> } }>(`/api/runs/${encodeURIComponent(id)}/intelligence`),
