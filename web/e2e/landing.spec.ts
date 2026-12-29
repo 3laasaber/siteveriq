@@ -64,7 +64,7 @@ test("a failed or cancelled session check does not send / to the landing (WebKit
   await expect(page.getByText("Cannot reach the IronEye API")).toBeVisible();
   // Asserting that no navigation happens needs a short wait: a redirect would start right after this render.
   await page.waitForTimeout(1500);
-  await expect(page).toHaveURL(/127\.0\.0\.1:3000\/$/);
+  expect(new URL(page.url()).pathname).toBe("/");
   await expect(page.getByText("Cannot reach the IronEye API")).toBeVisible();
   await ctx.close();
 });
