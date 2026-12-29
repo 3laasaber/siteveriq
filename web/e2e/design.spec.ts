@@ -173,7 +173,8 @@ test("custom accents are applied only when they meet WCAG AA", async ({
       document.documentElement.style.getPropertyValue("--accent"),
     ),
   ).toBe("#7a1f5c");
-  await page.reload();
+  await page.reload({ waitUntil: "commit" }); // before the app starts: the accent must not appear late
+  await page.waitForSelector("body", { state: "attached" });
   expect(
     await page.evaluate(() =>
       document.documentElement.style.getPropertyValue("--accent"),
