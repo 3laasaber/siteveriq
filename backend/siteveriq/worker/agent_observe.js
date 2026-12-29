@@ -24,7 +24,7 @@
   const named = (el) => {
     const lb = el.getAttribute("aria-labelledby");
     const byId = lb ? lb.split(/\s+/).map((i) => document.getElementById(i)).filter(Boolean).map((e) => e.innerText).join(" ") : "";
-    const label = el.labels && el.labels.length ? el.labels[0].innerText : "";
+    const label = el.labels && el.labels.length ? el.labels[0].innerText.replace(el.tagName === "SELECT" ? el.innerText : "", "") : "";
     const own = ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName) ? "" : el.innerText || el.textContent;
     const img = el.querySelector && el.querySelector("img[alt]");
     return clean(el.getAttribute("aria-label") || byId || label || own || el.placeholder || el.title
@@ -159,6 +159,15 @@
   const run = { rtl: 0, ltr: 0 };
   for (const e of [...document.querySelectorAll("p,h1,h2,h3,h4,li,td,label,button")].slice(0, 400)) if (visible(e)) run[getComputedStyle(e).direction] += e.innerText.length;
   const text = clean((modal || document.body).innerText, 12000);
+  // A telephone number inside text that runs from right to left: its groups of digits change places unless the number has a direction of its own.
+  const reversed = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), range = document.createRange();
+  for (let n = walk.nextNode(), k = 0; run.rtl && n && k < 4000 && reversed.length < 3; n = walk.nextNode(), k++) {
+    const m = /\+?[0-9٠-٩]{2,}(?:[ ][0-9٠-٩]{1,}){1,}/.exec(n.data);
+    if (!m || m[0].replace(/\D/g, "").length < 7 || !n.parentElement || !visible(n.parentElement)) continue;
+    const at = (from, to) => { range.setStart(n, from); range.setEnd(n, to); return range.getBoundingClientRect(); };
+    const words = m[0].split(" "), a = at(m.index, m.index + words[0].length), b = at(m.index + m[0].length - words[words.length - 1].length, m.index + m[0].length);
+    if (a.width && b.width && Math.abs(a.top - b.top) < 4 && a.left > b.left + 4) reversed.push(m[0]);
+  }
   // A window on top of the page: said to be a dialog or not, does it have the keyboard?
   let top = modal;
   for (let e = !modal && document.elementFromPoint(vw / 2, vh / 2); e && e !== document.body && !top; e = e.parentElement) {
@@ -170,7 +179,7 @@
     flow: run.rtl > run.ltr ? "rtl" : "ltr",
     headings: [...document.querySelectorAll("h1,h2,h3")].filter(visible).slice(0, 20).map((h) => clean(h.innerText)),
     text, lines: ((modal || document.body).innerText || "").split("\n").map((l) => clean(l, 200)).filter(Boolean).slice(0, 400), modal: modal ? clean(named(modal) || modal.innerText, 80) : null,
-    overlay, elements, collections: collections.slice(0, 5), messages: [...new Set(messages)].slice(0, 8), invalid,
+    reversed, overlay, elements, collections: collections.slice(0, 5), messages: [...new Set(messages)].slice(0, 8), invalid,
     scroll: { y: scrollY, h: document.documentElement.scrollHeight, vh },
   };
 }

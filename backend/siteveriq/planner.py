@@ -83,6 +83,8 @@ def synthetic_value(field: dict, *, arabic: bool = False) -> str | bool | None:
         return "https://example.test"
     if t == "date":
         return "2027-01-15"
+    if t in ("time", "datetime-local", "month", "week"):  # the browser takes nothing else in such a field
+        return {"time": "10:30", "datetime-local": "2027-01-15T10:30", "month": "2027-01", "week": "2027-W02"}[t]
     if t == "search" or hint.strip() in ("q", "s", "search", "query"):
         return "test"
     if "zip" in hint or "postal" in hint:

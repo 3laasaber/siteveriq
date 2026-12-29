@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from . import goals
+from . import goals, house
 from .oracles import added_lines, main_list
 
 SYSTEM = """You are a senior software tester. You lead the test of one website through a real browser and decide what to test, with which data, and what should happen.
@@ -51,6 +51,7 @@ STEP_CONTROLS = 30
 STEP = obj(seen=s(120), missing=s(70), action=s(0, ["click", "type", "choose", "tick", "send_form", "go_back", "done", "stuck", "problem"]), control=INT, value=s(80), expect=s(90),
            check=s(0, ["words_appear", "words_gone", "new_page", "list_shorter", "list_longer", "refused", "nothing_to_check"]), words=s(60))
 ARRIVED = obj(shows=s(120), decision=s(0, ["done", "not_done", "not_sure"]), words=s(60))
+RULES = obj(rules=arr(obj(quote=s(200), kind=s(0, house.KINDS), number=s(12), about=s(40)), 6))
 ACCESS = obj(reason=s(160), decision=s(0, ["must_be_blocked", "may_be_allowed", "not_sure"]))
 
 

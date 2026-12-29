@@ -98,6 +98,7 @@ def site(log: list, state: dict) -> FastAPI:
 class Scripted:
     """Answers like a model would. `claims` is what it says is wrong with the first page."""
     provider, local, name = "ollama", True, "scripted"
+    rules: list = []  # what it reads on a page about rules
 
     def __init__(self, claims=(), fail=False, review="real_problem"):
         self.claims, self.fail, self.review, self.seen = list(claims), fail, review, []
@@ -114,7 +115,7 @@ class Scripted:
                                  "tests": [{"id": "T1", "mission": 1, "value": "mug" if "Search" in text else "", "expect": "mugs"}], "explore": []},
                 id(brain.FORM): {"values": []}, id(brain.JUDGE): {"problems": []}, id(brain.JUDGE_ONE): {"problems": []},
                 id(brain.REVIEW): {"reason": "looked again", "decision": self.review},
-                id(brain.NEXT): {"reason": "", "order": []},
+                id(brain.NEXT): {"reason": "", "order": []}, id(brain.RULES): {"rules": self.rules},
                 id(brain.ARRIVED): {"shows": "", "decision": "not_done", "words": ""},
                 id(brain.STEP): {"seen": "nothing to do here", "missing": "", "action": "stuck", "control": 0, "value": "", "expect": "", "check": "nothing_to_check", "words": ""},
                 id(brain.ACCESS): {"reason": "personal phone numbers", "decision": "must_be_blocked"}}[id(schema)]

@@ -27,10 +27,13 @@ PAGES = {
     "card": "<div class=p id=card><h2>Lamp</h2><a href=#lamp>Open</a></div><label class=p for=f>Name</label><input id=f><script>card.addEventListener('click', () => {})</script>",
     "escape": f"<div id=box><input id=e aria-label=Editor></div>{LINKS}<script>let held = true; e.addEventListener('keydown', (k) => {{ if (k.key == 'Escape') held = false; if (k.key == 'Tab' && held) k.preventDefault() }})</script>",
     "looks": "<div class=p id=dead>Only looks like a control</div>" + LINKS,
+    # A date has a stop for the day, the month, the year and the calendar: that is no trap.
+    "dates": "<label>Day <input type=date id=day></label><label>Time <input type=time id=t></label><label>Both <input type=datetime-local id=dt></label>" + LINKS,
     # faults
     "no-frame": "<style>a:focus,button:focus{outline:none}</style>" + LINKS,
     "trap": "<input id=q aria-label=Search><button id=go>Go</button>" + LINKS
             + "<script>go.addEventListener('keydown', e => { if (e.key == 'Tab') { e.preventDefault(); q.focus() } })</script>",
+    "stuck": "<input id=q aria-label=Search>" + LINKS + "<script>q.addEventListener('keydown', e => { if (e.key == 'Tab') e.preventDefault() })</script>",
     "mouse": "<div class=p id=buy>Buy now</div><span role=button id=menu>Menu</span>" + LINKS + "<script>buy.addEventListener('click', () => {})</script>",
 }
 
@@ -60,7 +63,7 @@ def walk(tmp_path_factory):
 
 
 @pytest.mark.browser
-@pytest.mark.parametrize("name", ["plain", "own-frame", "slow-frame", "skip-link", "dialog", "tabs", "card", "escape", "looks"])
+@pytest.mark.parametrize("name", ["plain", "own-frame", "slow-frame", "skip-link", "dialog", "tabs", "card", "escape", "looks", "dates"])
 def test_what_works_is_not_reported(walk, name):
     found, raw = walk(name)
     assert found == {}, raw
@@ -72,6 +75,8 @@ def test_faults_are_seen(walk):
     found, raw = walk("no-frame")
     assert set(found) == {"a11y_focus_hidden"} and found["a11y_focus_hidden"]["params"] == {"name": "First", "count": 4, "checked": 4}, raw
     found, raw = walk("trap")
+    assert set(found) == {"a11y_keyboard_trap"} and found["a11y_keyboard_trap"]["params"]["left"] == 4, raw
+    found, raw = walk("stuck")  # and one field that never lets go is a trap
     assert set(found) == {"a11y_keyboard_trap"} and found["a11y_keyboard_trap"]["params"]["left"] == 4, raw
     found, raw = walk("mouse")
     assert set(found) == {"a11y_mouse_only"} and found["a11y_mouse_only"]["params"] == {"name": "Buy now", "count": 2}, raw

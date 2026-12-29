@@ -137,6 +137,7 @@ def options(obs: dict, target: Target, lab: bool) -> list[dict]:
         if lo or hi:
             add("range", lo or hi, "filter the list by a price range", lo=lo, hi=hi)
             add("range", lo or hi, "filter the list by prices with cents", lo=lo, hi=hi, cents=True)
+            add("range", lo or hi, "filter the list by a price that nothing has", lo=lo, hi=hi, none=True)
             used |= {e["selector"] for e in (lo, hi) if e}
     for g in dict.fromkeys(e["group"] for e in els if e["type"] == "date" and e["group"] is not None and e["group"] not in big) if lst else []:
         days = [e for e in els if e["group"] == g and e["type"] == "date"]
@@ -197,6 +198,13 @@ def options(obs: dict, target: Target, lab: bool) -> list[dict]:
             for bad in wrong_inputs(f):
                 if sum(o["type"] == "bad" and o["group"] == g for o in out) < 5:
                     add("bad", btn, f"send the form \"{btn['name']}\" with {bad[0]} in \"{f['name']}\"", group=g, field=f, bad=bad[1], why=bad[0])
+        for f in fields:  # "for example 978-0-306-40615-7": the site's own words
+            if f["role"] == "field" and f["type"] in ("text", "") and not f["value"] and (m := inputs.EXAMPLE.search(f"{f.get('hint') or ''} {f.get('placeholder') or ''}")) and not CARD.search(words(f)) \
+                    and sum(o["type"] == "example" and o["group"] == g for o in out) < 2 and len(text := (m[1] or m[2]).strip().rstrip(".")) >= 3:
+                add("example", btn, f"send the form \"{btn['name']}\" with the example that stands beside \"{f['name']}\"", group=g, field=f, example=text)
+        for box in [f for f in fields if f["tag"] == "textarea" and not f["value"]][:1]:
+            for b in [e for e in els if e["group"] == g and e["role"] == "button" and not e.get("submit") and re.search(r"insert|template|snippet|text module|add (?:text|reply)|ادراج|ادرج|قالب", fold(e["name"]))][:2]:
+                add("insert", b, f"type into \"{box['name']}\", then use \"{b['name']}\"", group=g, field=box)
         free = [f for f in fields if f["role"] == "field" and f["type"] in ("text", "textarea", "") and not f["value"] and not CARD.search(words(f) + " " + f["autocomplete"])]
         if len(free) >= 2 and not any(o["type"] == "bad" and o["group"] == g and o["bad"] == "" for o in out):  # a refusal, to see what the form does with the rest
             add("bad", btn, f"send the form \"{btn['name']}\" without \"{free[0]['name']}\"", group=g, field=free[0], bad="", why="nothing", trial=True)
@@ -250,6 +258,10 @@ def wrong_input(f: dict) -> tuple[str, str] | None:
     return None
 
 
+def is_number(f: dict) -> bool:
+    return bool(re.fullmatch(r"[1-9]\d{0,8}(?:\.\d{1,2})?", f["value"] or "")) and inputs.is_money(f)
+
+
 def good_values(obs: dict, group: int, target_value: str = "", arabic: bool = False) -> list[tuple[dict, str]]:
     """(field, value) for one honest try. Prefilled forms get a few visible changes, so that saving can be checked."""
     out: list[tuple[dict, str]] = []
@@ -285,7 +297,7 @@ def good_values(obs: dict, group: int, target_value: str = "", arabic: bool = Fa
             if changed >= 12 or f["type"] == "email" or re.search(r"e-?mail|البريد", w, re.I):
                 continue
             changed += 1
-            v = parse_money(f["value"]) if f["type"] == "number" else None
+            v = parse_money(f["value"]) if f["type"] == "number" or is_number(f) else None  # a price of 865,000 becomes 865,001, not 12.50
             if v is not None:
                 hi = parse_money(f["max"]) if f["max"] else None
                 out.append((f, str(v + 1 if hi is None or v + 1 <= hi else v - 1)))

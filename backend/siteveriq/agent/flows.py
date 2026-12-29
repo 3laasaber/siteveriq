@@ -5,9 +5,10 @@ from __future__ import annotations
 
 import re
 from decimal import Decimal
+from urllib.parse import urlsplit
 
 from ..checks import ARABIC_DIGITS, parse_money
-from .oracles import AMOUNT, BAD, SUB, TOTAL, amounts, fold, prices, suspect
+from .oracles import AMOUNT, BAD, SUB, TOTAL, amounts, dates, fold, main_list, prices, suspect
 
 # ---------- how many are left ----------
 _LEFT = re.compile(r"(?<![\d.,])(\d{1,3}) (?:[^\W\d_]+ ){0,2}?(?:left|remaining|available|in stock)\b(?! (?:of|to) )|\b(?:left|remaining|available|in stock|المتبقي|المتاح|متبقي)\s*[:(]?\s*(\d{1,3})\b(?![.,]\d)|(\d{1,3}) (?:[^\W\d_]+ )?(?:متبقي|متبقيه|متاح|متاحه)\b")
@@ -174,3 +175,125 @@ def bag_lost(before: dict, after: dict) -> list[dict]:
         return []
     line = next((x for x in after.get("lines", []) if EMPTY.search(fold(x))), "")
     return [suspect("agent_bag_lost", "high", {"text": line[:100]}, "The basket holds the same things in every language.", f"After changing the language the page says '{line[:100]}'.", line[:100])]
+
+
+# ---------- an answer that says nothing ----------
+_NOTHING = re.compile(r"\b(?:no|none|nothing|not found|empty|zero|sorry|0)\b|\bn[o']t\b|لا |لم |ليس|صفر|٠|فارغ")
+
+
+def silent_empty(before: dict, after: dict) -> list[dict]:
+    """A search or filter that fits nothing: the list goes, and nothing on the page says why."""
+    was, now = main_list(before), main_list(after)
+    if not was or was["count"] < 2 or after.get("invalid") or (after["signals"].get("main_status") or 200) >= 400:
+        return []
+    if any(fold(t) in fold(after.get("text", "")) for t in was["titles"] if len(fold(t)) > 3) or (now and now["count"]):
+        return []
+    fields = {fold(e["value"]) for e in after.get("elements", []) if e.get("value")}
+    old = {fold(x) for x in before.get("lines", [])}
+    if any(_NOTHING.search(fold(x)) for x in [*after.get("lines", []), *after.get("messages", [])] if fold(x) not in fields) or [x for x in after.get("lines", []) if fold(x) not in old and fold(x) not in fields]:
+        return []
+    return [suspect("agent_empty_silent", "medium", {"count": was["count"]}, "The page says that nothing fits, and offers a way back to the whole list.",
+                    f"The list of {was['count']} entries is gone, and no words say why.")]
+
+
+def silent_error(control: str, before: dict, after: dict, act: dict) -> list[dict]:
+    """The server refuses, and the page does not say a word about it."""
+    no = next((r for r in act.get("requests", []) if r["method"] not in ("GET", "HEAD", "OPTIONS") and 400 <= (r["status"] or 0) < 600), None)
+    if not no or no["status"] == 401 or act.get("dialogs") or after.get("invalid") or after["url"] != before["url"] or after.get("overlay") and not before.get("overlay"):
+        return []
+    if [fold(x) for x in after.get("lines", [])] != [fold(x) for x in before.get("lines", [])] or [fold(x) for x in after.get("messages", [])] != [fold(x) for x in before.get("messages", [])]:
+        return []
+    return [suspect("agent_silent_error", "medium", {"control": control[:80], "status": no["status"]}, "The page says that it did not work, and why.",
+                    f"The server answered HTTP {no['status']}. Nothing on the page changed.", control[:80])]
+
+
+def came_back(typed: list[tuple[str, str]], control: str, before: dict, after: dict, act: dict) -> bool:
+    """The same form again, with what was typed still in it and without a new word: it was not taken, and no text says so.
+    `typed`: (selector, value) of the texts that were sent."""
+    if urlsplit(after["url"]).path != urlsplit(before["url"]).path or not any(r["method"] == "POST" and r.get("type") == "document" for r in act.get("requests", [])):
+        return False
+    now = {e["selector"]: e for e in after.get("elements", [])}
+    old = {fold(x) for x in before.get("lines", [])}
+    return bool(typed) and all(s in now and fold(now[s].get("value") or "") == fold(v) for s, v in typed) and not after.get("messages") \
+        and not [x for x in after.get("lines", []) if fold(x) not in old] and any(fold(e["name"]) == fold(control) for e in after.get("elements", []) if e["role"] == "button")
+
+
+# ---------- the wrong one ----------
+def removed_other(entry: str, control: str, before: dict, after: dict) -> list[dict]:
+    """"Remove" beside one entry took away another one."""
+    lists = [(a, b) for a in before.get("collections", []) for b in after.get("collections", []) if a["selector"] == b["selector"] and a["count"] == b["count"] + 1]
+    for was, now in lists:
+        old, new = [fold(t) for t in was["titles"]], [fold(t) for t in now["titles"]]
+        gone = [t for t in old if t not in new]
+        mine = [t for t in old if fold(entry) and (fold(entry) in t or t in fold(entry))]
+        if len(set(old)) == len(old) and len(gone) == 1 and len(mine) == 1 and mine[0] != gone[0] and mine[0] in new:
+            name = lambda f: next(t for t in was["titles"] if fold(t) == f)[:80]  # noqa: E731
+            return [suspect("agent_removed_other", "high", {"control": control[:60], "entry": name(mine[0]), "gone": name(gone[0])}, f"'{name(mine[0])}' is taken out.",
+                            f"'{name(gone[0])}' is gone, and '{name(mine[0])}' is still there.", name(mine[0]))]
+    return []
+
+
+def other_file(rows: list[tuple[str, str]]) -> tuple[str, str, str] | None:
+    """`rows`: (what the list says, the text of its file). (row, what is missing, what stands there instead) when a file belongs to another row."""
+    marks = [{*(("day", d) for d in dates(row)), *(("sum", p) for p in prices(row))} for row, _ in rows]
+    for i, (row, text) in enumerate(rows):
+        others = set().union(*[m for j, m in enumerate(marks) if j != i]) if len(rows) > 1 else set()
+        own = marks[i] - others
+        there = {*(("day", d) for d in dates(text)), *(("sum", p) for p in prices(text))}
+        wrong = there & (others - marks[i])
+        say = lambda m: "-".join(f"{x:02d}" for x in m[1]) if m[0] == "day" else str(m[1])  # noqa: E731
+        if len(own) >= 2 and not own & there and len(wrong) >= 2:
+            return row, ", ".join(sorted(map(say, own))), ", ".join(sorted(map(say, wrong)))
+    return None
+
+
+# ---------- words for programmers ----------
+TECH = re.compile(r"\b(?:ERR|E)_[A-Z0-9_]{3,}\b|\bSQLSTATE\b|duplicate key|\bconstraint (?:failed|violat)\w*|Traceback \(most recent|\bNullPointer\w*|\bORA-\d{5}\b|\[object Object\]|(?<![\w.-])NaN(?![\w-])|\bundefined is not\b|\bis not a function\b|\b[a-z]+_[a-z_]+_(?:uq|fk|pk|idx|key)\b")
+
+
+def check_tech(obs: dict) -> list[dict]:
+    typed = " ".join(fold(e["value"] or "") for e in obs.get("elements", []) if e.get("value"))
+    line = next((x for x in obs.get("lines", []) if (m := TECH.search(x)) and fold(m.group()) not in typed), None)
+    return [suspect("agent_tech_text", "low", {"text": line[:120]}, "The page explains in ordinary words what happened and what to do.", f"The page shows '{line[:120]}'.", line[:120])] if line else []
+
+
+# ---------- the same amount in two languages ----------
+_PER = [("month", re.compile(r"^\W{0,3}(?:(?:a|per|each|every)\s*|/\s*)(?:month|mo)\b|^\W{0,3}(?:monthly|شهريا|في الشهر|/\s*شهر|كل شهر)")), ("year", re.compile(r"^\W{0,3}(?:(?:a|per|each|every)\s*|/\s*)(?:year|yr|annum)\b|^\W{0,3}(?:yearly|annually|سنويا|في السنه|/\s*سنه|كل سنه)")),
+        ("week", re.compile(r"^\W{0,3}(?:(?:a|per|each|every)\s*|/\s*)week\b|^\W{0,3}(?:weekly|اسبوعيا|في الاسبوع)")), ("day", re.compile(r"^\W{0,3}(?:(?:a|per|each|every)\s*|/\s*)(?:day|night)\b|^\W{0,3}(?:daily|يوميا|في اليوم|في الليله)"))]
+_NUM = re.compile(r"\d[\d,٬]*(?:[.٫]\d+)?\s*(?:[$€£]|egp|usd|eur|gbp|sar|aed|riyals?|pounds?|euros?|dollars?|dirhams?|جنيها?|ريالا?|درهما?)?")
+
+
+def periods(obs: dict) -> dict[str, tuple[str, str]]:
+    """{amount: (period, the words)} for "46,000 riyals a year"."""
+    out: dict[str, tuple[str, str]] = {}
+    for line in obs.get("lines", []):
+        f = fold(line)
+        for m in _NUM.finditer(f):
+            n = parse_money(re.match(r"[\d,٬.٫]+", m.group()).group().rstrip(".,"))
+            if n and n >= 10 and (p := next((k for k, rx in _PER if rx.search(f[m.end():m.end() + 24])), None)):
+                out.setdefault(f"{n.normalize():f}", (p, line[:100]))
+    return out
+
+
+def language_twin(url: str) -> str:
+    """/en/homes/103 and /homes/103 are one page in two languages."""
+    p = urlsplit(url)
+    return re.sub(r"^/(?:en|ar|fr|de|es)(?=/|$)", "", p.path) or "/"
+
+
+def check_periods(obs: dict, seen: dict[tuple[str, str], tuple[str, str, str]]) -> list[dict]:
+    """`seen`: (page without its language, amount) -> (period, words, language)."""
+    for n, (p, line) in periods(obs).items():
+        was = seen.get((language_twin(obs["url"]), n))
+        if was and was[0] != p and was[2] != (obs.get("lang") or ""):
+            return [suspect("agent_period_differs", "high", {"here": line, "there": was[1]}, "The amount is for the same time in every language.", f"One language says '{was[1]}', the other '{line}'.", line)]
+    return []
+
+
+def check_reversed(obs: dict) -> list[dict]:
+    """Groups of digits that the browser laid out from right to left: 0555 018 200 reads 200 018 0555."""
+    text = next(iter(obs.get("reversed") or []), None)
+    if not text:
+        return []
+    seen = " ".join(reversed(text.split()))
+    return [suspect("agent_number_reversed", "high", {"number": text, "seen": seen}, f"A person reads {text}.", f"On this page it reads {seen}.", "")]

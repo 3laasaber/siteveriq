@@ -284,7 +284,7 @@ class AgentOps:
                 resp = self.page.goto(value, wait_until="load", timeout=self.nav_timeout)
                 if resp is not None:
                     self.signals["main_status"] = resp.status
-            elif op in ("click", "type", "select", "check"):
+            elif op in ("click", "double", "type", "select", "check"):
                 loc.scroll_into_view_if_needed(timeout=4000)
                 box = loc.bounding_box(timeout=4000)
                 if not box:
@@ -293,7 +293,11 @@ class AgentOps:
                 v = self._view()
                 self.emit({"event": "target", "box": {"x": box["x"] / v["width"], "y": box["y"] / v["height"],
                                                       "w": box["width"] / v["width"], "h": box["height"] / v["height"]}})
-                if op == "click":
+                if op == "double":  # as an impatient person does
+                    loc.click(trial=True, timeout=3000)
+                    self._glide(x, y)
+                    self.page.mouse.dblclick(x, y, delay=30)
+                elif op == "click":
                     loc.click(trial=True, timeout=3000)  # visible, enabled and not covered by something else
                     self._press(x, y)
                 elif op == "type":
@@ -328,7 +332,7 @@ class AgentOps:
             error = str(exc).splitlines()[0][:300]
             if secret and value:
                 error = error.replace(value, "***")
-        self._settle_fast({"goto": 0.2, "click": 0.35}.get(op, 0.5))  # a page that waits for a pause in typing needs longer
+        self._settle_fast({"goto": 0.2, "click": 0.35, "double": 0.6}.get(op, 0.5))  # a page that waits for a pause in typing needs longer
         self.arrange_tabs()
         self.tell_tabs()
         return {"ok": error is None, "error": error, "url": self.page.url, "tab": None if self.page is tab else "new" if tab in self.tabs else "closed",
@@ -382,6 +386,7 @@ class AgentOps:
                     parts.push(value); size += value.length;
                     if (size > 300000) { out.complete = false; c.abort(); break; }
                 }
+                out.size = parts.reduce((n, p) => n + p.length, 0);
                 if (/text|csv|json/.test(out.type)) out.text = await new Blob(parts).text();
                 return out;
             } catch (e) { return {ok: false, error: String(e).slice(0, 200)}; } finally { clearTimeout(t); }

@@ -13,6 +13,7 @@ from playwright.sync_api import Error as PlaywrightError, Page
 
 KEYBOARD_JS = (Path(__file__).parent / "keyboard.js").read_text(encoding="utf-8")
 PRESSES, PICTURES, MARGIN = 80, 12, 14
+INSIDE = 9  # a field for a date or a time has a stop for the day, the month, the year, the clock and its calendar
 HERE = """(stops) => { const a = document.activeElement; if (!a || a === document.body || a === document.documentElement) return -1;
   const i = stops.findIndex((s) => { try { return document.querySelector(s) === a; } catch (e) { return false; } }); return i < 0 ? -2 : i; }"""
 
@@ -25,14 +26,20 @@ def walk(page: Page) -> dict:
     out = {"stops": len(stops), "checked": 0, "hidden": [], "trap": None, "mouse_only": _clickable(page, seen["mouse"])}
     try:
         visited: list[int] = []
-        for _ in range(min(PRESSES, len(stops) + 3)):
+        presses, stayed = len(stops) + 3, 0
+        while presses > 0 and len(visited) < PRESSES:
+            presses -= 1
             page.keyboard.press("Tab")
             at = page.evaluate(HERE, stops)
             if at < 0:  # between the last and the first one, inside a frame, or on something that appeared
                 visited.append(at)
                 continue
+            if visited and at == visited[-1] and stayed < INSIDE:
+                stayed, presses = stayed + 1, presses + 1
+                continue
             if at in visited:
                 break
+            stayed = 0
             visited.append(at)
             if out["checked"] < PICTURES and seen["stops"][at]["tag"] in ("a", "button", "summary"):
                 same = _looks_the_same(page, stops[at])

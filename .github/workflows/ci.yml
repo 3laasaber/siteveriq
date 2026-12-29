@@ -62,7 +62,9 @@ jobs:
           - part: rules  # every other test_agent_*, so that a new file is never left out
             tests: >-
               tests/test_agent_*.py --deselect=tests/test_agent_run.py --deselect=tests/test_agent_records.py --deselect=tests/test_agent_inputs.py
-              --deselect=tests/test_agent_outcomes.py --deselect=tests/test_agent_app.py
+              --deselect=tests/test_agent_outcomes.py --deselect=tests/test_agent_app.py --deselect=tests/test_agent_house.py
+          - part: house
+            tests: tests/test_agent_house.py
     defaults:
       run:
         working-directory: backend
