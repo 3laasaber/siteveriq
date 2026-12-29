@@ -77,6 +77,7 @@
       expanded: el.getAttribute("aria-expanded"), current: [el.getAttribute("aria-current"), el.getAttribute("aria-selected")].find((v) => v && v !== "false") || null,
       nav: !!(el.closest("nav,header,footer,[role=navigation]") || (tag === "a" && el.closest("aside"))),
       focusable: el.tabIndex >= 0,
+      posts: !!el.form && el.form.method === "post",  // its form changes something
       asks: !!el.form && el.form.method === "get" && (el.form.hasAttribute("method") || el.form.hasAttribute("action")),  // its form only opens a page
       submit: type === "submit" || (tag === "button" && !el.getAttribute("type") && !!el.form),
       box: { x: r.left / vw, y: r.top / vh, w: r.width / vw, h: r.height / vh }, in_view: r.top < vh && r.bottom > 0 && r.left < vw && r.right > 0,
@@ -96,7 +97,9 @@
   for (const t of document.querySelectorAll("table")) {
     if (!visible(t)) continue;
     const all = [...t.rows].filter((r) => visible(r) && r.querySelector("td"));
-    const rows = all.filter((r) => !r.closest("tfoot"));
+    // A closing line is not an entry, also when it was written into the body: "Total" over several columns.
+    const closing = (r) => r.closest("tfoot") || (r === all[all.length - 1] && all.length > 2 && r.cells.length < all[0].cells.length && /^(grand |sub)?total\b|^sum\b|^(ال)?(إجمالي|اجمالي|مجموع)/i.test(clean(r.innerText)));
+    const rows = all.filter((r) => !closing(r));
     const placed = (tr) => { let at = 0; return [...tr.cells].map((c) => { const col = at; at += c.colSpan || 1; return { col, text: clean(c.innerText, 80) }; }); };
     const head = t.tHead && t.tHead.rows[0] ? cells(t.tHead.rows[0]) : [...t.rows].filter((r) => !r.querySelector("td")).map(cells)[0] || [];
     seen.add(t);
@@ -107,7 +110,7 @@
       const seen = new Set(cs.flatMap((c) => [...c.querySelectorAll("*")].map((e) => getComputedStyle(e).backgroundColor)).filter((x) => x && !/^rgba\(.*, 0\)$|transparent/.test(x)));
       return seen.size >= 2 ? h : null;
     }).filter(Boolean);
-    if (rows.length) collections.push({ kind: "table", foot: all.filter((r) => r.closest("tfoot")).map(placed), wordless, selector: cssPath(t), headers: head, count: rows.length, items: rows.slice(0, 60).map((r) => cells(r).join(" | ").slice(0, 300)), cells: rows.slice(0, 60).map(cells),
+    if (rows.length) collections.push({ kind: "table", foot: all.filter(closing).map(placed), wordless, selector: cssPath(t), headers: head, count: rows.length, items: rows.slice(0, 60).map((r) => cells(r).join(" | ").slice(0, 300)), cells: rows.slice(0, 60).map(cells),
       titles: rows.slice(0, 60).map((r) => cells(r).slice(0, 2).join(" ")), links: rows.slice(0, 60).map(link) });
   }
   const parents = new Map();
@@ -125,7 +128,8 @@
     if ([...seen].some((s) => s !== p && s.contains(p))) continue;
     if (items.every((e) => e.tagName === "A" && clean(e.innerText).length < 25)) continue;
     seen.add(p);
-    collections.push({ kind: "list", selector: cssPath(p), headers: [], count: items.length, footer: !!p.closest("footer,header"), items: items.slice(0, 60).map((e) => clean(e.innerText, 300)), titles: items.slice(0, 60).map(lead), links: items.slice(0, 60).map(link) });
+    collections.push({ kind: "list", selector: cssPath(p), headers: [], count: items.length, footer: !!p.closest("footer,header"), items: items.slice(0, 60).map((e) => clean(e.innerText, 300)),
+      parts: items.slice(0, 60).map((e) => (e.innerText || "").split(/[\n·•|,،/]/).map((x) => clean(x, 60)).filter(Boolean).slice(0, 20)), titles: items.slice(0, 60).map(lead), links: items.slice(0, 60).map(link) });
   }
   collections.sort((a, b) => b.items.join("").length - a.items.join("").length);
   const messages = [...document.querySelectorAll("[role=alert],[role=status],[aria-live],[class*=toast],[class*=flash],[class*=notice],[class*=alert],[class*=error],[class*=success],[class*=message]")]

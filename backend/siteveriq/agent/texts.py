@@ -247,6 +247,10 @@ MESSAGES = {
         "en": ("Information is given by colour alone", "The column '{column}' shows only coloured marks, without words and without a name for screen readers."),
         "ar": ("معلومة تظهر باللون فقط", "العمود '{column}' يعرض علامات ملونة فقط، بلا كلمات وبلا اسم لقارئ الشاشة."),
     },
+    "agent_lang_wrong": {
+        "en": ("The page declares the wrong language", "The page says lang=\"{declared}\", but it is written in the language \"{real}\"."),
+        "ar": ("الصفحة تعلن لغة غير لغتها", "الصفحة مكتوب فيها lang=\"{declared}\" بينما نصها باللغة \"{real}\"."),
+    },
     "agent_judged": {"en": ("{title}", "Expected: {expected} Seen: {observed}"), "ar": ("{title}", "المتوقع: {expected} الموجود: {observed}")},
 }
 
@@ -495,6 +499,10 @@ FIXES = {
         "en": ("People who do not see colours well, or who use a screen reader, do not get it.", "Write the state beside the mark."),
         "ar": ("من لا يميز الألوان أو يستخدم قارئ شاشة لا تصله المعلومة.", "اكتب الحالة بجوار العلامة."),
     },
+    "agent_lang_wrong": {
+        "en": ("Screen readers read it with the wrong voice, and browsers offer to translate it.", "Set lang and dir on <html> from the language of the page."),
+        "ar": ("قارئ الشاشة ينطق النص بلغة خاطئة، والمتصفح يعرض ترجمته.", "اضبط lang و dir في <html> حسب لغة الصفحة."),
+    },
     "agent_judged": {
         "en": ("The tester judged that this works against the visitor.", "Repeat the steps in the evidence, and correct what the page shows."),
         "ar": ("رأى المختبِر أن هذا يضر الزائر.", "كرّر الخطوات المذكورة في الدليل، ثم صحّح ما تعرضه الصفحة."),
@@ -518,6 +526,7 @@ CODE = {
     "agent_currency": [("javascript", "javascript", "export const money = (n, currency) => new Intl.NumberFormat(lang, { style: 'currency', currency }).format(n);\nmoney(order.total, order.currency);")],
     "agent_opens_other": [("javascript", "javascript", "pin.dataset.id = home.id;\npin.onclick = () => show(homes.find((h) => h.id === pin.dataset.id));   // not homes[index]")],
     "agent_input_lost": [("python", "python", "if errors:\n    return render(\"new.html\", values=form, errors=errors, status_code=422)   # not values={}")],
+    "agent_lang_wrong": [("html", "html", "<html lang=\"ar\" dir=\"rtl\">   <!-- the language of this page, not of the template -->")],
     "agent_colour_only": [("html", "html", "<td><span class=\"dot late\" aria-hidden=\"true\"></span> Late</td>   <!-- the word says it, the colour only helps -->")],
     "agent_limit_ignored": [("python", "python", "if form.guests > home.sleeps:\n    errors[\"guests\"] = f\"This home sleeps at most {home.sleeps}.\"")],
     "agent_threshold": [("python", "python", "discount = rate if nights >= LONG_STAY else 0   # \"7 nights or more\" includes 7")],

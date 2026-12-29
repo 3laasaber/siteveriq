@@ -1,0 +1,81 @@
+"""Correct pages that looked wrong. Every case here was a false alarm on a site that the scan had not seen before."""
+
+import pytest
+
+from siteveriq.agent import oracles as o
+from siteveriq.agent.actions import options
+from siteveriq.scope import Target
+
+from .test_agent_inputs import f
+from .test_agent_oracles import kinds, page
+from .test_agent_records import table
+
+
+def cards(*items):
+    return {"kind": "list", "count": len(items), "items": [" ".join(i) for i in items], "parts": [list(i) for i in items], "titles": [i[0] for i in items], "headers": [], "cells": [],
+            "links": [None] * len(items), "selector": "ul"}
+
+
+def filtered(chosen, names, before, after):
+    return kinds(o.check_filter(chosen, names, page(collections=[before]), page(text="\n".join(after["items"]), collections=[after]))[0])
+
+
+def test_a_state_that_contains_another_state():
+    names, heads = ["All", "Part received", "Received", "Ordered"], ("No", "Supplier", "Status")
+    rows = [["P-1", "Mill", "Received"], ["P-2", "Dale", "Part received"], ["P-3", "Hill", "Ordered"], ["P-4", "Mill", "Received"]]
+    look = lambda *keep: filtered("Received", names, table(rows, heads=heads), table([rows[i] for i in keep], heads=heads))  # noqa: E731
+    assert look(0, 3) == [] and look(0) == ["agent_filter_drops"] and look(0, 1, 3) == ["agent_filter_wrong"]
+
+
+def test_a_category_in_the_name_of_a_company():
+    names = ["Any", "Engineering", "Office", "Care"]
+    jobs = [("Welder", "Ferrow Engineering", "Engineering"), ("Purchasing officer", "Ferrow Engineering", "Office"), ("Nurse", "Lindholm", "Care")]
+    assert filtered("Engineering", names, cards(*jobs), cards(jobs[0])) == []
+    assert filtered("Office", names, cards(*jobs), cards(jobs[0], jobs[1])) == ["agent_filter_wrong"]
+    assert filtered("Office", names, cards(*jobs), cards(jobs[2])) == ["agent_filter_wrong", "agent_filter_drops"]
+
+
+def test_a_choice_that_changes_something_is_no_filter():
+    def el(name, role="field", type_="", **more):
+        return f(name, type_, role=role, group=1, nav=False, disabled=False, checked=None, href=None, submit=role == "button", asks=False, current=None, **more)
+    stage = lambda posts: options(page(elements=[el("Stage", "select", posts=posts, options=[{"text": "New", "value": "1"}, {"text": "Interview", "value": "2"}]), el("Move", "button", "submit", posts=posts)],  # noqa: E731
+                                       collections=[cards(("Applied", "New"), ("Called", "New"))]), Target("http://x/a", "http", "x", 80, (), True), True)
+    assert "filter" in [x["type"] for x in stage(False)] and "filter" not in [x["type"] for x in stage(True)]
+
+
+def test_the_last_step_is_not_the_state():
+    steps = ["Order Q-1", "1", "Received", "2", "Packed", "3", "On the way", "4", "Delivered", "Cancel this order"]
+    assert o.finished({"lines": steps}) is None and o.finished({"lines": ["الطلب", "تم الاستلام", "قيد التجهيز", "في الطريق", "مكتمل"]}) is None
+    assert o.finished({"lines": ["Order Q-1", "Status: delivered", "Cancel this order"]}) and o.finished({"lines": ["الطلب", "مكتمل", "إلغاء الطلب"]})
+
+
+def test_an_arabic_page_that_says_it_is_english():
+    text = "هذه صفحة تسجيل الدخول إلى حسابك في المتجر ويمكنك منها متابعة طلباتك السابقة وتعديل بياناتك الشخصية وعناوين التوصيل"
+    before, after = page(text=text, lang="en"), page(text=text + "\nالبريد الإلكتروني أو كلمة المرور غير صحيحة", lang="en")
+    assert o.check_language(before, after) == [] and kinds(o.check_declared(after)) == ["agent_lang_wrong"]
+    assert o.check_declared(page(text=text, lang="ar")) == [] and o.check_declared(page(text="Short", lang="ar")) == []
+
+
+def test_a_number_that_was_typed_and_not_taken():
+    basket = table([["Bowl", "£49.00", "-3", "£147.00"]], heads=("Item", "Price", "Quantity", "Total"))
+    assert o.check_lines(page(collections=[basket])) == []
+    basket["cells"][0][2] = "4"
+    assert kinds(o.check_lines(page(collections=[basket]))) == ["agent_sum_wrong"]
+
+
+def test_what_a_tile_counts():
+    tile = lambda name, after: kinds(o.check_tile(name, page(text=name.replace(" 7", "\n7").replace(" 0", "\n0")), {**after, "url": "http://x/stock?low=1"}))  # noqa: E731
+    rows = [[f"S-{i}", "Screws 4 - 6 mm, box of 200", "3"] for i in range(7)]
+    stock = page(text="\n".join(" ".join(r) for r in rows), collections=[table(rows, heads=("No", "Name", "Left"))])
+    stock["lines"] += ["Screws 4 - 6 mm, box of 200"]
+    assert tile("Running low 7", stock) == []
+    assert tile("Approved 0", page(text="0 orders\nNo order matches these filters", collections=[cards(("Help",), ("Contact",))])) == []
+    stock["collections"][0]["count"] = 6
+    assert tile("Running low 7", stock) == ["agent_tile_wrong"]
+
+
+@pytest.mark.parametrize("still_the_list", [True, False])
+def test_a_page_that_has_not_changed_yet(still_the_list):
+    row = "PO-3112 | 27 Dec 2026"
+    seen = page(text="Today 29 Dec 2026\nPO-3112 27 Dec", collections=[{**table([["PO-3112", "27 Dec 2026"]]), "items": [row if still_the_list else "Bolts | 3"]}])
+    assert kinds(o.check_detail(row.replace("27", "26") if not still_the_list else row, "PO-3112", seen)) == ([] if still_the_list else ["agent_detail_differs"])

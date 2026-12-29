@@ -107,12 +107,53 @@ OPEN_STATE = re.compile(r"\b(?:open|waiting|unpaid|pending|outstanding|sent|issu
 LATE_STATE = re.compile(r"\b(?:overdue|late|past due|urgent)\b|متاخر|فات موعد")
 
 
+def _told_apart(lst: dict, names: list[str], like=None) -> tuple | None:
+    """Where the entries say which option they belong to: a column of a table, or a line of its own in a card.
+    (what was read, the option of every entry or None)"""
+    if not lst or not lst["items"]:
+        return None
+    known = {fold(n): n for n in names}
+    if lst["kind"] == "table":
+        width = len(lst["cells"][0]) if lst.get("cells") else 0
+        of = lambda i: [known.get(fold(r[i])) if len(r) > i else None for r in lst["cells"]]  # noqa: E731
+        cols = [like[1]] if like and like[0] == "column" else range(width)
+        best = max(((sum(x is not None for x in of(i)), -i) for i in cols), default=(0, 0))
+        found, read = of(-best[1]) if width else [], ("column", -best[1])
+    else:
+        found, read = [next(iter(own)) if len(own := {known[fold(p)] for p in parts if fold(p) in known}) == 1 else None for parts in lst.get("parts") or []], ("line", 0)
+    return (read, found) if (like and like[0] == read[0] and found) or sum(x is not None for x in found) >= max(2, 0.6 * len(lst["items"])) else None
+
+
+def _compare_told(chosen: str, names: list[str], b: dict, before: list, a: dict | None, now: list, after: dict) -> list[dict]:
+    want, out = fold(chosen), []
+    fits = {fold(n) for n in names if fold(n) == want or (OPEN_STATE.search(want) and LATE_STATE.search(fold(n)))}
+    items = a["items"] if a else []
+    if wrong := [t for t, n in zip(items, now) if n and fold(n) not in fits]:
+        out.append(suspect("agent_filter_wrong", "high", {"filter": chosen, "wrong": wrong[0][:90], "count": len(wrong)},
+                           f"Only entries of '{chosen}' should be listed.", f"{len(wrong)} listed entries belong to something else.", wrong[0][:120]))
+    shown = " \n ".join(fold(t) for t in [*(a["titles"] if a else []), *items]) + fold(after.get("text", ""))
+    lost = [ti for ti, n in zip(b["titles"], before) if n and fold(n) == want and fold(ti) not in shown]
+    if lost and not has_more_pages(after):
+        out.append(suspect("agent_filter_drops", "high", {"filter": chosen, "missing": lost[0], "count": len(lost)},
+                           f"'{lost[0]}' belongs to '{chosen}' and should stay in the list.", f"{len(lost)} matching entries disappeared."))
+    return out
+
+
 def check_filter(chosen: str, options: list[str], before: dict, after: dict) -> tuple[list[dict], list[str]]:
     b, a = main_list(before), main_list(after)
     names = _values(options)
     if fold(chosen) not in [fold(n) for n in names] or not b:
         return [], []
-    word = lambda n, t: re.search(rf"(?<!\w){re.escape(fold(n))}(?!\w)", fold(t))  # noqa: E731
+    if (told := _told_apart(b, names)) and (after_told := _told_apart(a, names, like=told[0]) if a and a["count"] else (told[0], [])):
+        return _compare_told(chosen, names, b, told[1], a, after_told[1], after), []
+
+    def word(n: str, t: str) -> bool:
+        """The entry names this option, and not only as a part of a longer one: "Part received" is not "Received"."""
+        longer = [fold(x) for x in names if fold(n) in fold(x) and fold(x) != fold(n)]
+        rest = fold(t)
+        for x in longer:
+            rest = rest.replace(x, " ")
+        return bool(re.search(rf"(?<!\w){re.escape(fold(n))}(?!\w)", rest))
     # Judge only when the entries themselves name their category; otherwise the page does not show what is right.
     told = [t for t in b["items"] if any(word(n, t) for n in names)]
     if len(told) < max(2, 0.6 * len(b["items"])):
@@ -128,7 +169,8 @@ def check_filter(chosen: str, options: list[str], before: dict, after: dict) -> 
                            wrong[0][:120]))
     shown = " \n ".join(fold(t) for k in ("titles", "items") for t in (a or {}).get(k, []))
     shown += fold(after.get("text", ""))  # one entry alone is not recognised as a list
-    lost = [ti for ti, t in zip(b["titles"], b["items"]) if word(chosen, t) and fold(ti) not in shown]
+    # An entry that names two of the options does not say which one it belongs to ("Ferrow Engineering, Office").
+    lost = [ti for ti, t in zip(b["titles"], b["items"]) if word(chosen, t) and sum(word(n, t) for n in names) == 1 and fold(ti) not in shown]
     if lost and not has_more_pages(after):
         out.append(suspect("agent_filter_drops", "high", {"filter": chosen, "missing": lost[0], "count": len(lost)},
                            f"'{lost[0]}' belongs to '{chosen}' and should stay in the list.", f"{len(lost)} matching entries disappeared."))
@@ -272,9 +314,21 @@ def check_closed(obs: dict, closed: set[int]) -> list[dict]:
     return []
 
 
+def check_declared(obs: dict) -> list[dict]:
+    """The page says that it is English, and is written in Arabic, or the other way round. Screen readers then read it aloud wrongly."""
+    lang, t = (obs.get("lang") or "").lower()[:2], obs.get("text", "")
+    arabic, latin = len(re.findall(r"[\u0621-\u064A]", t)), len(re.findall(r"[A-Za-z]", t))
+    real = "ar" if arabic > 80 and latin < 0.25 * arabic else "en" if latin > 80 and arabic < 0.1 * latin else ""
+    if not real or lang not in ("ar", "en") or lang == real:
+        return []
+    return [suspect("agent_lang_wrong", "medium", {"declared": lang, "real": real}, f"The page says lang=\"{real}\".", f"It says lang=\"{lang}\".")]
+
+
 def check_language(before: dict, after: dict) -> list[dict]:
     """The answer to a form is in the language of its page. Only whole sentences count, not names or codes."""
     arabic = (after.get("lang") or "").startswith("ar")
+    if check_declared(after):  # the page only says that it is in another language: see there
+        return []
     if not arabic and not (after.get("lang") or "").startswith("en"):
         return []
     other = re.compile(r"(?:\b[A-Za-z]+\b[ ,'’]+){3,}[A-Za-z]{2,}" if arabic else r"(?:[\u0621-\u064a]{2,}\s+){2,}[\u0621-\u064a]{2,}")
@@ -291,8 +345,19 @@ CANCELLED = re.compile(r"\b(cancell?ed|called off)\b|ملغي|ملغاه|ملغ�
 CANCEL = re.compile(r"^(?:yes,? )?(?:cancel|call off)\b.{2,}|^(?:نعم[،,]? )?(?:الغاء|الغ) .{2,}")  # of folded text; "Cancel" alone closes a dialog
 
 
+STEPS = re.compile(r"(?:order )?(?:received|placed|confirmed|accepted|approved|submitted|paid|processing|preparing|in preparation|packed|ready|shipped|sent|on the way|out for delivery|delivered|completed|collected|closed)"
+                   r"|(?:تم )?(?:ال)?(?:استلام|استلمنا|مستلم|تاكيد|موكد|دفع|تجهيز|قيد التجهيز|جاهز|شحن|في الطريق|توصيل|التسليم|مكتمل|مكتمله|مغلق)(?: الطلب)?")
+
+
 def finished(obs: dict) -> str | None:
-    return next((x for x in map(fold, obs.get("lines", [])) if FINISHED.match(x)), None)
+    """The state "completed". Not when it stands in a row of steps: there it is what comes last, not what is."""
+    lines = [fold(x) for x in obs.get("lines", [])]
+    for i, x in enumerate(lines):
+        if FINISHED.match(x):
+            near = {re.sub(r"^\d+[.)]?\s*", "", y) for y in lines[max(0, i - 6):i + 4]} - {x}
+            if sum(bool(STEPS.fullmatch(y)) for y in near) < 2:
+                return x
+    return None
 
 
 def check_finished(controls: list[str], before: dict, after: dict) -> list[dict]:
@@ -316,6 +381,8 @@ def prices(text: str) -> set[Decimal]:
 
 def check_detail(row: str, title: str, detail: dict) -> list[dict]:
     """An entry in a list and the page it opens must show the same dates and amounts."""
+    if any(fold(row) == fold(i) for c in detail.get("collections", []) for i in c["items"]):
+        return []  # still the list, or a page that repeats it: not what the entry's own page says
     if not re.search(r"[^\W\d_]", title) and prices(title):  # a tile such as "£6,362.20": a figure, not an entry
         return []
     for what, read, show in (("date", dates, lambda v: "-".join(f"{x:02d}" for x in v)), ("amount", prices, str)):
@@ -403,7 +470,10 @@ def check_choices(chosen: list[tuple[str, str, list[str]]], after: dict) -> list
 
 
 def claimed_total(obs: dict) -> int | None:
+    entries = [fold(i.replace(" | ", " ")) for c in obs.get("collections", []) for i in c["items"]]
     for line in obs.get("lines", []):
+        if any(fold(line) in i for i in entries):  # "Screws, box of 200" is the name of a thing
+            continue
         m = re.search(r"\b(?:of|from|من(?: أصل)?|out of)\s+(\d{1,6})\b(?!\s*%)", line.translate(ARABIC_DIGITS))
         if m and re.search(r"\d+\s*(?:-|–|to|إلى)\s*\d+", line.translate(ARABIC_DIGITS)):
             return int(m.group(1))
@@ -518,6 +588,9 @@ def check_lines(obs: dict, right: list | None = None) -> list[dict]:
                 continue
             q, p, t = (parse_money(row[i].translate(ARABIC_DIGITS)) for i in (qty[0], price[0], line[0]))
             if q is None or p is None or t is None:
+                whole = False
+                continue
+            if q <= 0:  # typed into the field just now and not taken over
                 whole = False
                 continue
             sums += t
@@ -664,6 +737,8 @@ def tile_number(name: str, lines: list[str]) -> int | None:
 def check_tile(name: str, before: dict, after: dict) -> list[dict]:
     """A number on a link against the list that the link opens. Only for a filtered list: "Unread 3" may well open all messages."""
     n, total = tile_number(name, before.get("lines", [])), list_total(after)
+    if n == 0 and re.search(r"\bno\b[^.]{0,40}\b(?:match|found|yet|here)|\b0 [^\W\d_]{3,}|nothing|لا (?:توجد|يوجد)|لم نجد|ليس هناك", fold(after.get("text", ""))):
+        return []  # an empty list; what else is on the page is not it
     if n is None or total is None or n == total or not re.search(r"=[^&]", urlsplit(after["url"]).query):
         return []
     label = re.sub(r"\s+", " ", name)[:80]

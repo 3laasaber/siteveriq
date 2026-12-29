@@ -76,7 +76,7 @@ class Outcome:
 ADMIN = re.compile(r"/(admin\w*|manage(ment)?|staff|internal|back-?office|superuser)(/|$)", re.I)
 ONE_CAUSE = {"agent_raw_code", "agent_currency", "agent_opens_other", "agent_garbled", "agent_percent_wrong", "agent_direction", "agent_count_stale", "agent_weekday", "agent_closed_day"}  # proved once, they are not proved again on every page
 # These send something away; their fields are expected to start again.
-PER_LANGUAGE = {"agent_untranslated", "agent_direction", "agent_garbled", "agent_weekday", "agent_judged"}  # a fault of one language, not of the page
+PER_LANGUAGE = {"agent_untranslated", "agent_lang_wrong", "agent_direction", "agent_garbled", "agent_weekday", "agent_judged"}  # a fault of one language, not of the page
 ODD = "+966 (5*"  # characters that people paste into a search box and that some servers take for commands
 CARD_NUMBER = re.compile(r"card.?(number|no)|cc-number|رقم البطاقة", re.I)
 ORDERS = re.compile(r"/(orders?|bookings?|trips?|purchases?|invoices?|reservations?|appointments?|payments?|tickets?|account)/?$", re.I)
@@ -142,6 +142,8 @@ class AgentRun(RunContext):
         self.codes: list = []  # discount codes the site itself advertises
         self.promised: list = []  # what the site says about free delivery
         self.rows: dict[str, tuple[str, str]] = {}  # address -> how a list describes the entry that opens there
+        self.row_read: dict[str, int] = {}  # address -> how many changes had been sent when that list was read
+        self.sent = 0
         self.list_fields: dict[str, set[str]] = {}  # path -> names of its search and filter fields
         self.files: dict[str, dict[str, tuple[str, str]]] = {}  # role -> address of a file -> (link text, page)
         self.switch: dict[str, str] = {}  # role -> the address that chose the language in use
@@ -757,7 +759,8 @@ class AgentRun(RunContext):
             return
         sums = "" if out.suspects else oracles.right_sums(out.after)
         known = {s["kind"] for s in out.suspects}
-        out.suspects += [s for s in self.numbers(out.after) if s["kind"] not in known]
+        if t["type"] != "bad" or _posted(out.act):  # a wrong number that the browser kept back stands in its field: nothing was calculated with it
+            out.suspects += [s for s in self.numbers(out.after) if s["kind"] not in known]
         verdict, observed = "unclear" if out.unclear else "as_expected", ""
         self.usage["tests_unclear"] += out.unclear and not out.suspects
         for s in out.suspects:
@@ -857,6 +860,7 @@ class AgentRun(RunContext):
         out = getattr(self, "_" + kind)(t, el, before)
         if out and any(r["method"] not in ("GET", "HEAD", "OPTIONS") and (r["status"] or 500) < 400 for r in out.act.get("requests", [])):
             self.taken.add(normalize_url(t["place"].url))
+            self.sent += 1
         if out and not out.suspects:
             out.suspects = oracles.check_told(out.before, out.after, out.act)
         if out and any(r["method"] not in ("GET", "HEAD", "OPTIONS") and (r["status"] or 500) < 400 for r in out.act.get("requests", [])) \
@@ -1663,8 +1667,10 @@ class AgentRun(RunContext):
         row, entry = self.rows.get(normalize_url(obs["url"])), self.entries.get(self.role, {}).get(normalize_url(obs["url"]))
         if entry and {fold(h) for h in entry[2]} & {fold(label) for label, _ in obs.get("pairs", [])}:
             row = None  # compare_entry does this more exactly, column by column
+        if self.row_read.get(normalize_url(obs["url"])) != self.sent:  # the scan itself may have changed the entry since
+            row = None
         return [*outcomes.check_raw_code(obs), *outcomes.check_tab(obs), *outcomes.check_closed_form(obs), *outcomes.check_currency(obs, self.template(obs["url"]), self.priced),
-                *(oracles.check_lines(obs) or oracles.check_money(obs) or oracles.check_foot(obs)), *oracles.check_wordless(obs), *oracles.check_percent(obs), *oracles.check_weekday(obs), *oracles.check_closed(obs, self.closed), *oracles.check_direction(obs), *oracles.check_badge(obs), *oracles.check_garbled(obs), *oracles.check_keyboard(obs), *oracles.check_promise(obs, self.promised),
+                *(oracles.check_lines(obs) or oracles.check_money(obs) or oracles.check_foot(obs)), *oracles.check_wordless(obs), *oracles.check_declared(obs), *oracles.check_percent(obs), *oracles.check_weekday(obs), *oracles.check_closed(obs, self.closed), *oracles.check_direction(obs), *oracles.check_badge(obs), *oracles.check_garbled(obs), *oracles.check_keyboard(obs), *oracles.check_promise(obs, self.promised),
                 *(oracles.check_detail(*row, obs) if row else [])]
 
     def claim(self, c: dict, t: dict, idx: int, *seen: dict) -> bool:
@@ -1683,8 +1689,8 @@ class AgentRun(RunContext):
         """Repeat the test in a new session. Only what happens again, and survives a second look, becomes a finding."""
         where = self.template(t["place"].url)
         p = s["params"]
-        if s["kind"] in ("agent_no_keyboard", "agent_badge_wrong", "agent_undone", "agent_false_success", "agent_untranslated"):  # one component used on many pages
-            ident = checks.fingerprint(s["kind"], fold(re.sub(r"\S*[@\d]\S*", "#", str(p.get("control") or p.get("label") or p.get("message") or p.get("text")))).split()[:2])
+        if s["kind"] in ("agent_no_keyboard", "agent_badge_wrong", "agent_undone", "agent_false_success", "agent_untranslated", "agent_lang_wrong"):  # one component used on many pages
+            ident = checks.fingerprint(s["kind"], fold(re.sub(r"\S*[@\d]\S*", "#", str(p.get("control") or p.get("label") or p.get("message") or p.get("text") or p.get("declared")))).split()[:2])
         elif s["kind"] == "agent_not_saved" and t.get("el"):
             ident = checks.fingerprint(s["kind"], fold(t["el"]["name"]), fold(p["field"]))
         else:
@@ -1893,8 +1899,8 @@ class AgentRun(RunContext):
         self.codes += [c for c in oracles.codes(obs) if c not in self.codes][:3]
         lst = main_list(obs)
         for item, title, url in zip(lst["items"], lst["titles"], lst.get("links", [])) if lst else []:
-            if url and same_origin(url, self.target):
-                self.rows.setdefault(normalize_url(url), (item, title))
+            if url and same_origin(url, self.target) and self.row_read.get(normalize_url(url)) != self.sent:
+                self.rows[normalize_url(url)], self.row_read[normalize_url(url)] = (item, title), self.sent
         if lst and not re.search(r"(^|[?&])(q|query|search|s)=[^&]", urlsplit(obs["url"]).query):
             known = self.corpus.setdefault(self.list_key(obs), [])
             known += [t for t in lst["titles"] if t not in known][: max(0, 300 - len(known))]
@@ -2017,6 +2023,16 @@ class AgentRun(RunContext):
         return {"decision": "must_be_blocked", "reason": f"صفحة {where} لا تعرض هذا الرابط لهذا الحساب، لكنه يفتح بعنوانه." if self.lang == "ar"
                 else f"The page {where} does not offer this to the account, yet it opens by its address."}
 
+    def for_anyone(self, visitor: str, addr: str) -> bool:
+        """A public page of a kind that visitors read without an account, such as one more vacancy."""
+        kind = self.template(addr)
+        if kind == urlsplit(addr).path or not any(self.template(u) == kind for u in [*self.visited.get("", {}), *self.linked.get("", set())]):
+            return False
+        self.call({"cmd": "use_session", "name": ""})
+        got = self.call({"cmd": "fetch_as_user", "url": addr})
+        self.call({"cmd": "use_session", "name": visitor})
+        return bool(got.get("ok")) and got["status"] == 200 and urlsplit(got["url"]).path == urlsplit(addr).path
+
     def listed_apart(self, owner: str, visitor: str, addr: str) -> dict | None:
         """One page, such as "My orders", lists this entry for its owner and only other entries for the visitor."""
         kind = self.template(addr)
@@ -2128,14 +2144,23 @@ class AgentRun(RunContext):
                             continue
                         if seen and not _alike(fold(seen), fold(got["text"])):
                             continue
+                        text = got["text"]
+                        if seen and len(set(fold(text).split())) < 0.6 * len(set(fold(seen).split())):
+                            # Less than the owner saw: an application that fills its page later, or says "no access" there. Look at it.
+                            shown, _ = self.go(Place(addr))
+                            text = shown["text"]
+                            if urlsplit(shown["url"]).path != urlsplit(addr).path or not _covers(fold(seen), fold(text)):
+                                continue
                         asked.add((visitor, self.template(addr)))
-                        ans = self.private_to(owner, visitor, addr, got["text"]) or self.listed_apart(owner, visitor, addr) or self.hidden_from(visitor, addr) or self.not_offered(owner, visitor, addr) or self.recall("access", owner, visitor, self.template(addr), text=got["text"])
+                        if self.for_anyone(visitor, addr):
+                            continue
+                        ans = self.private_to(owner, visitor, addr, text) or self.listed_apart(owner, visitor, addr) or self.hidden_from(visitor, addr) or self.not_offered(owner, visitor, addr) or self.recall("access", owner, visitor, self.template(addr), text=text)
                         if ans is None and self.template(addr) in own:
                             continue  # both use this kind of page: only the other's own data, found by calculation, is a leak
                         if ans is None:
-                            ans = self.think("review", brain.access(page["title"], addr, got["text"], owner, visitor or "a visitor who is not signed in"), brain.ACCESS, max_tokens=160)
+                            ans = self.think("review", brain.access(page["title"], addr, text, owner, visitor or "a visitor who is not signed in"), brain.ACCESS, max_tokens=160)
                             if ans:
-                                self.memory.keep("access", ans, owner, visitor, self.template(addr), text=got["text"])
+                                self.memory.keep("access", ans, owner, visitor, self.template(addr), text=text)
                         if not ans or ans["decision"] != "must_be_blocked":
                             continue
                         kind = "agent_idor" if self.template(addr) in own else "agent_access"
@@ -2203,6 +2228,12 @@ def _posted(act: dict) -> bool:
 def _word(corpus: list[str]) -> str:
     ws = [w for t in corpus for w in re.findall(r"[^\W\d_]{4,}", t)]
     return ws[0] if ws else "test"
+
+
+def _covers(seen: str, now: str) -> bool:
+    """The page as it is shown has most of what the other account saw, not only the same menu."""
+    x = set(seen.split())
+    return len(x & set(now.split())) >= 0.6 * max(1, len(x))
 
 
 def _alike(a: str, b: str) -> bool:

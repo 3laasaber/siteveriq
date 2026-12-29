@@ -123,7 +123,7 @@ def options(obs: dict, target: Target, lab: bool) -> list[dict]:
         if e["role"] == "select" and e["group"] not in big and (SORT.search(words(e)) or sum(bool(DIRECTION.search(o)) for o in opts) >= 2):
             add("sort", e, f"sort with \"{e['name']}\" ({', '.join(opts[:6])})", options=e["options"])
     for e in els:
-        if e["role"] == "select" and e["selector"] not in used and e["group"] not in big and lst and len(e["options"]) > 1:
+        if e["role"] == "select" and e["selector"] not in used and e["group"] not in big and lst and len(e["options"]) > 1 and not e.get("posts"):
             add("filter", e, f"filter the list with \"{e['name']}\" ({', '.join(o['text'] for o in e['options'][:8])})", options=e["options"])
     money = [e for e in els if e["role"] == "field" and e["selector"] not in used and e["group"] not in big and re.search(r"price|سعر|min|max", words(e), re.I)]
     if lst and any(price_of(i) is not None for i in lst["items"]):
