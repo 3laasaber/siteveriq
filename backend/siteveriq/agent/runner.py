@@ -621,6 +621,7 @@ class AgentRun(RunContext):
             self.skip(t["el"], "live website: would send data")
             self.live.publish("action", step=idx, phase="done", test=True, kind=t["type"], label=t["label"], ok=False, observed="Not sent: a live website is only read.", mission=t["mission"])
             return
+        sums = "" if out.suspects else oracles.right_sums(out.after)
         known = {s["kind"] for s in out.suspects}
         out.suspects += [s for s in self.numbers(out.after) if s["kind"] not in known]
         verdict, observed = "as_expected", ""
@@ -628,7 +629,7 @@ class AgentRun(RunContext):
             verdict = "problem" if self.raise_suspect(s, t, idx) else verdict
             observed = s["observed"]
         if not out.suspects:
-            observed = next((f for f in out.facts if f), "") or " / ".join(oracles.added_lines(out.before, out.after, 2))[:160] or "nothing new on the page"
+            observed = (sums and f"The amounts are right: {sums}") or next((f for f in out.facts if f), "") or " / ".join(oracles.added_lines(out.before, out.after, 2))[:160] or "nothing new on the page"
             invented = t["type"] == "form" and any(f["type"] == "password" for f in fields_of(out.before, t.get("group"))) and SENDS.search(t["el"]["name"])
             if t["type"] not in ("markup", "pages", "tile", "back") and not invented:  # an account that does not exist is rightly refused
                 text = brain.result(t, out.before, out.after, out.act, out.facts)
@@ -1288,7 +1289,7 @@ class AgentRun(RunContext):
         self.db.add_step(self.run_id, {
             "idx": idx, "planner": "agent", "rationale": why[:500], "url": obs["url"], "status_code": sig.get("main_status"),
             "action": {"type": kind, "label": label, "value": (t or {}).get("value") or None, "role": self.role or None},
-            "outcome": {"ok": act.get("ok", True), "error": act.get("error"), "title": obs["title"], "passed_checks": self.passed if kind == "visit" else [],
+            "outcome": {"ok": act.get("ok", True), "error": act.get("error"), "title": obs["title"], "passed_checks": self.passed if kind == "visit" else [], "calculated": oracles.right_sums(obs) or None,
                         "new_findings": new, "candidate_id": label, "kind": kind, "lang": obs.get("lang"), "dir": obs.get("dir"),
                         "mission": (t or {}).get("mission"), "signals": {k: v for k, v in sig.items() if k != "html"}},
             "screenshot": obs.get("screenshot"), "screenshot_sha256": obs.get("screenshot_sha256"),

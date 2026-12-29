@@ -733,10 +733,11 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     @app.get("/api/config")
     def config(p: Principal = Depends(current)):
         ai, e = settings.ai, billing.entitlement(p.org_id)
+        steps, seconds = billing.scan_limits(e)
         return {
             "ai": {"provider": ai.provider, "model": ai.model, "configured": ai.configured, "missing": ai.missing,
                    "price_in_per_mtok": ai.price_in_per_mtok, "price_out_per_mtok": ai.price_out_per_mtok},
-            "limits": {"max_steps": settings.max_steps_cap, "max_seconds": settings.max_seconds_cap,
+            "limits": {"max_steps": steps, "max_seconds": seconds,
                        "max_ai_cost_usd": settings.max_ai_cost_cap_usd,
                        "max_concurrent_runs": settings.max_concurrent_runs,
                        "max_active_runs_per_org": settings.max_active_runs_per_org},

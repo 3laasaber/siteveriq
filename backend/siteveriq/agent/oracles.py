@@ -344,8 +344,8 @@ def amounts(obs: dict) -> list[tuple[str, Decimal, str]]:
     return out
 
 
-def check_money(obs: dict) -> list[dict]:
-    """Subtotal, discount, shipping, tax and total must add up."""
+def check_money(obs: dict, right: list | None = None) -> list[dict]:
+    """Subtotal, discount, shipping, tax and total must add up. A bill that does is written to `right`."""
     rows = amounts(obs)
     sub = [r for r in rows if SUB.search(r[0])]
     tot = [r for r in rows if TOTAL.search(r[0]) and not SUB.search(r[0])]
@@ -365,6 +365,8 @@ def check_money(obs: dict) -> list[dict]:
         if abs(want - sum((r[1] for r in incl), Decimal(0)) - t) > TOL:
             out.append(suspect("agent_sum_wrong", "high", {"rule": "total", "label": tot[0][0], "shown": str(t), "expected": str(want), "parts": "; ".join(parts)},
                                f"{' ; '.join(parts)} gives {want}.", f"The page shows {tot[0][0]} {t}.", tot[0][2]))
+    elif right is not None:
+        right.append(f"{' ; '.join(parts)} → {tot[0][0]} {t}")
     for r in off:
         pct = re.search(r"(\d{1,2}(?:\.\d+)?)\s*%", r[0])
         if pct and abs(abs(r[1]) - s * Decimal(pct.group(1)) / 100) > Decimal("0.02"):
@@ -374,8 +376,9 @@ def check_money(obs: dict) -> list[dict]:
     return out
 
 
-def check_lines(obs: dict) -> list[dict]:
-    """A table with price, quantity and line total: each line is price times quantity, and the subtotal is their sum."""
+def check_lines(obs: dict, right: list | None = None) -> list[dict]:
+    """A table with price, quantity and line total: each line is price times quantity, and the subtotal is their sum.
+    What was calculated and is right is written to `right`."""
     for c in obs.get("collections", []):
         heads = [fold(h) for h in c.get("headers") or []]
         col = lambda rx: [i for i, h in enumerate(heads) if re.search(rx, h)]  # noqa: E731
@@ -383,7 +386,7 @@ def check_lines(obs: dict) -> list[dict]:
         price = [i for i in col(r"price|unit|سعر") if i not in line + qty]
         if c["kind"] != "table" or not (len(qty) == len(line) == len(price) == 1):
             continue
-        sums, whole, each = Decimal(0), True, []
+        sums, whole, each, good = Decimal(0), True, [], []
         for row in c["cells"]:
             if len(row) != len(heads):
                 whole = whole and bool(SUB.search(row[0]) or TOTAL.search(row[0])) if row else whole
@@ -397,11 +400,23 @@ def check_lines(obs: dict) -> list[dict]:
             if abs(q * p - t) > TOL:
                 return [suspect("agent_sum_wrong", "high", {"rule": "line", "label": row[0], "shown": str(t), "expected": str(q * p), "parts": f"{p} × {q}"},
                                 f"{q} × {p} is {q * p}.", f"The line of '{row[0]}' shows {t}.", row[line[0]])]
+            good.append(f"{q} × {p} = {t}")
         sub = [r for r in amounts(obs) if SUB.search(r[0])] or [r for r in amounts(obs) if TOTAL.search(r[0])]
-        if whole and sums and c["count"] < 60 and len(sub) == 1 and SUB.search(sub[0][0]) and abs(sub[0][1] - sums) > TOL:
-            return [suspect("agent_sum_wrong", "high", {"rule": "subtotal", "label": sub[0][0], "shown": str(sub[0][1]), "expected": str(sums), "parts": " + ".join(each[:6]) + (" + …" if len(each) > 6 else "")},
-                            f"The lines add up to {sums}.", f"The page shows {sub[0][0]} {sub[0][1]}.", sub[0][2])]
+        if whole and sums and c["count"] < 60 and len(sub) == 1 and SUB.search(sub[0][0]):
+            if abs(sub[0][1] - sums) <= TOL:
+                good.append(f"{' + '.join(each)} = {sub[0][0]} {sub[0][1]}")
+            else:
+                return [suspect("agent_sum_wrong", "high", {"rule": "subtotal", "label": sub[0][0], "shown": str(sub[0][1]), "expected": str(sums), "parts": " + ".join(each[:6]) + (" + …" if len(each) > 6 else "")},
+                                f"The lines add up to {sums}.", f"The page shows {sub[0][0]} {sub[0][1]}.", sub[0][2])]
+        if right is not None:
+            right += good
     return []
+
+
+def right_sums(obs: dict) -> str:
+    """The calculation of a bill whose amounts are all right. Empty when there is none, or when one is wrong."""
+    good: list[str] = []
+    return "" if check_lines(obs, good) or check_money(obs, good) else "; ".join(good[:6])
 
 
 def check_percent(obs: dict) -> list[dict]:

@@ -47,6 +47,8 @@ export type Step = {
     ok: boolean;
     error: string | null;
     passed_checks: string[];
+    /** Amounts on the page that were calculated again and are right. */
+    calculated?: string | null;
     new_findings: number;
     candidate_id: string;
     kind: string;

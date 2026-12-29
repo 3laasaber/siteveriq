@@ -202,6 +202,9 @@ def test_cart_lines_and_subtotal_are_multiplied_and_added():
     wrong = o.check_lines(cart(ok, "30.50 USD"))
     assert kinds(wrong) == ["agent_sum_wrong"] and wrong[0]["params"]["expected"] == "55.50"
     assert o.check_lines(cart([["Mug", "12.50 USD", "3", "12.50 USD"]], "12.50 USD"))[0]["params"]["expected"] == "37.50"
+    assert o.right_sums(cart(ok, "55.50 USD")) == "3 × 12.50 = 37.50; 1 × 18.00 = 18.00; 37.50 + 18.00 = Subtotal 55.50"
+    assert o.right_sums(cart(ok, "30.50 USD")) == "" and o.right_sums(page(text="Welcome")) == ""  # wrong, or nothing to calculate
+    assert o.right_sums(page(text="Subtotal $50.00\nDelivery $5.00\nTotal $55.00")) == "Subtotal 50.00 ; Delivery 5.00 → Total 55.00"
 
 
 def test_a_purchase_just_above_the_promised_limit():

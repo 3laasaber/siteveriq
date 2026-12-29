@@ -161,6 +161,7 @@ function StepCard({ s, runId }: { s: Step; runId: string }) {
             {t("error")}: <code dir="ltr">{s.outcome.error}</code>
           </p>
         )}
+        {s.outcome.calculated && <p className="passed" style={{ margin: "4px 0" }} data-testid="calculated">✓ {t("calculated")} <bdi dir="ltr">{s.outcome.calculated}</bdi></p>}
         {s.outcome.passed_checks.length > 0 && (
           <ul className="passed" aria-label={t("passedChecks")}>
             {s.outcome.passed_checks.map((p, i) => (

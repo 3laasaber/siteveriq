@@ -97,14 +97,15 @@ class Billing:
         steps, seconds = (r.trial_agent_steps, r.trial_agent_seconds) if plan == "trial" else (p.agent_max_steps, p.agent_max_seconds)
         return {"agent_max_steps": min(steps, a.max_steps), "agent_max_seconds": min(seconds, a.max_seconds)}
 
+    def scan_limits(self, e: dict) -> tuple[int, int]:
+        """The same for a scan with the built-in planner. Extra runs without a live plan get Starter's limits."""
+        of = e if e["live"] else asdict(bl.CATALOGUE["starter"])
+        return min(of["max_steps"], self.settings.max_steps_cap), min(of["max_seconds"], self.settings.max_seconds_cap)
+
     def reserve_run(self, org_id: str, max_steps: int, max_seconds: int, max_ai_usd: float, agent: bool = False) -> str:
         """Decide how a new run is paid for, or raise 402 with a reason the UI can show."""
         e = self.entitlement(org_id)
-        if agent:
-            limit_steps, limit_seconds = e["agent_max_steps"], e["agent_max_seconds"]
-        else:
-            of = e if e["live"] else asdict(bl.CATALOGUE["starter"])
-            limit_steps, limit_seconds = of["max_steps"], of["max_seconds"]
+        limit_steps, limit_seconds = (e["agent_max_steps"], e["agent_max_seconds"]) if agent else self.scan_limits(e)
         if max_steps > limit_steps or max_seconds > limit_seconds:
             raise HTTPException(402, {"message": f"Your plan allows up to {limit_steps} steps and {limit_seconds} s per run.",
                                       "code": "plan_limit"})
