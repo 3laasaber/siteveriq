@@ -44,6 +44,7 @@ JUDGE = obj(problems=arr(obj(result=INT, title=s(80), quote=s(90), expected=s(10
 JUDGE_ONE = obj(problems=arr(obj(result=INT, title=s(60), quote=s(70), expected=s(60), severity=SEVERITY), 1))  # short, for a model that writes slowly
 REVIEW = obj(reason=s(160), decision=s(0, ["real_problem", "not_a_problem", "not_sure"]))
 NEXT = obj(reason=s(120), order=arr(s(5), 12))
+FORM = obj(values=arr(obj(field=INT, value=s(300)), 8))
 ACCESS = obj(reason=s(160), decision=s(0, ["must_be_blocked", "may_be_allowed", "not_sure"]))
 
 
@@ -105,6 +106,18 @@ def page_plan(obs: dict, site: dict, missions: list[dict], options: list[dict], 
         "tests: choose the most valuable, by id. value: the text to type or option to choose, realistic for this field (empty when not needed; "
         "for a search, a word from an entry you can see). expect: what should happen. mission: its number.",
         "explore: numbers of controls that open parts of the site not seen yet."])
+
+
+def refused_form(obs: dict, name: str, fields: list[tuple[int, dict, str]], said: list[str]) -> str:
+    """The site did not take the data. What does it want?"""
+    rows = [f"{i}. {f['name'][:80]}" + (f" ({f['type']})" if f["type"] else "") + (f", for example {f['placeholder'][:60]}" if f.get("placeholder") else "")
+            + (" options: " + ", ".join(o["text"] for o in f["options"][:10]) if f.get("options") else "") + f" = \"{v[:80]}\"" for i, f, v in fields]
+    return "\n".join([
+        f"The form \"{name}\" was filled in with invented data and the site refused it. Correct the data so that the site takes it.",
+        f"<page>\nTitle: {obs['title']}\nThe site answered: {' / '.join(x[:160] for x in said[:8]) or '(no message)'}\nText: {obs['text'][:900]}\n</page>",
+        "Fields and what was typed:\n" + lines_of(rows),
+        "values: only the fields to change, by number, each with the complete new value, in the format the page asks for. Dates in a date field: YYYY-MM-DD. "
+        "Data is invented: email addresses end in @example.test."])
 
 
 def result(test: dict, before: dict, after: dict, act: dict, facts: list[str]) -> str:

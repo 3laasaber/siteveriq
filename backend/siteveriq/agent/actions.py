@@ -10,7 +10,7 @@ from urllib.parse import parse_qsl, urlsplit
 from ..checks import parse_money
 from ..planner import SENSITIVE_FIELD, synthetic_value
 from ..scope import Target, looks_destructive, same_origin
-from . import outcomes
+from . import inputs, outcomes
 from .oracles import NEXT, fold, main_list, next_control, price_of, tile_number
 
 SEARCH = re.compile(r"search|find|بحث|ابحث|^q$", re.I)
@@ -282,6 +282,10 @@ def _another(f: dict, text: str) -> str:
 
 
 def synthetic(f: dict, arabic: bool) -> str:
+    if f["type"] == "date" and re.search(r"birth|\bdob\b|الميلاد", words(f), re.I):
+        return "1990-05-14"
+    if own := inputs.first_value(f):  # the field itself says what it takes
+        return own
     v = synthetic_value({"tag": f["tag"], "type": f["type"], "name": f["field_name"], "id": "", "label": f["name"],
                          "placeholder": f["placeholder"], "autocomplete": f["autocomplete"], "min": f["min"], "max": f["max"]}, arabic=arabic)
     return "" if v is None else str(v)

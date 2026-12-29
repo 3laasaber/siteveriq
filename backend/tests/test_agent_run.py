@@ -112,7 +112,7 @@ class Scripted:
         data = {id(brain.UNDERSTAND): {"type": "shop", "purpose": "sells things", "missions": [{"title": "Find a product", "why": "sales"}]},
                 id(brain.PAGE): {"wrong": self.claims if "Things" in text else [],
                                  "tests": [{"id": "T1", "mission": 1, "value": "mug" if "Search" in text else "", "expect": "mugs"}], "explore": []},
-                id(brain.JUDGE): {"problems": []}, id(brain.JUDGE_ONE): {"problems": []},
+                id(brain.FORM): {"values": []}, id(brain.JUDGE): {"problems": []}, id(brain.JUDGE_ONE): {"problems": []},
                 id(brain.REVIEW): {"reason": "looked again", "decision": self.review},
                 id(brain.NEXT): {"reason": "", "order": []},
                 id(brain.ACCESS): {"reason": "personal phone numbers", "decision": "must_be_blocked"}}[id(schema)]

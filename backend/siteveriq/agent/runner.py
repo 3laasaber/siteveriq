@@ -19,7 +19,7 @@ from .. import checks
 from ..orchestrator import RunContext
 from ..scope import looks_destructive, normalize_url, same_origin
 from ..worker_client import WorkerError, WorkerTimeout
-from . import brain, facts, oracles, outcomes
+from . import brain, facts, inputs, oracles, outcomes
 from .actions import AGREE, CARD, COUPON, days_after, LOGIN_LINK, SEARCH, SIGN_OUT, SORT, fields_of, find, good_values, is_file, lettered, off_limits, options, page_key, parent, shape, submit_of, template, words
 from .memory import Memory
 from .model import BudgetSpent, ModelError, make_model
@@ -70,6 +70,7 @@ class Outcome:
     act: dict
     suspects: list = field(default_factory=list)
     facts: list = field(default_factory=list)
+    unclear: bool = False  # the test ran and says nothing about the site, for good or bad
 
 
 ADMIN = re.compile(r"/(admin\w*|manage(ment)?|staff|internal|back-?office|superuser)(/|$)", re.I)
@@ -135,6 +136,8 @@ class AgentRun(RunContext):
         self.signed_out = False
         self.limits_tried: set[str] = set()  # promises such as "free delivery over $100", tested at that amount
         self.accepted: set[str] = set()  # forms that took ordinary data
+        self.learned: dict[str, dict[str, dict]] = {}  # form -> what its fields want, as the site said or the model worked out
+        self.asked_for: set[str] = set()  # forms about which the model was asked what they want
         self.offered: dict[str, set[str]] = {}  # page -> the tests it has offered so far
         self.codes: list = []  # discount codes the site itself advertises
         self.promised: list = []  # what the site says about free delivery
@@ -159,7 +162,7 @@ class AgentRun(RunContext):
         self.steps_seen: set[tuple] = set()  # (role, controls) of the pages that a sent form led to
         self.quiet = False  # while a problem is being repeated: no model, no new discoveries
         self.pool = ThreadPoolExecutor(1, thread_name_prefix="think")
-        self.usage |= {"model_seconds": 0.0, "tests_run": 0, "suspects": 0, "suspects_rejected": 0, "claims_without_quote": 0, "ai_calls_saved": 0}
+        self.usage |= {"model_seconds": 0.0, "tests_run": 0, "suspects": 0, "suspects_rejected": 0, "claims_without_quote": 0, "ai_calls_saved": 0, "tests_unclear": 0, "forms_learned": 0}
 
     # ---------- set-up ----------
     def prepare(self) -> None:
@@ -737,7 +740,8 @@ class AgentRun(RunContext):
         sums = "" if out.suspects else oracles.right_sums(out.after)
         known = {s["kind"] for s in out.suspects}
         out.suspects += [s for s in self.numbers(out.after) if s["kind"] not in known]
-        verdict, observed = "as_expected", ""
+        verdict, observed = "unclear" if out.unclear else "as_expected", ""
+        self.usage["tests_unclear"] += out.unclear and not out.suspects
         for s in out.suspects:
             verdict = "problem" if self.raise_suspect(s, t, idx) else verdict
             observed = s["observed"]
@@ -1113,8 +1117,75 @@ class AgentRun(RunContext):
         for f, v in values:
             self.put(f, v)
 
+    def form_key(self, obs: dict, el: dict) -> str:
+        return f"{self.template(obs['url']).split('?')[0]}|{fold(el['name'])}"
+
+    def good(self, obs: dict, el: dict, target_value: str = "") -> list[tuple[dict, str]]:
+        """One honest try, with what is known about this form from earlier refusals, in this scan or an earlier one."""
+        key = self.form_key(obs, el)
+        if key not in self.learned:
+            self.learned[key] = self.memory.recall("form", key) or {} if self.memory else {}
+        known, out = self.learned[key], []
+        for f, v in good_values(obs, el["group"], target_value, arabic=(obs.get("lang") or "").startswith("ar")):
+            kept = known.get(inputs.name_of(f))
+            out.append((f, inputs.restore(kept) if kept and not (target_value and v == target_value) else v))
+        return out
+
+    def formatted(self, obs: dict, el: dict) -> set[str]:
+        """Fields of this form that want a format of their own: other text in them is refused, whatever its letters are."""
+        known = self.learned.get(self.form_key(obs, el), {})
+        return {f["selector"] for f in fields_of(obs, el["group"]) if inputs.name_of(f) in known or inputs.first_value(f)}
+
+    def learn(self, key: str, fields: list[dict], fix: dict[str, str]) -> None:
+        for f in fields:
+            if f["selector"] in fix:
+                self.learned.setdefault(key, {})[inputs.name_of(f)] = inputs.store(f, fix[f["selector"]])
+
+    def correct(self, t: dict, el: dict, before: dict, after: dict, act: dict, values: list) -> tuple[dict, dict, dict, list, bool]:
+        """The site refused ordinary data: read why, correct it and send it again, at most twice. (before, after, act, values, refused)"""
+        key, no = self.form_key(before, el), True
+        for _ in range(2):
+            fix = inputs.repair(values, inputs.messages(before, after))
+            if not fix or self.meter.remaining_seconds <= 0:
+                break
+            self.learn(key, [f for f, _ in values], fix)
+            again, _ = self.go(t["place"])
+            if (btn := find(t["el"], again)) is None:
+                break
+            values = self.good(again, btn, t["value"])
+            self._fill(values)
+            act = self.do("click", btn)
+            before, after = again, self.look()
+            no = oracles.refused(before, after, act, [f["name"] for f in fields_of(before, btn["group"])])
+            if not no:
+                break
+        return before, after, act, values, no
+
+    def ask_what_it_wants(self, t: dict, el: dict, before: dict, after: dict, values: list) -> None:
+        """The words of the page were not enough for the code: once per form, the model proposes other data."""
+        key, role = self.form_key(before, el), self.role
+        if self.quiet or key in self.asked_for:
+            return
+        self.asked_for.add(key)
+        fields = [(i, f, v) for i, (f, v) in enumerate(values, 1) if f["role"] in ("field", "select") and f["type"] not in ("password", "file")]
+
+        def use(ans: dict | None) -> None:
+            by_number = {i: (f, v) for i, f, v in fields}
+            fix = {}
+            for x in ans["values"] if ans else []:
+                f, v = by_number.get(x["field"], (None, ""))
+                want = inputs.allowed(f, x["value"]) if f else None
+                if want is not None and want != v:
+                    fix[f["selector"]] = want
+            if fix:
+                self.learn(key, [f for _, f, _ in fields], fix)
+                if self.role == role:
+                    self.tests.insert(0, {**t, "key": t["key"] + "+", "rank": 0, "corrected": True})
+        if fields:
+            self.later("form", brain.refused_form(after, el["name"], fields, inputs.messages(before, after)), brain.FORM, use, max_tokens=260)
+
     def _form(self, t: dict, el: dict, before: dict) -> Outcome:
-        values = good_values(before, el["group"], t["value"], arabic=(before.get("lang") or "").startswith("ar"))
+        values = self.good(before, el, t["value"])
         edits = [(f["selector"], f["name"], next((o["text"] for o in f["options"] if o["value"] == v), v) if f["role"] == "select" else v)
                  for f, v in values if f["type"] != "password" and f["role"] in ("field", "select") and not CARD.search(words(f) + " " + f["autocomplete"])]
         if not any(f["value"] and f["role"] == "field" for f, _ in values):  # an empty form is for sending, a filled one for changing
@@ -1131,10 +1202,15 @@ class AgentRun(RunContext):
             again, _ = self.go(t["place"])
             if (btn := find(t["el"], again)) and (days := outcomes.span(fields_of(again, btn["group"]))):
                 start = days_after(next(v for f, v in values if f is pair[0]), 38)
-                self._fill([(f, start if f is days[0] else days_after(start, 3) if f is days[1] else v) for f, v in good_values(again, btn["group"], t["value"])])
+                self._fill([(f, start if f is days[0] else days_after(start, 3) if f is days[1] else v) for f, v in self.good(again, btn, t["value"])])
                 act = self.do("click", btn)
                 before, after = again, self.look()
                 no = oracles.refused(before, after, act, mine)
+        secret = any(f["type"] == "password" for f, _ in values)  # signing in with an invented account is rightly refused
+        if no and self.lab and not self._crashed(after, act) and (not secret or len(values) > 2):
+            before, after, act, values, no = self.correct(t, el, before, after, act, values)
+            if no and not secret:
+                self.ask_what_it_wants(t, el, before, after, values)
         chosen = [(f["field_name"], f["name"], [r["name"] for r in fields_of(before, f["group"]) if r["field_name"] == f["field_name"] and r is not f])
                   for f, _ in values if f["type"] == "radio"]
         chosen += [(f["name"], o["text"], [x["text"] for x in f["options"] if x is not o]) for f, v in values if f["role"] == "select" for o in f["options"] if o["value"] == v]
@@ -1163,7 +1239,10 @@ class AgentRun(RunContext):
             suspects = oracles.check_language(before, after)
         if not no and not self._crashed(after, act):
             self.accepted.add(self._form_id(t))
-        return Outcome(before, after, act, suspects, facts)
+            if (known := self.learned.get(key := self.form_key(before, el))) and not self.quiet:
+                self.usage["forms_learned"] += 1
+                self.memory.keep("form", known, key)
+        return Outcome(before, after, act, suspects, facts, unclear=no and not secret and not suspects)
 
     def _limit(self, t: dict, el: dict, before: dict) -> Outcome | None:
         """An empty bag, a purchase just above the promised amount, then the pages that show what is charged."""
@@ -1174,7 +1253,7 @@ class AgentRun(RunContext):
             before, _ = self.go(t["place"])
             if (el := find(t["el"], before)) is None:
                 return None
-            values = [(f, v) for f, v in good_values(before, el["group"]) if f["type"] != "number"]
+            values = [(f, v) for f, v in self.good(before, el) if f["type"] != "number"]
             count = next((f for f in fields_of(before, el["group"]) if f["type"] == "number" or re.search(r"qty|quantity|الكميه|الكمية", words(f), re.I)), None)
             if count is None and t["count"] > 1:
                 return None
@@ -1211,8 +1290,9 @@ class AgentRun(RunContext):
         """The same form with a name and an address as many customers write them."""
         if self._form_id(t) not in self.accepted:
             return None  # it does not take ordinary data either: nothing to learn about letters
+        own = self.formatted(before, el)
         # As long as the plain text that was accepted, so that a refusal is about the letters and not about the length.
-        values = [(f, "ليلى حسن Zoë" + " نور é" * max(0, -(-(len(v) - 12) // 6))) if lettered(f) else (f, v) for f, v in good_values(before, el["group"])]
+        values = [(f, "ليلى حسن Zoë" + " نور é" * max(0, -(-(len(v) - 12) // 6))) if lettered(f) and f["selector"] not in own else (f, v) for f, v in self.good(before, el)]
         names = [f["name"] for f, v in values if v.startswith("ليلى حسن Zoë")]
         if not names:
             return None
@@ -1225,7 +1305,7 @@ class AgentRun(RunContext):
             again, _ = self.go(t["place"])
             if (btn := find(t["el"], again)) is None:
                 return None
-            self._fill(good_values(again, btn["group"]))
+            self._fill(self.good(again, btn))
             plain = self.do("click", btn)
             then = self.look()
             if self._crashed(then, plain) or oracles.refused(again, then, plain, [f["name"] for f in fields_of(again, btn["group"])]):
@@ -1238,7 +1318,7 @@ class AgentRun(RunContext):
         f = find(t["field"], before)
         if f is None:
             return None
-        values = [(g, v) for g, v in good_values(before, el["group"]) if g["selector"] != f["selector"]]
+        values = [(g, v) for g, v in self.good(before, el) if g["selector"] != f["selector"]]
         typed = [(g["selector"], g["name"], g["tag"], v) for g, v in values if g["role"] == "field" and g["type"] in ("text", "textarea", "") and v and not CARD.search(words(g) + " " + g["autocomplete"])]
         self._fill([*values, (f, t["bad"])])
         act = self.do("click", el)
@@ -1257,7 +1337,10 @@ class AgentRun(RunContext):
                 return Outcome(before, after, act, [suspect("agent_required_ignored", "medium", {"field": f["name"]}, t["expect"], shown)])
             return Outcome(before, after, act, [suspect("agent_invalid_accepted", "medium", {"field": f["name"], "entered": t["bad"]}, t["expect"], shown)])
         lost = outcomes.check_input_lost(typed, after) if no and any(r.get("type") == "document" and r["method"] == "POST" for r in act.get("requests", [])) else []
-        return Outcome(before, after, act, [*oracles.check_language(before, after), *lost] if no else [], ["The site refused the wrong value." if no else "Nothing was sent."])
+        if no and self._form_id(t) not in self.accepted and any(g["role"] == "field" for g, _ in values) and not any(fold(f["name"]) in fold(x) for x in inputs.messages(before, after)):
+            # Refused, but so was ordinary data, and no message names this field: the reason can be another one.
+            return Outcome(before, after, act, [*oracles.check_language(before, after), *lost], ["Not decided: this form has not taken ordinary data either, so the refusal says nothing about this value."], unclear=True)
+        return Outcome(before, after, act, [*oracles.check_language(before, after), *lost] if no else [], ["The site refused the wrong value." if no else "Nothing was sent."], unclear=not no)
 
     def still_offered(self, t: dict, after: dict) -> list[dict]:
         """A time or a seat that was just taken must not be offered to the next person."""
@@ -1294,7 +1377,9 @@ class AgentRun(RunContext):
             after, act = self._query(el, before, TAG)
             name = el["name"]
         else:
-            values = [(f, TAG if f["role"] == "field" and f["type"] in ("text", "textarea", "", "search") else v) for f, v in good_values(before, el["group"])]
+            free = {f["selector"] for f, _ in self.good(before, el) if f["role"] == "field" and f["type"] in ("text", "textarea", "", "search")}
+            free = free - self.formatted(before, el) or free
+            values = [(f, TAG if f["selector"] in free else v) for f, v in self.good(before, el)]
             names = [f["name"] for f, v in values if v == TAG]
             if not names:
                 return None
@@ -1323,7 +1408,7 @@ class AgentRun(RunContext):
             days = outcomes.span(fields_of(page, btn["group"])) if btn else None
             if not days:
                 return None
-            self._fill([(f, str(start) if f is days[0] else str(start + timedelta(nights)) if f is days[1] else v) for f, v in good_values(page, btn["group"])])
+            self._fill([(f, str(start) if f is days[0] else str(start + timedelta(nights)) if f is days[1] else v) for f, v in self.good(page, btn)])
             act = self.do("click", btn)
             after = self.look()
             new = [x for x in after["lines"] if fold(x) not in plain]
@@ -1393,7 +1478,7 @@ class AgentRun(RunContext):
 
     def _decline(self, t: dict, el: dict, before: dict) -> Outcome | None:
         """The bank says no: the order must not count as paid. Only cards made for testing are used, on an approved local copy."""
-        values = [(f, "4000000000000002" if v == "4242424242424242" else v) for f, v in good_values(before, el["group"])]
+        values = [(f, "4000000000000002" if v == "4242424242424242" else v) for f, v in self.good(before, el)]
         if not any(v == "4000000000000002" for _, v in values):
             return None
         self._fill(values)
