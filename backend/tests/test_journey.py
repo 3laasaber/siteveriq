@@ -123,6 +123,7 @@ def test_the_model_buys_step_by_step_and_a_wrong_total_on_the_way_is_proved(scan
     assert goal["reached"] and goal["steps"] == 3 and goal["result"] == "Your bag"
     assert [s["action"]["label"] for s in db.steps(run["id"]) if s["action"]["type"] == "goal"] == \
         ['click "Desk lamp"', 'type "3" into "Quantity"', 'click "Put it in the bag"']
+    assert 'Not sent yet: press "Put it in the bag".' in model.steps[2]  # what was typed counts only when it is sent
     assert "As expected." in model.steps[1] and len(model.steps) == use["goal_questions"] == 4
     sums = [f for f in findings if "€127" in str(f["evidence"])]
     assert bool(sums) == wrong
@@ -213,6 +214,26 @@ def test_walking_in_circles_is_told_and_ends(scan):  # noqa: F811
     assert run["usage"]["goal_steps"] <= 4 and not run["agent"]["missions"][0]["goal"]["reached"]
     page_, _, menu = model.steps[0].partition("Menus, the same on every page")
     assert '"Desk lamp"' in page_ and '"About"' in menu and '"About"' not in page_
+
+
+@pytest.mark.browser
+def test_what_the_site_offers_elsewhere_is_told_on_the_way(scan):  # noqa: F811
+    """A visitor who has read the front page knows the code when the bag asks for one."""
+    app = lamp_shop([])
+
+    @app.get("/offer")
+    def offer():
+        return HTMLResponse("<!doctype html><title>Offer</title><main><h1>Offer</h1><p>Use code LIGHT15 for 15% off everything.</p></main>")
+    front = next(r for r in app.router.routes if getattr(r, "path", "") == "/")
+    app.router.routes.remove(front)
+
+    @app.get("/")
+    def home():
+        return HTMLResponse('<!doctype html><title>Lamps</title><main><h1>Lamps</h1><p>Use code LIGHT15 for 15% off everything.</p><a href="/lamp">Desk lamp</a> <a href="/offer">Offer</a></main>')
+    model = Reader(buyer)
+    scan(model, app=app, steps=60)
+    said = [s.partition("<page>")[0] for s in model.steps]
+    assert "LIGHT15" not in said[0] and "Read elsewhere on this site: Use code LIGHT15 for 15% off everything." in said[1]  # the first page shows it itself
 
 
 def page(text="", url="http://a/", n=None, head="H") -> dict:

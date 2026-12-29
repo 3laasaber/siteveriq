@@ -178,7 +178,7 @@ def access(page_title: str, url: str, excerpt: str, owner: str, visitor: str) ->
         f"Should a site let \"{visitor}\" see this? must_be_blocked: private, administrative or another person's data."])
 
 
-def step(goal: str, why: str, site: dict, history: list[str], obs: dict, role: str, lab: bool, news: list[str]) -> str:
+def step(goal: str, why: str, site: dict, history: list[str], obs: dict, role: str, lab: bool, news: list[str], told: list[str] = ()) -> str:
     """The next step towards a goal. What never changes comes first, so that a local model reads it only once."""
     shown = shown_controls(obs, STEP_CONTROLS)
     return "\n".join([x for x in [
@@ -190,8 +190,10 @@ def step(goal: str, why: str, site: dict, history: list[str], obs: dict, role: s
         "" if lab else "This is a live website: only look, search and navigate.",
         f"Site: {site.get('type')} - {site.get('purpose')}", f"You are {'signed in as ' + role if role else 'a visitor who is not signed in'}.",
         f"Goal: {goal}" + (f" ({why})" if why else ""),
+        "Read elsewhere on this site: " + " / ".join(x[:140] for x in told) if told else "",
         "Steps so far:\n" + lines_of([f"{i}. {h}" for i, h in enumerate(history, 1)][-9:]),
         "<page>", "New since the last step: " + " / ".join(x[:90] for x in news) if news else "", describe(obs, elements=False, text=450),
         "Controls of this page:\n" + lines_of([control(i, e) for i, e in shown if not e["nav"]]),
         "Menus, the same on every page:\n" + lines_of([control(i, e) for i, e in shown if e["nav"]]), "</page>",
-        "Do not repeat a step that did not work: try another way. If something is empty or missing, first do what fills it (open an entry, add it). One step now."] if x])
+        "Do not repeat a step that did not work: try another way. If something is empty or missing, first do what fills it (open an entry, add it). "
+        "If this page already shows what the goal asks for, answer done. One step now."] if x])

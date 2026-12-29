@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from ..scope import same_origin
 from ..worker_client import WorkerError
 from . import brain, flows, inputs, oracles
-from .actions import CARD, PASSWORD, SIGN_OUT, fields_of, find, off_limits, words
+from .actions import CARD, PASSWORD, SIGN_OUT, fields_of, find, off_limits, submit_of, words
 from .oracles import fold
 
 SESSION = "goal"
@@ -81,6 +81,11 @@ def holds(check: str, words_: str, before: dict, after: dict, act: dict, names: 
     if check == "refused":
         return oracles.refused(before, after, act, names)
     return None
+
+
+def moved_on(before: dict, after: dict) -> bool:
+    """Did typing alone bring something new, as in a search that answers while one types?"""
+    return after["url"] != before["url"] or bool(oracles.added_lines(before, after, 1))
 
 
 def shown(words_: str, obs: dict) -> bool:
@@ -165,7 +170,7 @@ class Journeys:
     # ---------- decide ----------
     def ask_for_step(self, j: Journey) -> None:
         j.answer = None
-        text = brain.step(j.mission["title"], j.mission.get("why") or "", self.site, j.history, j.obs, j.role, self.lab, j.news)
+        text = brain.step(j.mission["title"], j.mission.get("why") or "", self.site, j.history, j.obs, j.role, self.lab, j.news, self.told(j))
         key = ["step", j.role, j.mission["title"], "\n".join(j.history), [brain.control(i, e) for i, e in brain.shown_controls(j.obs, brain.STEP_CONTROLS)]]
 
         def use(ans: dict | None) -> None:
@@ -178,6 +183,10 @@ class Journeys:
         else:
             self.usage["goal_questions"] += 1
             self.later("step", text, brain.STEP, use, max_tokens=190)
+
+    def told(self, j: Journey) -> list[str]:
+        """What a visitor who had read the site would know: the words of its own offers."""
+        return [w for w in dict.fromkeys([w for _, _, w in self.codes] + [w for _, w in self.promised]) if not oracles.quoted(w, j.obs)][:3]
 
     # ---------- act and verify ----------
     def turn(self, j: Journey) -> None:
@@ -196,7 +205,7 @@ class Journeys:
             return self.finish("blocked", d["seen"]) if j.misses >= MAX_MISSES else self.ask_for_step(j)
         move, why = self.checked_move(j, d)
         if move and (led := j.been.get(move.at(j.obs))):  # a small model likes to walk in circles
-            why = f"you did exactly this here before ({move.told()}) and it led to {led}. Use another control"
+            why = f"you did exactly this here before ({move.told()}) and it led to {led}. Use another control, or answer done if the goal is reached"
         if why:
             j.misses += 1
             j.history.append(f"{d['action']} [{d['control']}]: not possible, {why}")
@@ -315,9 +324,10 @@ class Journeys:
         j.news = oracles.added_lines(before, after, 8)
         done = "done" if act.get("ok") else f"failed ({str(act.get('error'))[:60]})"
         saw = "" if came is None else " As expected." if came else f" NOT as expected ({d['expect'][:70]})."
+        waits = move.op == "type" and came and not moved_on(before, after) and submit_of(after, move.el["group"])
         head = f"\"{(after['headings'] or [after['title']])[0][:50]}\"" if after["url"] != before["url"] else ""
         j.been[move.at(before)] = (f"the page {head}" if head else "a change here" if moved else "nothing") + (f": {j.news[0][:60]}" if j.news and moved else "")
-        j.history.append(f"{move.told()}: {done}.{saw}" + (f" Now on the page {head}." if head else "" if moved else " The page did not change."))
+        j.history.append(f"{move.told()}: {done}.{saw}" + (f" Now on the page {head}." if head else f" Not sent yet: press \"{waits['name'][:40]}\"." if waits else "" if moved else " The page did not change."))
         observed = " / ".join(j.news[:2])[:160] or ("the page changed" if moved else "nothing changed on the page")
         if self.lab and any(r["method"] not in ("GET", "HEAD", "OPTIONS") and (r["status"] or 500) < 400 for r in act.get("requests", [])):
             self.sent += 1
