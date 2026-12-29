@@ -224,13 +224,13 @@ Guides: [deploy/local/README.md](deploy/local/README.md) and [deploy/local/MOVE.
 
 Which claims are proven, and where: [docs/release-gates.md](docs/release-gates.md).
 
-Pull request 25 at `11a7fa7`, in GitHub CI, 29 December 2026 ([run 52435064240](https://github.com/3laasaber/siteveriq/actions/runs/52435064240)):
+Pull request 25 at `aec0826`, in GitHub CI, 29 December 2026 ([run 52483733125](https://github.com/3laasaber/siteveriq/actions/runs/52483733125)):
 
 | Suite | Result |
 |---|---|
-| Backend, without a browser | 871 passed, 0 failed |
-| Backend, with a real browser | 53 passed, 0 failed |
-| Web interface in Chromium, with accessibility checks | 67 passed, 0 failed |
+| Backend, without a browser | 1,096 passed, 0 failed |
+| Backend, with a real browser | 78 passed, 0 failed (53, and 25 of the agent) |
+| Web interface in Chromium, with accessibility checks | 68 passed, 0 failed |
 | Web interface in WebKit (Safari's engine) | 57 passed, 0 failed. One of them failed in 2 of the last 5 runs, cause unknown: [release gates](docs/release-gates.md) |
 
 After the port of pull request 16 (28 December 2026, Linux development container):

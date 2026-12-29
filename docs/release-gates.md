@@ -1,17 +1,17 @@
 # Release gates
 
-This page is about branch `claude/m9-autonomous-agent` (pull request 25), code at `11a7fa7`, 29 December 2026.
+This page is about branch `claude/m9-autonomous-agent` (pull request 25), code at `aec0826`, 29 December 2026.
 
-- **Pass** needs an automated test that ran and passed in GitHub CI on the code named: [run 52435064240](https://github.com/3laasaber/siteveriq/actions/runs/52435064240).
+- **Pass** needs an automated test that ran and passed in GitHub CI on the code named: [run 52483733125](https://github.com/3laasaber/siteveriq/actions/runs/52483733125).
 - **Unverified** means that nothing has exercised it on this code.
 
 ## CI results on this code
 
 | Suite | Result |
 |---|---|
-| Backend, without a browser | 871 passed, 0 failed |
-| Backend, real Chromium | 53 passed, 0 failed |
-| Web, Playwright on the production build, Chromium, with axe | 67 passed, 0 failed |
+| Backend, without a browser | 1,096 passed, 0 failed |
+| Backend, real Chromium | 78 passed, 0 failed (53, and 25 of the agent) |
+| Web, Playwright on the production build, Chromium, with axe | 68 passed, 0 failed |
 | Web, WebKit: desktop Safari and iPhone profiles | 57 passed, 0 failed |
 
 One test is not stable: in WebKit only, "the demo timeline is keyboard operable" failed in 3 of 9 runs on 28 and 29 December
