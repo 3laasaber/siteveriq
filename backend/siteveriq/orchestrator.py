@@ -67,6 +67,7 @@ class RunContext:
         self.performance_audited: set[str] = set()  # paths whose performance was checked
         self.worker: WorkerProcess | None = None
         self.live = LiveRun(run_id, self.artifact_dir, settings.max_pause_s)
+        self.lab = target.private_allowed  # a local copy approved by the operator; only there may a scan change anything
         self.person_used_browser = False  # set when someone took over: the page may not be what was last seen
 
     # helpers
@@ -94,10 +95,19 @@ class RunContext:
         """Between actions: stop, or wait while the run is paused or a person controls the browser."""
         self.check_cancel()
         if self.live.held():
-            held, used = self.live.hold(self._person_input, self.check_cancel)
+            held, used = self.live.hold(self._person_input, self.check_cancel, self._no_time_left)
             self.meter.held_s += held
             self.person_used_browser |= used
             self.event("info", "Scan continued after a pause.", seconds=round(held, 1), person_used_browser=used)
+
+    def skip_unsent(self, blocked: list[dict]) -> None:
+        for b in blocked:
+            entry = {"url": b["url"][:200], "reason": f"live website: {b.get('method')} request not sent"}
+            if b.get("layer") == "read_only" and entry not in self.state.skipped and len(self.state.skipped) < 50:
+                self.state.skipped.append(entry)
+
+    def _no_time_left(self, free: float) -> bool:
+        return self.meter.elapsed - free >= self.meter.limits.max_seconds
 
     def _person_input(self, e: dict) -> None:
         assert self.worker
@@ -372,7 +382,8 @@ class RunContext:
             self.planner = AnthropicPlanner(self.settings.ai, self.meter, client=self.ai_client)
 
     def worker_config(self) -> dict:
-        return {}
+        # The browser refuses everything but reading on a live site, whoever asks: a planner, a model or a person in control.
+        return {"read_only": not self.lab}
 
     def drive(self) -> str:
         """The step loop. Returns why it stopped."""
@@ -425,6 +436,8 @@ class RunContext:
             self.state.visits[url] = self.state.visits.get(url, 0) + 1
             self.state.visit_version[url] = self.state.state_version
         elif action["type"] == "fill_submit":
+            if not self.lab:
+                raise PermissionError("Forms are only sent on an approved local copy.")
             result = self.call({"cmd": "fill_submit", "form": action["form"], "values": action["values"],
                                 "submit": action.get("submit")})
             if result.get("submitted"):
@@ -435,7 +448,9 @@ class RunContext:
         obs = result.get("observation") or {}
         if obs:
             self.usage["pages_observed"] += 1
-            self.usage["blocked_requests"] += len((obs.get("signals") or {}).get("blocked_requests", []))
+            blocked = (obs.get("signals") or {}).get("blocked_requests", [])
+            self.usage["blocked_requests"] += len(blocked)
+            self.skip_unsent(blocked)
             self.last_obs = obs
             self.absorb_links(obs)
             # Observed landing URL counts as a visit too (redirects after submit).

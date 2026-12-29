@@ -174,7 +174,7 @@ export type RunDetail = Run & {
 /** Public price list entry (GET /api/public/plans). */
 export type PublicPlan = {
   code: string; kind: "trial" | "plan" | "pack"; price_cents: number; runs: number; period_days: number;
-  max_steps: number; max_seconds: number; monitoring_domains: number; ai_budget_usd: number;
+  max_steps: number; max_seconds: number; agent_max_seconds: number; monitoring_domains: number; ai_budget_usd: number;
 };
 
 export type ApiConfig = {
@@ -256,6 +256,8 @@ export type Entitlement = {
   ai_left_usd: number;
   max_steps: number;
   max_seconds: number;
+  agent_max_steps: number;
+  agent_max_seconds: number;
   monitoring_domains: number;
 };
 export type Quote = {

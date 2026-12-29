@@ -62,7 +62,7 @@ class LiveRun:
     """Events and control state of one run. States: running, paused, user_control, finished."""
 
     def __init__(self, run_id: str, artifact_dir: Path, max_pause_s: float = 900.0):
-        self.run_id, self.max_pause_s = run_id, max_pause_s
+        self.run_id, self.max_pause_s, self.paused_s = run_id, max_pause_s, 0.0
         self.path = artifact_dir / RECORDING
         self.lock = threading.Lock()
         self.viewers: list[_Viewer] = []
@@ -134,15 +134,28 @@ class LiveRun:
     def held(self) -> bool:
         return self.wanted != "running"
 
-    def hold(self, do_input: Callable[[dict], None], check: Callable[[], None]) -> tuple[float, bool]:
-        """Block while paused or controlled by a person. Returns (seconds held, whether a person used the browser)."""
-        began, used = time.monotonic(), False
+    def hold(self, do_input: Callable[[dict], None], check: Callable[[], None],
+             spent: Callable[[float], bool] = lambda free: False) -> tuple[float, bool]:
+        """Block while paused or controlled by a person. Returns (seconds paused, whether a person used the browser).
+
+        Paused time is free, up to max_pause_s in the whole run. Time under a person's control uses up the scan's own time:
+        `spent(seconds paused so far)` says when there is none left, and control ends."""
+        free, used, last = 0.0, False, time.monotonic()
         while self.wanted != "running":
+            now = time.monotonic()
+            if self.state == "paused":
+                free, self.paused_s = free + now - last, self.paused_s + now - last
+            last = now
             if self.state != self.wanted:
                 self.state = self.wanted
                 self.publish("state", state=self.state)
             check()  # stop and revoked ownership still end the run at once
-            if time.monotonic() - began > self.max_pause_s:
+            if self.state == "user_control" and spent(free):
+                self.publish("note", text="control_limit")
+                with self.changed:
+                    self.wanted, self.holder = "running", None
+                break
+            if self.paused_s > self.max_pause_s:
                 self.publish("note", text="pause_limit")
                 with self.changed:
                     self.wanted, self.holder = "running", None
@@ -159,7 +172,7 @@ class LiveRun:
                 do_input({"kind": "tick"})
         self.state = "running"
         self.publish("state", state="running")
-        return time.monotonic() - began, used
+        return free, used
 
     def finish(self, status: str) -> None:
         with self.changed:

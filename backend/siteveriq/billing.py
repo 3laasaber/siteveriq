@@ -39,14 +39,17 @@ class Plan:
     max_steps: int
     max_seconds: int
     monitoring_domains: int = 0
+    agent_max_steps: int = 0  # autonomous scans think between steps, so a plan gives them limits of their own
+    agent_max_seconds: int = 0
 
 
 CATALOGUE: dict[str, Plan] = {
     "trial": Plan("trial", "trial", 0, runs=10, ai_budget_usd=0.0, period_days=14, max_steps=30, max_seconds=300,
-                  monitoring_domains=1),
-    "starter": Plan("starter", "plan", 1900, runs=40, ai_budget_usd=0.0, period_days=30, max_steps=30, max_seconds=300),
+                  monitoring_domains=1, agent_max_steps=120, agent_max_seconds=900),
+    "starter": Plan("starter", "plan", 1900, runs=40, ai_budget_usd=0.0, period_days=30, max_steps=30, max_seconds=300,
+                    agent_max_steps=200, agent_max_seconds=1200),
     "pro": Plan("pro", "plan", 7900, runs=200, ai_budget_usd=10.0, period_days=30, max_steps=60, max_seconds=600,
-                monitoring_domains=5),
+                monitoring_domains=5, agent_max_steps=300, agent_max_seconds=1500),
     "runs_25": Plan("runs_25", "pack", 900, runs=25, ai_budget_usd=0.0, period_days=0, max_steps=0, max_seconds=0),
     "monitor_1": Plan("monitor_1", "pack", 500, runs=0, ai_budget_usd=0.0, period_days=0, max_steps=0, max_seconds=0,
                       monitoring_domains=1),
@@ -68,6 +71,8 @@ class CostRates:
     checks_per_domain_30d: int = 2880  # every 15 minutes, the shortest interval
     payment_fee_pct: float = 0.029  # card processing, typical published rate (an assumption, not a quote)
     payment_fee_fixed_usd: float = 0.30
+    trial_agent_steps: int = CATALOGUE["trial"].agent_max_steps
+    trial_agent_seconds: int = CATALOGUE["trial"].agent_max_seconds
 
     @classmethod
     def from_env(cls) -> "CostRates":
@@ -87,6 +92,8 @@ class CostRates:
             checks_per_domain_30d=int(os.environ.get("SITEVERIQ_COST_CHECKS_PER_DOMAIN_30D", "2880")),
             payment_fee_pct=f("SITEVERIQ_COST_PAYMENT_FEE_PCT", "0.029"),
             payment_fee_fixed_usd=f("SITEVERIQ_COST_PAYMENT_FEE_FIXED_USD", "0.30"),
+            trial_agent_steps=int(os.environ.get("SITEVERIQ_TRIAL_AGENT_STEPS", cls.trial_agent_steps)),
+            trial_agent_seconds=int(os.environ.get("SITEVERIQ_TRIAL_AGENT_SECONDS", cls.trial_agent_seconds)),
         )
 
 
@@ -124,7 +131,8 @@ def quote(plan: Plan, measured_usages: list[dict], rates: CostRates) -> dict:
     spent), email, monitoring checks at the shortest interval, and card processing. The margin is checked
     both on the basis shown (measured runs when there are enough) and on the worst case the limits allow.
     """
-    limits_seconds = plan.max_seconds or CATALOGUE["starter"].max_seconds
+    limits = plan if plan.max_seconds else CATALOGUE["starter"]
+    limits_seconds = max(limits.max_seconds, limits.agent_max_seconds)
     worst_per_run = worst_case_run_cost(limits_seconds, 0.0, rates)
     if plan.kind == "plan" and len(measured_usages) >= MIN_MEASURED_RUNS:
         per_run = sum(run_cost({**u, "ai_cost_usd": 0}, rates) for u in measured_usages) / len(measured_usages)
@@ -141,7 +149,8 @@ def quote(plan: Plan, measured_usages: list[dict], rates: CostRates) -> dict:
     out = {
         "code": plan.code, "kind": plan.kind, "price_usd": price, "runs": plan.runs,
         "ai_budget_usd": plan.ai_budget_usd, "period_days": plan.period_days, "max_steps": plan.max_steps,
-        "max_seconds": plan.max_seconds, "monitoring_domains": plan.monitoring_domains,
+        "max_seconds": plan.max_seconds, "agent_max_steps": plan.agent_max_steps, "agent_max_seconds": plan.agent_max_seconds,
+        "monitoring_domains": plan.monitoring_domains,
         "estimated_cost_usd": cost, "per_run_cost_usd": round(per_run, 5), "cost_basis": basis,
         "measured_runs": len(measured_usages), "target_margin": rates.margin,
         "minimum_price_usd": round(cost * rates.margin, 2), "margin_ok": price >= round(cost * rates.margin, 2),

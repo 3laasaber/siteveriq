@@ -143,6 +143,9 @@ def build_candidates(obs: dict, target: Target, state: PlanState, link_urls: lis
         state.forms_seen.setdefault(key, {"url": page_url, "form": form})
         if not fields:
             continue
+        if not target.private_allowed:
+            _skip(state, key, "live website: forms are not sent")
+            continue
         action_url = form.get("action") or page_url
         if not same_origin(action_url, target):
             continue
@@ -185,7 +188,7 @@ def build_candidates(obs: dict, target: Target, state: PlanState, link_urls: lis
 
 
 def _skip(state: PlanState, key: str, reason: str) -> None:
-    if not any(s["form"] == key for s in state.skipped):
+    if not any(s.get("form") == key for s in state.skipped):
         state.skipped.append({"form": key, "reason": reason})
 
 

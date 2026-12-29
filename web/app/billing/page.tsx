@@ -59,6 +59,10 @@ function PlanCard({ e }: { e: Entitlement }) {
           <dd>
             {formatNumber(e.max_steps, lang)} {t("steps_n")} · {formatNumber(e.max_seconds, lang)} {t("seconds_n")}
           </dd>
+          <dt>{t("perAgentRunLimit")}</dt>
+          <dd>
+            {formatNumber(e.agent_max_steps, lang)} {t("steps_n")} · {formatNumber(e.agent_max_seconds, lang)} {t("seconds_n")}
+          </dd>
           <dt>{t("monitoringDomains")}</dt>
           <dd>{formatNumber(e.monitoring_domains, lang)}</dd>
           <dt>{t("periodEnds")}</dt>

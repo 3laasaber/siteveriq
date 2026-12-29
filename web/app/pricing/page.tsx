@@ -12,7 +12,7 @@ const TEXT = {
   en: {
     title: "Simple prices", lead: "Each paid period lasts 30 days and does not renew by itself. You buy the next one when you want it.",
     names: { trial: "Trial", starter: "Starter", pro: "Pro", runs_25: "25 extra scans", monitor_1: "One more monitored site" } as Record<string, string>,
-    free: "Free", period: "for {n} days", once: "one payment", runs: "{n} scans", steps: "Up to {n} steps in each scan", minutes: "Up to {n} minutes in each scan",
+    free: "Free", period: "for {n} days", once: "one payment", runs: "{n} scans", steps: "Up to {n} steps in each scan", minutes: "Up to {n} minutes in each scan", agent: "Up to {n} minutes when the AI leads the scan",
     monitor: "Monitoring for {n} site(s)", noMonitor: "Monitoring is sold separately", ai: "{n} of AI planning included",
     always: "Reports in Arabic and English", start: "Start free", buy: "Choose this plan", packs: "Need a little more?",
     test: "Payments are in test mode now: nothing is charged.", down: "The prices could not be loaded. Try again in a moment.", loading: "Loading prices…",
@@ -20,7 +20,7 @@ const TEXT = {
   ar: {
     title: "أسعار واضحة", lead: "كل فترة مدفوعة مدتها 30 يوم ومش بتتجدد لوحدها. بتشتري اللي بعدها وقت ما تحب.",
     names: { trial: "تجربة", starter: "البداية", pro: "الاحترافية", runs_25: "25 فحص زيادة", monitor_1: "مراقبة موقع كمان" } as Record<string, string>,
-    free: "مجانًا", period: "لمدة {n} يوم", once: "دفعة واحدة", runs: "{n} فحص", steps: "لحد {n} خطوة في الفحص", minutes: "لحد {n} دقيقة للفحص",
+    free: "مجانًا", period: "لمدة {n} يوم", once: "دفعة واحدة", runs: "{n} فحص", steps: "لحد {n} خطوة في الفحص", minutes: "لحد {n} دقيقة للفحص", agent: "لحد {n} دقيقة لما الذكاء الاصطناعي يقود الفحص",
     monitor: "مراقبة {n} موقع", noMonitor: "المراقبة بتتباع لوحدها", ai: "تخطيط بالذكاء الاصطناعي بقيمة {n}",
     always: "تقارير بالعربي والإنجليزي", start: "ابدأ مجانًا", buy: "اختار الباقة دي", packs: "محتاج زيادة بسيطة؟",
     test: "الدفع في وضع الاختبار دلوقتي: مفيش أي مبلغ بيتخصم.", down: "الأسعار مش راضية تحمّل. جرّب كمان شوية.", loading: "بنحمّل الأسعار…",
@@ -61,6 +61,7 @@ export default function Pricing() {
                     <li>{fill(x.runs, p.runs)}</li>
                     <li>{fill(x.steps, p.max_steps)}</li>
                     <li>{fill(x.minutes, p.max_seconds / 60)}</li>
+                    <li>{fill(x.agent, p.agent_max_seconds / 60)}</li>
                     <li>{p.monitoring_domains ? fill(x.monitor, p.monitoring_domains) : x.noMonitor}</li>
                     {p.ai_budget_usd > 0 && <li>{fill(x.ai, formatUsd(p.ai_budget_usd, lang))}</li>}
                     <li>{x.always}</li>

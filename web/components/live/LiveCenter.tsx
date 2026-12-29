@@ -80,6 +80,7 @@ export function LiveCenter({ run, onGone, onStop, stopping }: {
     : badge === "you" ? t("ctl.youNote") : badge === "other" ? t("ctl.otherNote")
     : badge === "lost" || badge === "asleep" || badge === "denied" || badge === "full" ? t(`conn.${badge}Note`) : null;
   const key = (k: string) => () => send({ kind: "key", key: k });
+  const [latest, who] = (state.notes.at(-1) ?? "").split(":", 2);
 
   return (
     <div className="ops" ref={root} data-testid="live-center" data-conn={conn} data-state={badge} data-big={big || undefined}>
@@ -112,6 +113,8 @@ export function LiveCenter({ run, onGone, onStop, stopping }: {
             )}
           </div>
         )}
+
+        {latest && <p className="banner" role="status" data-testid="live-note">{fill(t(`note.${latest}`), { role: who ?? "" })}</p>}
 
         <Stage ref={stage} label={t("ops.picture")} input={you ? send : null} zoom={zoom}
           dim={conn !== "live" && conn !== "connecting"}

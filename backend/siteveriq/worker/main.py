@@ -130,6 +130,8 @@ class Worker(AgentOps):
         self.page.on("popup", self._on_popup)
 
     # signals
+    refused = 0  # requests stopped because this site may only be read
+
     def _reset_signals(self) -> None:
         self.signals = {
             "console_errors": [],
@@ -162,10 +164,14 @@ class Worker(AgentOps):
     def _route(self, route) -> None:
         url = route.request.url
         if self._in_scope(url) and self.cfg.get("read_only") and route.request.method not in ("GET", "HEAD", "OPTIONS"):
-            # Enforced here, whatever a model or a script asks for: a live site is only looked at.
+            # Enforced here, whatever a model, a script or a person asks for: a live site is only looked at.
+            self.refuse()
             self.signals["blocked_requests"].append({"url": url[:500], "resource_type": route.request.resource_type,
                                                      "layer": "read_only", "method": route.request.method})
-            route.abort("blockedbyclient")
+            if route.request.is_navigation_request():
+                route.fulfill(status=204)  # the browser stays on the page instead of showing an error page
+            else:
+                route.abort("blockedbyclient")
         elif self._in_scope(url):
             route.continue_()
         else:
@@ -175,9 +181,17 @@ class Worker(AgentOps):
                 )
             route.abort("blockedbyclient")
 
+    def refuse(self) -> None:
+        self.refused += 1
+        if self.refused <= 20:
+            self.emit({"event": "note", "text": "live_read_only"})
+
     def _route_ws(self, ws) -> None:
         if _origin_tuple(ws.url) == self.ws_origin:
-            ws.connect_to_server()
+            server = ws.connect_to_server()
+            if self.cfg.get("read_only"):
+                ws.on_message(lambda _: self.refuse())  # the site may speak; the page may not send
+                server.on_message(ws.send)
         else:
             self.signals["blocked_requests"].append({"url": ws.url[:500], "resource_type": "websocket", "layer": "route"})
             ws.close()
@@ -195,6 +209,8 @@ class Worker(AgentOps):
         if req.resource_type in ("document", "xhr", "fetch") and len(self.signals["requests"]) < 40:
             self.signals["requests"].append({"method": req.method, "url": resp.url[:500], "status": resp.status,
                                              "type": req.resource_type})
+        if resp.status == 204 and req.is_navigation_request():
+            return  # nothing was opened
         if req.is_navigation_request() and req.frame == self.page.main_frame:
             self.signals["main_status"] = resp.status
             try:

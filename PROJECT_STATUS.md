@@ -40,7 +40,8 @@ Guide to the agent: [docs/agent.md](docs/agent.md).
 
 It covers function, accessibility, security configuration and speed in a real browser. Every check, limit and known
 defect is in [docs/testing-engine.md](docs/testing-engine.md). It does not test for injection, XSS or access control.
-**It submits forms with synthetic data**, so a contact form on a live site may send real messages.
+**It sends forms only to an approved local copy.** A live site is only read, whoever acts: a planner, the AI model, a script of
+the page or a person in control. The browser stops everything else (`test_read_only.py`).
 
 ## Agent benchmark
 
@@ -88,6 +89,17 @@ only, nothing else running), 29 December 2026. Nothing on the shop changed betwe
 
 This is one pair of scans of one small site, and the best case: a page that changed is asked about again. The memory belongs
 to one organization. It keeps answers, not a retrained model.
+
+## Automatic previews on Vercel
+
+The owner's Vercel project builds a preview for every pushed branch except `claude/ironeye-latest-local`. Checked on 29 December
+2026, reading only, no setting changed:
+
+- It builds the folder `web` only. No API, database, worker, browser or AI model runs there, so no scan can run.
+- The project has no environment variables, so the pages look for an API at `127.0.0.1` and find none. They show "Cannot reach
+  the IronEye API".
+- The only data in it is the committed export of a scan of the synthetic shop. There is no customer data.
+- Every address of the project asks for a sign-in to the owner's Vercel team.
 
 ## Production image
 
@@ -243,6 +255,11 @@ Idle: the app uses about 90 MB and the demo about 165 MB. Limits: 3 GB for the a
 
 ## Known limits
 
+- **One server process.** Request limits, sign-in throttling, the queue of scans and the live view are kept in the memory of one
+  process. The supplied images start one. With several processes each would count for itself, so the real limit would be the
+  setting multiplied by the number of processes, and a live view would open only on the process that runs its scan. A shared
+  store is needed before the service is spread over several processes or servers.
+- Contact, sign-in and order forms of a live site are not tested, because nothing is sent to it.
 - Scans and monitoring run only while the computer and Docker are running.
 - Payments are in test mode. No real payment has been taken.
 - There are no customers yet.

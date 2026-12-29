@@ -76,7 +76,6 @@ class AgentRun(RunContext):
         super().__init__(*args, **kw)
         self.agent, self.accounts, self.goal, self.lang = agent, list(accounts), goal, lang
         self.model = model
-        self.lab = self.target.private_allowed
         self.site: dict = {}
         self.missions: list[dict] = []
         self.nodes: dict[str, dict] = {}
@@ -138,7 +137,7 @@ class AgentRun(RunContext):
         return value
 
     def worker_config(self) -> dict:
-        return {"agent": True, "read_only": not self.lab}
+        return {"agent": True, **super().worker_config()}
 
     def snapshot(self) -> dict:
         nodes = [{k: v for k, v in n.items()} for n in self.nodes.values()]
@@ -246,7 +245,9 @@ class AgentRun(RunContext):
             obs["_image"] = base64.b64decode(res["image"])
         self.learn_fields(obs)
         self.usage["pages_observed"] += 1
-        self.usage["blocked_requests"] += len(obs["signals"].get("blocked_requests", []))
+        blocked = obs["signals"].get("blocked_requests", [])
+        self.usage["blocked_requests"] += len(blocked)
+        self.skip_unsent(blocked)
         return obs
 
     def go(self, place: Place, image: bool = False) -> tuple[dict, dict]:
@@ -615,6 +616,11 @@ class AgentRun(RunContext):
         self.discover(t, out)
         self.log_step(idx, t["type"], t["label"], t["expect"] or ("chosen by the AI" if t["by"] == "ai" else "coverage: not picked by the AI, run because time was left"),
                       out.after, out.act, new, began, t)
+        if out.after.get("refused", 0) > out.before.get("refused", 0):
+            # The browser stopped a request that would change a live site: what the page did next says nothing about the site.
+            self.skip(t["el"], "live website: would send data")
+            self.live.publish("action", step=idx, phase="done", test=True, kind=t["type"], label=t["label"], ok=False, observed="Not sent: a live website is only read.", mission=t["mission"])
+            return
         known = {s["kind"] for s in out.suspects}
         out.suspects += [s for s in self.numbers(out.after) if s["kind"] not in known]
         verdict, observed = "as_expected", ""

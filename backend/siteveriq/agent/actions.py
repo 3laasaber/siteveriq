@@ -142,9 +142,10 @@ def options(obs: dict, target: Target, lab: bool) -> list[dict]:
             continue
         if any(o["type"] in ("search", "filter", "range", "sort") and o["el"]["group"] == g for o in out):
             continue
-        if not lab and any(SENSITIVE_FIELD.search(words(f) + " " + f["type"] + " " + f["autocomplete"]) for f in fields):
-            continue
         used.add(btn["selector"])
+        if not lab:  # a live site is read, its forms are not sent
+            used |= {e["selector"] for e in els if e["group"] == g and e.get("submit")}
+            continue
         names = ", ".join(f["name"] for f in fields[:7])
         add("form", btn, f"fill in and send the form \"{btn['name']}\" ({names}) with good data", group=g)
         for f in fields:

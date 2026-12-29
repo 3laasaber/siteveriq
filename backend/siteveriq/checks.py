@@ -159,12 +159,16 @@ def analyze_page(obs: dict, step_idx: int, *, is_form_submit: bool) -> tuple[lis
             findings.append(_finding("http_4xx_page", "medium", "http_4xx_page",
                                      {"status": status, "path": p}, url, step_idx, {"status": status, "screenshot": shot}, p))
 
+    stopped = any(b.get("layer") == "read_only" for b in sig.get("blocked_requests", []))
+    ours = lambda err: stopped and re.search(r"fetch|network|load failed|xhr|request", err, re.I)  # noqa: E731  our own block, not the site's fault
     for err in sig.get("page_errors", []):
+        if ours(err):
+            continue
         findings.append(_finding("js_error", "medium", "js_error",
                                  {"message": err.splitlines()[0][:300]}, url, step_idx, {"error": err, "screenshot": shot},
                                  p, err.splitlines()[0][:200]))
     for err in sig.get("console_errors", []):
-        if "Failed to load resource" in err:
+        if "Failed to load resource" in err or ours(err):
             continue  # covered by broken_resource with the exact URL
         findings.append(_finding("console_error", "low", "console_error", {"message": err[:300]}, url, step_idx,
                                  {"error": err}, p, err[:200]))
@@ -177,6 +181,8 @@ def analyze_page(obs: dict, step_idx: int, *, is_form_submit: bool) -> tuple[lis
                                   "page": p},
                                  url, step_idx, {"resource": r}, path_of(r["url"]), r["status"]))
     for b in sig.get("blocked_requests", []):
+        if b.get("layer") == "read_only":
+            continue  # listed in the report as skipped
         host = urlsplit(b["url"]).netloc
         findings.append(_finding("egress_blocked", "info", "egress_blocked",
                                  {"type": b.get("resource_type"), "host": host, "layer": b.get("layer")},

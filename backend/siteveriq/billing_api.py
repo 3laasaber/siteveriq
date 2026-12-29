@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Callable, Literal
 
 import httpx
@@ -88,16 +88,24 @@ class Billing:
             "runs_quota": sub["runs_quota"], "runs_used": used["quota"], "runs_left": quota_left,
             "credit_runs_left": credits_left, "ai_budget_usd": sub["ai_budget_usd"], "ai_spent_usd": ai_spent,
             "ai_left_usd": round(ai_left, 6), "max_steps": sub["max_steps"], "max_seconds": sub["max_seconds"],
-            "monitoring_domains": max(0, monitoring),
+            "monitoring_domains": max(0, monitoring), **self.agent_limits(sub["plan"] if live else "starter"),
         }
+
+    def agent_limits(self, plan: str) -> dict:
+        """What a plan allows one autonomous scan. The operator's caps apply on top: the stricter of the two wins."""
+        r, p, a = self.rates, bl.CATALOGUE[plan], self.settings.agent
+        steps, seconds = (r.trial_agent_steps, r.trial_agent_seconds) if plan == "trial" else (p.agent_max_steps, p.agent_max_seconds)
+        return {"agent_max_steps": min(steps, a.max_steps), "agent_max_seconds": min(seconds, a.max_seconds)}
 
     def reserve_run(self, org_id: str, max_steps: int, max_seconds: int, max_ai_usd: float, agent: bool = False) -> str:
         """Decide how a new run is paid for, or raise 402 with a reason the UI can show."""
         e = self.entitlement(org_id)
-        limit_steps = e["max_steps"] if e["live"] else bl.CATALOGUE["starter"].max_steps
-        limit_seconds = e["max_seconds"] if e["live"] else bl.CATALOGUE["starter"].max_seconds
-        # Autonomous scans have the operator's own caps (BudgetLimits.for_agent), not the plan's.
-        if not agent and (max_steps > limit_steps or max_seconds > limit_seconds):
+        if agent:
+            limit_steps, limit_seconds = e["agent_max_steps"], e["agent_max_seconds"]
+        else:
+            of = e if e["live"] else asdict(bl.CATALOGUE["starter"])
+            limit_steps, limit_seconds = of["max_steps"], of["max_seconds"]
+        if max_steps > limit_steps or max_seconds > limit_seconds:
             raise HTTPException(402, {"message": f"Your plan allows up to {limit_steps} steps and {limit_seconds} s per run.",
                                       "code": "plan_limit"})
         if max_ai_usd > 0 and max_ai_usd > e["ai_left_usd"] + 1e-9:

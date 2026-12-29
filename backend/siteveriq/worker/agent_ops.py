@@ -126,7 +126,7 @@ class AgentOps:
         state = [obs["url"], obs["text"], [[e["name"], e["value"], e["checked"], e["disabled"], e["expanded"], e["current"]]
                                            for e in obs["elements"]]]
         obs["state"] = hashlib.sha256(json.dumps(state, ensure_ascii=False).encode()).hexdigest()[:16]
-        obs["signals"] = self.signals
+        obs["signals"], obs["refused"] = self.signals, self.refused
         if shot:
             obs.update(self._screenshot())
         out = {"ok": True, "observation": obs}

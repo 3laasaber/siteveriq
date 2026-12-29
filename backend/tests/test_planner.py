@@ -16,6 +16,7 @@ from siteveriq.planner import (
 from siteveriq.scope import Target
 
 T = Target("http://shop.test/", "http", "shop.test", 80, ("93.184.215.14",), False)
+LAB = replace(T, private_allowed=True)  # forms are only sent to an approved local copy
 
 
 def field(**kw):
@@ -38,7 +39,7 @@ def test_candidates_are_in_scope_and_safe():
         form([field(name="email", label="Email")], action="https://other.test/subscribe"),
     ]}
     state = PlanState()
-    cands = build_candidates(obs, T, state, ["http://shop.test/a", "https://evil.test/b", "http://shop.test/cart"])
+    cands = build_candidates(obs, LAB, state, ["http://shop.test/a", "https://evil.test/b", "http://shop.test/cart"])
     ids = [c.id for c in cands]
     assert ids == ["visit:http://shop.test/cart", "visit:http://shop.test/a"]
     reasons = {s["reason"] for s in state.skipped}
@@ -48,7 +49,7 @@ def test_candidates_are_in_scope_and_safe():
 def test_form_candidates_include_i18n_and_required_probes():
     f = form([field(selector="#n", name="fullname", label="Full name *", required=True),
               field(selector="#e", name="email", type="email", label="Email *")])
-    cands = build_candidates({"url": "http://shop.test/contact", "forms": [f]}, T, PlanState(), [])
+    cands = build_candidates({"url": "http://shop.test/contact", "forms": [f]}, LAB, PlanState(), [])
     kinds = [c.kind for c in cands]
     assert kinds == ["form_valid", "form_i18n", "form_missing", "form_missing"]
     i18n = cands[1].action["values"]
@@ -56,6 +57,14 @@ def test_form_candidates_include_i18n_and_required_probes():
     missing = [c for c in cands if c.kind == "form_missing"]
     assert {c.action["omitted_field"]["name"] for c in missing} == {"fullname", "email"}
     assert all(c.action["values"][c.action["omitted_field"]["selector"]] == "" for c in missing)
+
+
+def test_a_live_site_gets_no_form_candidates():
+    f = form([field(name="q", label="Search", selector="#q")], submit="Search")
+    state = PlanState()
+    cands = build_candidates({"url": "http://shop.test/contact", "forms": [f]}, T, state, ["http://shop.test/a"])
+    assert [c.kind for c in cands] == ["visit"]
+    assert state.skipped and "live website" in state.skipped[0]["reason"]
 
 
 def test_revisit_only_flow_pages_after_state_change():

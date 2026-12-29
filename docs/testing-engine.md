@@ -25,16 +25,22 @@ is a finding.
 | Action | Detail |
 |---|---|
 | Open pages | Same scheme, host and port only |
-| **Submit forms** | Valid synthetic values, then Arabic values, then up to four submissions with one required field empty |
+| **Submit forms** (approved local copies only) | Valid synthetic values, then Arabic values, then up to four submissions with one required field empty |
 | Check links | Up to 60 per run, without cookies |
 | Probe fixed paths | 35 names such as `.env`, `.git/config`, `admin`, with `HEAD`; two `GET` requests to each that answers, whose text is judged but not stored; skipped when the site answers 200 to a made-up path |
 | Read `robots.txt` and up to 3 sitemaps | Same origin only |
 | Open a TLS connection | The target's own port, only to the address accepted by scope validation; reads the certificate and protocol |
 | Phone layout | Checks the page again at phone size |
 
-**Form submission is not passive.** On a live site a contact form may really send a message, and a guest order form
-without payment fields may create an order. Forms with password, card or similar fields are skipped, and so are links
-and forms whose words look destructive. That is a word list, not a guarantee. Use a staging copy when there is one.
+**A live site is only read.** Forms are sent only to addresses that the operator approved as local copies
+(`SITEVERIQ_ALLOWED_PRIVATE_TARGETS`). Everywhere else the planner skips forms, and the test browser stops every request
+other than `GET`, `HEAD` and `OPTIONS`, and every message on a WebSocket. That holds for a planner, an AI model, a script of
+the page and a person who took control of the browser (`test_read_only.py`). What was stopped is listed in the report. Two
+consequences: contact, sign-in and order forms of a live site are not tested, and a site that loads its content with `POST`
+may show less than its visitors see. A `GET` address that changes data cannot be recognised, except by its words.
+
+On a local copy, forms with password, card or similar fields are skipped, and so are links and forms whose words look
+destructive. That is a word list, not a guarantee.
 
 ## Checks
 

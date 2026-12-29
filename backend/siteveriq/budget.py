@@ -62,7 +62,7 @@ class BudgetMeter:
     steps: int = 0
     ai_spent_usd: float = 0.0
     ai_reserved_usd: float = 0.0
-    held_s: float = 0.0  # time paused or controlled by a person: it does not use up the scan's time
+    held_s: float = 0.0  # time paused: it does not use up the scan's time
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def start(self) -> None:

@@ -732,7 +732,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
 
     @app.get("/api/config")
     def config(p: Principal = Depends(current)):
-        ai = settings.ai
+        ai, e = settings.ai, billing.entitlement(p.org_id)
         return {
             "ai": {"provider": ai.provider, "model": ai.model, "configured": ai.configured, "missing": ai.missing,
                    "price_in_per_mtok": ai.price_in_per_mtok, "price_out_per_mtok": ai.price_out_per_mtok},
@@ -740,7 +740,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
                        "max_ai_cost_usd": settings.max_ai_cost_cap_usd,
                        "max_concurrent_runs": settings.max_concurrent_runs,
                        "max_active_runs_per_org": settings.max_active_runs_per_org},
-            "agent": agent_status(),
+            "agent": {**agent_status(), "max_steps": e["agent_max_steps"], "max_seconds": e["agent_max_seconds"]},
             "allowed_private_targets": settings.allowed_private_targets,
             "dev_outbox": settings.dev_outbox and settings.mail_backend == "outbox",
         }
@@ -797,6 +797,9 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         if len({a.role.strip().casefold() for a in req.accounts}) != len(req.accounts):
             raise HTTPException(400, "Give every test account a different role name.")
         for a in req.accounts:
+            if not target.private_allowed:
+                raise HTTPException(400, {"code": "live_read_only", "message": "Test accounts work on a local copy only. A live website is read, "
+                                          "and signing in would send a form to it."})
             if a.login_url and not same_origin(a.login_url, target):
                 raise HTTPException(400, "The sign-in page of a test account must be on the tested website.")
         # Entitlement check and charge commit together (BEGIN IMMEDIATE): concurrent requests, in this process

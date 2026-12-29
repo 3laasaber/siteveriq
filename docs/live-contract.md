@@ -36,7 +36,9 @@ event at all, `ping` included, arrives for 6 seconds: show "disconnected" and re
 - `POST /control` `{action: pause|resume|takeover|release}` → `{wanted, state, mine}`; 409 when another person holds control.
 - `POST /input` `{kind: click|move|text|key|scroll|back, x, y, text, key, dy}`; only for the person in control, only in state
   `user_control`. Keys: Enter, Escape, Tab, Backspace, Delete, arrows, Home, End, PageUp, PageDown, Space.
-- Stop is the existing `POST /cancel`. A pause longer than 15 minutes stops the run (`paused_too_long`).
+- Stop is the existing `POST /cancel`. Pauses of more than 15 minutes in total stop the run (`paused_too_long`). Time under a
+  person's control uses up the run's own time; when it is gone, control ends with the note `control_limit`.
+- `note` `live_read_only`: the browser stopped a request that would have changed a live site.
 
 ## Recording
 

@@ -44,9 +44,9 @@ def test_quote_includes_every_cost_component_and_a_worst_case_margin():
     assert q["estimated_cost_usd"] == pytest.approx(sum(b.values()), abs=1e-4)
     assert b["payment_fee_usd"] == pytest.approx(79 * 0.029 + 0.30)
     assert b["monitoring_usd"] == pytest.approx(5 * 2880 * 0.00005)
-    assert b["runs_usd"] == pytest.approx(200 * ((600 + 4) * 0.0001 + 5 * 0.001))
+    assert b["runs_usd"] == pytest.approx(200 * ((1500 + 4) * 0.0001 + 5 * 0.001))  # the longest scan is an autonomous one
     assert q["worst_case_cost_usd"] == q["estimated_cost_usd"]
-    # At these test rates the worst case of Pro (26.42 x 3 = 79.26) is above its $79 price: flagged.
+    # At these test rates the worst case of Pro is above a third of its $79 price: flagged.
     assert q["margin_ok_worst_case"] is False
     # Cheap measured runs can pass the shown margin while the worst case fails; both are reported.
     m = bl.quote(bl.CATALOGUE["pro"], [{"browser_seconds": 5}] * 3, RATES)

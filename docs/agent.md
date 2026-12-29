@@ -44,7 +44,8 @@ Every test still runs in every scan. Only the questions to the model are saved. 
 
 ## Limits
 
-- On a site that is not a local lab, forms are not sent and the tests only read.
+- On a site that is not an approved local copy, forms are not sent, test accounts are refused, and the browser itself stops every
+  request that could change something, also while a person controls it.
 - Test accounts are given per scan, held in memory, never stored, logged, streamed or sent to the model.
 - Steps, seconds, tokens and cost have hard limits outside the model. Pause, stop and taking over work during the scan.
 
@@ -59,8 +60,12 @@ Every test still runs in every scan. Only the questions to the model are saved. 
 | `SITEVERIQ_AGENT_MAX_SECONDS` | `3600` | Longest scan |
 | `SITEVERIQ_AGENT_MAX_STEPS` | `400` | Most steps in one scan |
 
-An agent scan uses these limits instead of the plan's. Every agent scan still counts as one scan of the plan, and its model
-cost counts against the plan's AI budget.
+The plan has its own limits for a scan led by the AI: trial 120 steps and 15 minutes, Starter 200 and 20, Pro 300 and 25.
+The server applies the stricter of the plan's and the operator's limits. On an installation of your own, raise the trial's with
+`SITEVERIQ_TRIAL_AGENT_STEPS` and `SITEVERIQ_TRIAL_AGENT_SECONDS`. Every agent scan counts as one scan of the plan, and its
+model cost counts against the plan's AI budget.
+
+Paused time does not use up a scan's time, up to 15 minutes in the whole scan. Time under a person's control does.
 
 ## Measuring it
 
