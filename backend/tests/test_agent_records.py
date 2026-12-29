@@ -200,3 +200,12 @@ def test_records(scan, bad):  # noqa: F811
     assert run["status"] == "completed", run["error"]
     found = {x["kind"] for x in findings if x["kind"].startswith("agent_") or x["kind"] == "http_5xx"}
     assert found == ({"agent_sum_wrong", "agent_filter_drops", "agent_colour_only", "agent_file_role", "agent_limit_ignored", "http_5xx"} if bad else set())
+
+
+@pytest.mark.browser
+def test_time_that_one_account_did_not_use_goes_to_the_other(scan):  # noqa: F811
+    """The helper sees two short pages. The boss has not finished when it is the helper's turn, and goes on afterwards."""
+    people = [Account("boss", "boss", "right-1234"), Account("helper", "helper", "right-1234")]
+    run, *_ = scan(Knows(), app=books(True), accounts=people, steps=70, seconds=200)
+    assert run["status"] == "completed", run["error"]
+    assert (run["stop_reason"], run["usage"]["tests_left"], run["usage"]["pages_left"]) == ("tested_what_was_planned", 0, 0)

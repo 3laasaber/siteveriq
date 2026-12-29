@@ -13,6 +13,8 @@ Start a scan with `planner: "agent"`. Code: `backend/siteveriq/agent/`.
 | The facts (`facts.py`) | Whether two places agree: every row of a table is compared with the page it opens, column by column, also after something was changed. It knows nothing about the kind of site |
 | The inputs (`inputs.py`) | What a field takes: from its name, its example, and the message with which the site refused the last try |
 
+Each account gets a share of the time and steps. What one of them leaves is used afterwards by whoever had not finished.
+
 An order is followed step by step: a page that a sent form leads to is tested before anything else, so the scan reaches the
 payment page. Tests that the time of one account did not reach are done by the next account on the same page.
 

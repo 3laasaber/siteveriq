@@ -153,7 +153,7 @@ class AgentRun(RunContext):
         self.differing: dict[str, set[str]] = {}  # kind of entry -> the columns in which its list and its page were already found to differ
         self.shared_files: set[str] = set()  # exports already found open to an account whose pages are closed
         self.tables: dict[str, list[tuple]] = {}  # role -> files with records that its pages offer: (address, link text, page, path, text)
-        self.unseen: set[tuple] = set()  # (role, address) of pages that nobody opened for lack of time
+        self.rest: dict[str, tuple] = {}  # role -> what its share of the time did not reach: (pages, queued, per_template, more)
         self.cut_by = "max_seconds"
         self.handed: list[dict] = []  # tests that the time of one visitor did not reach: the next one runs them on the same page
         self.typed_over: set[str] = set()  # roles whose earlier changes were made again for a proof: that can replace a typed tag
@@ -317,13 +317,17 @@ class AgentRun(RunContext):
             self.check_open_data()
             for i, a in enumerate(self.accounts):
                 self.explore(a, share=1 / (len(self.accounts) - i + (1 if len(self.accounts) > 1 else 0)))
+            # What one visitor did not use, another can: go back to whoever had something left.
+            left = [a for a in [None, *self.accounts] if self.left_by(a.role if a else "")] if self.accounts else []
+            for i, a in enumerate(left):
+                self.explore(a, share=0.6 / (len(left) - i), again=True)
             if self.accounts and self.lab:
                 self.check_access()
                 self.check_hidden()
                 for a in self.accounts:
                     self.check_sign_out(a)
-            self.usage["tests_left"], self.usage["pages_left"] = len(self.handed), len(self.unseen)
-            reason = self.meter.exhausted_reason() or (self.cut_by if self.handed or self.unseen else "tested_what_was_planned")
+            self.usage["tests_left"], self.usage["pages_left"] = len(self.handed), sum(len(r[0]) for r in self.rest.values())
+            reason = self.meter.exhausted_reason() or (self.cut_by if self.handed or self.usage["pages_left"] else "tested_what_was_planned")
         except TimeUp:
             reason = self.meter.exhausted_reason() or "max_seconds"
         except BudgetSpent:
@@ -345,14 +349,25 @@ class AgentRun(RunContext):
                     self.live.publish("mission", **m)
         return reason
 
-    def explore(self, account: Account | None, share: float) -> None:
+    def left_by(self, role: str) -> bool:
+        return bool(self.rest.get(role, ([],))[0]) or any(t["role"] == role for t in self.handed)
+
+    def explore(self, account: Account | None, share: float, again: bool = False) -> None:
         """Look around and test as one kind of visitor, for a share of the remaining time and steps."""
         self.role = account.role if account else ""
         time_end = self.meter.elapsed + self.meter.remaining_seconds * share * 0.9  # the rest is for answers still to come
         step_end = self.meter.steps + (self.meter.limits.max_steps - self.meter.steps) * share
-        self.pages, self.tests, self.queued, self.per_template, self.more = [], [], set(), {}, []
-        self.visited[self.role], self.linked[self.role], self.changes[self.role] = {}, set(), []
-        if account:
+        if again:
+            self.pages, self.queued, self.per_template, self.more = self.rest.pop(self.role, ([], set(), {}, []))
+            self.tests = [t for t in self.handed if t["role"] == self.role]
+            self.handed = [t for t in self.handed if t["role"] != self.role]
+            self.call({"cmd": "use_session", "name": self.role})
+        else:
+            self.pages, self.tests, self.queued, self.per_template, self.more = [], [], set(), {}, []
+            self.visited[self.role], self.linked[self.role], self.changes[self.role] = {}, set(), []
+        if again:
+            pass
+        elif account:
             self.call({"cmd": "new_session", "name": self.role})
             landed = self.sign_in(account)
             if landed is None:
@@ -401,13 +416,14 @@ class AgentRun(RunContext):
             self.save_usage()
             if self.meter.remaining_seconds <= 0:
                 raise TimeUp()
-        self.handed += self.tests
-        self.unseen |= {(self.role, p.url) for p in self.pages}
+        self.handed += [{**t, "role": self.role} for t in self.tests]
+        self.rest[self.role] = (self.pages, self.queued, self.per_template, self.more)
         if self.meter.steps >= step_end:
             self.cut_by = "max_steps"
         self.check_files()
         self.check_entries()
-        self.check_stored()
+        if not again:
+            self.check_stored()
 
     def guarded(self, what, of: Place | dict) -> None:
         """One page that freezes or uses up the browser costs that page and not the whole scan. It is told in the report."""
