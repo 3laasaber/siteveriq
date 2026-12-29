@@ -270,7 +270,7 @@ Pull request 25 at `aec0826`, in GitHub CI, 29 December 2026 ([run 52483733125](
 | Backend, without a browser | 1,096 passed, 0 failed |
 | Backend, with a real browser | 78 passed, 0 failed (53, and 25 of the agent) |
 | Web interface in Chromium, with accessibility checks | 68 passed, 0 failed |
-| Web interface in WebKit (Safari's engine) | 57 passed, 0 failed. One of them failed in 2 of the last 5 runs, cause unknown: [release gates](docs/release-gates.md) |
+| Web interface in WebKit (Safari's engine) | 57 passed, 0 failed. One of them failed in 4 runs because the landing page moved while loading; found and repaired: [release gates](docs/release-gates.md) |
 
 After the port of pull request 16 (28 December 2026, Linux development container):
 

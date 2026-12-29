@@ -14,10 +14,11 @@ This page is about branch `claude/m9-autonomous-agent` (pull request 25), code a
 | Web, Playwright on the production build, Chromium, with axe | 68 passed, 0 failed |
 | Web, WebKit: desktop Safari and iPhone profiles | 57 passed, 0 failed |
 
-One test is not stable: in WebKit only, "the demo timeline is keyboard operable" failed in 3 of 9 runs on 28 and 29 December
-(`9396467`, `203e36f`, `c411eb1`). The last failure showed that the keyboard focus was still on the title of the part that
-opens, as if that part had stayed closed after the click. The cause is not proven. The test stays on, and now also records the mouse events
-and whether the part is open.
+"The demo timeline is keyboard operable" failed in WebKit in 4 runs on 28 and 29 December (`9396467`, `203e36f`, `c411eb1`, `fbee2a4`). The
+last one recorded the mouse: pressed on a heading, released on the line below it, so the browser clicked neither. **The page had moved under the
+pointer**, a fault of the landing page: with slow fonts or pictures its lower part jumped by 63 and 70 pixels in Chromium. The room for
+pictures is now kept free and a font that comes late is not swapped in. A new test holds fonts and pictures back for 0.9 seconds
+and demands that nothing moves; it failed before the repair. That WebKit is stable now has to be shown by the next runs.
 
 Arabic and English phone layouts, 430 px included: no failure in 14 full runs of the suite on 7 commits, 7 in Chromium and 7 in
 WebKit (`6b14d73` to `11a7fa7`).
@@ -47,7 +48,7 @@ shop (`backend/demo_shop/app.py`), in-process stand-ins and temporary SQLite fil
 | 6 | Monitoring: advice, approval, a later check that confirms it, and rollback | `test_monitoring.py`, `test_monitoring_scheduling.py`, `test_monitoring_enhanced.py`, `monitoring.spec.ts` | **Pass** | A consented real domain; a long period. Nothing is ever changed on a customer's site |
 | 7 | AI within its budget | Stand-ins: `test_planner.py`, `test_ai_readiness.py`, `test_ai_provider.py`, `test_assistant_api.py` | Stand-ins **pass**. Anthropic **unverified** | A key from the owner: [plan](test-plans/ai-credentialed.md). The local Ollama model was used for real outside CI: "Agent benchmark" in `PROJECT_STATUS.md` |
 | 8 | Arabic, English and accessibility | `design.spec.ts` (5 palettes in light, dark and OLED, with axe), `landing.spec.ts`, `product.spec.ts`, `reconcile.spec.ts` (every page at 360 px in Arabic) | **Pass** | A person with a screen reader (VoiceOver, TalkBack) |
-| 9 | Safari and phones | WebKit CI job: desktop Safari profile for the user flows, iPhone profile for the phone layouts | **Pass** in WebKit, one unstable test (above) | WebKit on Linux has no iOS keyboard, safe areas or real touch, so a real iPhone is still needed |
+| 9 | Safari and phones | WebKit CI job: desktop Safari profile for the user flows, iPhone profile for the phone layouts | **Pass** in WebKit, one test that failed in 4 runs, repaired (above) | WebKit on Linux has no iOS keyboard, safe areas or real touch, so a real iPhone is still needed |
 | 10 | Preview: scans only its own shop, password gate, no keys, sign-up closed | `test_preview_mode.py`; the container check below | **Pass** | A hosted preview (owner's decision) |
 | 11 | Secrets never reach the browser worker, the logs or an answer | `test_worker_env.py`, `test_ai_readiness.py::test_status_and_check_never_expose_the_key`, `test_billing.py::test_live_stripe_keys_are_refused`, `test_preview_mode.py::test_start_script_drops_injected_keys_from_its_own_process` | **Pass** | |
 | 12 | Proof of domain ownership by DNS or file | `test_domains.py` (stand-in resolver, local HTTP), `domains.spec.ts` | **Pass** | Real DNS on a domain of the owner |

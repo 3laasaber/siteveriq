@@ -29,6 +29,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="en" dir="ltr" data-palette="owl" suppressHydrationWarning>
       <head>
+        {/* Asked for at once, and used only if there in time (font-display: optional): text never changes its size under the reader's pointer. */}
+        {["arabic", "latin"].map((s) => (
+          <link key={s} rel="preload" as="font" type="font/woff2" crossOrigin="anonymous" href={`/fonts/baloo-bhaijaan-2-${s}-wght-normal.woff2`} />
+        ))}
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: prefsBootScript }} />
       </head>
       <body>
