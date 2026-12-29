@@ -20,7 +20,7 @@ working local product under development. It is not deployed and has no customers
 | Learning: earlier answers reused for the same page, productive kinds of tests run first | Working, automated tests |
 | Authorized load test: growing groups of visitors, protective stop, stop button | Working against a local server, automated tests ([docs/load-test.md](docs/load-test.md)) |
 | Auto defense: approved protections through Cloudflare, checked from outside, with rollback | Working against a stand-in for Cloudflare. **Never tried on the real service** ([docs/auto-defense.md](docs/auto-defense.md)) |
-| Shared server: scans wait for free memory, a full disk refuses new scans, old pictures are deleted, operator page | Working, automated tests. The production image has not been built yet |
+| Shared server: scans wait for free memory, a full disk refuses new scans, old pictures are deleted, operator page | Working, automated tests. The production image was built and run once in a test container, table below |
 | Live browser view, pause, resume, take control, stop, labelled recording | Working, tested with the real browser in Chromium |
 
 Guide to the agent: [docs/agent.md](docs/agent.md).
@@ -88,6 +88,28 @@ only, nothing else running), 29 December 2026. Nothing on the shop changed betwe
 
 This is one pair of scans of one small site, and the best case: a page that changed is asked about again. The memory belongs
 to one organization. It keeps answers, not a retrained model.
+
+## Production image
+
+`deploy/production/Dockerfile` built and run on 29 December 2026 in this development container (Docker, 4 processor cores), with the
+limits of `compose.shared.yaml` (3 GB, 2 cores). Nothing was published. The only difference from the file is the certificate
+of the container's network proxy.
+
+| Check | Result |
+|---|---|
+| Start with missing settings | Refused, with the name of each setting |
+| Start with complete settings | Ready in 2 seconds, 107 MB of memory |
+| Sign-up, confirmation email (local test mail server without encryption), sign-in after a restart | Passed. The cookie is Secure and HttpOnly |
+| Request from another website | Refused (403) |
+| Scan of an internal address, or of a domain nobody proved to own | Refused |
+| Daily backup, restore into an empty folder | Passed |
+| Two scans of the demo shop at the same time (built-in planner, local mode) | Both completed in 20 seconds, 779 MB at most, 21 findings each, PDF made |
+
+Two faults were found this way and fixed: the web pages had no Content-Security-Policy, which IronEye itself reports on other
+sites, and the memory limit of the container was not seen on servers with the older memory accounting (cgroup v1).
+
+Not checked: a real server, HTTPS with a real certificate, a real mail service, a public website with a proven owner, and the AI
+model inside this setup.
 
 ## Incomplete or simulated
 
