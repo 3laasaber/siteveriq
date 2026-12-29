@@ -14,10 +14,10 @@ This page is about branch `claude/m9-autonomous-agent` (pull request 25), code a
 | Web, Playwright on the production build, Chromium, with axe | 67 passed, 0 failed |
 | Web, WebKit: desktop Safari and iPhone profiles | 57 passed, 0 failed |
 
-One test is not stable: in WebKit only, "the demo timeline is keyboard operable" failed in 2 of the last 5 runs (`9396467`,
-`203e36f`). It had passed on `bdce00d` with the same web code as `9396467`, so it is intermittent. It has passed in both runs
-since `web/proxy.ts` and `web/app/layout.tsx` were changed (`8152e08`, `11a7fa7`); whether that cured it is not known. The test
-stays on, and now writes what the page was like when it fails.
+One test is not stable: in WebKit only, "the demo timeline is keyboard operable" failed in 3 of 9 runs on 28 and 29 December
+(`9396467`, `203e36f`, `c411eb1`). The last failure showed that the keyboard focus was still on the title of the part that
+opens, as if that part had stayed closed after the click. The cause is not proven. The test stays on, and now also records the mouse events
+and whether the part is open.
 
 Arabic and English phone layouts, 430 px included: no failure in 14 full runs of the suite on 7 commits, 7 in Chromium and 7 in
 WebKit (`6b14d73` to `11a7fa7`).

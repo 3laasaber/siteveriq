@@ -86,6 +86,10 @@ test("the demo timeline is keyboard operable and drives the evidence viewer", as
   const wrong: string[] = [];
   page.on("pageerror", (e) => wrong.push(`error: ${e.message}`));
   page.on("requestfailed", (r) => wrong.push(`failed: ${r.url()} ${r.failure()?.errorText}`));
+  await page.addInitScript(() => {
+    const seen: string[] = ((window as unknown as { seen: string[] }).seen = []);
+    for (const type of ["mousedown", "mouseup", "click", "toggle"]) addEventListener(type, (e) => seen.push(`${Math.round(performance.now())} ${type} ${(e.target as Element).tagName}`), true);
+  });
   await page.goto("/welcome");
   await page.getByTestId("demo-details").locator("summary").click();
   const pressed = page.locator('[data-testid="timeline-step"][aria-pressed="true"]');
@@ -99,11 +103,12 @@ test("the demo timeline is keyboard operable and drives the evidence viewer", as
     await page.keyboard.press("End");
     await expect(pressed).toHaveText(new RegExp(`^${snap.steps.length}\\b`), { timeout: 1_000 });
   }).toPass({ timeout: 15_000 }).catch(async (e) => {
-    // Seen a few times in WebKit on CI only, cause not found: say what the page was like.
+    // Seen a few times in WebKit on CI only, cause not found. On 29 December the summary kept the focus, as if the part had stayed closed: say what the page was like.
     const state = await page.evaluate(() => {
       const bead = document.querySelector('[data-testid="timeline-step"][aria-pressed="true"]');
       return {
         focused: document.activeElement?.outerHTML.slice(0, 120), windowFocused: document.hasFocus(),
+        open: document.querySelector<HTMLDetailsElement>('[data-testid="demo-details"]')?.open, seen: (window as unknown as { seen: string[] }).seen,
         hydrated: !!bead && Object.keys(bead).some((k) => k.startsWith("__reactProps")),
         scripts: performance.getEntriesByType("resource").filter((r) => r.name.endsWith(".js")).length,
       };
