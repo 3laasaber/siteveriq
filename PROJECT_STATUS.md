@@ -99,7 +99,10 @@ With them, without a model (read by a person; keyword score in brackets):
 | Rental | 12 of 12 (10) | 660 s | 0 |
 | Forum | 12 of 12 (10) | 342 s | 0 |
 
-These show that the rules work, not that the agent finds as much elsewhere. The finance site stays unread for that.
+These show that the rules work, not that the agent finds as much elsewhere.
+
+**Checked on the unread finance site with `83860b0`, without a model: 2 of 12 again** (464 s; 3 remarks on the repaired site).
+The new rules did not help on a site they were not written for. More rules of this kind are not the way to a good result.
 
 ### Memory of the local model
 

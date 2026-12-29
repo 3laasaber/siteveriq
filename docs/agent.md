@@ -51,6 +51,9 @@ Every test still runs in every scan. Only the questions to the model are saved. 
 - On a site that is not an approved local copy, forms are not sent, test accounts are refused, and the browser itself stops every
   request that could change something, also while a person controls it.
 - Test accounts are given per scan, held in memory, never stored, logged, streamed or sent to the model.
+- A page that freezes the browser costs that page: the browser is started again, twice at most, and the report names the page. A
+  site that always does it ends as a failed scan.
+- When time or steps end before the planned tests do, the scan says so instead of "every planned test was done".
 - Steps, seconds, tokens and cost have hard limits outside the model. Pause, stop and taking over work during the scan.
 
 ## Settings

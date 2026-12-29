@@ -7,6 +7,9 @@ and the test accounts. Results: ``<out>/<lab>-<state>.json`` and ``<out>/summary
 Scoring is by keyword (see labs/__init__.py) and therefore approximate: every finding that matches nothing is listed as
 `unmatched`, to be judged by a person before it is called a false alarm. In the repaired state there is nothing to
 find, so every finding there that is not a known neutral observation counts as `unmatched` too.
+
+A scan that failed or was stopped is `valid: false`. It is listed with its reason and left out of every total. `tests_left` says
+how many planned tests the time did not reach.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ import re
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -46,6 +50,30 @@ class NoModel:
                  id(brain.JUDGE): {"problems": []}, id(brain.JUDGE_ONE): {"problems": []}, id(brain.NEXT): {"reason": "", "order": []},
                  id(brain.REVIEW): {"reason": "", "decision": "not_sure"}, id(brain.ACCESS): {"reason": "", "decision": "not_sure"}}
         return Reply(fit(empty[id(schema)], schema), 0, 0, 0.0, 0.0)
+
+
+class Memory(threading.Thread):
+    """The most memory that the scan and its browser held together, and the least the computer had left (Linux, from /proc)."""
+    def __init__(self) -> None:
+        super().__init__(daemon=True)
+        self.done, self.peak_mb, self.least_free_mb = threading.Event(), 0, 0
+
+    def run(self) -> None:
+        page = os.sysconf("SC_PAGE_SIZE")
+        while not self.done.wait(2):
+            parent, rss = {}, {}
+            for d in Path("/proc").glob("[0-9]*"):
+                try:
+                    rest = (d / "stat").read_text().rsplit(")", 1)[1].split()
+                except OSError:  # it ended meanwhile
+                    continue
+                parent[int(d.name)], rss[int(d.name)] = int(rest[1]), int(rest[21]) * page
+            mine = {os.getpid()}
+            while more := {p for p, q in parent.items() if q in mine} - mine:
+                mine |= more
+            self.peak_mb = max(self.peak_mb, sum(rss.get(p, 0) for p in mine) // 2**20)
+            free = int(re.search(r"MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())[1]) // 1024
+            self.least_free_mb = min(self.least_free_mb or free, free)
 
 
 def text_of(f: dict) -> str:
@@ -95,6 +123,8 @@ def scan(lab: str, fixed: bool, out: Path, seconds: int, steps: int, ai: bool = 
         port = s.getsockname()[1]
     info = json.loads((HERE / "accounts.json").read_text())[lab]
     base = f"http://127.0.0.1:{port}"
+    memory = Memory()
+    memory.start()
     server = subprocess.Popen([sys.executable, "-m", "labs.serve", lab, "--port", str(port), *(["--fixed"] if fixed else [])])
     try:
         for _ in range(100):
@@ -115,8 +145,10 @@ def scan(lab: str, fixed: bool, out: Path, seconds: int, steps: int, ai: bool = 
         run_id = db.create_run(org_id="bench", created_by="bench", target_url=target.url, origin=target.origin, planner="agent", limits=limits)
         AgentRun(run_id, target, limits, "agent", settings, db, agent=settings.agent, accounts=accounts, goal=info["product"],
                  model=None if ai else NoModel()).run()
-        return {"run": db.get_run(run_id), "findings": db.findings(run_id), "steps": db.steps(run_id)}
+        return {"run": db.get_run(run_id), "findings": db.findings(run_id), "steps": db.steps(run_id),
+                "memory": {"peak_mb": memory.peak_mb, "least_free_mb": memory.least_free_mb}}
     finally:
+        memory.done.set()
         server.terminate()
         server.wait(10)
 
@@ -125,12 +157,13 @@ def report(lab: str, fixed: bool, data: dict) -> dict:
     run, use = data["run"], data["run"]["usage"]
     answers = json.loads((HERE / "answers" / f"{lab}.json").read_text())
     result = score(data["findings"], answers, json.loads((HERE / "neutral.json").read_text()), fixed)
-    return {"lab": lab, "state": "fixed" if fixed else "defective", "status": run["status"], "stop_reason": run["stop_reason"], "error": run["error"],
+    valid = run["status"] == "completed"
+    return {"lab": lab, "state": "fixed" if fixed else "defective", "valid": valid, "status": run["status"], "stop_reason": run["stop_reason"], "error": run["error"],
             "model": (run["agent"] or {}).get("model"), "defects": 0 if fixed else len(answers), "hits": len(result["detected"]),
             "seconds": round(use.get("elapsed_seconds", 0)), "model_calls": use["ai_calls"] if ((run["agent"] or {}).get("model") or {}).get("provider") != NoModel.provider else 0, "model_seconds": use.get("model_seconds"),
             "tokens_in": use["ai_input_tokens"], "tokens_out": use["ai_output_tokens"], "cost_usd": use["ai_cost_usd"],
             "tests_run": use.get("tests_run"), "pages": len(((run["agent"] or {}).get("map") or {}).get("nodes") or []),
-            "suspects": use.get("suspects"), "dropped_suspects": [s["title"] for s in (run["agent"] or {}).get("suspects", []) if s["status"] != "confirmed"], **result}
+            "tests_left": use.get("tests_left"), "pages_left": use.get("pages_left"), "browser_restarts": use.get("browser_restarts"), **data["memory"], "suspects": use.get("suspects"), "dropped_suspects": [s["title"] for s in (run["agent"] or {}).get("suspects", []) if s["status"] != "confirmed"], **result}
 
 
 def main() -> None:
@@ -163,9 +196,13 @@ def main() -> None:
     with ThreadPoolExecutor(a.jobs) as pool:
         for row in pool.map(one, [(lab, state) for lab in a.labs for state in a.states.split(",")]):
             rows.append(row)
-            print(f"{row['lab']:6} {row['state']:9} {row['status']:9} found {row['hits']}/{row['defects']}  unmatched {len(row['unmatched'])}  tests {row['tests_run']}  "
-                  f"{row['seconds']} s  {row['model_calls']} model calls  ${row['cost_usd']}", flush=True)
+            result = f"found {row['hits']}/{row['defects']}  unmatched {len(row['unmatched'])}" if row["valid"] else f"INVALID ({row['stop_reason']}: {row['error']})"
+            print(f"{row['lab']:7} {row['state']:9} {result}  unconfirmed {len(row['dropped_suspects'])}  tests {row['tests_run']} (left {row['tests_left']})  pages {row['pages']}  {row['seconds']} s  "
+                  f"{row['model_calls']} model calls  ${row['cost_usd']}  {row['peak_mb']} MB", flush=True)
             (out / "summary.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False))
+    good = [r for r in rows if r["valid"]]
+    print(f"valid scans {len(good)} of {len(rows)}  found {sum(r['hits'] for r in good)}/{sum(r['defects'] for r in good)} by keyword  "
+          f"unmatched on repaired sites {sum(len(r['unmatched']) for r in good if r['state'] == 'fixed')}")
 
 
 if __name__ == "__main__":

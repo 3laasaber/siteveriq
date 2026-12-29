@@ -18,6 +18,7 @@ from urllib.parse import parse_qsl, urlsplit
 from .. import checks
 from ..orchestrator import RunContext
 from ..scope import normalize_url, same_origin
+from ..worker_client import WorkerError, WorkerTimeout
 from . import brain, oracles, outcomes
 from .actions import AGREE, CARD, COUPON, days_after, LOGIN_LINK, SEARCH, SIGN_OUT, SORT, fields_of, find, good_values, is_file, lettered, off_limits, options, page_key, parent, shape, submit_of, template, words
 from .memory import Memory
@@ -26,9 +27,14 @@ from .oracles import fold, main_list, suspect
 from .texts import SECURITY
 
 MAX_PER_TEMPLATE = 3
+MAX_RESTARTS = 2  # of the browser in one scan
 MAX_LEFTOVERS = 40  # further pages of a known kind, opened once each when everything else is done and time is left
 CHECK = "check"  # name of the clean session used to repeat a problem
 TAG = '<i data-iye="1">iye</i>'  # harmless: shows as text when the site escapes it
+
+
+class PageUnreadable(RuntimeError):
+    pass
 
 
 class TimeUp(Exception):
@@ -139,6 +145,8 @@ class AgentRun(RunContext):
         self.tried: dict[str, str] = {}  # test -> the visitor who had it first
         self.no_such: set[str] = set()  # kinds of entries asked for with a number that does not exist
         self.marked: dict[str, dict[str, dict]] = {}  # role -> the fields into which a tag was typed, each with its test
+        self.unseen: set[tuple] = set()  # (role, address) of pages that nobody opened for lack of time
+        self.cut_by = "max_seconds"
         self.handed: list[dict] = []  # tests that the time of one visitor did not reach: the next one runs them on the same page
         self.typed_over: set[str] = set()  # roles whose earlier changes were made again for a proof: that can replace a typed tag
         self.priced: dict[tuple[str, str], set[str]] = {}  # amount with currency -> the kinds of pages that show it
@@ -268,7 +276,7 @@ class AgentRun(RunContext):
     def look(self, image: bool = False) -> dict:
         res = self.call({"cmd": "agent_observe", "image": image})
         if not res.get("ok"):
-            raise RuntimeError(res.get("error") or "the page could not be read")
+            raise PageUnreadable(res.get("error") or "the page could not be read")
         obs = res["observation"]
         if image and res.get("image"):
             obs["_image"] = base64.b64decode(res["image"])
@@ -306,7 +314,8 @@ class AgentRun(RunContext):
                 self.check_hidden()
                 for a in self.accounts:
                     self.check_sign_out(a)
-            reason = "tested_what_was_planned"
+            self.usage["tests_left"], self.usage["pages_left"] = len(self.handed), len(self.unseen)
+            reason = self.meter.exhausted_reason() or (self.cut_by if self.handed or self.unseen else "tested_what_was_planned")
         except TimeUp:
             reason = self.meter.exhausted_reason() or "max_seconds"
         except BudgetSpent:
@@ -360,23 +369,23 @@ class AgentRun(RunContext):
             while self.unplanned and self.missions and self.thinking_about("page") < 2:
                 self.unplanned.pop(0)()
             if open_ and self.pages and (self.pages[0].next_step or not self.tests or since_page >= 3 or self.tests[0]["rank"] > 60 or len(self.visited[self.role]) < 2):
-                self.visit(self.pages.pop(0))
+                self.guarded(self.visit, self.pages.pop(0))
                 since_page = 0
             elif open_ and self.tests:
-                self.run_test(self.tests.pop(0))
+                self.guarded(self.run_test, self.tests.pop(0))
                 since_page += 1
                 if self.usage["tests_run"] % 8 == 0 and not self.thinking_about("next"):
                     self.reorder()
             elif open_ and (t := self.at_the_limit()):
-                self.run_test(t)
+                self.guarded(self.run_test, t)
             elif self.unjudged:
                 self.judge_results()
             elif open_ and self.pages:
-                self.visit(self.pages.pop(0))
+                self.guarded(self.visit, self.pages.pop(0))
             elif self.waiting:
                 self.settle(wait=True)
             elif open_ and self.more:
-                self.visit(self.more.pop(0))
+                self.guarded(self.visit, self.more.pop(0))
             elif not (self.unplanned and self.missions):
                 break  # (a remembered plan can have brought new tests: then the loop goes on)
             if len(self.unjudged) >= 5:
@@ -385,8 +394,35 @@ class AgentRun(RunContext):
             if self.meter.remaining_seconds <= 0:
                 raise TimeUp()
         self.handed += self.tests
+        self.unseen |= {(self.role, p.url) for p in self.pages}
+        if self.meter.steps >= step_end:
+            self.cut_by = "max_steps"
         self.check_files()
         self.check_stored()
+
+    def guarded(self, what, of: Place | dict) -> None:
+        """One page that freezes or uses up the browser costs that page and not the whole scan. It is told in the report."""
+        try:
+            what(of)
+        except (WorkerError, PageUnreadable) as exc:
+            if self.revoked_reason is not None or self.db.cancel_requested(self.run_id) or self.usage["browser_restarts"] >= MAX_RESTARTS \
+                    or self.meter.remaining_seconds < 30 or (isinstance(exc, WorkerTimeout) and self.meter.remaining_seconds <= 1):
+                raise
+            url = of.url if isinstance(of, Place) else of["place"].url
+            self.event("warning", "The browser stopped answering and was started again.", url=url, error=str(exc)[:300])
+            self.state.skipped.append({"url": url, "reason": "the browser stopped answering here and was started again"})
+            self.usage["browser_restarts"] += 1
+            self.quiet = False
+            self.worker.kill()
+            self.start_worker()
+            for a in self.accounts:
+                if a.role in self.home:
+                    self.call({"cmd": "new_session", "name": a.role})
+                    if self.sign_in(a) is None and a.role == self.role:
+                        raise WorkerError("signing in again did not work after the browser was started again") from exc
+            self.call({"cmd": "use_session", "name": self.role})
+            if isinstance(of, Place) and not any(self.visited.values()):  # without a first page there is no scan
+                self.pages.insert(0, of)
 
     def take_over(self, obs: dict, place: Place) -> None:
         clicks = [c["name"] for c in place.clicks]

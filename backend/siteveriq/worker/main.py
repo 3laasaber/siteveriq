@@ -92,7 +92,7 @@ class Worker(AgentOps):
         self.artifact_dir = Path(cfg["artifact_dir"])
         self.artifact_dir.mkdir(parents=True, exist_ok=True)
         self.nav_timeout = int(cfg.get("nav_timeout_ms", 15000))
-        self.shot_seq = 0
+        self.shot_seq = int(cfg.get("first_shot", 0))
         self.extra_seq = {"focus": 0, "mobile": 0}
         self._reset_signals()
         self.pw = sync_playwright().start()

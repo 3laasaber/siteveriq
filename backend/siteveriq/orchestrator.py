@@ -55,7 +55,7 @@ class RunContext:
             "steps": 0, "pages_observed": 0, "links_checked": 0, "browser_seconds": 0.0,
             "ai_calls": 0, "ai_input_tokens": 0, "ai_output_tokens": 0, "ai_cost_usd": 0.0,
             "ai_fallbacks": 0, "artifact_bytes": 0, "blocked_requests": 0, "worker_rss_kb": None,
-            "pages_audited": 0,
+            "pages_audited": 0, "browser_restarts": 0,
         }
         self.links: dict[str, str] = {}  # safe in-scope link -> page where first found
         self.checked_links: dict[str, int | None] = {}
@@ -318,22 +318,8 @@ class RunContext:
         try:
             self.prepare()
             self.check_cancel()
-            self.worker = WorkerProcess(self.settings.worker_memory_mb)
-            self.worker.on_event = self.live.worker_event
             worker_started = time.monotonic()
-            self.event("info", "Isolated browser worker started", pid=self.worker.pid,
-                       host_resolver_rules=self.target.host_resolver_rules())
-            init = self.call({"cmd": "init", "config": {
-                **self.worker_config(),
-                "origin": self.target.origin,
-                "host_resolver_rules": self.target.host_resolver_rules(),
-                "artifact_dir": str(self.artifact_dir),
-                "nav_timeout_ms": 15000,
-            }}, INIT_TIMEOUT_S)
-            if not init.get("ok"):
-                raise WorkerError(f"worker init failed: {init.get('error')}")
-
-            self.call({"cmd": "live_start"})
+            self.start_worker()
             stop_reason = self.drive()
         except PauseTooLong:
             status, stop_reason = "cancelled", "paused_too_long"
@@ -374,6 +360,23 @@ class RunContext:
             db.update_run(self.run_id, status=status, stop_reason=stop_reason, error=error, finished_at=time.time())
             self.live.finish(status)
             self.event("info", f"Run finished: {status} ({stop_reason})")
+
+    def start_worker(self) -> None:
+        self.worker = WorkerProcess(self.settings.worker_memory_mb)
+        self.worker.on_event = self.live.worker_event
+        self.event("info", "Isolated browser worker started", pid=self.worker.pid,
+                   host_resolver_rules=self.target.host_resolver_rules())
+        init = self.call({"cmd": "init", "config": {
+            **self.worker_config(),
+            "origin": self.target.origin,
+            "host_resolver_rules": self.target.host_resolver_rules(),
+            "artifact_dir": str(self.artifact_dir),
+            "first_shot": self.usage["browser_restarts"] * 10_000,  # a second browser must not write over the first one's pictures
+            "nav_timeout_ms": 15000,
+        }}, INIT_TIMEOUT_S)
+        if not init.get("ok"):
+            raise WorkerError(f"worker init failed: {init.get('error')}")
+        self.call({"cmd": "live_start"})
 
     def prepare(self) -> None:
         """Set up the planner before a browser is started, so that a missing key fails early."""
