@@ -25,6 +25,7 @@ DUE = re.compile(r"(balance|amount) (due|owed|owing)|still to pay|المبلغ �
 PAID = re.compile(r"payments? received|already paid|^paid\b|deposit paid|المدفوع|دفعة مستلمة", re.I)
 TOTAL = re.compile(r"\btotal\b|(?:balance|amount) (?:due|owed|owing)|to pay|الإجمالي|الاجمالي|المجموع الكلي|المبلغ المستحق|الرصيد المستحق", re.I)
 OFF = re.compile(r"discount|coupon|promo|saving|خصم|كوبون", re.I)
+TAX = re.compile(r"\s*(?:vat|(?:sales )?tax|gst|ضريبة|القيمة المضافة)\b", re.I)
 EXTRA = re.compile(r"shipping|delivery|tax|vat|fee|service|الشحن|التوصيل|ضريبة|رسوم", re.I)
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 TOL = Decimal("0.011")
@@ -302,6 +303,9 @@ def check_detail(row: str, title: str, detail: dict) -> list[dict]:
     """An entry in a list and the page it opens must show the same dates and amounts."""
     for what, read, show in (("date", dates, lambda v: "-".join(f"{x:02d}" for x in v)), ("amount", prices, str)):
         a, b = read(row), read(detail.get("text", ""))
+        if what == "amount":  # the amounts of a list on that page are those of other things
+            inner = {p for c in detail.get("collections", []) if c["count"] >= 2 for i in c["items"] for p in prices(i)}
+            b = b if a & b else b - inner
         if a and b and not a & b:
             in_list, in_page = show(sorted(a)[0]), ", ".join(show(v) for v in sorted(b)[:3])
             return [suspect("agent_detail_differs", "medium", {"entry": title, "list": in_list, "page": in_page},
@@ -447,7 +451,8 @@ def check_money(obs: dict, right: list | None = None) -> list[dict]:
     if len(sub) != 1 or len(tot) != 1:
         return []
     # What was paid already lowers only an amount that is still due.
-    off = [r for r in rows if (OFF.search(r[0]) or (DUE.search(tot[0][0]) and PAID.search(r[0]))) and not TOTAL.search(r[0])]
+    # "VAT, 20% of the amount after discount" is a tax, whatever else its name mentions.
+    off = [r for r in rows if not TAX.match(r[0]) and (OFF.search(r[0]) or (DUE.search(tot[0][0]) and PAID.search(r[0]))) and not TOTAL.search(r[0])]
     # "VAT return, first quarter  1  $950  $950" is something that was sold, not a tax: a row with two amounts.
     single = lambda r: sum(bool(re.search(r"[.٫]\d\d|[$€£]", m.group())) for m in AMOUNT.finditer(r[2].translate(ARABIC_DIGITS))) < 2  # noqa: E731
     add = [r for r in rows if EXTRA.search(r[0]) and not TOTAL.search(r[0]) and r not in off and single(r)]
@@ -462,6 +467,14 @@ def check_money(obs: dict, right: list | None = None) -> list[dict]:
                                f"{' ; '.join(parts)} gives {want}.", f"The page shows {tot[0][0]} {t}.", tot[0][2]))
     elif right is not None:
         right.append(f"{' ; '.join(parts)} → {tot[0][0]} {t}")
+    less = s - sum((abs(r[1]) for r in off), Decimal(0))
+    taxes = [r for r in add if TAX.match(r[0]) and re.search(r"\d\s*%", r[0])]
+    if off and len(taxes) == 1 and re.search(r"after (?:the )?(?:discount|coupon)|بعد الخصم", fold(taxes[0][0])):  # the page says itself of what
+        r, pct = taxes[0], Decimal(re.search(r"(\d{1,2}(?:\.\d+)?)\s*%", taxes[0][0]).group(1))
+        want = (less * pct / 100).quantize(Decimal("0.01"))
+        if abs(want - r[1]) > Decimal("0.02"):
+            out.append(suspect("agent_sum_wrong", "high", {"label": r[0], "shown": str(r[1]), "expected": str(want), "parts": f"({s} − {s - less}) × {pct}%"},
+                               f"{pct}% of {less} is {want}.", f"The page shows {r[1]}.", r[2]))
     for r in off:
         pct = re.search(r"(\d{1,2}(?:\.\d+)?)\s*%", r[0])
         if pct and abs(abs(r[1]) - s * Decimal(pct.group(1)) / 100) > Decimal("0.02"):
@@ -505,6 +518,65 @@ def check_lines(obs: dict, right: list | None = None) -> list[dict]:
                                 f"The lines add up to {sums}.", f"The page shows {sub[0][0]} {sub[0][1]}.", sub[0][2])]
         if right is not None:
             right += good
+    return []
+
+
+def check_foot(obs: dict) -> list[dict]:
+    """The last line of a table names a total: it is the sum of the rows above it, when all of them are on the page."""
+    for c in obs.get("collections", []):
+        if c["kind"] != "table" or not c.get("foot") or c["count"] >= 60 or has_more_pages(obs):
+            continue
+        for foot in c["foot"]:
+            words = " ".join(x["text"] for x in foot)
+            if not (TOTAL.search(words) or re.search(r"\b(sum|\d+ [^\W\d_]{4,}s)\b|المجموع|الاجمالي", fold(words))) or re.search(r"average|mean|paid|balance|متوسط", fold(words)):
+                continue
+            for x in foot:
+                col = [r[x["col"]] for r in c["cells"] if len(r) > x["col"]]
+                if not (AMOUNT.fullmatch(x["text"].translate(ARABIC_DIGITS)) and re.search(r"[.٫]\d\d|[$€£]", x["text"])) or len(col) != len(c["cells"]):
+                    continue
+                values = [parse_money(v.translate(ARABIC_DIGITS)) for v in col]
+                shown = parse_money(x["text"].translate(ARABIC_DIGITS))
+                if None in values or shown is None or any(re.search(r"[-−–(]", v) for v in col):
+                    continue
+                if abs(sum(values) - shown) > TOL:
+                    name = c["headers"][x["col"]] if x["col"] < len(c["headers"]) else words[:60]
+                    return [suspect("agent_sum_wrong", "high", {"rule": "column", "label": f"{words[:60]} ({name})", "shown": str(shown), "expected": str(sum(values)),
+                                                               "parts": " + ".join(col[:6]) + (" + …" if len(col) > 6 else "")}, f"The {len(col)} rows add up to {sum(values)}.",
+                                    f"The last line of the table shows {shown}.", x["text"])]
+    return []
+
+
+def check_wordless(obs: dict) -> list[dict]:
+    """A column whose cells differ only in their colour."""
+    name = next((h for c in obs.get("collections", []) for h in c.get("wordless") or []), None)
+    return [suspect("agent_colour_only", "medium", {"column": name}, f"'{name}' is also written, or has a name for screen readers.", "Its cells hold only a colour.")] if name else []
+
+
+def day_column(lst: dict, label: str) -> int | None:
+    """The column of the list that a date field called `label` is about."""
+    if lst["kind"] != "table":
+        return None
+    days = [i for i, h in enumerate(lst["headers"]) if sum(len(dates(r[i])) == 1 for r in lst["cells"] if len(r) > i) >= max(2, 0.8 * len(lst["cells"]))]
+    named = [i for i in days if any(w[:5] in fold(label) for w in re.findall(r"[^\W\d_]{4,}", fold(lst["headers"][i])))]
+    return named[0] if len(named) == 1 else days[0] if len(days) == 1 else None
+
+
+def check_days(low: str | None, high: str | None, col: int, before: dict, after: dict) -> list[dict]:
+    """Every entry from the first to the last day, both included, and nothing else. `low`, `high`: YYYY-MM-DD."""
+    b, a = main_list(before), main_list(after)
+    day = lambda r: "-".join(f"{n:02d}" for n in next(iter(dates(r[col])))) if len(r) > col and len(dates(r[col])) == 1 else None  # noqa: E731
+    inside = lambda d: d is not None and (not low or d >= low) and (not high or d <= high)  # noqa: E731
+    name = f"{low or '…'} – {high or '…'}"
+    if a and a["kind"] == "table" and a["headers"] == b["headers"]:
+        wrong = next((r for r in a["cells"] if day(r) and not inside(day(r))), None)
+        if wrong:
+            return [suspect("agent_filter_wrong", "high", {"filter": name, "wrong": " ".join(wrong)[:90], "count": 1}, f"Only entries from {low or 'any day'} to {high or 'any day'}.",
+                            f"An entry of {day(wrong)} is listed.", " ".join(wrong)[:80])]
+    text = fold(after.get("text", ""))
+    lost = [t for t, r in zip(b["titles"], b["cells"]) if inside(day(r)) and fold(r[0]) not in text]
+    if lost and not has_more_pages(after):
+        return [suspect("agent_filter_drops", "high", {"filter": name, "missing": lost[0], "count": len(lost)}, f"'{lost[0]}' has a date from {low or 'any day'} to {high or 'any day'} and stays in the list.",
+                        f"{len(lost)} matching entries disappeared.")]
     return []
 
 

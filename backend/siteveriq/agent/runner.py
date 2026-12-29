@@ -151,6 +151,8 @@ class AgentRun(RunContext):
         self.entries: dict[str, dict[str, tuple]] = {}  # role -> address of an entry -> (the list that names it, title, columns, state columns)
         self.spread: dict[str, int] = {}  # role -> how often a change was followed to the list
         self.differing: dict[str, set[str]] = {}  # kind of entry -> the columns in which its list and its page were already found to differ
+        self.shared_files: set[str] = set()  # exports already found open to an account whose pages are closed
+        self.tables: dict[str, list[tuple]] = {}  # role -> files with records that its pages offer: (address, link text, page, path, text)
         self.unseen: set[tuple] = set()  # (role, address) of pages that nobody opened for lack of time
         self.cut_by = "max_seconds"
         self.handed: list[dict] = []  # tests that the time of one visitor did not reach: the next one runs them on the same page
@@ -591,7 +593,7 @@ class AgentRun(RunContext):
         self.reviewed[key] = text
         notes = oracles.count_facts(obs)
         # Everything the page offers is queued at once. The model's choices jump that queue when they arrive.
-        base = {"tile": 43, "search": 40, "filter": 40, "pages": 42, "sort": 44, "column": 46, "range": 46, "form": 41, "bad": 50, "click": 55, "untick": 45}
+        base = {"tile": 43, "search": 40, "filter": 40, "pages": 42, "sort": 44, "column": 46, "range": 46, "days": 45, "form": 41, "bad": 50, "click": 55, "untick": 45}
         for o in opts:
             ends = 30 if oracles.CANCEL.match(fold(o["el"]["name"])) else 0  # what ends an entry comes after everything else that can be tried on it
             self.add_test(o, place, base[o["type"]] + ends - self.head_start.get(o["type"], 0) + (15 if o["el"]["nav"] else 0) + self.seen_by_others(o, place), by="coverage")
@@ -748,7 +750,7 @@ class AgentRun(RunContext):
         if not out.suspects:
             observed = (sums and f"The amounts are right: {sums}") or next((f for f in out.facts if f), "") or " / ".join(oracles.added_lines(out.before, out.after, 2))[:160] or "nothing new on the page"
             invented = t["type"] == "form" and any(f["type"] == "password" for f in fields_of(out.before, t.get("group"))) and SENDS.search(t["el"]["name"])
-            if t["type"] not in ("markup", "pages", "tile", "back") and not invented:  # an account that does not exist is rightly refused
+            if t["type"] not in ("markup", "pages", "tile", "back", "days") and not invented:  # an account that does not exist is rightly refused
                 text = brain.result(t, out.before, out.after, out.act, out.facts)
                 if not self.recall("fine", self.role, _portless(text, self.target.origin)):
                     self.unjudged.append({"t": t, "idx": idx, "before": out.before, "after": out.after, "facts": out.facts,
@@ -1066,6 +1068,26 @@ class AgentRun(RunContext):
                 return Outcome(page, got, act2, s)
         return Outcome(before, after, act, [], ["Every listed price is inside the range."])
 
+    def _days(self, t: dict, el: dict, before: dict) -> Outcome | None:
+        """From the day of one entry to that same day: this entry stays, and only entries of that day."""
+        lst = main_list(before)
+        lo, hi = find(t["lo"], before) if t["lo"] else None, find(t["hi"], before) if t["hi"] else None
+        col = next((c for f in (lo, hi) if f and (c := oracles.day_column(lst, f["name"])) is not None), None) if lst else None
+        if col is None:
+            return None
+        days = sorted({"-".join(f"{n:02d}" for n in d) for r in lst["cells"] if len(r) > col for d in oracles.dates(r[col])})
+        first = last = days[len(days) // 2]
+        if t.get("wide"):  # about half of the entries: several, but not all
+            first, last = (days[len(days) // 3], days[-1]) if lo else (None, days[2 * len(days) // 3])
+        for f, day in ((lo, first), (hi, last)):
+            if f:
+                self.put(f, day)
+        btn = submit_of(before, (lo or hi)["group"])
+        act = self.do("click", btn) if btn and not off_limits(btn, self.target) else self._enter(hi or lo, before)
+        after = self.look()
+        t["value"] = f"{first if lo else '…'} - {last if hi else '…'}"
+        return Outcome(before, after, act, oracles.check_days(first if lo else None, last if hi else None, col, before, after), ["The list has exactly the entries of these days."])
+
     def _sort(self, t: dict, el: dict, before: dict) -> Outcome | None:
         last = None
         wanted = self._choose(el, t["value"])
@@ -1331,6 +1353,8 @@ class AgentRun(RunContext):
             shown = f"The form was accepted. Now shown: {' / '.join(oracles.added_lines(before, after, 3))[:200]}"
             if t.get("limit"):  # the page itself names the limit: no opinion is involved
                 return Outcome(before, after, act, [suspect("agent_limit_ignored", "medium", {"field": f["name"], "limit": t["limit"], "entered": t["bad"]}, t["expect"], shown)])
+            if t.get("may"):  # both are right, taking it and explaining the format; only a failure is not
+                return Outcome(before, after, act, [], ["An amount with a thousands comma was accepted."])
             if t.get("trial"):
                 return Outcome(before, after, act, [], ["This field may be left empty."])
             if t["bad"] == "" and "*" in f["name"]:  # the site itself says that it is needed: no opinion is involved
@@ -1614,7 +1638,7 @@ class AgentRun(RunContext):
         if entry and {fold(h) for h in entry[2]} & {fold(label) for label, _ in obs.get("pairs", [])}:
             row = None  # compare_entry does this more exactly, column by column
         return [*outcomes.check_raw_code(obs), *outcomes.check_tab(obs), *outcomes.check_closed_form(obs), *outcomes.check_currency(obs, self.template(obs["url"]), self.priced),
-                *(oracles.check_lines(obs) or oracles.check_money(obs)), *oracles.check_percent(obs), *oracles.check_weekday(obs), *oracles.check_closed(obs, self.closed), *oracles.check_direction(obs), *oracles.check_badge(obs), *oracles.check_garbled(obs), *oracles.check_keyboard(obs), *oracles.check_promise(obs, self.promised),
+                *(oracles.check_lines(obs) or oracles.check_money(obs) or oracles.check_foot(obs)), *oracles.check_wordless(obs), *oracles.check_percent(obs), *oracles.check_weekday(obs), *oracles.check_closed(obs, self.closed), *oracles.check_direction(obs), *oracles.check_badge(obs), *oracles.check_garbled(obs), *oracles.check_keyboard(obs), *oracles.check_promise(obs, self.promised),
                 *(oracles.check_detail(*row, obs) if row else [])]
 
     def claim(self, c: dict, t: dict, idx: int, *seen: dict) -> bool:
@@ -2008,6 +2032,7 @@ class AgentRun(RunContext):
             # Only tables of records: a text that anybody may read is often linked from a page for members.
             if self.role and got["text"].count("\n") >= 3 and ("csv" in got["type"] or "json" in got["type"] or oracles.EMAIL.search(got["text"])):
                 open_.append((url, name, page, path, got["text"][:20000]))
+        self.tables[self.role] = open_
         if not open_:
             return
         role = self.role
@@ -2024,6 +2049,20 @@ class AgentRun(RunContext):
         for name, page, path, rows in shown:
             self.report_file(suspect("agent_file_open", "high", {"path": path, "rows": rows, "label": name}, "The export asks to sign in, as its page does.",
                                      f"HTTP 200 with {rows} rows for a visitor who is not signed in."), page, path)
+
+    def check_files_apart(self, owner: str, visitor: str) -> None:
+        """The page with the export is closed to the other account. Is the export? (The session in use is the visitor's.)"""
+        for url, name, page, path, text in self.tables.get(owner, [])[:6]:
+            if url in self.files.get(visitor, {}) or path in self.shared_files:
+                continue
+            gate = self.call({"cmd": "fetch_as_user", "url": page})
+            if not gate.get("ok") or not (gate["status"] in (401, 403, 404) or urlsplit(gate["url"]).path != urlsplit(page).path):
+                continue
+            got = self.call({"cmd": "fetch_file", "url": url})
+            if got.get("status") == 200 and got["text"][:20000] == text:
+                self.shared_files.add(path)
+                self.report_file(suspect("agent_file_role", "high", {"path": path, "rows": text.count("\n"), "label": name, "visitor": visitor, "owner": owner, "page": checks.path_of(page)},
+                                         "The export is refused, as its page is.", f"HTTP 200 with {text.count(chr(10))} rows for '{visitor}'."), page, path)
 
     def report_file(self, s: dict, page: str, path: str) -> None:
         idx, began = self.meter.steps + 1, time.time()
@@ -2043,6 +2082,8 @@ class AgentRun(RunContext):
             for visitor in [*[r for r in roles if r != owner], ""]:
                 self.call({"cmd": "use_session", "name": visitor})
                 self.do("goto", value=self.home.get(visitor, self.target.url), label=f"check access as {visitor or 'a visitor'}")
+                if visitor:
+                    self.check_files_apart(owner, visitor)
                 own = {self.template(u) for u in [*self.visited.get(visitor, {}), *self.linked.get(visitor, set())]}
                 for url, page in list(self.visited[owner].items()):
                     if url in public or url in self.linked.get(visitor, set()) or url in self.visited.get(visitor, {}):

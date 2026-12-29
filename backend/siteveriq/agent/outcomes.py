@@ -5,9 +5,11 @@ from __future__ import annotations
 
 import re
 from datetime import date
+from decimal import Decimal
 
 from ..checks import ARABIC_DIGITS, parse_money
-from .oracles import dates, fold, main_list, suspect
+from . import inputs
+from .oracles import amounts, dates, fold, main_list, suspect
 
 RAW = re.compile(r"&(?:amp|lt|gt|quot|apos|nbsp|#\d{2,5}|#x[0-9a-f]{2,5});", re.I)
 WAITING = re.compile(r"(?:loading|please wait|one moment|جاري التحميل|جار التحميل|يتم التحميل|انتظر)\b[^.…]{0,30}(?:…|\.{2,3})?", re.I)
@@ -147,6 +149,18 @@ def limit_of(field: dict, obs: dict) -> int | None:
             if (of_people and PEOPLE.search(label)) or (unit and len(unit) > 3 and unit.rstrip("s") in label):
                 return int(n)
     return None
+
+
+OWED = re.compile(r"\b(?:balance|remaining|left to pay|still (?:to pay|open|due)|amount due|outstanding|available)\b|الرصيد|المتبقي|المتاح")
+SPENDS = re.compile(r"\b(?:pay|payment|received|refund|withdraw|transfer|redeem|payout)\b|دفع|سداد|استرداد|سحب|تحويل")
+
+
+def owed(field: dict, button: str, obs: dict) -> Decimal | None:
+    """The most that can be paid, refunded or taken out here: the one amount that the page calls the balance."""
+    if not inputs.is_money(field) or not SPENDS.search(f"{inputs.label(field)} {fold(button)}"):
+        return None
+    found = {abs(v) for name, v, _ in amounts(obs) if OWED.search(fold(name))}
+    return found.pop() if len(found) == 1 else None
 
 
 # ---------- stays: from one day to another ----------

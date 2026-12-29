@@ -1,6 +1,6 @@
 """Texts of the problems found by the agent's tests: (title, detail) and (why it matters, how to fix it)."""
 
-SECURITY = {"agent_access", "agent_logout", "agent_file_open", "agent_idor", "agent_markup", "agent_open_data", "agent_private_shown"}
+SECURITY = {"agent_access", "agent_logout", "agent_file_open", "agent_file_role", "agent_idor", "agent_markup", "agent_open_data", "agent_private_shown"}
 
 MESSAGES = {
     "agent_raw_code": {
@@ -238,6 +238,14 @@ MESSAGES = {
     "agent_file_open": {
         "en": ("Private data can be downloaded without signing in", "{path} gives a visitor who is not signed in the same {rows} rows of data; the page that links to it asks to sign in."),
         "ar": ("بيانات خاصة يمكن تنزيلها بدون تسجيل دخول", "{path} يعطي زائرًا لم يسجل الدخول نفس البيانات ({rows} صفًا)، مع أن الصفحة التي تشير إليه تطلب تسجيل الدخول."),
+    },
+    "agent_file_role": {
+        "en": ("Data can be downloaded by an account that may not see it", "{path} gives '{visitor}' the same {rows} rows as '{owner}', although the page {page} is closed to '{visitor}'."),
+        "ar": ("بيانات يمكن تنزيلها من حساب لا يحق له رؤيتها", "{path} يعطي '{visitor}' نفس البيانات التي يراها '{owner}' ({rows} صفًا)، مع أن الصفحة {page} مغلقة أمام '{visitor}'."),
+    },
+    "agent_colour_only": {
+        "en": ("Information is given by colour alone", "The column '{column}' shows only coloured marks, without words and without a name for screen readers."),
+        "ar": ("معلومة تظهر باللون فقط", "العمود '{column}' يعرض علامات ملونة فقط، بلا كلمات وبلا اسم لقارئ الشاشة."),
     },
     "agent_judged": {"en": ("{title}", "Expected: {expected} Seen: {observed}"), "ar": ("{title}", "المتوقع: {expected} الموجود: {observed}")},
 }
@@ -479,6 +487,14 @@ FIXES = {
         "en": ("Anybody who guesses the address gets all the data.", "Check the session and the role in the export's own route, exactly as on the page."),
         "ar": ("أي شخص يخمّن العنوان يحصل على كل البيانات.", "تحقق من الجلسة والصلاحية داخل مسار التصدير نفسه كما في الصفحة."),
     },
+    "agent_file_role": {
+        "en": ("Employees see data that was meant for a few people.", "Check the role in the export's own route, exactly as on the page."),
+        "ar": ("يرى موظفون بيانات مخصصة لعدد محدود من الأشخاص.", "تحقق من الصلاحية داخل مسار التصدير نفسه كما في الصفحة."),
+    },
+    "agent_colour_only": {
+        "en": ("People who do not see colours well, or who use a screen reader, do not get it.", "Write the state beside the mark."),
+        "ar": ("من لا يميز الألوان أو يستخدم قارئ شاشة لا تصله المعلومة.", "اكتب الحالة بجوار العلامة."),
+    },
     "agent_judged": {
         "en": ("The tester judged that this works against the visitor.", "Repeat the steps in the evidence, and correct what the page shows."),
         "ar": ("رأى المختبِر أن هذا يضر الزائر.", "كرّر الخطوات المذكورة في الدليل، ثم صحّح ما تعرضه الصفحة."),
@@ -549,7 +565,7 @@ CODE = {
     "agent_finished_changed": [("sql", "sql", "UPDATE bookings SET status = 'cancelled' WHERE id = :id AND status = 'confirmed';   -- 0 rows: say why not")],
     "agent_back_broken": [("javascript", "javascript", "window.addEventListener('popstate', () => render(location.pathname));")],
     "agent_logout": [("python", "python", "@app.post(\"/sign-out\")\ndef sign_out(request, response):\n    sessions.delete(request.cookies.get(\"session\"))   # on the server, not only in the browser\n    response.delete_cookie(\"session\")")],
-    "agent_access": _ACCESS, "agent_file_open": _ACCESS,
+    "agent_access": _ACCESS, "agent_file_open": _ACCESS, "agent_file_role": _ACCESS,
     "agent_idor": [("sql", "sql", "SELECT * FROM orders WHERE id = :id AND customer_id = :signed_in_customer;   -- no row: answer 404")],
     "agent_markup": [("javascript", "javascript", "title.textContent = userText;      // shown as text\n// not: title.innerHTML = userText"),
                      ("python", "python", "from markupsafe import escape\nheading = f\"<h1>Results for {escape(query)}</h1>\"")],

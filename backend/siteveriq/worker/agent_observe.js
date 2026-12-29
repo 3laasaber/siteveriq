@@ -77,6 +77,7 @@
       expanded: el.getAttribute("aria-expanded"), current: [el.getAttribute("aria-current"), el.getAttribute("aria-selected")].find((v) => v && v !== "false") || null,
       nav: !!(el.closest("nav,header,footer,[role=navigation]") || (tag === "a" && el.closest("aside"))),
       focusable: el.tabIndex >= 0,
+      asks: !!el.form && el.form.method === "get" && (el.form.hasAttribute("method") || el.form.hasAttribute("action")),  // its form only opens a page
       submit: type === "submit" || (tag === "button" && !el.getAttribute("type") && !!el.form),
       box: { x: r.left / vw, y: r.top / vh, w: r.width / vw, h: r.height / vh }, in_view: r.top < vh && r.bottom > 0 && r.left < vw && r.right > 0,
     });
@@ -94,10 +95,19 @@
   });
   for (const t of document.querySelectorAll("table")) {
     if (!visible(t)) continue;
-    const rows = [...t.rows].filter((r) => visible(r) && r.querySelector("td"));
+    const all = [...t.rows].filter((r) => visible(r) && r.querySelector("td"));
+    const rows = all.filter((r) => !r.closest("tfoot"));
+    const placed = (tr) => { let at = 0; return [...tr.cells].map((c) => { const col = at; at += c.colSpan || 1; return { col, text: clean(c.innerText, 80) }; }); };
     const head = t.tHead && t.tHead.rows[0] ? cells(t.tHead.rows[0]) : [...t.rows].filter((r) => !r.querySelector("td")).map(cells)[0] || [];
     seen.add(t);
-    if (rows.length) collections.push({ kind: "table", selector: cssPath(t), headers: head, count: rows.length, items: rows.slice(0, 60).map((r) => cells(r).join(" | ").slice(0, 300)), cells: rows.slice(0, 60).map(cells),
+    // A state that is only a coloured dot: no words, and no name for those who do not see it.
+    const wordless = head.map((h, i) => {
+      const cs = rows.map((r) => r.cells[i]).filter(Boolean);
+      if (!h || cs.length < 3 || cs.some((c) => clean(c.innerText) || c.querySelector("input,button,a,select,canvas,[aria-label]:not([aria-label='']),[title]:not([title='']),img[alt]:not([alt='']),svg title"))) return null;
+      const seen = new Set(cs.flatMap((c) => [...c.querySelectorAll("*")].map((e) => getComputedStyle(e).backgroundColor)).filter((x) => x && !/^rgba\(.*, 0\)$|transparent/.test(x)));
+      return seen.size >= 2 ? h : null;
+    }).filter(Boolean);
+    if (rows.length) collections.push({ kind: "table", foot: all.filter((r) => r.closest("tfoot")).map(placed), wordless, selector: cssPath(t), headers: head, count: rows.length, items: rows.slice(0, 60).map((r) => cells(r).join(" | ").slice(0, 300)), cells: rows.slice(0, 60).map(cells),
       titles: rows.slice(0, 60).map((r) => cells(r).slice(0, 2).join(" ")), links: rows.slice(0, 60).map(link) });
   }
   const parents = new Map();
