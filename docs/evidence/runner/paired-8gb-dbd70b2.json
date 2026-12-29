@@ -1,0 +1,82 @@
+{
+ "lab": "store",
+ "model": "qwen3-vl:4b-instruct",
+ "limit_gb": 8.0,
+ "cpus": 4,
+ "paired": {
+  "modes": [
+   "local",
+   "none"
+  ],
+  "seen_by_another_organization": 0
+ },
+ "another_organization_starts_a_scan_on_it": 404,
+ "another_organization": {
+  "see it": 404,
+  "its report": 404,
+  "its pdf": 404,
+  "its recording": 404,
+  "stop it": 404,
+  "take the browser": 404,
+  "remove the computer": 404
+ },
+ "connection": {
+  "cut_for_s": 25,
+  "attempts_meanwhile": 7,
+  "steps_before": 70,
+  "steps_during": 70,
+  "went_on": true
+ },
+ "scan": {
+  "status": "completed",
+  "stop_reason": "max_steps",
+  "error": null,
+  "model": {
+   "provider": "ollama",
+   "name": "qwen3-vl:4b-instruct"
+  },
+  "seconds": 417,
+  "model_calls": 11,
+  "tokens_in": 9673,
+  "tokens_out": 1072,
+  "cost_usd": 0.0,
+  "tests": 77,
+  "goals": {
+   "tried": 1,
+   "reached": 0,
+   "refused": 1
+  },
+  "steps": 122,
+  "steps_twice_or_missing": 0,
+  "findings": 16,
+  "pictures": 124,
+  "pictures_intact": 124,
+  "recording": true,
+  "picture_for_owner": 200,
+  "picture_for_another_organization": 404
+ },
+ "removed": {
+  "scan": [
+   "cancelled",
+   "device_removed"
+  ],
+  "program_ended_after_s": 0.5,
+  "program_exit_code": 1,
+  "programs_of_its_browser_before": 9,
+  "old_secret": 401
+ },
+ "runner_said": [
+  "Waiting for scans from http://127.0.0.1 (Owner). Stop with Ctrl+C.",
+  "Scan of http://127.0.0.1 begins.",
+  "completed",
+  "Scan of http://127.0.0.1 begins.",
+  "The server no longer knows this computer. Pair it again."
+ ],
+ "peak_mb": {
+  "runner_and_browser": 924,
+  "model": 5605,
+  "together": 6480
+ },
+ "limit_hit": 95172,
+ "killed_for_memory": false
+}

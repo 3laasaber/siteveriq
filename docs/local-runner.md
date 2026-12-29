@@ -35,6 +35,25 @@ website offers the scans without AI for that computer and says what is missing. 
 | Removal? | At once: the running scan ends on both sides and the secret is worthless. |
 | Limits of the browser? | Linux and macOS: its own process group and resource limits. Windows: a job object that limits its memory and ends it together with the runner. |
 
+## Proof with the real model
+
+`python -m labs.runner_proof --out DIR --seconds 600 --limit-gb 8` starts a server, the synthetic shop and the real runner
+program, pairs them, and lets the local model (`qwen3-vl:4b-instruct`, CPU only) lead a scan. Runner, browser and model share
+one memory limit of 8 GB. Result of 29 December 2026 with the code of `dbd70b2`
+([raw result](evidence/runner/paired-8gb-dbd70b2.json)), one run on Linux with 4 processor cores:
+
+| What | Measured |
+| --- | --- |
+| Peak memory | Model 5,605 MB, runner and browser 924 MB, together 6,480 MB. Nothing was ended for lack of memory. The limit was touched, because Linux fills free memory with files it has read; those give way. An operating system of its own is not in these numbers. |
+| The scan | 417 seconds, 77 tests, 122 steps, 11 questions to the model (9,673 tokens in, 1,072 out), no API cost, ended by its step limit |
+| The goal the model pursued | 1 tried, **not reached** |
+| Connection cut for 25 seconds | The scan went on. No step is missing or there twice, all 124 pictures arrived intact, and the recording is there |
+| Another organization | Does not see the computer. Starting a scan on it, and reading, steering or stopping this scan, its report, pictures and recording: all 404 |
+| Computer removed during a second scan | That scan ended with the reason `device_removed`, the program ended after 0.5 seconds, and its old secret is refused (401) |
+
+This shows that it works within 8 GB on this machine. It says nothing about speed on another computer, and one run is no
+statistic.
+
 ## Not done yet
 
 * Signed updates. The runner says when its version differs from the server's, and an outdated protocol is refused, but it
