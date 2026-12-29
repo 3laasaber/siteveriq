@@ -79,7 +79,7 @@ export function Verdict({ run, comparison, onOpen }: { run: RunDetail; compariso
         </details>
       </div>
       <dl className="verdict-facts">
-        <div><dt>{t("v.by")}</dt><dd>{t(`by.${run.planner}`)}{run.agent?.model?.name && <> <bdi className="help">{run.agent.model.name}</bdi></>}</dd></div>
+        <div><dt>{t("v.by")}</dt><dd>{t(`by.${run.planner}`)}{run.agent?.model?.provider === "none" ? <> <span className="help">{t("by.noAi")}</span></> : run.agent?.model?.name && <> <bdi className="help">{run.agent.model.name}</bdi></>}</dd></div>
         <div><dt>{t("v.steps")}</dt><dd>{n(run.steps.length)}</dd></div>
         <div><dt>{t("v.duration")}</dt><dd>{run.started_at && run.finished_at ? clock(run.finished_at - run.started_at, lang) : "—"}</dd></div>
         {typeof run.usage.ai_cost_usd === "number" && run.planner !== "heuristic" && <div><dt>{t("budget.cost")}</dt><dd>{formatUsd(run.usage.ai_cost_usd, lang)}</dd></div>}

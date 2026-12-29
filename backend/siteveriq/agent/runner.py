@@ -9,7 +9,6 @@ from __future__ import annotations
 import base64
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as NotYet
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -26,6 +25,7 @@ from .memory import Memory
 from .model import BudgetSpent, ModelError, make_model
 from .oracles import fold, main_list, suspect
 from .texts import SECURITY
+from .thinker import Thinker
 
 MAX_PER_TEMPLATE = 3
 MAX_RESTARTS = 2  # of the browser in one scan
@@ -99,12 +99,12 @@ SENDS = re.compile(r"\b(add|buy|send|search|subscribe|order|book|post|create|inv
 
 
 class AgentRun(Journeys, RunContext):
-    def __init__(self, *args, agent, accounts=(), goal: str = "", lang: str = "en", model=None, **kw):
+    def __init__(self, *args, agent, accounts=(), goal: str = "", lang: str = "en", model=None, mode: str | None = None, **kw):
         super().__init__(*args, **kw)
         self.agent, self.accounts, self.goal, self.lang = agent, list(accounts), goal, lang
         self.live.guided = True
         self.busy_with = ""  # "test" or "goal" while one is running: what a person can skip
-        self.model = model
+        self.model, self.mode = model, mode
         self.site: dict = {}
         self.missions: list[dict] = []
         self.nodes: dict[str, dict] = {}
@@ -177,17 +177,21 @@ class AgentRun(Journeys, RunContext):
         self.quiet = False  # while a problem is being repeated: no model, no new discoveries
         self.seek: set[str] = set()  # names of the fields and buttons that the problem being repeated is about
         self.spot: dict | None = None  # where one of them was seen: which picture, and where on it
-        self.pool = ThreadPoolExecutor(1, thread_name_prefix="think")
-        self.usage |= {"model_seconds": 0.0, "tests_run": 0, "suspects": 0, "suspects_rejected": 0, "claims_without_quote": 0, "ai_calls_saved": 0, "tests_unclear": 0, "forms_learned": 0,
+        self.pool = Thinker()
+        self.thinks = True
+        self.usage |= {"ai_models": {}, "model_seconds": 0.0, "tests_run": 0, "suspects": 0, "suspects_rejected": 0, "claims_without_quote": 0, "ai_calls_saved": 0, "tests_unclear": 0, "forms_learned": 0,
                        "goals_tried": 0, "goals_reached": 0, "goal_steps": 0, "goal_questions": 0}
 
     # ---------- set-up ----------
     def prepare(self) -> None:
-        self.model = self.model or make_model(self.agent, self.settings.ai, self.meter, self.ai_client)
+        self.model = self.model or make_model(self.agent, self.settings.ai, self.meter, self.ai_client, self.mode)
         if self.model is None:
             raise ModelError("no_model")
         if problem := self.model.problem():
             raise ModelError(problem)
+        self.thinks = self.model.provider != "none"
+        if not self.thinks:  # chosen by a person: nothing is asked, and nobody can give it a goal
+            self.live.guided = False
         self.memory = Memory(self.db, self.org_id, self.target.origin, self.model.name, self.lang, self.goal)
         self.head_start = self.memory.head_start()
 
@@ -221,22 +225,29 @@ class AgentRun(Journeys, RunContext):
 
         def ask():
             # Told from here and not from `settle`: the next question may start before this answer is applied.
-            self.live.publish("thinking", about=about, model=self.model.name, phase="start")
+            if self.thinks:
+                self.live.publish("thinking", about=about, model=self.model.name, phase="start")
             began, ok = time.monotonic(), False
             try:
                 reply = self.model.ask(system, text, schema, image, max_tokens)
                 ok = True
                 return reply
             finally:
-                self.live.publish("thinking", about=about, model=self.model.name, phase="done", ok=ok, seconds=round(time.monotonic() - began, 1))
-        self.waiting.append((self.pool.submit(ask), about, then))
+                if self.thinks:
+                    self.live.publish("thinking", about=about, model=self.model.name, phase="done", ok=ok, seconds=round(time.monotonic() - began, 1))
+        self.waiting.append((self.pool.submit(about, ask), about, then))
 
     def settle(self, wait: bool = False) -> None:
         """Apply the answers that have arrived. `wait`: stay until at least one has."""
         while self.waiting:
-            job, about, then = self.waiting[0]
+            this = next((w for w in self.waiting if w[0].done()), None)  # not always in the order in which they were asked
+            job, about, then = this or self.waiting[0]
             try:
-                reply = job.result(timeout=0.2 if wait else 0)
+                if this is None:
+                    if wait:
+                        time.sleep(0.1)
+                    raise NotYet()
+                reply = job.result(timeout=0)
             except NotYet:
                 if not wait:
                     return
@@ -247,7 +258,7 @@ class AgentRun(Journeys, RunContext):
             except BudgetSpent:
                 raise
             except ModelError as exc:
-                self.waiting.pop(0)
+                self.waiting.remove(this)
                 self.failures += 1
                 self.event("warning", "The AI model did not give a usable answer.", about=about, reason=str(exc))
                 if self.failures >= 3 or str(exc) in ("not_running", "model_http_404"):
@@ -255,9 +266,13 @@ class AgentRun(Journeys, RunContext):
                 then(None)
                 wait = False
                 continue
-            self.waiting.pop(0)
+            self.waiting.remove(this)
             self.failures = 0
-            self.usage["ai_calls"] += 1
+            self.usage["ai_calls"] += self.thinks
+            if reply.by:
+                mine = self.usage["ai_models"].setdefault(reply.by, {"calls": 0, "tokens_in": 0, "tokens_out": 0, "cost_usd": 0.0})
+                for k, v in (("calls", 1), ("tokens_in", reply.input_tokens), ("tokens_out", reply.output_tokens), ("cost_usd", reply.cost_usd)):
+                    mine[k] = round(mine[k] + v, 6)
             self.usage["ai_input_tokens"] += reply.input_tokens
             self.usage["ai_output_tokens"] += reply.output_tokens
             self.usage["model_seconds"] = round(self.usage["model_seconds"] + reply.seconds, 1)
@@ -391,7 +406,7 @@ class AgentRun(Journeys, RunContext):
             self.event("error", "The scan stopped: the AI model is not available.", reason=str(exc))
             raise
         finally:
-            self.pool.shutdown(wait=False, cancel_futures=True)
+            self.pool.shutdown()
             if hasattr(self.model, "stop"):
                 self.model.stop()
             for x in self.suspects:
@@ -451,7 +466,7 @@ class AgentRun(Journeys, RunContext):
                     self.finish("blocked", "The time for this visitor ended before the goal was reached.")
             elif self.missions and (len(self.visited[self.role]) >= 2 or not (self.pages or self.tests)):
                 self.guarded(lambda _: self.pursue(), Place(self.home.get(self.role) or self.target.url))
-            while self.unplanned and self.missions and self.thinking_about("page") < (1 if self.journey else 2):
+            while self.unplanned and self.missions and self.thinking_about("page") < (2 if not self.model.local else 0 if self.goal_left() and open_ else 2):
                 self.unplanned.pop(0)()
             if open_ and self.pages and (self.pages[0].next_step or not self.tests or since_page >= 3 or self.tests[0]["rank"] > 60 or len(self.visited[self.role]) < 2):
                 self.guarded(self.visit, self.pages.pop(0))
@@ -463,7 +478,7 @@ class AgentRun(Journeys, RunContext):
                     self.reorder()
             elif open_ and (t := self.at_the_limit()):
                 self.guarded(self.run_test, t)
-            elif self.unjudged:
+            elif self.unjudged and self.may_judge():
                 self.judge_results()
             elif open_ and self.pages:
                 self.guarded(self.visit, self.pages.pop(0))
@@ -473,7 +488,7 @@ class AgentRun(Journeys, RunContext):
                 self.guarded(self.visit, self.more.pop(0))
             elif not (self.unplanned and self.missions) and not (open_ and self.goal_left()):
                 break  # (a remembered plan can have brought new tests: then the loop goes on)
-            if len(self.unjudged) >= 5:
+            if len(self.unjudged) >= 5 and self.may_judge():
                 self.judge_results()
             self.save_usage()
             if self.meter.remaining_seconds <= 0:
@@ -787,7 +802,7 @@ class AgentRun(Journeys, RunContext):
 
     def reorder(self) -> None:
         """Let the model use the results so far to decide what comes next."""
-        if len(self.tests) < 4 or not self.missions or not self.usage["ai_calls"]:
+        if len(self.tests) < 4 or not self.missions or not self.usage["ai_calls"] or not self.may_judge():
             return
         head = self.tests[:12]
 
@@ -862,6 +877,13 @@ class AgentRun(Journeys, RunContext):
         self.live.publish("action", step=idx, phase="done", test=True, kind=t["type"], label=t["label"], ok=verdict != "problem", undecided=verdict == "unclear", observed=observed, mission=t["mission"])
         if mission and not mission["result"]:
             mission["result"] = observed
+
+    def may_judge(self) -> bool:
+        """The opinion of a small model never becomes a finding by itself, so its time goes to the goals first."""
+        if self.agent.opinions or not self.agent.goals or not (self.goal_left() or self.unplanned or self.thinking_about("page")):
+            return True
+        self.unjudged = self.unjudged[-10:]
+        return False
 
     def judge_results(self) -> None:
         batch, self.unjudged = self.unjudged[:5], self.unjudged[5:]
@@ -1290,7 +1312,8 @@ class AgentRun(Journeys, RunContext):
             self.put(f, v)
 
     def form_key(self, obs: dict, el: dict) -> str:
-        return f"{self.template(obs['url']).split('?')[0]}|{fold(el['name'])}"
+        """The same form on every page (a newsletter in the footer) is one form."""
+        return f"{fold(el['name'])}|{','.join(sorted(inputs.name_of(f) for f in fields_of(obs, el['group'])))}"
 
     def good(self, obs: dict, el: dict, target_value: str = "") -> list[tuple[dict, str]]:
         """One honest try, with what is known about this form from earlier refusals, in this scan or an earlier one."""

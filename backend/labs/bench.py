@@ -33,26 +33,6 @@ from labs import LABS
 HERE = Path(__file__).parent
 
 
-class NoModel:
-    """The baseline: a model that never says anything. What is still found comes from the browser and the calculations."""
-    provider, local, name = "none", True, "without AI"
-
-    def problem(self) -> None:
-        return None
-
-    def stop(self) -> None:
-        pass
-
-    def ask(self, system, text, schema, image=None, max_tokens=0):
-        from siteveriq.agent import brain
-        from siteveriq.agent.model import Reply, fit
-        empty = {id(brain.UNDERSTAND): {"type": "site", "purpose": "", "missions": []}, id(brain.PAGE): {"wrong": [], "tests": [], "explore": []},
-                 id(brain.FORM): {"values": []}, id(brain.JUDGE): {"problems": []}, id(brain.JUDGE_ONE): {"problems": []}, id(brain.NEXT): {"reason": "", "order": []},
-                 id(brain.REVIEW): {"reason": "", "decision": "not_sure"}, id(brain.ACCESS): {"reason": "", "decision": "not_sure"},
-                 id(brain.STEP): {"seen": "", "action": "stuck", "control": 0, "value": "", "expect": "", "check": "nothing_to_check", "words": ""}}
-        return Reply(fit(empty[id(schema)], schema), 0, 0, 0.0, 0.0)
-
-
 class Memory(threading.Thread):
     """The most memory that the scan and its browser held together, and the least the computer had left (Linux, from /proc)."""
     def __init__(self) -> None:
@@ -145,7 +125,7 @@ def scan(lab: str, fixed: bool, out: Path, seconds: int, steps: int, ai: bool = 
         limits = BudgetLimits(steps, seconds, settings.max_ai_cost_cap_usd)
         run_id = db.create_run(org_id="bench", created_by="bench", target_url=target.url, origin=target.origin, planner="agent", limits=limits)
         AgentRun(run_id, target, limits, "agent", settings, db, agent=settings.agent, accounts=accounts, goal=info["product"],
-                 model=None if ai else NoModel()).run()
+                 mode=None if ai else "none").run()
         return {"run": db.get_run(run_id), "findings": db.findings(run_id), "steps": db.steps(run_id),
                 "memory": {"peak_mb": memory.peak_mb, "least_free_mb": memory.least_free_mb}}
     finally:
@@ -161,7 +141,7 @@ def report(lab: str, fixed: bool, data: dict) -> dict:
     valid = run["status"] == "completed"
     return {"lab": lab, "state": "fixed" if fixed else "defective", "valid": valid, "status": run["status"], "stop_reason": run["stop_reason"], "error": run["error"],
             "model": (run["agent"] or {}).get("model"), "defects": 0 if fixed else len(answers), "hits": len(result["detected"]),
-            "seconds": round(use.get("elapsed_seconds", 0)), "model_calls": use["ai_calls"] if ((run["agent"] or {}).get("model") or {}).get("provider") != NoModel.provider else 0, "model_seconds": use.get("model_seconds"),
+            "seconds": round(use.get("elapsed_seconds", 0)), "model_calls": use["ai_calls"], "model_seconds": use.get("model_seconds"),
             "tokens_in": use["ai_input_tokens"], "tokens_out": use["ai_output_tokens"], "cost_usd": use["ai_cost_usd"],
             "tests_run": use.get("tests_run"), "pages": len(((run["agent"] or {}).get("map") or {}).get("nodes") or []),
             "tests_left": use.get("tests_left"), "pages_left": use.get("pages_left"), "browser_restarts": use.get("browser_restarts"), **data["memory"], "suspects": use.get("suspects"), "dropped_suspects": [s["title"] for s in (run["agent"] or {}).get("suspects", []) if s["status"] != "confirmed"], **result}

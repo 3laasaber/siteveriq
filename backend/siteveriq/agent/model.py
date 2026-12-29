@@ -1,7 +1,7 @@
-"""The model that leads a scan: a local vision model through Ollama (free) or Claude (metered).
+"""The model that leads a scan: one on this computer (free), one in the cloud (metered), or both.
 
 One call = one JSON answer that fits a given schema. There is no silent stand-in: when the model cannot answer, the
-caller gets ModelError and the scan says so.
+caller gets ModelError and the scan says so. Which model answered is counted for every call.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import urllib.request
 from dataclasses import dataclass
 
 from ..budget import BudgetMeter, token_cost_usd
-from ..config import AgentSettings, AISettings
+from ..config import AgentSettings, AISettings, KeyFileError, openai_key
 from ..planner import make_client
 
 
@@ -34,6 +34,7 @@ class Reply:
     output_tokens: int
     cost_usd: float
     seconds: float
+    by: str = ""  # the model that answered
 
 
 def _numbered(schema: dict) -> dict:
@@ -63,6 +64,10 @@ def _strict(schema: dict) -> dict:
     elif out.get("type") == "array":
         out["items"] = _strict(schema["items"])
     return out
+
+
+def _kind(image: bytes) -> str:
+    return "image/png" if image.startswith(b"\x89PNG") else "image/jpeg"
 
 
 def fit(value, schema: dict):
@@ -130,7 +135,7 @@ class LocalModel:
             data = fit(_plain(json.loads("".join(parts))), schema)
         except (KeyError, json.JSONDecodeError):
             raise ModelError("bad_answer") from None  # cut off at max_tokens, usually
-        return Reply(data, int(out.get("prompt_eval_count") or 0), int(out.get("eval_count") or 0), 0.0, time.monotonic() - began)
+        return Reply(data, int(out.get("prompt_eval_count") or 0), int(out.get("eval_count") or 0), 0.0, time.monotonic() - began, self.name)
 
 
 class ClaudeModel:
@@ -154,7 +159,7 @@ class ClaudeModel:
             raise BudgetSpent("ai_budget_spent")
         content: list[dict] = [{"type": "text", "text": text}]
         if image:
-            content.insert(0, {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+            content.insert(0, {"type": "image", "source": {"type": "base64", "media_type": _kind(image),
                                                            "data": base64.b64encode(image).decode()}})
         began, cost = time.monotonic(), 0.0
         try:
@@ -175,12 +180,194 @@ class ClaudeModel:
             data = fit(json.loads(next(b.text for b in r.content if b.type == "text")), schema)
         except (StopIteration, json.JSONDecodeError):
             raise ModelError("bad_answer") from None
-        return Reply(data, n_in, n_out, cost, time.monotonic() - began)
+        return Reply(data, n_in, n_out, cost, time.monotonic() - began, self.name)
 
 
-def make_model(s: AgentSettings, ai: AISettings, meter: BudgetMeter | None = None, client=None):
-    if s.provider == "ollama":
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """The key goes to the configured address and nowhere else."""
+    def redirect_request(self, *_, **__):
+        return None
+
+
+class CompatibleModel:
+    """OpenAI's chat completions, spoken by OpenAI and by most programs that run a model on one's own computer."""
+    provider = "openai"
+
+    def __init__(self, s: AgentSettings, meter: BudgetMeter | None = None):
+        self.s, self.o, self.meter, self.name, self.local, self.stopped = s, s.openai, meter, s.openai.model, s.openai.local, False
+        self.open = urllib.request.build_opener(NoRedirect).open
+
+    def stop(self) -> None:
+        self.stopped = True
+
+    def headers(self) -> dict:
+        key = openai_key()
+        return {"Content-Type": "application/json", **({"Authorization": f"Bearer {key}"} if key else {})}
+
+    def problem(self) -> str | None:
+        if not self.name:
+            return "no_model"
+        try:
+            head = self.headers()
+        except KeyFileError:
+            return "no_key"
+        if not self.local:  # not contacted here: a call is made only for a scan or for a test that somebody asked for
+            if "Authorization" not in head:
+                return "no_key"
+            if not self.o.url.startswith("https://"):
+                return "not_encrypted"
+            return "no_price" if self.o.price_in_per_mtok is None or self.o.price_out_per_mtok is None else None
+        try:
+            with self.open(urllib.request.Request(self.o.url + "/models", headers=head), timeout=3) as r:
+                names = {m.get("id") for m in json.load(r).get("data") or []}
+        except (OSError, ValueError, AttributeError):
+            return "not_running"
+        return None if self.name in names else "model_missing"
+
+    def ask(self, system: str, text: str, schema: dict, image: bytes | None = None, max_tokens: int = 500) -> Reply:
+        content: list[dict] = [{"type": "text", "text": text}]
+        if image:
+            content.append({"type": "image_url", "image_url": {"url": f"data:{_kind(image)};base64," + base64.b64encode(image).decode()}})
+        limit = max_tokens if self.local else max(max_tokens, 2048)  # a cloud model may think first, and that counts as output
+        body = {"model": self.name, "stream": True, "stream_options": {"include_usage": True},
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": content if image else text}],
+                "response_format": {"type": "json_schema", "json_schema": {"name": "answer", "strict": True, "schema": _strict(_numbered(schema))}},
+                **({"max_tokens": limit, "temperature": 0, "seed": 7} if self.local else {"max_completion_tokens": limit})}
+        try:
+            req = urllib.request.Request(self.o.url + "/chat/completions", data=json.dumps(body).encode(), headers=self.headers())
+        except KeyFileError:
+            raise ModelError("no_key") from None
+        prices = (self.o.price_in_per_mtok or 0.0, self.o.price_out_per_mtok or 0.0)
+        guess = len((system + text).encode()) // 2 + (1700 if image else 0) + 400
+        reserve = token_cost_usd(guess, limit, *prices)
+        if self.meter and reserve and not self.meter.try_reserve_ai(reserve):
+            raise BudgetSpent("ai_budget_spent")
+        self.stopped = False
+        began, parts, why, used, cost = time.monotonic(), [], None, None, reserve  # without numbers from the service, the worst case is charged
+        try:
+            with self.open(req, timeout=self.s.timeout_s) as r:
+                for line in r:
+                    if self.stopped or time.monotonic() - began > self.s.timeout_s:
+                        raise ModelError("model_timeout")
+                    if not line.startswith(b"data:") or line[5:].strip() == b"[DONE]":
+                        continue
+                    piece = json.loads(line[5:])
+                    if piece.get("error"):
+                        raise ModelError("model_error")
+                    used = piece.get("usage") or used
+                    for c in piece.get("choices") or []:
+                        parts.append((c.get("delta") or {}).get("content") or "")
+                        why = c.get("finish_reason") or why
+            n_in, n_out = (int(used.get(k) or 0) for k in ("prompt_tokens", "completion_tokens")) if used else (guess, limit)
+            cost = token_cost_usd(n_in, n_out, *prices)
+        except urllib.error.HTTPError as exc:
+            cost = 0.0  # refused before any work
+            raise ModelError(f"model_http_{exc.code}") from None
+        except (OSError, ValueError) as exc:
+            raise ModelError("model_timeout" if "timed out" in str(exc) else "not_running") from None
+        finally:
+            if self.meter and reserve:
+                self.meter.settle_ai(reserve, cost)
+        if why in ("length", "content_filter"):
+            raise ModelError("model_max_tokens" if why == "length" else "model_refusal")
+        try:
+            data = fit(_plain(json.loads("".join(parts))), schema)
+        except json.JSONDecodeError:
+            raise ModelError("bad_answer") from None
+        return Reply(data, n_in, n_out, cost, time.monotonic() - began, self.name)
+
+
+class NoModel:
+    """A scan without AI, chosen as such. What is found comes from the browser, the rules and the calculations."""
+    provider, local, name = "none", True, "without AI"
+
+    def problem(self) -> None:
+        return None
+
+    def ask(self, system: str, text: str, schema: dict, image: bytes | None = None, max_tokens: int = 500) -> Reply:
+        """Nothing: no missions, no choices, no opinions."""
+        def empty(s: dict):
+            if s["type"] == "object":
+                return {k: empty(v) for k, v in s["properties"].items()}
+            return [] if s["type"] == "array" else 0 if s["type"] == "integer" else next((w for w in ("not_sure", "stuck", "nothing_to_check") if w in s.get("enum", ())), s.get("enum", [""])[0])
+        return Reply(empty(schema), 0, 0, 0.0, 0.0)
+
+
+class Hybrid:
+    """Two models: the decisions that need judgement go to the one in the cloud, the many small questions stay on this computer.
+
+    Which question goes where is fixed here and shown with the scan. When one of the two fails, the other does not take over."""
+    provider, local = "hybrid", False
+
+    def __init__(self, near, far):
+        self.near, self.far, self.name = near, far, f"{near.name} + {far.name}"
+
+    def stop(self) -> None:
+        for m in (self.near, self.far):
+            if hasattr(m, "stop"):
+                m.stop()
+
+    def problem(self) -> str | None:
+        return self.near.problem() or self.far.problem()
+
+    def for_(self, schema: dict):
+        from . import brain
+        return self.far if any(schema is s for s in (brain.UNDERSTAND, brain.STEP, brain.REVIEW, brain.ACCESS)) else self.near
+
+    def ask(self, system: str, text: str, schema: dict, image: bytes | None = None, max_tokens: int = 500) -> Reply:
+        return self.for_(schema).ask(system, text, schema, image, max_tokens)
+
+
+def _red_square() -> bytes:
+    """A picture whose content is known, made without an image library."""
+    import struct
+    import zlib
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))  # noqa: E731
+    n = 96
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress((b"\0" + b"\xdc\x14\x14" * n) * n)) + chunk(b"IEND", b"")
+
+
+def try_out(model) -> dict:
+    """Real calls: does it answer, in the demanded form, and can it see a picture? What was not seen to work is not reported as working."""
+    out = {"model": model.name, "provider": model.provider, "local": model.local, "answers": False, "reads_pictures": False, "reason": model.problem(),
+           "seconds": None, "tokens_in": 0, "tokens_out": 0, "cost_usd": 0.0}
+    if out["reason"]:
+        return out
+    word = {"type": "object", "properties": {"count": {"type": "integer"}, "colour": {"type": "string", "enum": ["blue", "green", "red", "none"]}}}
+    for key, text, image in (("answers", "count: how many words are in \"one two three\"? colour: none.", None),
+                             ("reads_pictures", "colour: the colour of the picture. count: 1.", _red_square())):
+        try:
+            r = model.ask("Answer in JSON.", text, word, image, 60)
+        except ModelError as exc:
+            out["reason"] = str(exc)
+            if key == "answers":
+                break
+            continue
+        out[key] = key == "answers" or r.data["colour"] == "red"
+        out["seconds"] = round((out["seconds"] or 0) + r.seconds, 1)
+        out["tokens_in"], out["tokens_out"], out["cost_usd"] = out["tokens_in"] + r.input_tokens, out["tokens_out"] + r.output_tokens, round(out["cost_usd"] + r.cost_usd, 6)
+    return out
+
+
+MODES = ("local", "cloud", "hybrid", "none")
+
+
+def _single(provider: str, s: AgentSettings, ai: AISettings, meter: BudgetMeter | None, client):
+    if provider == "ollama":
         return LocalModel(s)
-    if s.provider == "anthropic":
-        return ClaudeModel(ai, meter, client)
-    return None
+    if provider == "openai":
+        return CompatibleModel(s, meter)
+    return ClaudeModel(ai, meter, client) if provider == "anthropic" else None
+
+
+def make_model(s: AgentSettings, ai: AISettings, meter: BudgetMeter | None = None, client=None, mode: str | None = None):
+    """The model of a scan, or None when the server has none of that kind. Without `mode`: the operator's first choice."""
+    if mode == "none":
+        return NoModel()
+    have = [m for p in (s.provider, s.second) if (m := _single(p, s, ai, meter, client))]
+    if mode is None:
+        return have[0] if have else None
+    near, far = next((m for m in have if m.local), None), next((m for m in have if not m.local), None)
+    if mode == "hybrid":
+        return Hybrid(near, far) if near and far else None
+    return near if mode == "local" else far

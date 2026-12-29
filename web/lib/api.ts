@@ -195,10 +195,15 @@ export type PublicPlan = {
   max_steps: number; max_seconds: number; agent_max_seconds: number; monitoring_domains: number; ai_budget_usd: number;
 };
 
+/** Which AI leads an autonomous scan. Listed only when the server has it. */
+export type AgentMode = { id: "local" | "cloud" | "hybrid" | "none"; available: boolean; model: string | null; local: boolean; reason: string | null };
+/** What a model really did when it was asked. */
+export type ModelTrial = { model: string; answers: boolean; reads_pictures: boolean; reason: string | null; seconds: number | null; cost_usd: number };
+
 export type ApiConfig = {
   ai: { provider: string; model: string; configured: boolean; missing: string[] };
   /** Absent when the server has no agent. */
-  agent?: { available: boolean; provider?: string | null; model?: string | null; local?: boolean; reason?: string | null; max_seconds?: number; max_steps?: number };
+  agent?: { available: boolean; provider?: string | null; model?: string | null; local?: boolean; reason?: string | null; max_seconds?: number; max_steps?: number; modes?: AgentMode[] };
   limits: { max_steps: number; max_seconds: number; max_ai_cost_usd: number; max_active_runs_per_org?: number };
   dev_outbox?: boolean;
 };
@@ -581,6 +586,7 @@ export const api = {
   run: (id: string) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}`),
   create: (body: Record<string, unknown>) => request<Run>("/api/runs", { method: "POST", body: JSON.stringify(body) }),
   cancel: (id: string) => request<Run>(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+  checkAgent: (mode: AgentMode["id"]) => request<{ models: ModelTrial[] }>("/api/agent/check", { method: "POST", body: JSON.stringify({ mode }) }),
   /** A further goal for the agent, or what it should leave out. */
   guide: (id: string, wish: { goal: string } | { skip: "test" | "goal" }) =>
     request<{ ok: boolean }>(`/api/runs/${id}/guide`, { method: "POST", body: JSON.stringify(wish) }),

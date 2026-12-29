@@ -14,10 +14,10 @@ first receives `hello`, then the kept history (plan, mission, action, thinking, 
 | `frame` | `url` (the page in the picture), `jpeg` (base64; the page as Chromium painted it, 1280×800 scaled). Only sent when the page changes |
 | `cursor` | `kind` move/down/up, `x`, `y` as fractions of the picture. The real pointer; headless Chromium does not draw one, so the web app does |
 | `target` | `box` {x,y,w,h} fractions: the element about to be used |
-| `thinking` | `about` (understand, page, judge, review, next), `model`, `phase` start/done, `seconds` |
+| `thinking` | `about` (understand, step, page, form, judge, review, access, next), `model`, `phase` start/done, `seconds` |
 | `plan` | `site` {type, purpose}, `missions` [Mission] |
-| `mission` | a Mission that changed |
-| `action` | `step`, `phase` start/done, `test` (true for a whole test, whose clicks and typing follow as actions of their own), `kind`, `label`, `reason`, `expect`, `value` (test data; never a password), `ok`, `observed`, `mission` (id) |
+| `mission` | a Mission that changed. `by: "person"` when somebody added it; `goal` {reached, steps, by (which account), result} once the model tries to reach it |
+| `action` | `step`, `phase` start/done, `test` (true for a whole test, whose clicks and typing follow as actions of their own), `kind`, `label`, `reason`, `expect`, `value` (test data; never a password), `ok`, `observed`, `mission` (id), `goal` (true for a step towards a goal) |
 | `suspect` | `id`, `title`, `expected`, `observed`, `status` suspected/checking/confirmed/rejected, `severity`, `reason` |
 | `finding` | `fingerprint`, `severity`, `kind`, `text` {en,ar:{title,detail}}, `step` |
 | `state` | `state` running/paused/user_control: the browser has really reached that state |
@@ -34,6 +34,8 @@ event at all, `ping` included, arrives for 6 seconds: show "disconnected" and re
 ## Control
 
 - `POST /control` `{action: pause|resume|takeover|release}` → `{wanted, state, mine}`; 409 when another person holds control.
+- `POST /guide` `{goal}` or `{skip: "test"|"goal"}`: a further goal for the agent (at most 5 in one scan) or something to leave out. It changes
+  what is tried, never what is allowed. 409 when the scan has no AI to listen.
 - `POST /input` `{kind: click|move|text|key|scroll|back, x, y, text, key, dy}`; only for the person in control, only in state
   `user_control`. Keys: Enter, Escape, Tab, Backspace, Delete, arrows, Home, End, PageUp, PageDown, Space.
 - Stop is the existing `POST /cancel`. Pauses of more than 15 minutes in total stop the run (`paused_too_long`). Time under a

@@ -35,8 +35,9 @@ class Move:
 
     def told(self) -> str:
         name = f"\"{self.el['name'][:60]}\"" if self.el else ""
+        with_ = f" with \"{self.value[:40]}\"" if self.value else ""
         return {"click": f"click {name}", "type": f"type \"{self.value}\" into {name}", "choose": f"choose \"{self.value}\" in {name}",
-                "tick": f"tick {name}", "send_form": f"fill in the form and press {name}", "go_back": "go back"}[self.op]
+                "tick": f"tick {name}", "send_form": f"fill in the form{with_} and press {name}", "go_back": "go back"}[self.op]
 
 
 @dataclass
@@ -87,7 +88,7 @@ class Journeys:
             return None
         # Visitors who are not signed in try two goals of the plan: the accounts can do more. What a person asked for always counts.
         enough = not self.role and self.accounts and len([m for m in self.missions if "" in m.get("tried", []) and m.get("by") != "person"]) >= 2
-        first = sorted(self.missions, key=lambda m: m.get("by") != "person")
+        first = sorted(self.missions, key=lambda m: (m.get("by") != "person", len(m.get("tried", []))))  # what nobody has tried comes before a second try
         return next((m for m in first if m.get("title") and (not enough or m.get("by") == "person") and m["status"] != "problem" and self.role not in m.setdefault("tried", [])
                      and not (m.get("goal") or {}).get("reached")), None)
 
@@ -247,6 +248,9 @@ class Journeys:
             else:  # what the model has typed already stays; the rest gets good data
                 mine = {m.el["selector"] for m in self.journey.moves if m.op in ("type", "choose", "tick")} if self.journey else set()
                 values = [(f, v) for f, v in self.good(before, el, move.value) if f["selector"] not in mine]
+                texts = [f for f in fields_of(before, el["group"]) if f["role"] == "field" and f["type"] != "password" and not CARD.search(words(f))]
+                if len(texts) == 1 and (said := inputs.allowed(texts[0], move.value)):  # a search box, a code: the model's own word
+                    values = [(f, v) for f, v in values if f["selector"] != texts[0]["selector"]] + [(texts[0], said)]
                 move.filled = [(f["selector"], v) for f, v in values]
             self._fill(values)
         if move.op in ("type", "choose", "tick"):
@@ -266,6 +270,10 @@ class Journeys:
         self.usage["goal_steps"] += 1
         names = [f["name"] for f in fields_of(before, move.el["group"])] if move.el else None
         came = holds(d["check"], d["words"], before, after, act, names)
+        if move.op in ("type", "choose", "tick") and not came:  # what was entered stands there: that is all this step can show
+            now = find(move.el, after)
+            came = None if now is None else (str(bool(now["checked"])).lower() == move.value if move.op == "tick" else fold(move.value) == fold(now["value"] or "") or
+                                             any(o["value"] == move.value and fold(o["text"]) == fold(now["value"] or "") for o in now.get("options") or []))
         moved = after["state"] != before["state"]
         j.misses = 0 if moved and act.get("ok") else j.misses + 1
         j.news = oracles.added_lines(before, after, 8)

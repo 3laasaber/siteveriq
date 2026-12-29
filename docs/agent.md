@@ -20,7 +20,23 @@ Each account gets a share of the time and steps. What one of them leaves is used
 An order is followed step by step: a page that a sent form leads to is tested before anything else, so the scan reaches the
 payment page. Tests that the time of one account did not reach are done by the next account on the same page.
 
-The model never gets a free command. It picks from a numbered list of tests that the code built for that page, so it cannot
+## Goals: the model at the browser
+
+Beside the tests, the model tries to reach each of its missions by itself, like a person would (`journey.py`). A person can add goals while
+the scan runs, and those come first. Each goal has a browser session of its own:
+
+1. **Observe.** The model gets the page as it is now, what is new on it, and what its earlier steps really did.
+2. **Decide.** It answers with one step (click, type, choose, tick, send a form, go back, done, stuck, problem) and with what should happen.
+3. **Act.** The code checks the step against the same limits as every test and performs it. A step that is not allowed is refused with the reason.
+4. **Verify.** The code checks on the page whether the expectation came true, and tells the model.
+5. **Adapt.** The next step starts from that. Three steps in a row that lead nowhere, or 14 steps, end the goal.
+
+A goal counts as reached only when the words that the model names as proof are on the page. When the model gives no usable answer, the
+goal ends and says so; no prepared step takes its place. Steps that reached a goal are remembered for the same page.
+
+## Tests: the model picks, the code runs
+
+In a test the model never gets a free command. It picks from a numbered list of tests that the code built for that page, so it cannot
 leave the site, exceed the limits or press something the code calls destructive.
 
 ## Forms with rules of their own
@@ -48,8 +64,8 @@ default with Anthropic) lets such opinions count after a second look.
 
 ## The browser does not wait for the model
 
-A local model needs from seconds to minutes per answer. Questions go to a queue in the background, and the browser keeps
-testing. Each answer is used as soon as it arrives. The report counts tests chosen by the model and tests run for coverage apart.
+A local model needs from seconds to minutes per answer. Questions go to a queue in the background, the ones that decide what happens
+next before opinions about earlier results (`thinker.py`), and the browser keeps testing. Each answer is used as soon as it arrives. The report counts tests chosen by the model and tests run for coverage apart.
 
 ## What it learns
 
@@ -72,11 +88,30 @@ Every test still runs in every scan. Only the questions to the model are saved. 
 - When time or steps end before the planned tests do, the scan says so instead of "every planned test was done".
 - Steps, seconds, tokens and cost have hard limits outside the model. Pause, stop and taking over work during the scan.
 
+## Which AI
+
+The person who starts a scan chooses among what the server has (`mode`):
+
+| Mode | Who answers |
+|---|---|
+| `local` | A model on this computer or its private network. Free, nothing leaves it |
+| `cloud` | A paid service, within the scan's own cost limit |
+| `hybrid` | Understanding the site, goals and second looks go to the cloud model; the many small questions stay local. When one fails, the other does not take over |
+| `none` | No AI: rules, browser and calculations. The report says so |
+
+`POST /api/agent/check` asks a model two real questions, one with a picture, and reports what it did. A paid model can be tested only by the
+operator. The report counts calls, tokens and cost for each model (`usage.ai_models`).
+
 ## Settings
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SITEVERIQ_AGENT_PROVIDER` | `none` (local setup: `ollama`) | `none`, `ollama` or `anthropic` |
+| `SITEVERIQ_AGENT_PROVIDER` | `none` (local setup: `ollama`) | `none`, `ollama`, `openai` or `anthropic` |
+| `SITEVERIQ_AGENT_SECOND_PROVIDER` | empty | A second one, so that a person can choose, or use both |
+| `SITEVERIQ_OPENAI_URL`, `SITEVERIQ_OPENAI_MODEL` | OpenAI's address, empty | Any service with OpenAI's chat completions, also LM Studio, llama.cpp or vLLM on this computer |
+| `SITEVERIQ_OPENAI_API_KEY` or `SITEVERIQ_OPENAI_API_KEY_FILE` | empty | Not needed for a service on this computer |
+| `SITEVERIQ_OPENAI_PRICE_IN_PER_MTOK`, `SITEVERIQ_OPENAI_PRICE_OUT_PER_MTOK` | empty | Dollars per million tokens. A paid service is refused without them, because its cost could not be limited |
+| `SITEVERIQ_AGENT_GOALS` | `1` | `0`: the model only picks tests |
 | `SITEVERIQ_AGENT_MODEL` | `qwen3-vl:4b-instruct` | Must be able to read pictures, unless they are `off` |
 | `SITEVERIQ_AGENT_VISION` | `first` with Ollama, `always` with Anthropic | When the model gets page pictures: `off`, `first` (understanding the site and second looks) or `always` (every page plan too) |
 | `SITEVERIQ_AGENT_OPINIONS` | `0` with Ollama, `1` with Anthropic | Whether the model's opinions can become findings |

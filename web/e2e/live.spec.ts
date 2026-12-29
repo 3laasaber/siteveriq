@@ -335,7 +335,10 @@ test.describe("agent planner, scripted from the contract", () => {
 
   test("the start form offers the agent first and sends goal and accounts once", async ({ page }) => {
     const config = await (await page.request.get("/api/config")).json();
-    await page.route("**/api/config", (r) => r.fulfill({ json: { ...config, agent: { available: true, provider: "test", model: "test-model", local: true, reason: null, max_seconds: 900 } } }));
+    await page.route("**/api/config", (r) => r.fulfill({ json: { ...config, agent: { available: true, provider: "test", model: "test-model", local: true, reason: null, max_seconds: 900, modes: [
+      { id: "local", available: true, model: "test-model", local: true, reason: null }, { id: "cloud", available: false, model: "big", local: false, reason: "no_key" },
+      { id: "none", available: true, model: "without AI", local: true, reason: null }] } } }));
+    await page.route("**/api/agent/check", (r) => r.fulfill({ json: { models: [{ model: "test-model", answers: true, reads_pictures: false, reason: null, seconds: 2, cost_usd: 0 }] } }));
     let sent: Record<string, unknown> | null = null;
     await page.route("**/api/runs", (r) => {
       if (r.request().method() !== "POST") return r.continue();
@@ -352,10 +355,20 @@ test.describe("agent planner, scripted from the contract", () => {
     await page.locator("#acc-pass-0").fill("not-a-real-password");
     await expect(page.locator("#passwords-note")).toBeVisible();
     await axe(page, "agent form");
+    // The person chooses which AI leads the scan. Without AI there is no goal to give; what cannot be used says why.
+    const modes = page.getByTestId("agent-modes");
+    await expect(modes.getByRole("radio", { name: /^On this computer/ })).toBeChecked();
+    await expect(modes.getByRole("radio", { name: /^In the cloud/ })).toBeDisabled();
+    await expect(modes).toContainText("no valid key");
+    await modes.getByRole("radio", { name: /^No AI/ }).check();
+    await expect(page.locator("#goal")).toHaveCount(0);
+    await modes.getByRole("radio", { name: /^On this computer/ }).check();
+    await page.getByTestId("try-model").click();
+    await expect(page.getByTestId("trial")).toContainText("answered after 2 s. It cannot read pictures.");
     await page.getByLabel("I own this website or am authorized to test it.").check();
     await page.getByRole("button", { name: "Start scan" }).click();
     await expect(page.getByTestId("submit-error")).toContainText("stopped by the test");
-    expect(sent).toMatchObject({ planner: "agent", lang: "en", goal: "Checkout must work", accounts: [{ role: "Customer", username: "buyer@example.test", password: "not-a-real-password" }] });
+    expect(sent).toMatchObject({ planner: "agent", mode: "local", lang: "en", goal: "Checkout must work", accounts: [{ role: "Customer", username: "buyer@example.test", password: "not-a-real-password" }] });
     expect(sent!.accounts).toEqual([{ role: "Customer", username: "buyer@example.test", password: "not-a-real-password" }]);
     // The password stays out of anything the browser keeps.
     expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain("not-a-real-password");

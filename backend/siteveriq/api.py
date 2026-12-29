@@ -25,7 +25,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field, SecretStr
 
 from . import __version__
-from .agent.model import make_model
+from .agent.model import MODES, Hybrid, make_model, try_out
 from .agent.runner import Account, AgentRun
 from .auth import (
     AuthError,
@@ -94,6 +94,7 @@ class TestAccount(BaseModel):
 class RunRequest(BaseModel):
     target_url: str = Field(max_length=2048)
     planner: Literal["heuristic", "ai", "agent"] = "heuristic"
+    mode: Literal["local", "cloud", "hybrid", "none"] | None = None  # which AI leads an autonomous scan; without it, the server's first choice
     lang: Literal["en", "ar"] = "en"
     goal: str = Field(default="", max_length=300)
     accounts: list[TestAccount] = Field(default=[], max_length=4)
@@ -103,6 +104,10 @@ class RunRequest(BaseModel):
     authorization_confirmed: bool = Field(
         description="Caller confirms they own or are authorized to test the target."
     )
+
+
+class ModelCheckRequest(BaseModel):
+    mode: Literal["local", "cloud", "hybrid"]
 
 
 class ScheduleRequest(BaseModel):
@@ -294,6 +299,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     settings = settings or load_settings()
     db = Database(settings.data_dir / "siteveriq.sqlite3")
     runner = Runner(settings, db, ai_client=ai_client)
+    checking = threading.Lock()  # one test of a model at a time
     mailer = make_mailer(settings.mail_backend, db)
     billing = Billing(db, settings, CostRates.from_env())
 
@@ -746,17 +752,33 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
                        "max_ai_cost_usd": settings.max_ai_cost_cap_usd,
                        "max_concurrent_runs": settings.max_concurrent_runs,
                        "max_active_runs_per_org": settings.max_active_runs_per_org},
-            "agent": {**agent_status(), "max_steps": e["agent_max_steps"], "max_seconds": e["agent_max_seconds"]},
+            "agent": {**agent_status(modes=True), "max_steps": e["agent_max_steps"], "max_seconds": e["agent_max_seconds"]},
             "allowed_private_targets": settings.allowed_private_targets,
             "dev_outbox": settings.dev_outbox and settings.mail_backend == "outbox",
         }
 
-    def agent_status() -> dict:
+    def agent_status(mode: str | None = None, modes: bool = False) -> dict:
         """Whether an autonomous scan can run right now, and if not, why."""
-        a, model = settings.agent, make_model(settings.agent, settings.ai)
+        a, model = settings.agent, make_model(settings.agent, settings.ai, mode=mode)
         reason = "no_model" if model is None else model.problem()
-        return {"available": reason is None, "provider": a.provider, "model": model.name if model else None,
-                "local": bool(model and model.local), "reason": reason, "max_seconds": a.max_seconds, "max_steps": a.max_steps}
+        return {"available": reason is None, "provider": model.provider if model else a.provider, "model": model.name if model else None,
+                "local": bool(model and model.local), "reason": reason, "max_seconds": a.max_seconds, "max_steps": a.max_steps,
+                **({"modes": [{"id": m, **{k: got[k] for k in ("available", "model", "local", "reason")}} for m in MODES if (got := agent_status(m))["reason"] != "no_model"]} if modes else {})}
+
+    @app.post("/api/agent/check")
+    def check_model(req: ModelCheckRequest, p: Principal = Depends(verified_admin)):
+        """Ask the model one small real question. Nothing else counts as proof that it works."""
+        model = make_model(settings.agent, settings.ai, mode=req.mode)
+        if model is None:
+            raise HTTPException(409, {"code": "agent_unavailable", "reason": "no_model", "message": "This server has no model of that kind."})
+        if not model.local and not is_operator(p):
+            raise HTTPException(403, "Only the operator of this service can test a model that costs money.")
+        if not checking.acquire(blocking=False):
+            raise HTTPException(429, "Another test of a model is running.")
+        try:
+            return {"models": [try_out(m) for m in ((model.near, model.far) if isinstance(model, Hybrid) else (model,))]}
+        finally:
+            checking.release()
 
     def not_verified(host: str) -> dict:
         return {"message": f"Verify that your organization owns {host} before testing it (Settings → Domains).",
@@ -774,7 +796,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             raise HTTPException(400, "You must confirm you own or are authorized to test this website.")
         if req.planner == "ai" and not settings.ai.configured:
             raise HTTPException(409, {"message": "AI planner is not configured.", "missing": settings.ai.missing})
-        agent = agent_status() if req.planner == "agent" else None
+        agent = agent_status(req.mode) if req.planner == "agent" else None
         if agent and not agent["available"]:
             raise HTTPException(409, {"message": "The AI model for autonomous scans is not available.", "code": "agent_unavailable",
                                       "reason": agent["reason"]})
@@ -825,7 +847,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         if again:
             ctx = recheck.Recheck(run_id, target, limits, recheck.PLANNER, settings, db, finding=again[1])
         elif agent:
-            ctx = AgentRun(run_id, target, limits, req.planner, settings, db, ai_client=runner.ai_client, agent=settings.agent, lang=req.lang,
+            ctx = AgentRun(run_id, target, limits, req.planner, settings, db, ai_client=runner.ai_client, agent=settings.agent, lang=req.lang, mode=req.mode,
                            goal=req.goal.strip(), accounts=[Account(a.role.strip(), a.username, a.password.get_secret_value(), a.login_url) for a in req.accounts])
         else:
             ctx = RunContext(run_id, target, limits, req.planner, settings, db, ai_client=runner.ai_client)

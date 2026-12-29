@@ -1,6 +1,6 @@
 # IronEye (SiteVeriq) architecture
 
-The scan rules and their known defects are in [testing-engine.md](testing-engine.md).
+How the autonomous agent works is in [agent.md](agent.md), what is still missing in [platform-audit.md](platform-audit.md). The scan rules and their known defects are in [testing-engine.md](testing-engine.md).
 
 ```
 web (Next.js, :3000) --/api rewrite--> API (FastAPI, :8000) --JSON lines--> worker process (Playwright/Chromium)

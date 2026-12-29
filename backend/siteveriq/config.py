@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 # USD per million tokens, Anthropic first-party list prices. Used to meter and
 # hard-cap AI planner spend. A model missing from this table cannot be used
@@ -40,20 +42,20 @@ class KeyFileError(ValueError):
     """The configured key file cannot be used; the message never contains key material."""
 
 
-def read_key_file(path: str) -> str:
+def read_key_file(path: str, name: str = "ANTHROPIC_API_KEY_FILE") -> str:
     """Read an API key from a secret file (Docker/Kubernetes secrets). It must not be readable by other users."""
     p = Path(path)
     try:
         st = p.stat()
     except OSError as exc:
-        raise KeyFileError(f"ANTHROPIC_API_KEY_FILE: cannot read {path} ({exc.__class__.__name__})") from None
+        raise KeyFileError(f"{name}: cannot read {path} ({exc.__class__.__name__})") from None
     if not p.is_file():
-        raise KeyFileError(f"ANTHROPIC_API_KEY_FILE: {path} is not a file")
+        raise KeyFileError(f"{name}: {path} is not a file")
     if st.st_mode & 0o077:
-        raise KeyFileError(f"ANTHROPIC_API_KEY_FILE: {path} is readable by other users (run chmod 600)")
+        raise KeyFileError(f"{name}: {path} is readable by other users (run chmod 600)")
     key = p.read_text(encoding="utf-8").strip()
     if not key:
-        raise KeyFileError(f"ANTHROPIC_API_KEY_FILE: {path} is empty")
+        raise KeyFileError(f"{name}: {path} is empty")
     return key
 
 
@@ -78,6 +80,39 @@ def load_api_key() -> str | None:
         return env
     path = os.environ.get("ANTHROPIC_API_KEY_FILE", "").strip()
     return read_key_file(path) if path else None
+
+
+def openai_key() -> str | None:
+    """The key of an OpenAI-compatible service. Read when a call is made; not stored, logged or returned by any route."""
+    if env := os.environ.get("SITEVERIQ_OPENAI_API_KEY", "").strip():
+        return env
+    path = os.environ.get("SITEVERIQ_OPENAI_API_KEY_FILE", "").strip()
+    return read_key_file(path, "SITEVERIQ_OPENAI_API_KEY_FILE") if path else None
+
+
+@dataclass(frozen=True)
+class OpenAISettings:
+    """Any service that speaks OpenAI's chat completions: OpenAI itself, or LM Studio, llama.cpp, vLLM or Ollama on this computer."""
+    url: str = "https://api.openai.com/v1"
+    model: str = ""
+    price_in_per_mtok: float | None = None
+    price_out_per_mtok: float | None = None
+
+    @property
+    def local(self) -> bool:
+        """On this computer or its private network: no price is needed, and nothing leaves it."""
+        host = (urlsplit(self.url).hostname or "").lower()
+        try:
+            return ipaddress.ip_address(host).is_private
+        except ValueError:
+            return host in ("localhost", "host.docker.internal")
+
+    @classmethod
+    def from_env(cls) -> "OpenAISettings":
+        e = os.environ.get
+        price = lambda k: float(e(k)) if e(k, "").strip() else None  # noqa: E731
+        return cls((e("SITEVERIQ_OPENAI_URL") or cls.url).strip().rstrip("/"), e("SITEVERIQ_OPENAI_MODEL", "").strip(),
+                   price("SITEVERIQ_OPENAI_PRICE_IN_PER_MTOK"), price("SITEVERIQ_OPENAI_PRICE_OUT_PER_MTOK"))
 
 
 @dataclass(frozen=True)
@@ -120,7 +155,8 @@ class AISettings:
 
 @dataclass(frozen=True)
 class AgentSettings:
-    provider: str = "none"  # none | ollama | anthropic
+    provider: str = "none"  # none | ollama | openai | anthropic
+    second: str = ""  # a second one beside it: then a scan can use either, or both (agent/model.py, modes)
     model: str = "qwen3-vl:4b-instruct"
     url: str = "http://127.0.0.1:11434"
     vision: str = "first"  # off | first (each new page once) | always
@@ -131,6 +167,7 @@ class AgentSettings:
     max_steps: int = 400
     goals: bool = True  # the model reaches goals step by step, beside the tests it picks (agent/journey.py)
     opinions: bool = False  # may a problem that only the model sees, and nothing measures, count as a finding?
+    openai: OpenAISettings = field(default_factory=OpenAISettings)
 
     @classmethod
     def from_env(cls) -> "AgentSettings":
@@ -138,6 +175,8 @@ class AgentSettings:
         provider = e("SITEVERIQ_AGENT_PROVIDER", "none").strip().lower() or "none"
         return cls(
             provider=provider,
+            second=e("SITEVERIQ_AGENT_SECOND_PROVIDER", "").strip().lower(),
+            openai=OpenAISettings.from_env(),
             model=e("SITEVERIQ_AGENT_MODEL", cls.model).strip(),
             url=(e("SITEVERIQ_OLLAMA_URL") or cls.url).strip().rstrip("/"),
             vision=e("SITEVERIQ_AGENT_VISION", "always" if provider == "anthropic" else "first").strip().lower(),
