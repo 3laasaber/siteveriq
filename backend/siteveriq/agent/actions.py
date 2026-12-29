@@ -10,7 +10,7 @@ from urllib.parse import parse_qsl, urlsplit
 from ..checks import parse_money
 from ..planner import SENSITIVE_FIELD, synthetic_value
 from ..scope import Target, looks_destructive, same_origin
-from . import inputs, outcomes, rules
+from . import flows, inputs, outcomes, rules
 from .oracles import NEXT, day_column, fold, main_list, next_control, price_of, tile_number
 
 SEARCH = re.compile(r"search|find|بحث|ابحث|^q$", re.I)
@@ -172,10 +172,19 @@ def options(obs: dict, target: Target, lab: bool) -> list[dict]:
             most = outcomes.limit_of(f, obs) if f["role"] == "field" else None
             if most and not (parse_money(f["max"] or "") or 10**9) <= most:
                 add("bad", btn, f"send the form \"{btn['name']}\" with more than the {most} the page allows in \"{f['name']}\"", group=g, field=f, bad=str(most + 1), why=f"more than {most}", limit=most)
+            elif (n := flows.left(f, obs)) is not None and not (parse_money(f["max"] or "") or 10**9) <= n:
+                more = str(n + 1) if f["role"] == "field" else next((o["value"] for o in f["options"] if o["text"].strip() == str(n + 1)), None)
+                if more is not None and not any(o["type"] == "bad" and o.get("stock") and o["group"] == g for o in out):
+                    add("bad", btn, f"send the form \"{btn['name']}\" with {n + 1} in \"{f['name']}\", of which {n} are left", group=g, field=f, bad=more, why=f"{n + 1} when {n} are left", limit=n, stock=True)
             if (due := outcomes.owed(f, btn["name"], obs)) is not None:
                 add("bad", btn, f"send the form \"{btn['name']}\" with more than the {due} that is open in \"{f['name']}\"", group=g, field=f, bad=f"{due + 1:f}", why=f"more than {due}", limit=str(due), owed=True)
             if inputs.is_money(f) and f["type"] != "number" and not any(o["type"] == "bad" and o["group"] == g and o.get("may") for o in out):
                 add("bad", btn, f"send the form \"{btn['name']}\" with an amount written as 1,200.50 in \"{f['name']}\"", group=g, field=f, bad="1,200.50", why="1,200.50", may=True)
+        if (pair := flows.ends(fields)) and (values := flows.reversed_ends(*pair)):
+            add("bad", btn, f"send the form \"{btn['name']}\" with \"{pair[0]['name']}\" above \"{pair[1]['name']}\"", group=g, field=pair[1], bad=values[1], why=f"{values[1]} below {values[0]}", other=pair[0], other_value=values[0])
+        if phone := next((f for f in fields if f["type"] == "tel" or (f["type"] in ("text", "") and re.search(r"phone|mobile|الهاتف|الجوال|المحمول", words(f), re.I))), None):  # as an Arabic keyboard types it: taken or refused, but no failure
+            digits = str(synthetic(phone, True)).translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
+            add("bad", btn, f"send the form \"{btn['name']}\" with Arabic digits in \"{phone['name']}\"", group=g, field=phone, bad=digits, why="a number in Arabic digits", may=True)
         for r in [*rules.tests(fields), *rules.needed_choices(fields)][:4]:  # what the form itself asks for, in words
             add("bad", btn, f"send the form \"{btn['name']}\" with {r['why']} in \"{r['field']['name']}\"", group=g, **r)
         for f in fields:

@@ -19,7 +19,7 @@ from .. import checks
 from ..orchestrator import RunContext
 from ..scope import looks_destructive, normalize_url, same_origin
 from ..worker_client import WorkerError, WorkerTimeout
-from . import brain, facts, inputs, oracles, outcomes
+from . import brain, facts, flows, inputs, oracles, outcomes
 from .actions import AGREE, CARD, COUPON, days_after, LOGIN_LINK, SEARCH, SIGN_OUT, SORT, fields_of, find, good_values, is_file, lettered, off_limits, options, page_key, parent, shape, submit_of, template, words
 from .memory import Memory
 from .model import BudgetSpent, ModelError, make_model
@@ -89,6 +89,7 @@ MOVES = re.compile(r"\b(change|move|reschedule)\b|نقل|تغيير", re.I)
 GONE = re.compile(r"cancell?ed|(was|been|is) (moved|replaced|rescheduled)|moved to|status:? (moved|replaced|rescheduled)|ملغي|تم (نقل|تغيير|استبدال)")
 ADDS = re.compile(r"\badd\b.*\b(bag|cart|basket)\b|أضف.*(سله|سلة|عربه|عربة)|(اضافه|إضافة).*(سله|سلة)", re.I)
 BAG = re.compile(r"\b(bag|cart|basket|checkout)\b|السله|السلة|عربه التسوق|عربة التسوق|الدفع", re.I)
+ADDS = re.compile(r"\badd\b.*\b(?:cart|bag|basket|order)\b|^add$|اضف|اضافه الي")
 SENDS = re.compile(r"\b(add|buy|send|search|subscribe|order|book|post|create|invite|sign|log|register|apply)\b|أضف|اضافة|إضافة|اشتر|إرسال|ارسال|أرسل|اشترك|بحث|احجز|إنشاء|دعوة|دخول", re.I)
 
 
@@ -144,6 +145,7 @@ class AgentRun(RunContext):
         self.rows: dict[str, tuple[str, str]] = {}  # address -> how a list describes the entry that opens there
         self.row_read: dict[str, int] = {}  # address -> how many changes had been sent when that list was read
         self.sent = 0
+        self.bags: set[str] = set()  # accounts whose basket was looked at in another language
         self.addresses = 0  # invented e-mail addresses used so far
         self.list_fields: dict[str, set[str]] = {}  # path -> names of its search and filter fields
         self.files: dict[str, dict[str, tuple[str, str]]] = {}  # role -> address of a file -> (link text, page)
@@ -425,6 +427,7 @@ class AgentRun(RunContext):
             self.cut_by = "max_steps"
         self.check_files()
         self.check_entries()
+        self.check_bag()
         if not again:
             self.check_stored()
 
@@ -880,7 +883,22 @@ class AgentRun(RunContext):
                     return Place(other, place.clicks, place.came, done=place.done)
         return place
 
+    def fill_bag(self, times: int) -> bool:
+        """Put things into the basket as before, in the ways that worked in this scan."""
+        adds = [c for c in self.changes[self.role] if c["type"] in ("form", "click") and ADDS.search(fold(c["el"]["name"]))][:2]
+        was, self.quiet = self.quiet, True
+        try:
+            for i in range(times if adds else 0):
+                self.perform(dict(adds[i % len(adds)]))
+        finally:
+            self.quiet = was
+        return bool(adds)
+
     def _click(self, t: dict, el: dict, before: dict) -> Outcome:
+        if self.lab and flows.TAKE_OUT.match(fold(el["name"])) and flows.entries(el["name"], before) < 2 and self.fill_bag(2):  # one entry alone does not show what else is taken out
+            again, _ = self.go(t["place"])
+            if (el2 := find(t["el"], again)) is not None:
+                before, el = again, el2
         act = self.do("check", el, "false" if el["checked"] else "true") if el["role"] == "checkbox" else self.do("click", el)
         after = self.look()
         found = oracles.check_dead(el, before, after, act) or oracles.check_menu(el, before, after, act) or self.old_left(t, el, after)
@@ -906,6 +924,16 @@ class AgentRun(RunContext):
                 found = outcomes.check_votes(el["name"], seen)
         if not found and self.lab and outcomes.still_waiting(after) and (s := self.never_ready(after)):
             found = s
+        if not found and self.lab and act.get("ok"):
+            found = flows.removed_more(el["name"], before, after)
+            if not found and any(r["method"] not in ("GET", "HEAD", "OPTIONS") for r in act.get("requests", [])) and (said := flows.said_done(el["name"], before, after)):
+                later, _ = self.go(t["place"])
+                found = flows.no_effect(el["name"], said, before, later)
+        if not found and act.get("ok") and after.get("overlay") and not before.get("overlay") and not after["overlay"]["focus"] and after["url"] == before["url"]:
+            self.do("key", value="Escape", label="Escape")
+            if self.look().get("overlay"):
+                found = [suspect("agent_dialog_keyboard", "medium", {"control": el["name"][:80]}, "The window takes the focus when it opens, and Escape closes it.",
+                                 "The focus stayed on the page behind the window, and Escape did not close it.", "")]
         return Outcome(before, after, act, found)
 
     def never_ready(self, after: dict) -> list[dict]:
@@ -1278,6 +1306,13 @@ class AgentRun(RunContext):
                 message = next(iter(after.get("messages", [])), "")
                 suspects = oracles.check_saved(edits, later, message)
                 facts.append("After reloading, the changed fields still hold the new values." if not suspects else "")
+        if not suspects and not no and self.lab and not self._crashed(after, act) and act.get("requests"):
+            suspects = flows.total_moved(before, after, [f for f, _ in values])
+            typed = [(f["field_name"] or f["name"], f["name"], v) for f, v in values if f["role"] == "field" and f["type"] in ("text", "email", "tel", "textarea", "", "date", "number") and v and not CARD.search(words(f) + " " + f["autocomplete"])]
+            back = next((e for e in after["elements"] if e["role"] in ("link", "button") and not e["nav"] and flows.BACK.match(fold(e["name"])) and not off_limits(e, self.target)), None)
+            if typed and back and any(e["role"] in ("field", "radio", "select") and not e["nav"] for e in after["elements"]):
+                self.do("click", back)
+                suspects += flows.step_lost(typed, self.look())
         if not suspects and not self._crashed(after, act):
             suspects = oracles.check_language(before, after)
         if not no and not self._crashed(after, act):
@@ -1383,6 +1418,15 @@ class AgentRun(RunContext):
             t.update(bad=f"{due + 1:f}", limit=str(due))
         values = [(g, v) for g, v in self.good(before, el) if g["selector"] != f["selector"] and (not t.get("left_out") or g["field_name"] != t["left_out"])]
         typed = [(g["selector"], g["name"], g["tag"], v) for g, v in values if g["role"] == "field" and g["type"] in ("text", "textarea", "") and v and not CARD.search(words(g) + " " + g["autocomplete"])]
+        if t.get("stock") and (n := flows.left(f, before)) != t["limit"]:  # an earlier test may have taken some
+            more = None if n is None else str(n + 1) if f["role"] == "field" else next((o["value"] for o in f["options"] if o["text"].strip() == str(n + 1)), None)
+            if more is None:
+                return None
+            t.update(bad=more, limit=n)
+        if t.get("other"):
+            values = [(g, t["other_value"] if g["selector"] == t["other"]["selector"] else v) for g, v in values]
+            if t["other"]["selector"] not in [g["selector"] for g, _ in values] and (other := find(t["other"], before)):
+                values.append((other, t["other_value"]))
         if t.get("rule"):  # an address that is already registered would be refused for that reason
             self.addresses += 1
             values = [(g, f"qa.rule-{self.run_id[:6]}-{self.addresses}@example.test" if g["role"] == "field" and v.endswith("@example.test") else v) for g, v in values]
@@ -1402,10 +1446,12 @@ class AgentRun(RunContext):
                     was = oracles.prices(before["text"])
                     s["again"] = Place(after["url"]), lambda o: outcomes.overdrawn(o) or (much in oracles.prices(o["text"]) and much not in was)
                 return Outcome(before, after, act, [s])
+            if t.get("other"):
+                return Outcome(before, after, act, [suspect("agent_ends_reversed", "medium", {"low": t["other"]["name"], "low_value": t["other_value"], "high": f["name"], "high_value": t["bad"]}, t["expect"], shown)])
             if t.get("rule"):
                 return Outcome(before, after, act, [suspect("agent_rule_ignored", "medium", {"rule": t["rule"], "field": f.get("legend") or f["name"], "entered": t["value"]}, t["expect"], shown, "")])
             if t.get("may"):  # both are right, taking it and explaining the format; only a failure is not
-                return Outcome(before, after, act, [], ["An amount with a thousands comma was accepted."])
+                return Outcome(before, after, act, [], [f"The site took {t['why']}."])
             if t.get("trial"):
                 return Outcome(before, after, act, [], ["This field may be left empty."])
             if t["bad"] == "" and "*" in f["name"]:  # the site itself says that it is needed: no opinion is involved
@@ -1657,6 +1703,39 @@ class AgentRun(RunContext):
         return self.raise_suspect({**s, "again": (Place(url), lambda o: any(fold(label) == fold(found[0]) and fold(v) == fold(found[2]) for label, v in o.get("pairs", [])))},
                                   {"type": "visit", "place": Place(url), "label": f"open {checks.path_of(url)}"}, idx)
 
+    def check_bag(self) -> None:
+        """A filled basket, looked at in another language."""
+        page = next((u for u in self.visited.get(self.role, {}) if BAG.search(urlsplit(u).path.replace("/", " "))), None)
+        if not self.lab or not page or self.role in self.bags or self.meter.remaining_seconds <= 30:
+            return
+        before, act = self.go(Place(page))
+        link = next((e for e in before["elements"] if e["role"] in ("link", "button") and flows.LANG_LINK.match(fold(e["name"])) and not e.get("current") and not off_limits(e, self.target)), None)
+        if not link:
+            return
+        if (not oracles.prices(before["text"]) or flows.EMPTY.search(fold(before["text"]))) and (not self.fill_bag(1) or not oracles.prices(self.go(Place(page))[0]["text"])):
+            return
+        self.bags.add(self.role)
+        idx, began = self.meter.steps + 1, time.time()
+
+        def change() -> tuple[dict, list[dict]]:
+            here, _ = self.go(Place(page))
+            e = find(link, here)
+            self.do("click", e) if e else None
+            there = self.look()
+            if urlsplit(there["url"]).path != urlsplit(here["url"]).path and not BAG.search(urlsplit(there["url"]).path.replace("/", " ")):
+                return there, []  # the link leads to the start page: that says nothing about the basket
+            return there, flows.bag_lost(here, there)
+
+        after, found = change()
+        self.log_step(idx, "click", f"look at the basket in another language (\"{link['name']}\")", "the basket holds the same things", after, act, int(bool(found)), began)
+        self.go(Place(page))
+        if found:
+            def twice() -> dict | None:  # with the way back in between
+                there, lost = change()
+                return there if lost else None
+            self.raise_suspect({**found[0], "proof": twice}, {"type": "click", "el": link, "place": Place(page), "label": f"use \"{link['name']}\""}, idx)
+            self.go(Place(page))
+
     def check_stored(self) -> None:
         """Text typed on one page often appears on another, such as a public profile. Is the typed tag code there?"""
         if not self.marked.get(self.role) or not self.lab:
@@ -1690,7 +1769,7 @@ class AgentRun(RunContext):
             row = None  # compare_entry does this more exactly, column by column
         if self.row_read.get(normalize_url(obs["url"])) != self.sent:  # the scan itself may have changed the entry since
             row = None
-        return [*outcomes.check_raw_code(obs), *outcomes.check_tab(obs), *outcomes.check_closed_form(obs), *outcomes.check_currency(obs, self.template(obs["url"]), self.priced),
+        return [*outcomes.check_raw_code(obs), *outcomes.check_tab(obs), *(outcomes.check_closed_form(obs) or flows.check_called_off(obs)), *flows.check_pay_button(obs), *outcomes.check_currency(obs, self.template(obs["url"]), self.priced),
                 *(oracles.check_lines(obs) or oracles.check_money(obs) or oracles.check_foot(obs)), *oracles.check_wordless(obs), *oracles.check_declared(obs), *oracles.check_percent(obs), *oracles.check_weekday(obs), *oracles.check_closed(obs, self.closed), *oracles.check_direction(obs), *oracles.check_badge(obs), *oracles.check_garbled(obs), *oracles.check_keyboard(obs), *oracles.check_promise(obs, self.promised),
                 *(oracles.check_detail(*row, obs) if row else [])]
 
@@ -1731,7 +1810,7 @@ class AgentRun(RunContext):
         self.suspects.append(entry)
         self.usage["suspects"] += 1
         self._tell(entry)
-        again = self.read_again(*s.pop("again")) if s.get("again") else self.repeat(s, t)
+        again = s.pop("proof")() if s.get("proof") else self.read_again(*s.pop("again")) if s.get("again") else self.repeat(s, t)
         if again is None:
             entry.update(status="suspected", reason="It did not happen again in a new session.")
         elif s["kind"] == "agent_judged" and not self.agent.opinions:

@@ -92,7 +92,7 @@
       expanded: el.getAttribute("aria-expanded"), current: [el.getAttribute("aria-current"), el.getAttribute("aria-selected")].find((v) => v && v !== "false") || null,
       nav: !!(el.closest("nav,header,footer,[role=navigation]") || (tag === "a" && el.closest("aside"))),
       focusable: el.tabIndex >= 0,
-      hint: field ? hintOf(el) : "", legend: ["radio", "checkbox"].includes(type) || tag === "select" ? legendOf(el) : "",
+      hint: field ? hintOf(el) : "", row: field && el.closest("tr,li") ? [...(el.closest("tr") || { cells: [el.closest("li")] }).cells].map((c) => c.contains(el) && tag === "select" ? "" : clean(c.innerText, 80)).join(" | ") : "", legend: ["radio", "checkbox"].includes(type) || tag === "select" ? legendOf(el) : "",
       posts: !!el.form && el.form.method === "post",  // its form changes something
       asks: !!el.form && el.form.method === "get" && (el.form.hasAttribute("method") || el.form.hasAttribute("action")),  // its form only opens a page
       submit: type === "submit" || (tag === "button" && !el.getAttribute("type") && !!el.form),
@@ -156,12 +156,18 @@
   const run = { rtl: 0, ltr: 0 };
   for (const e of [...document.querySelectorAll("p,h1,h2,h3,h4,li,td,label,button")].slice(0, 400)) if (visible(e)) run[getComputedStyle(e).direction] += e.innerText.length;
   const text = clean((modal || document.body).innerText, 12000);
+  // A window on top of the page: said to be a dialog or not, does it have the keyboard?
+  let top = modal;
+  for (let e = !modal && document.elementFromPoint(vw / 2, vh / 2); e && e !== document.body && !top; e = e.parentElement) {
+    if (getComputedStyle(e).position === "fixed" && e.querySelector(FIELD + "," + BTN)) top = e;
+  }
+  const overlay = top ? { name: clean(top.innerText, 60), focus: top.contains(document.activeElement), said: !!modal } : null;
   return {
     url: location.href, title: document.title, lang: document.documentElement.lang || "", dir: document.documentElement.dir || getComputedStyle(document.body).direction,
     flow: run.rtl > run.ltr ? "rtl" : "ltr",
     headings: [...document.querySelectorAll("h1,h2,h3")].filter(visible).slice(0, 20).map((h) => clean(h.innerText)),
     text, lines: ((modal || document.body).innerText || "").split("\n").map((l) => clean(l, 200)).filter(Boolean).slice(0, 400), modal: modal ? clean(named(modal) || modal.innerText, 80) : null,
-    elements, collections: collections.slice(0, 5), messages: [...new Set(messages)].slice(0, 8), invalid,
+    overlay, elements, collections: collections.slice(0, 5), messages: [...new Set(messages)].slice(0, 8), invalid,
     scroll: { y: scrollY, h: document.documentElement.scrollHeight, vh },
   };
 }

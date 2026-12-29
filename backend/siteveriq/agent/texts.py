@@ -259,6 +259,34 @@ MESSAGES = {
         "en": ("A discount code can be used again and again", "The code '{code}', entered a second time, lowered the total once more: from {before} to {after}."),
         "ar": ("كود الخصم يمكن استخدامه أكثر من مرة في نفس الطلب", "عند إدخال الكود '{code}' مرة ثانية انخفض الإجمالي مرة أخرى: من {before} إلى {after}."),
     },
+    "agent_ends_reversed": {
+        "en": ("The end may lie before the beginning", "The form accepted '{low}' = {low_value} together with '{high}' = {high_value}."),
+        "ar": ("النموذج يقبل نهاية أصغر من البداية", "قبل النموذج '{low}' = {low_value} مع '{high}' = {high_value}."),
+    },
+    "agent_total_moved": {
+        "en": ("The amount to pay changes without a reason", "The total was {before}, and then {after} is asked for. Nothing on the page explains the difference."),
+        "ar": ("المبلغ المطلوب يتغير بدون سبب", "كان الإجمالي {before} ثم أصبح المطلوب {after} ولا شيء في الصفحة يوضح الفرق."),
+    },
+    "agent_step_lost": {
+        "en": ("Going one step back loses what was typed", "After going back, '{field}' is empty and has to be written again."),
+        "ar": ("الرجوع خطوة يفقد ما كُتب", "بعد الرجوع خطوة يصبح '{field}' فارغًا ويجب كتابته من جديد."),
+    },
+    "agent_removed_more": {
+        "en": ("Taking out one entry takes out others too", "'{control}' was used once: of {before} entries, {after} are left."),
+        "ar": ("حذف عنصر واحد يحذف عناصر أخرى", "استُخدم '{control}' مرة واحدة فبقي {after} من أصل {before}."),
+    },
+    "agent_no_effect": {
+        "en": ("The page confirms a change that was not made", "'{control}' answered '{message}', and everything is as it was before."),
+        "ar": ("الصفحة تؤكد تغييرًا لم يحدث", "بعد استخدام '{control}' ظهرت الرسالة '{message}' وبقي كل شيء كما كان."),
+    },
+    "agent_dialog_keyboard": {
+        "en": ("A window ignores the keyboard", "'{control}' opens a window. The focus stays on the page behind it, and Escape does not close it."),
+        "ar": ("نافذة لا تستجيب للوحة المفاتيح", "'{control}' يفتح نافذة، لكن التركيز يبقى في الصفحة خلفها ومفتاح Escape لا يغلقها."),
+    },
+    "agent_bag_lost": {
+        "en": ("Changing the language empties the basket", "The basket held something. In the other language the page says '{text}'."),
+        "ar": ("تغيير اللغة يفرغ السلة", "كانت السلة تحتوي على منتجات، وفي اللغة الأخرى تقول الصفحة '{text}'."),
+    },
     "agent_judged": {"en": ("{title}", "Expected: {expected} Seen: {observed}"), "ar": ("{title}", "المتوقع: {expected} الموجود: {observed}")},
 }
 
@@ -519,6 +547,34 @@ FIXES = {
         "en": ("Anyone can bring the price down to almost nothing.", "Store the code with the order and calculate the discount from the full price each time."),
         "ar": ("يمكن لأي شخص تقليل السعر إلى ما يقارب الصفر.", "احفظ الكود مع الطلب واحسب الخصم كل مرة من السعر الكامل."),
     },
+    "agent_ends_reversed": {
+        "en": ("Impossible ranges are stored and shown to other people.", "Compare the two values on the server and explain it beside the second field."),
+        "ar": ("تُحفظ قيم مستحيلة وتظهر للآخرين.", "قارن القيمتين على الخادم واعرض السبب بجوار الحقل الثاني."),
+    },
+    "agent_total_moved": {
+        "en": ("People pay another amount than the one they agreed to.", "Calculate the total in one place and use it on every step and on the button."),
+        "ar": ("يدفع العميل مبلغًا غير الذي وافق عليه.", "احسب الإجمالي في مكان واحد واستخدمه في كل خطوة وعلى الزر."),
+    },
+    "agent_step_lost": {
+        "en": ("People who want to correct something have to start again, and many leave.", "Keep the values of every step until the form is finished, and show them when the step is opened again."),
+        "ar": ("من يريد تصحيح شيء يبدأ من جديد، وكثيرون يتركون الموقع.", "احتفظ بقيم كل خطوة حتى نهاية النموذج واعرضها عند فتح الخطوة مرة أخرى."),
+    },
+    "agent_removed_more": {
+        "en": ("People lose things that they wanted to keep.", "Remove the entry by the id of its line, not by the product or by its name."),
+        "ar": ("يفقد المستخدم عناصر أراد الاحتفاظ بها.", "احذف العنصر برقم السطر نفسه، وليس برقم المنتج أو اسمه."),
+    },
+    "agent_no_effect": {
+        "en": ("People rely on it, and the other side never hears of it.", "Store the new state first, and show the message only when that has worked."),
+        "ar": ("يعتمد المستخدم على الرسالة والطرف الآخر لا يعلم شيئًا.", "احفظ الحالة الجديدة أولًا، واعرض الرسالة فقط بعد نجاح الحفظ."),
+    },
+    "agent_dialog_keyboard": {
+        "en": ("People who use the keyboard or a screen reader cannot use it.", "Use the <dialog> element with showModal(): it moves the focus, closes with Escape and is announced."),
+        "ar": ("من يستخدم لوحة المفاتيح أو قارئ الشاشة لا يستطيع استخدامها.", "استخدم عنصر <dialog> مع showModal(): ينقل التركيز ويغلق بمفتاح Escape ويُعلن عنه."),
+    },
+    "agent_bag_lost": {
+        "en": ("People who change the language lose their order.", "Keep one basket for each visitor, whatever the language of the page."),
+        "ar": ("من يغير اللغة يفقد طلبه.", "احتفظ بسلة واحدة لكل زائر مهما كانت لغة الصفحة."),
+    },
     "agent_judged": {
         "en": ("The tester judged that this works against the visitor.", "Repeat the steps in the evidence, and correct what the page shows."),
         "ar": ("رأى المختبِر أن هذا يضر الزائر.", "كرّر الخطوات المذكورة في الدليل، ثم صحّح ما تعرضه الصفحة."),
@@ -544,6 +600,13 @@ CODE = {
     "agent_input_lost": [("python", "python", "if errors:\n    return render(\"new.html\", values=form, errors=errors, status_code=422)   # not values={}")],
     "agent_rule_ignored": [("python", "python", "if form.email != form.email_again:\n    errors[\"email_again\"] = \"The two addresses are not the same.\"")],
     "agent_code_repeat": [("python", "python", "order.code = code                      # one place for one code, not a list\norder.total = full_price(order) * (1 - rate(code))   # never order.total * (1 - rate)")],
+    "agent_ends_reversed": [("python", "python", "if form.high < form.low:\n    errors[\"high\"] = \"This must not be below the lowest value.\"")],
+    "agent_total_moved": [("python", "python", "def total(order):   # the only place that adds up an order; every step and the payment call it\n    return sum(i.price * i.count for i in order.items) + fee(order)")],
+    "agent_step_lost": [("html", "html", "<input name=\"phone\" value=\"{{ draft.phone }}\">   <!-- the value kept from this step -->")],
+    "agent_removed_more": [("python", "python", "basket.lines = [x for x in basket.lines if x.id != line_id]   # not x.product != product")],
+    "agent_no_effect": [("python", "python", "item.state = \"withdrawn\"\ndb.commit()\nflash(\"Your application was withdrawn.\")   # after the commit")],
+    "agent_dialog_keyboard": [("html", "html", "<dialog id=\"adjust\" aria-labelledby=\"t\">...</dialog>\n<script>document.getElementById(\"adjust\").showModal();</script>")],
+    "agent_bag_lost": [("python", "python", "basket = session.setdefault(\"basket\", [])   # not session[f\"basket_{lang}\"]")],
     "agent_lang_wrong": [("html", "html", "<html lang=\"ar\" dir=\"rtl\">   <!-- the language of this page, not of the template -->")],
     "agent_colour_only": [("html", "html", "<td><span class=\"dot late\" aria-hidden=\"true\"></span> Late</td>   <!-- the word says it, the colour only helps -->")],
     "agent_limit_ignored": [("python", "python", "if form.guests > home.sleeps:\n    errors[\"guests\"] = f\"This home sleeps at most {home.sleeps}.\"")],
