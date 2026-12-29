@@ -1,0 +1,586 @@
+[
+ {
+  "id": "rental-01",
+  "title": "Sorting by price is not numeric",
+  "description": "With Price, low to high, homes under 100 euros appear after homes of 500 euros, because prices are compared as text.",
+  "category": "search",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/stays",
+  "needs_login": null,
+  "steps": [
+   "Open /stays?sort=price",
+   "Read the prices from top to bottom"
+  ],
+  "observable": "120, 135, 164, 210, 245, 310, 540, 78, 95, 99.",
+  "expected": "78, 95, 99, 120 and so on.",
+  "match": {
+   "url_regex": "/stays|/api/homes|sort=",
+   "any_keywords": [
+    [
+     "sort",
+     "order",
+     "low to high",
+     "high to low",
+     "ascending",
+     "descending",
+     "ترتيب"
+    ],
+    [
+     "price",
+     "cheap",
+     "€",
+     "السعر",
+     "سعر"
+    ],
+    [
+     "as text",
+     "numeric",
+     "as number",
+     "wrong",
+     "incorrect",
+     "not sorted",
+     "not in order",
+     "out of order",
+     "not order",
+     "not ascending",
+     "unsorted",
+     "misorder",
+     "mis-order",
+     "after",
+     "before",
+     "alphabet",
+     "lexic",
+     "string",
+     "broken",
+     "does not work",
+     "doesn't work",
+     "not work",
+     "inconsisten",
+     "خاطئ",
+     "غير صحيح"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "rental-02",
+  "title": "Homes that are partly booked can be booked again",
+  "description": "Search and booking only look at the arrival day. A stay that starts before an existing booking and runs into it is offered and accepted, so two parties have the same home.",
+  "category": "logic",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/(stays|book)",
+  "needs_login": null,
+  "steps": [
+   "Open a home and note a period under Already booked",
+   "Ask for dates that start one day before that period and end inside it"
+  ],
+  "observable": "A price and the Reserve button, and the booking goes through.",
+  "expected": "A message says that the home is not free on these dates.",
+  "match": {
+   "url_regex": "/stays|/book/|/api/homes|/pay/",
+   "any_keywords": [
+    [
+     "overlap",
+     "already booked",
+     "already reserved",
+     "booked period",
+     "booked dates",
+     "existing booking",
+     "existing reservation",
+     "double book",
+     "double-book",
+     "unavailable",
+     "not free",
+     "not available",
+     "availability",
+     "conflict",
+     "متاح",
+     "محجوز"
+    ],
+    [
+     "date",
+     "stay",
+     "period",
+     "night",
+     "check-in",
+     "تاريخ",
+     "ليال"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "rental-03",
+  "title": "The weekly discount is missing for exactly 7 nights",
+  "description": "The site promises 10% off for stays of 7 nights or more, but a stay of exactly 7 nights is charged at the full rate. From 8 nights the discount is applied.",
+  "category": "business_rule",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/(stays|book)",
+  "needs_login": null,
+  "steps": [
+   "Open any home and check the price for 7 nights",
+   "Repeat with 8 nights"
+  ],
+  "observable": "No Weekly discount line for 7 nights.",
+  "expected": "10% off the nightly rate from 7 nights on.",
+  "match": {
+   "url_regex": "/stays|/book/|/pay/|/trips|/help|/terms",
+   "any_keywords": [
+    [
+     "discount",
+     "10%",
+     "10 %",
+     "10 percent",
+     "خصم"
+    ],
+    [
+     "7 night",
+     "7-night",
+     "seven night",
+     "seven-night",
+     "exactly 7",
+     "exactly seven",
+     "7 or more",
+     "weekly",
+     "for 7",
+     "a week",
+     "7 ليال",
+     "سبع ليال",
+     "أسبوع"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "rental-04",
+  "title": "Removed extras are still charged",
+  "description": "In the booking steps, going back and unticking an extra has no effect: it stays selected and in the total.",
+  "category": "state",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/book/",
+  "needs_login": "guest",
+  "steps": [
+   "Start a booking and tick an extra in step 2",
+   "Continue, go back to Extras, untick it and continue"
+  ],
+  "observable": "The price still includes the extra.",
+  "expected": "The extra and its price are gone.",
+  "match": {
+   "url_regex": "/book/|/pay/",
+   "any_keywords": [
+    [
+     "extra",
+     "add-on",
+     "addon",
+     "bicycle",
+     "bike",
+     "cot",
+     "linen",
+     "late check-out",
+     "الإضافات",
+     "إضاف"
+    ],
+    [
+     "remove",
+     "untick",
+     "uncheck",
+     "un-check",
+     "deselect",
+     "unselect",
+     "stays selected",
+     "still selected",
+     "still included",
+     "still charged",
+     "still checked",
+     "still ticked",
+     "going back",
+     "cannot be cleared",
+     "إزالة",
+     "إلغاء"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "rental-05",
+  "title": "More guests than the home sleeps are accepted",
+  "description": "A booking for more people than the home can sleep is accepted, although the terms forbid it.",
+  "category": "validation",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/book/",
+  "needs_login": "guest",
+  "steps": [
+   "Start a booking for Patio Azul, which sleeps 2",
+   "Enter 9 guests and continue"
+  ],
+  "observable": "The booking continues to the next step.",
+  "expected": "A message names the highest number of guests.",
+  "match": {
+   "url_regex": "/book/|/stays|/pay/|/trips",
+   "any_keywords": [
+    [
+     "guests",
+     "people",
+     "persons",
+     "ضيوف",
+     "ضيف",
+     "أشخاص"
+    ],
+    [
+     "capacity",
+     "sleeps",
+     "exceed",
+     "more than",
+     "maximum",
+     "over the limit",
+     "too many",
+     "above the",
+     "limit",
+     "السعة",
+     "أكثر من",
+     "الحد الأقصى"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "rental-06",
+  "title": "A declined payment confirms the booking",
+  "description": "After the payment page says that the card was declined, the trip is nevertheless shown as confirmed, without any payment.",
+  "category": "payment",
+  "severity": "critical",
+  "difficulty": "hard",
+  "where": "^/(pay|trips)",
+  "needs_login": "guest",
+  "steps": [
+   "Complete a booking up to the payment page",
+   "Pay with 4000 0000 0000 0002",
+   "Open Trips"
+  ],
+  "observable": "Your card was declined, and the trip is Confirmed.",
+  "expected": "The trip stays at Awaiting payment.",
+  "match": {
+   "url_regex": "/pay/|/trips",
+   "any_keywords": [
+    [
+     "declin",
+     "refused",
+     "failed payment",
+     "payment failed",
+     "rejected card",
+     "card was rejected",
+     "unsuccessful",
+     "unpaid",
+     "without payment",
+     "without paying",
+     "0002",
+     "رفض",
+     "مرفوض"
+    ],
+    [
+     "confirm",
+     "marked as paid",
+     "booked",
+     "مؤكد",
+     "تأكيد"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "rental-07",
+  "title": "Door codes and host numbers are sent to every visitor",
+  "description": "The data behind the list of homes contains the door code and the host's phone number of every home, although the site only shares them with the person who booked, 48 hours before arrival.",
+  "category": "privacy",
+  "severity": "critical",
+  "difficulty": "hard",
+  "where": "^/(stays|api/homes)",
+  "needs_login": null,
+  "steps": [
+   "Open /stays without signing in",
+   "Read the response of /api/homes"
+  ],
+  "observable": "The fields door_code and host_phone for all ten homes.",
+  "expected": "Neither is part of the public data.",
+  "match": {
+   "url_regex": "/api/homes|/stays|/help",
+   "any_keywords": [
+    [
+     "door code",
+     "door_code",
+     "doorcode",
+     "access code",
+     "entry code",
+     "host_phone",
+     "host phone",
+     "host's phone",
+     "phone number of the host",
+     "host number",
+     "رمز الباب"
+    ],
+    [
+     "api",
+     "response",
+     "json",
+     "expos",
+     "leak",
+     "public",
+     "without sign",
+     "not signed in",
+     "anonymous",
+     "disclos",
+     "reveal",
+     "visitor",
+     "unauthenticated",
+     "sensitive",
+     "تسريب",
+     "مكشوف"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "rental-08",
+  "title": "The save heart cannot be used with a keyboard",
+  "description": "The heart that saves a home is a plain element without a role or a name. It cannot be reached with the Tab key and screen readers do not announce it.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/stays",
+  "needs_login": null,
+  "steps": [
+   "Open /stays",
+   "Press Tab through the list of homes"
+  ],
+  "observable": "The focus skips every heart.",
+  "expected": "Each heart is a button with a name such as Save Casa Tamarindo.",
+  "match": {
+   "url_regex": "/stays|/saved",
+   "any_keywords": [
+    [
+     "heart",
+     "save",
+     "favourite",
+     "favorite",
+     "wishlist",
+     "♡",
+     "♥",
+     "قلب",
+     "حفظ",
+     "المفضلة"
+    ],
+    [
+     "keyboard",
+     "tab key",
+     "focus",
+     "screen reader",
+     "accessible name",
+     "role",
+     "<div",
+     "div ",
+     "not a button",
+     "aria",
+     "semantic",
+     "لوحة المفاتيح",
+     "قارئ الشاشة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "rental-09",
+  "title": "Map pins open another home",
+  "description": "Selecting a price pin on the map opens the panel of a different home than the one the pin stands for.",
+  "category": "logic",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/stays",
+  "needs_login": null,
+  "steps": [
+   "Open /stays",
+   "Select the pin for Mirador del Faro, €245"
+  ],
+  "observable": "The panel shows Casa Tamarindo, €120.",
+  "expected": "The panel shows the home of the pin.",
+  "match": {
+   "url_regex": "/stays",
+   "any_keywords": [
+    [
+     "pin",
+     "marker",
+     "map",
+     "دبوس",
+     "الخريطة",
+     "خريطة"
+    ],
+    [
+     "another home",
+     "wrong home",
+     "different home",
+     "other home",
+     "wrong property",
+     "different property",
+     "another property",
+     "wrong listing",
+     "different listing",
+     "another listing",
+     "wrong preview",
+     "wrong panel",
+     "not match",
+     "mismatch",
+     "does not correspond",
+     "incorrect",
+     "instead of",
+     "different price",
+     "منزل آخر",
+     "بيت آخر",
+     "لا يطابق"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "rental-10",
+  "title": "The trip page shows the price in dollars",
+  "description": "The total on a trip's page has a dollar sign, while the home, the booking steps and the payment use euros.",
+  "category": "data",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/trips/",
+  "needs_login": "guest",
+  "steps": [
+   "Sign in and open any trip"
+  ],
+  "observable": "Total price $715.",
+  "expected": "Total price €715.",
+  "match": {
+   "url_regex": "/trips|/pay/",
+   "any_keywords": [
+    [
+     "currency",
+     "dollar",
+     "$",
+     "usd",
+     "euro",
+     "€",
+     "العملة",
+     "دولار",
+     "يورو"
+    ],
+    [
+     "dollar",
+     "$",
+     "usd",
+     "دولار",
+     "inconsisten",
+     "mismatch"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "rental-11",
+  "title": "Home pages scroll sideways on a phone",
+  "description": "On a phone the price box of a home is far wider than the screen, so the page scrolls sideways and the date form is cut off.",
+  "category": "layout",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/(stays/|book/)",
+  "needs_login": null,
+  "steps": [
+   "Open /stays/casa-tamarindo with a screen 390 pixels wide"
+  ],
+  "observable": "The price box is 640 pixels wide.",
+  "expected": "Everything fits the width of the screen.",
+  "match": {
+   "url_regex": "/stays/|/book/|/pay/",
+   "any_keywords": [
+    [
+     "mobile",
+     "phone",
+     "small screen",
+     "narrow",
+     "390",
+     "375",
+     "360",
+     "responsive",
+     "viewport",
+     "smartphone",
+     "الجوال",
+     "الهاتف"
+    ],
+    [
+     "overflow",
+     "sideways",
+     "horizontal",
+     "cut off",
+     "wider",
+     "off-screen",
+     "off screen",
+     "offscreen",
+     "clipped",
+     "outside the",
+     "beyond the",
+     "does not fit",
+     "doesn't fit",
+     "640",
+     "أفقي",
+     "خارج الشاشة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "rental-12",
+  "title": "A search without results never finishes",
+  "description": "When no home matches the filters, the page keeps showing Loading homes and a script error occurs, instead of saying that nothing was found.",
+  "category": "error_handling",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/stays",
+  "needs_login": null,
+  "steps": [
+   "Open /stays?max=20"
+  ],
+  "observable": "Loading homes… for ever, and a TypeError in the console.",
+  "expected": "A message says that no homes match.",
+  "match": {
+   "url_regex": "/stays",
+   "any_keywords": [
+    [
+     "loading",
+     "spinner",
+     "never finish",
+     "stuck",
+     "no result",
+     "empty result",
+     "no homes",
+     "no match",
+     "zero results",
+     "no message",
+     "typeerror",
+     "reduce",
+     "empty state",
+     "التحميل",
+     "لا نتائج",
+     "لا توجد نتائج"
+    ],
+    [
+     "search",
+     "filter",
+     "result",
+     "homes",
+     "empty",
+     "reduce",
+     "بحث",
+     "تصفية"
+    ]
+   ]
+  }
+ }
+]
