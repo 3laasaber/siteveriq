@@ -19,6 +19,7 @@ working local product under development. It is not deployed and has no customers
 | Autonomous agent: missions, tests chosen per page, checks by calculation, proof in a new session | Working with the real local model on the synthetic store. Measured results are in "Agent benchmark" |
 | Learning: earlier answers reused for the same page, productive kinds of tests run first | Working, automated tests |
 | Authorized security assessment: eight harmless tests, request limits, stop button, only on an approved local copy with proven ownership | Working against a local site with every fault and the same site repaired, automated tests ([docs/security-assessment.md](docs/security-assessment.md)). Refused on live sites |
+| Scans on the customer's own computer | Working on Linux and in CI on Windows. **macOS never tried.** No installer and no signed updates yet ([docs/local-runner.md](docs/local-runner.md)) |
 | Authorized load test: growing groups of visitors, protective stop, stop button | Working against a local server, automated tests ([docs/load-test.md](docs/load-test.md)) |
 | Auto defense: approved protections through Cloudflare, checked from outside, with rollback | Working against a stand-in for Cloudflare. **Never tried on the real service** ([docs/auto-defense.md](docs/auto-defense.md)) |
 | Shared server: scans wait for free memory, a full disk refuses new scans, old pictures are deleted, operator page | Working, automated tests. The production image was built and run once in a test container, table below |
@@ -33,7 +34,8 @@ Guide to the agent: [docs/agent.md](docs/agent.md).
 |---|---|
 | Ollama, `gemma3:4b` | **Integrated and used for real**, on the processor only |
 | Anthropic | Code exists and is tested against a stand-in. **Never called with a real key** |
-| OpenAI and Google | **Not supported**, although older documents said so |
+| OpenAI and services that speak its protocol | Code exists and is tested against a stand-in. **Never called for real** |
+| Google | **Not supported**, although older documents said so |
 | Ollama, `qwen3-vl:4b-instruct` | **Used for real by the agent**, on the processor only. An answer takes from 5 seconds to 2 minutes |
 | What the model does | Leads autonomous scans, and words the assistant's answers. Fixed checks still grade what can be calculated |
 | Optional AI planner for scans | Anthropic only, off, never run for real |
@@ -251,7 +253,9 @@ vulnerability lookup has still never reached the real service.
 
 All are draft pull requests; none is merged. Pull request 23 (`claude/m9-port16`) ports PR 16 onto the owl version of pull
 request 17: [docs/reconciliation-matrix.md](docs/reconciliation-matrix.md). Pull request 24 (`claude/m9-fixes`) fixes issues 18
-to 22. Pull request 25 (`claude/m9-autonomous-agent`) contains both and everything on this page.
+to 22. Pull request 25 (`claude/m9-autonomous-agent`) contains both. Pull request 26 (`claude/m10-autonomous-platform`) builds on 25: goals pursued
+step by step, scans on the customer's own computer, the choice of the AI and one status word for each problem.
+[docs/platform-audit.md](docs/platform-audit.md) compares it with what the platform needs.
 
 ## Local setup
 
