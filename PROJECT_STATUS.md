@@ -47,6 +47,9 @@ the page or a person in control. The browser stops everything else (`test_read_o
 
 ## Agent benchmark
 
+All blind results with recall, precision, memory, time and raw files: [docs/benchmarks.md](docs/benchmarks.md). Best blind result: 15 of 48 faults, 55%
+of the claims right. The release target is 90% and 95%, so the release is blocked.
+
 Five synthetic sites (`backend/labs`): a store, a learning site in Arabic and English, an order administration, a task board
 (single-page app) and a client portal with five kinds of accounts. Each has 12 known defects and a repaired version. The
 scan gets the address, one neutral sentence and the test accounts, never the list of defects.
@@ -54,7 +57,7 @@ scan gets the address, one neutral sentence and the test accounts, never the lis
 **These runs used no AI model.** They measure what coverage and calculation find alone. One run per state, on a container
 with 4 processor cores, three scans at a time, 29 December 2026.
 
-| Site | Before (keyword score) | Now (keyword score) | Now (read by a person) | Time, faulty site | False alarms, repaired site |
+| Site | Before (keyword score) | Now (keyword score) | Now (read by the developer) | Time, faulty site | False alarms, repaired site |
 |---|---|---|---|---|---|
 | Store | 7 of 12 | 7 of 12 | 11 of 12 | 501 s | 0 |
 | Learning | 2 of 12 | 7 of 12 | 8 of 12 | 259 s | 0 |
@@ -68,7 +71,8 @@ How to read this:
 - **Only the "before" column is a blind result.** The missed defects were then read and general checks were written for their
   kinds (sign-out, Back button, payments, exports and others). The new score shows that these checks work; it does not
   show how much the agent finds on a site nobody has looked at. That needs new sites.
-- The keyword score is automatic and misses findings worded differently. The other column was judged by the developer.
+- The keyword score is automatic and misses findings worded differently. The other column was judged by the developer, an AI coding agent.
+  Earlier versions of this page said "a person". No person has judged any result on this page.
 - "False alarms" counts problems reported on the repaired site that are not there. True general remarks, such as a
   sign-in page without HTTPS on the local address, are not counted. The first run had 7 on the learning site and 13 on the
   administration.
@@ -92,7 +96,7 @@ everything else that was reported on the repaired site, right or wrong.
 most defects of these sites. Improving it on the clinic did not help on the others. The cost was $0.
 
 The answers of the clinic, the rental and the forum were then read and general rules were written for their kinds of defects.
-With them, without a model (read by a person; keyword score in brackets):
+With them, without a model (read by the developer; keyword score in brackets):
 
 | Site, no longer blind | Found | Time | False alarms, repaired site |
 |---|---|---|---|
@@ -102,14 +106,14 @@ With them, without a model (read by a person; keyword score in brackets):
 
 These show that the rules work, not that the agent finds as much elsewhere.
 
-**Checked on the unread finance site with `83860b0`: 2 of 12 again**, with and without the model. Read by a person it was
+**Checked on the unread finance site with `83860b0`: 2 of 12 again**, with and without the model. Read by the developer it was
 **1 of 12**: the other hit was a false claim about the VAT, which also appeared on the repaired site. A keyword match is not proof.
 
 The finance answers were then read. The main cause was not a missing rule: 8 of 10 forms refused the data the agent typed, and
 it then took that refusal as proof that wrong values are refused. The agent now reads why a form refuses, corrects its data,
 remembers what was accepted, and reports a test that proves nothing as "not decided".
 
-| Site, no longer blind, without a model | Read by a person | Keyword score | Time | False alarms, repaired site |
+| Site, no longer blind, without a model | Read by the developer | Keyword score | Time | False alarms, repaired site |
 |---|---|---|---|---|
 | Finance (`830dc30`) | 10 of 12 | 9 | 573 s | 0 |
 
@@ -119,7 +123,7 @@ Events, jobs, a kitchen shop and a depot, 12 defects each, by a separate agent. 
 anybody who improves the tester had read these sites, their answers or their single results. They have been read since then, so every
 later result on them is no longer blind.
 
-An independent agent read every finding against the source of the sites and reported only counts. Without a model, `4bfe932`:
+A separate AI agent, which did not improve the tester, read every finding against the source of the sites and reported only counts. Without a model, `4bfe932`:
 
 | Site | Proven faults | Keyword score | False claims, faulty site | False claims, repaired site | Time |
 |---|---|---|---|---|---|
