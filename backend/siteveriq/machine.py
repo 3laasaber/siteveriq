@@ -12,6 +12,8 @@ import logging
 import os
 import re
 import shutil
+import subprocess
+import sys
 import threading
 import time
 from collections import deque
@@ -32,6 +34,8 @@ def _number(path: str) -> int | None:
 
 def memory(proc: Path = Path("/proc/meminfo"), group: str = "/sys/fs/cgroup") -> tuple[int, int] | None:
     """(total, available) in MB: the smaller of what the machine and this container's limit leave. None: unknown here."""
+    if sys.platform in ("win32", "darwin"):
+        return elsewhere()
     try:
         text = proc.read_text()
     except OSError:
@@ -53,6 +57,21 @@ def memory(proc: Path = Path("/proc/meminfo"), group: str = "/sys/fs/cgroup") ->
             pass
         total, free = min(total, limit // MB), min(free, max(0, limit - used + cache) // MB)
     return total, free
+
+
+def elsewhere() -> tuple[int, int] | None:
+    """Windows and macOS, for the runner on a customer's computer."""
+    if sys.platform == "win32":
+        from .winjob import memory as windows
+        return windows()
+    try:
+        total = int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, timeout=5).stdout)
+        said = subprocess.run(["vm_stat"], capture_output=True, text=True, timeout=5).stdout
+        page = int(re.search(r"page size of (\d+)", said)[1])
+        free = sum(int(m) for m in re.findall(r"^Pages (?:free|inactive|speculative|purgeable):\s+(\d+)", said, re.M)) * page
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+        return None
+    return total // MB, min(total, free) // MB
 
 
 def held_by(pid: int, proc: Path = Path("/proc")) -> int | None:

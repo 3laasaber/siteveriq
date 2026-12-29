@@ -53,10 +53,9 @@ GOOD = {"SITEVERIQ_PUBLIC_URL": "https://qa.example", "SITEVERIQ_CORS_ORIGINS": 
     ({"SITEVERIQ_ALLOWED_PRIVATE_TARGETS": "127.0.0.1:8100"}, "SITEVERIQ_ALLOWED_PRIVATE_TARGETS"),
     ({"SITEVERIQ_SHOWCASE": "true"}, "SITEVERIQ_SHOWCASE"),
     ({"SITEVERIQ_REQUIRE_DOMAIN_VERIFICATION": "false"}, "SITEVERIQ_REQUIRE_DOMAIN_VERIFICATION"),
-    ({"SITEVERIQ_DEV_WINDOWS_WORKER": "1"}, "SITEVERIQ_DEV_WINDOWS_WORKER"),
 ])
 def test_preflight(settings, monkeypatch, change, expected):
-    for name in ("SITEVERIQ_DEV_WINDOWS_WORKER", "SITEVERIQ_SMTP_USER", "SITEVERIQ_DEV_OUTBOX"):
+    for name in ("SITEVERIQ_SMTP_USER", "SITEVERIQ_DEV_OUTBOX"):
         monkeypatch.delenv(name, raising=False)
     for k, v in {**GOOD, **change}.items():
         monkeypatch.setenv(k, v)

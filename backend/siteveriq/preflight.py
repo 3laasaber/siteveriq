@@ -37,8 +37,6 @@ def problems(s: Settings) -> list[str]:
         out.append("SITEVERIQ_REQUIRE_DOMAIN_VERIFICATION must be on: only proven owners may scan a site.")
     if not s.require_verified_email:
         out.append("SITEVERIQ_REQUIRE_VERIFIED_EMAIL must be on.")
-    if os.environ.get("SITEVERIQ_DEV_WINDOWS_WORKER"):
-        out.append("SITEVERIQ_DEV_WINDOWS_WORKER must be unset: it removes the browser worker's limits.")
     if s.ai.provider != "none" and s.ai.missing:
         out += [f"AI planner: {m}" for m in s.ai.missing]
     return out

@@ -81,6 +81,37 @@ jobs:
           path: backend/test-results/
           retention-days: 30
 
+  # The runner for customers' own computers, on the systems they have: pairing, limits of the browser, and a real scan
+  # from end to end over HTTP. Linux runs the same file in the job "backend".
+  runner:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    defaults:
+      run:
+        working-directory: backend
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m pip install -e ".[dev]"
+          python -m playwright install chromium
+      - name: Local runner (real Chromium, synthetic fixture)
+        run: python -m pytest -q tests/test_devices.py --junitxml=test-results/runner.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: runner-junit-${{ matrix.os }}
+          path: backend/test-results/
+          retention-days: 30
+
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 25

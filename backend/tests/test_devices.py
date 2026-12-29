@@ -222,7 +222,8 @@ def test_a_real_scan_on_another_computer_from_end_to_end(fixture_settings, shop_
     c = tenant_client(app, "a@example.com")
     home = Home(tmp_path / "home")
     companion.pair(home, f"http://127.0.0.1:{port}", c.post("/api/devices/codes").json()["code"], "Laptop")
-    assert (home.file.stat().st_mode & 0o777) == 0o600
+    if companion.os.name == "posix":
+        assert (home.file.stat().st_mode & 0o777) == 0o600
     home.save(allow=[private_address(shop_url)])
     said: list[str] = []
     runner = Companion(home, say=said.append)
@@ -266,3 +267,23 @@ def test_a_real_scan_on_another_computer_from_end_to_end(fixture_settings, shop_
     report = c.get(f"/api/runs/{rid}/report.json").json()
     assert report["artifacts"] and all(x["intact"] for x in report["artifacts"] if x["sha256_recorded"])  # every picture arrived as it was made
     assert run["recording"] and c.get(f"/api/runs/{rid}/recording").status_code == 200
+
+
+@pytest.mark.browser
+def test_the_browser_is_limited_and_ends_with_its_program(tmp_path):
+    """On every system the runner supports: Linux by process group and rlimits, Windows by a job object."""
+    from siteveriq.machine import memory
+    from siteveriq.worker_client import WorkerProcess
+    total, free = memory()
+    assert total > 1000 and 0 < free <= total
+    w = WorkerProcess(memory_mb=6000 if companion.platform.system() == "Windows" else 0)
+    try:
+        assert w.call({"cmd": "init", "config": {"origin": "http://127.0.0.1:1", "host_resolver_rules": "MAP * ~NOTFOUND", "artifact_dir": str(tmp_path)}}, 60)["ok"]
+        if w.job:
+            assert 20 < w.job.peak_mb() < 6000
+            w.job.close()  # as if this program had ended
+        else:
+            w.kill()
+        assert w.proc.wait(10) is not None
+    finally:
+        w.kill()
