@@ -48,16 +48,25 @@ def main_list(obs: dict) -> dict | None:
     return next((c for c in obs.get("collections", []) if not c.get("footer")), None)
 
 
+PAGE_NO = re.compile(r"(?:page|go to page|صفحة|الصفحة)?\s*(\d{1,3})", re.I)
+
+
+def page_number(name: str) -> str | None:
+    """"3", or "Page 3" as a screen reader hears it."""
+    m = PAGE_NO.fullmatch(name.strip().translate(ARABIC_DIGITS))
+    return m[1] if m else None
+
+
 def next_control(obs: dict, page: int = 1) -> dict | None:
     """The control for the next page: one that says so, or the number after `page`."""
     inputs = {e.get("group") for e in obs.get("elements", []) if e["role"] == "field"} - {None}  # "More" beside a quantity is not a next page
     usable = [e for e in obs.get("elements", []) if not e.get("disabled") and e["role"] in ("link", "button", "clickable") and e.get("group") not in inputs]
-    numbers = {e["name"].strip().translate(ARABIC_DIGITS): e for e in usable if re.fullmatch(r"[\d٠-٩]{1,3}", e["name"].strip())}
+    numbers = {n: e for e in usable if (n := page_number(e["name"]))}
     return next((e for e in usable if NEXT.match(e["name"].strip())), None) or (numbers.get(str(page + 1)) if len(numbers) >= 2 or page > 1 else None)
 
 
 def has_more_pages(obs: dict) -> bool:
-    nums = [e for e in obs.get("elements", []) if e["role"] in ("link", "button") and re.fullmatch(r"[\d٠-٩]{1,3}", e["name"].strip())]
+    nums = [e for e in obs.get("elements", []) if e["role"] in ("link", "button") and page_number(e["name"])]
     return next_control(obs) is not None or len(nums) >= 2
 
 
@@ -94,6 +103,10 @@ def _values(options: list[str]) -> list[str]:
     return [o for o in options if len(fold(o)) > 1 and not re.match(r"(all|any|every|choose|select|--|—|كل|جميع|اختر|الكل)\b", fold(o))]
 
 
+OPEN_STATE = re.compile(r"\b(?:open|waiting|unpaid|pending|outstanding|sent|issued|active|due|in progress)\b|مفتوح|انتظار|غير مدفوع|مستحق|جاري")
+LATE_STATE = re.compile(r"\b(?:overdue|late|past due|urgent)\b|متاخر|فات موعد")
+
+
 def check_filter(chosen: str, options: list[str], before: dict, after: dict) -> tuple[list[dict], list[str]]:
     b, a = main_list(before), main_list(after)
     names = _values(options)
@@ -106,7 +119,9 @@ def check_filter(chosen: str, options: list[str], before: dict, after: dict) -> 
         return [], [f"After choosing '{chosen}' the list went from {b['count']} to {(a or {}).get('count', 0)} entries."]
     out = []
     # Two labels side by side can be read as one word ("CodeBeginner"), so any trace of the chosen name counts for the entry.
-    wrong = [t for t in (a or {}).get("items", []) if fold(chosen) not in fold(t) and any(word(n, t) for n in names if fold(n) != fold(chosen))]
+    # What is overdue is still open: such an entry is not wrong under "Open".
+    fits = {n for n in names if fold(n) == fold(chosen) or (OPEN_STATE.search(fold(chosen)) and LATE_STATE.search(fold(n)))}
+    wrong = [t for t in (a or {}).get("items", []) if fold(chosen) not in fold(t) and any(word(n, t) for n in names if n not in fits) and not any(word(n, t) for n in fits)]
     if wrong:
         out.append(suspect("agent_filter_wrong", "high", {"filter": chosen, "wrong": wrong[0][:90], "count": len(wrong)},
                            f"Only entries of '{chosen}' should be listed.", f"{len(wrong)} listed entries belong to something else.",
@@ -301,6 +316,8 @@ def prices(text: str) -> set[Decimal]:
 
 def check_detail(row: str, title: str, detail: dict) -> list[dict]:
     """An entry in a list and the page it opens must show the same dates and amounts."""
+    if not re.search(r"[^\W\d_]", title) and prices(title):  # a tile such as "£6,362.20": a figure, not an entry
+        return []
     for what, read, show in (("date", dates, lambda v: "-".join(f"{x:02d}" for x in v)), ("amount", prices, str)):
         a, b = read(row), read(detail.get("text", ""))
         if what == "amount":  # the amounts of a list on that page are those of other things
@@ -526,8 +543,11 @@ def check_foot(obs: dict) -> list[dict]:
     for c in obs.get("collections", []):
         if c["kind"] != "table" or not c.get("foot") or c["count"] >= 60 or has_more_pages(obs):
             continue
-        for foot in c["foot"]:
+        for foot in c["foot"] if len(c["foot"]) == 1 else []:  # several lines: subtotal, tax, total; see check_money
             words = " ".join(x["text"] for x in foot)
+            named = re.search(r"\b(\d+) (?:[^\W\d_]+ )?[^\W\d_]{4,}s\b", fold(words))
+            if named and int(named[1]) != c["count"]:  # it speaks of more than is listed here
+                continue
             if not (TOTAL.search(words) or re.search(r"\b(sum|\d+ [^\W\d_]{4,}s)\b|المجموع|الاجمالي", fold(words))) or re.search(r"average|mean|paid|balance|متوسط", fold(words)):
                 continue
             for x in foot:

@@ -1340,6 +1340,11 @@ class AgentRun(RunContext):
         f = find(t["field"], before)
         if f is None:
             return None
+        if t.get("owed"):  # an earlier test may have paid a part of it
+            due = outcomes.owed(f, el["name"], before)
+            if due is None:
+                return None
+            t.update(bad=f"{due + 1:f}", limit=str(due))
         values = [(g, v) for g, v in self.good(before, el) if g["selector"] != f["selector"]]
         typed = [(g["selector"], g["name"], g["tag"], v) for g, v in values if g["role"] == "field" and g["type"] in ("text", "textarea", "") and v and not CARD.search(words(g) + " " + g["autocomplete"])]
         self._fill([*values, (f, t["bad"])])
@@ -1352,7 +1357,12 @@ class AgentRun(RunContext):
         if sent and not no and after["state"] != before["state"]:
             shown = f"The form was accepted. Now shown: {' / '.join(oracles.added_lines(before, after, 3))[:200]}"
             if t.get("limit"):  # the page itself names the limit: no opinion is involved
-                return Outcome(before, after, act, [suspect("agent_limit_ignored", "medium", {"field": f["name"], "limit": t["limit"], "entered": t["bad"]}, t["expect"], shown)])
+                s = suspect("agent_limit_ignored", "medium", {"field": f["name"], "limit": t["limit"], "entered": t["bad"]}, t["expect"], shown)
+                much = oracles.parse_money(t["bad"])
+                if t.get("owed"):  # paid is paid: the proof is that it is still booked
+                    was = oracles.prices(before["text"])
+                    s["again"] = Place(after["url"]), lambda o: outcomes.overdrawn(o) or (much in oracles.prices(o["text"]) and much not in was)
+                return Outcome(before, after, act, [s])
             if t.get("may"):  # both are right, taking it and explaining the format; only a failure is not
                 return Outcome(before, after, act, [], ["An amount with a thousands comma was accepted."])
             if t.get("trial"):
@@ -1711,8 +1721,10 @@ class AgentRun(RunContext):
 
     @staticmethod
     def plainly_wrong(p: dict) -> bool:
-        """Text without an @ in a field that asks for an email address and nothing else: no opinion is needed."""
+        """No opinion is needed: text without an @ as an email address, a birth in the future, less than nothing as a price or a quantity."""
         if re.search(r"birth|\bdob\b|الميلاد", p["field"], re.I) and re.fullmatch(r"20\d\d-\d\d-\d\d", p["entered"]):
+            return True
+        if p["entered"].startswith("-") and re.search(r"amount|price|cost|\btotal\b|qty|quantity|guests|people|seats|nights|number of|المبلغ|السعر|سعر|التكلفة|الكمية|عدد", p["field"], re.I) and not re.search(r"credit|refund|adjust|correct|differen|change|balance|temperature|خصم|تعديل|فرق|رصيد|حرارة", p["field"], re.I):
             return True
         return "@" not in p["entered"] and bool(re.search(r"e-?mail|البريد", p["field"], re.I)) and not re.search(r"\bor\b|user|phone|mobile|/|\bأو\b|اسم|هاتف", p["field"], re.I)
 
@@ -1998,6 +2010,10 @@ class AgentRun(RunContext):
             theirs = {u for u in links if self.template(u) == kind}
             mine = {u for u in self.listed.get((visitor, page), set()) if self.template(u) == kind}
             if role == owner and addr in theirs and mine and not mine & theirs:
+                # The lists were read at different times, and the entry may be newer than the visitor's: read them again.
+                now = [self.call({"cmd": "fetch_as_user", "url": p}) for (r, p), had in list(self.listed.items()) if r == visitor and any(self.template(u) == kind for u in had)][:6]
+                if any(addr in {normalize_url(u) for u in g.get("links", [])} for g in now):
+                    return None
                 where = checks.path_of(page)
                 return {"decision": "must_be_blocked", "reason": f"صفحة {where} تعرض هذا السجل للحساب «{owner}» فقط." if self.lang == "ar"
                         else f"The page {where} lists this entry for the account '{owner}' only."}

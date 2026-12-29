@@ -159,8 +159,12 @@ def owed(field: dict, button: str, obs: dict) -> Decimal | None:
     """The most that can be paid, refunded or taken out here: the one amount that the page calls the balance."""
     if not inputs.is_money(field) or not SPENDS.search(f"{inputs.label(field)} {fold(button)}"):
         return None
-    found = {abs(v) for name, v, _ in amounts(obs) if OWED.search(fold(name))}
-    return found.pop() if len(found) == 1 else None
+    found = {v for name, v, _ in amounts(obs) if OWED.search(fold(name))}
+    return due if len(found) == 1 and (due := found.pop()) > 0 else None
+
+
+def overdrawn(obs: dict) -> bool:
+    return any(v < 0 for name, v, _ in amounts(obs) if OWED.search(fold(name)))
 
 
 # ---------- stays: from one day to another ----------

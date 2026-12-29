@@ -11,7 +11,7 @@ from siteveriq.agent import oracles as o
 from siteveriq.agent import outcomes as c
 from siteveriq.agent.actions import options
 from siteveriq.agent.model import Reply, fit
-from siteveriq.agent.runner import Account
+from siteveriq.agent.runner import Account, AgentRun
 from siteveriq.scope import Target
 
 from .test_agent_inputs import f
@@ -37,6 +37,40 @@ def test_the_total_below_a_table():
     assert show("Total", "£1.00", rows=[["A-1", "3 May 2026", "-£10.00"], *ROWS[1:]]) == []  # credit notes: not judged
 
 
+def test_what_a_total_below_a_table_does_not_say():
+    one = lambda label, col=2: [{"col": 0, "text": label}, {"col": col, "text": "£99.00"}]  # noqa: E731
+    assert o.check_foot(page(collections=[table(ROWS, one("Total of the 24 selected invoices"))])) == []  # 3 of 24 are on this page
+    assert o.check_foot(page(collections=[table(ROWS)])) == []
+    bill = table(ROWS)
+    bill["foot"] = [one("Subtotal"), one("VAT"), one("Total")]
+    assert o.check_foot(page(collections=[bill])) == []
+
+
+def test_page_numbers_as_a_screen_reader_hears_them():
+    link = lambda name: {"role": "link", "name": name, "group": None}  # noqa: E731
+    paged = page(elements=[link("Page 1"), link("Page 2")])
+    assert o.has_more_pages(paged) and o.next_control(paged)["name"] == "Page 2"
+    assert not o.has_more_pages(page(elements=[link("Invoice 1"), link("Page about us")]))
+
+
+def test_what_is_overdue_is_still_open():
+    names = ["All", "Waiting for payment", "Overdue", "Paid"]
+    rows = lambda *states: table([[f"A-{i}", s, "£5.00"] for i, s in enumerate(states)])  # noqa: E731
+    before = page(collections=[rows("Waiting for payment", "Overdue", "Paid")])
+    look = lambda chosen, *states: kinds(o.check_filter(chosen, names, before, page(collections=[rows(*states)]))[0])  # noqa: E731
+    assert look("Waiting for payment", "Waiting for payment", "Overdue") == []
+    assert look("Waiting for payment", "Waiting for payment", "Paid") == ["agent_filter_wrong"] and "agent_filter_wrong" in look("Overdue", "Waiting for payment")
+
+
+def test_a_figure_is_not_an_entry():
+    assert o.check_detail("£6,362.20 | open", "£6,362.20", page(text="Total £11,325.34")) == []
+
+
+def test_less_than_nothing_as_a_price_needs_no_opinion():
+    wrong = lambda field: AgentRun.plainly_wrong({"field": field, "entered": "-3"})  # noqa: E731
+    assert wrong("Amount, VAT included (£)") and wrong("الكمية") and not wrong("Longitude") and not wrong("Credit amount")
+
+
 def test_a_tax_after_a_discount():
     bill = lambda vat, total: kinds(o.check_money(page(text=f"Subtotal £740.00\nDiscount, 10% -£74.00\nVAT, 20% of the amount after discount £{vat}\nTotal £{total}")))  # noqa: E731
     assert bill("133.20", "799.20") == [] and bill("148.00", "814.00") == ["agent_sum_wrong"]
@@ -58,6 +92,7 @@ def test_days_that_limit_a_list():
 def test_what_can_still_be_paid():
     bill = page(text="Total £110.00\nPaid £10.00\nBalance £100.00")
     assert str(c.owed(f("Amount received (£)"), "Record payment", bill)) == "100.00"
+    assert c.owed(f("Amount received (£)"), "Record payment", page(text="Balance £-1.00")) is None and c.overdrawn(page(text="Balance £-1.00"))
     assert c.owed(f("Amount (£)"), "Add cost", bill) is None and c.owed(f("Note"), "Record payment", bill) is None
 
 

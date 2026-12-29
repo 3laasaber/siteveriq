@@ -173,7 +173,7 @@ def options(obs: dict, target: Target, lab: bool) -> list[dict]:
             if most and not (parse_money(f["max"] or "") or 10**9) <= most:
                 add("bad", btn, f"send the form \"{btn['name']}\" with more than the {most} the page allows in \"{f['name']}\"", group=g, field=f, bad=str(most + 1), why=f"more than {most}", limit=most)
             if (due := outcomes.owed(f, btn["name"], obs)) is not None:
-                add("bad", btn, f"send the form \"{btn['name']}\" with more than the {due} that is open in \"{f['name']}\"", group=g, field=f, bad=f"{due + 1:f}", why=f"more than {due}", limit=str(due))
+                add("bad", btn, f"send the form \"{btn['name']}\" with more than the {due} that is open in \"{f['name']}\"", group=g, field=f, bad=f"{due + 1:f}", why=f"more than {due}", limit=str(due), owed=True)
             if inputs.is_money(f) and f["type"] != "number" and not any(o["type"] == "bad" and o["group"] == g and o.get("may") for o in out):
                 add("bad", btn, f"send the form \"{btn['name']}\" with an amount written as 1,200.50 in \"{f['name']}\"", group=g, field=f, bad="1,200.50", why="1,200.50", may=True)
             for bad in wrong_inputs(f):

@@ -209,9 +209,14 @@ def test_an_entry_listed_for_one_account_only_is_private():
     run.kinds, run.list_fields, run.switch, run.lang, run.role = set(), {}, {}, "en", ""
     base = "http://x.test"
     run.listed = {("customer 1", f"{base}/orders"): {f"{base}/orders/5", f"{base}/shop"}, ("customer 2", f"{base}/orders"): {f"{base}/orders/9", f"{base}/shop"}}
+    now = [f"{base}/orders/9"]  # what the second customer's list shows when it is read again
+    run.call = lambda cmd: {"ok": True, "links": now}
     ask = lambda url: run.listed_apart("customer 1", "customer 2", base + url)  # noqa: E731
     assert ask("/orders/5")["decision"] == "must_be_blocked"
     assert ask("/shop") is None and ask("/orders/7") is None
+    now.append(f"{base}/orders/5")  # it was added after that list was read
+    assert ask("/orders/5") is None
+    now.pop()
     run.listed["customer 2", f"{base}/orders"].add(f"{base}/orders/5")  # shared between them
     assert ask("/orders/5") is None
 
