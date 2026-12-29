@@ -11,7 +11,7 @@ import csv
 import io
 import re
 import unicodedata
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from urllib.parse import urlsplit
 
@@ -111,6 +111,7 @@ def check_filter(chosen: str, options: list[str], before: dict, after: dict) -> 
                            f"Only entries of '{chosen}' should be listed.", f"{len(wrong)} listed entries belong to something else.",
                            wrong[0][:120]))
     shown = " \n ".join(fold(t) for k in ("titles", "items") for t in (a or {}).get(k, []))
+    shown += fold(after.get("text", ""))  # one entry alone is not recognised as a list
     lost = [ti for ti, t in zip(b["titles"], b["items"]) if word(chosen, t) and fold(ti) not in shown]
     if lost and not has_more_pages(after):
         out.append(suspect("agent_filter_drops", "high", {"filter": chosen, "missing": lost[0], "count": len(lost)},
@@ -206,6 +207,86 @@ def dates(text: str) -> set[tuple[int, int, int]]:
         elif int(b) > 12:
             out.add((int(y), int(a), int(b)))
     return out
+
+
+DAYS = {n: i for i, names in enumerate((
+    "monday mon الاثنين الإثنين", "tuesday tue tues الثلاثاء", "wednesday wed الاربعاء", "thursday thu thurs الخميس", "friday fri الجمعة", "saturday sat السبت", "sunday sun الاحد"))
+        for n in (fold(x) for x in names.split())}
+_DAYS = "|".join(sorted(DAYS, key=len, reverse=True))
+SHUT = re.compile(rf"\b({_DAYS})\b(?:\s+(?:and|و|to|-|–)\s*({_DAYS})\b)?\W{{0,6}}(?:(?:is|are|we are|the \w+ is|العياده|المتجر|يوم)\s+)?(?:closed|day off|مغلق|مغلقه|عطله|اجازه)\b")
+SHUT_ON = re.compile(rf"\b(?:closed (?:on )?|(?:مغلق|مغلقه|عطله) (?:يوم |ايام )?)({_DAYS})s?\b(?:\s+(?:and|و)\s*({_DAYS})s?\b)?")
+SLOT = re.compile(r"\b(20\d\d-\d\d-\d\d)(?:t|%20|\+| )\d\d(?::|%3a)\d\d", re.I)
+
+
+def check_weekday(obs: dict) -> list[dict]:
+    """The day of the week written beside a date is simple to calculate."""
+    t = fold(obs.get("text", ""))
+    found = [(d, (int(y), MONTHS[m], int(n))) for d, n, m, y in re.findall(rf"\b({_DAYS})\b[,،]?\s+(\d{{1,2}})\s+({_NAMES})\.?,?\s+(20\d\d)\b", t)]
+    found += [(d, (int(y), MONTHS[m], int(n))) for d, m, n, y in re.findall(rf"\b({_DAYS})\b[,،]?\s+({_NAMES})\.?\s+(\d{{1,2}}),?\s+(20\d\d)\b", t)]
+    found += [(d, (int(y), int(m), int(n))) for d, y, m, n in re.findall(rf"\b({_DAYS})\b[,،]?\s+(20\d\d)-(\d\d)-(\d\d)\b", t)]
+    for said, when in found:
+        try:
+            right = date(*when).weekday()
+        except ValueError:
+            continue
+        if DAYS[said] != right:
+            latin = said.isascii()
+            name = next(n for n, i in DAYS.items() if i == right and n.isascii() == latin)
+            shown = "-".join(f"{x:02d}" for x in when)
+            return [suspect("agent_weekday", "high", {"date": shown, "shown": said, "right": name}, f"{shown} is a {name}.", f"The page says {said}.", "")]
+    return []
+
+
+def closed_days(obs: dict) -> set[int]:
+    """Weekdays on which the site says it is closed."""
+    text, out = fold(obs.get("text", "")), set()
+    for a, b in [*SHUT.findall(text), *SHUT_ON.findall(text)]:
+        out |= {DAYS[a], *([DAYS[b]] if b else [])}
+    return out
+
+
+def check_closed(obs: dict, closed: set[int]) -> list[dict]:
+    """Times are offered on a day on which the site says it is closed."""
+    for e in obs.get("elements", []):
+        m = SLOT.search(e.get("href") or "")
+        if m and not e.get("disabled") and date.fromisoformat(m[1]).weekday() in closed:
+            day = next(n for n, i in DAYS.items() if i == date.fromisoformat(m[1]).weekday())
+            return [suspect("agent_closed_day", "medium", {"date": m[1], "day": day}, f"Nothing is offered on {day}: the site says it is closed then.",
+                            f"It offers {e['name'][:40]} on {m[1]}.", e["name"][:40])]
+    return []
+
+
+def check_language(before: dict, after: dict) -> list[dict]:
+    """The answer to a form is in the language of its page. Only whole sentences count, not names or codes."""
+    arabic = (after.get("lang") or "").startswith("ar")
+    if not arabic and not (after.get("lang") or "").startswith("en"):
+        return []
+    other = re.compile(r"(?:\b[A-Za-z]+\b[ ,'’]+){3,}[A-Za-z]{2,}" if arabic else r"(?:[\u0621-\u064a]{2,}\s+){2,}[\u0621-\u064a]{2,}")
+    own = re.compile(r"[\u0621-\u064a]" if arabic else r"[A-Za-z]")
+    for line in added_lines(before, after, 40):
+        if other.search(line) and not own.search(line) and (BAD.search(line) or _DONE_WORDS.search(line)):
+            return [suspect("agent_untranslated", "medium", {"text": line[:120], "lang": "Arabic" if arabic else "English"},
+                            f"The message is in {'Arabic' if arabic else 'English'}, like the page.", f"It says '{line[:120]}'.", line[:120])]
+    return []
+
+
+FINISHED = re.compile(r"^(?:(?:status|state|الحاله)\s*:?\s*)?(completed|delivered|finished|مكتمل|مكتمله|تم التسليم|تمت الزياره|منتهي|منتهيه)$")
+CANCELLED = re.compile(r"\b(cancell?ed|called off)\b|ملغي|ملغاه|ملغى|تم (?:ال)?(?:الغاء|الإلغاء)")
+CANCEL = re.compile(r"^(cancel|call off)\b.{2,}|^(إلغاء|الغاء) .{2,}", re.I)
+
+
+def check_finished(control: str, before: dict, after: dict) -> list[dict]:
+    """Something already completed cannot be cancelled any more."""
+    was = next((x for x in map(fold, before.get("lines", [])) if FINISHED.match(x)), None)
+    old = {fold(x) for x in before.get("lines", [])}
+    if not was or not CANCEL.match(control) or any(FINISHED.match(fold(x)) for x in after.get("lines", [])):
+        return []
+    said = next((x for x in after.get("lines", []) if CANCELLED.search(fold(x)) and fold(x) not in old), None)
+    return [suspect("agent_finished_changed", "medium", {"control": control, "before": was, "after": said[:80]}, f"What is '{was}' stays '{was}'.",
+                    f"After '{control}' it says '{said[:80]}'.", "")] if said else []
+
+
+ROOM = re.compile(r"\b\d+\s*(places?|seats?|spots?|left|remaining|available)\b|(متبقي|مقاعد|اماكن)", re.I)
 
 
 def prices(text: str) -> set[Decimal]:
@@ -630,6 +711,7 @@ def check_keyboard(obs: dict) -> list[dict]:
     return []
 
 
+_DONE_WORDS = re.compile(r"\b(saved|sent|updated|created|booked|confirmed|received|thank)\b|تم |شكرا")
 BAD = re.compile(r"error|\bnot (sent|saved|added|created|moved)|could ?n[o']t|invalid|required|must|please|cannot|can't|failed|not valid|too (short|long)|already|incorrect|wrong|"
                  r"خطأ|غير صالح|غير صحيح|مطلوب|يجب|يرجى|فشل|الرجاء|لا يمكن", re.I)
 

@@ -66,6 +66,12 @@ class Outcome:
 ADMIN = re.compile(r"/(admin\w*|manage(ment)?|staff|internal|back-?office|superuser)(/|$)", re.I)
 ONE_CAUSE = {"agent_garbled", "agent_percent_wrong", "agent_direction", "agent_count_stale"}  # proved once, they are not proved again on every page
 # These send something away; their fields are expected to start again.
+PER_LANGUAGE = {"agent_untranslated", "agent_direction", "agent_garbled", "agent_weekday", "agent_judged"}  # a fault of one language, not of the page
+ODD = "+966 (5*"  # characters that people paste into a search box and that some servers take for commands
+TAKEN_ONCE = re.compile(r"(^|&)(slot|time|seat|table|room)=", re.I)
+RECORD = re.compile(r"^(.*/)(\d+)(/.*)?$")
+MOVES = re.compile(r"\b(change|move|reschedule)\b|نقل|تغيير", re.I)
+GONE = re.compile(r"cancell?ed|(was|been|is) (moved|replaced|rescheduled)|moved to|status:? (moved|replaced|rescheduled)|ملغي|تم (نقل|تغيير|استبدال)")
 ADDS = re.compile(r"\badd\b.*\b(bag|cart|basket)\b|أضف.*(سله|سلة|عربه|عربة)|(اضافه|إضافة).*(سله|سلة)", re.I)
 BAG = re.compile(r"\b(bag|cart|basket|checkout)\b|السله|السلة|عربه التسوق|عربة التسوق|الدفع", re.I)
 SENDS = re.compile(r"\b(add|buy|send|search|subscribe|order|book|post|create|invite|sign|log|register|apply)\b|أضف|اضافة|إضافة|اشتر|إرسال|ارسال|أرسل|اشترك|بحث|احجز|إنشاء|دعوة|دخول", re.I)
@@ -94,6 +100,9 @@ class AgentRun(RunContext):
         self.changes: dict[str, list[dict]] = {}
         self.visited: dict[str, dict[str, dict]] = {}
         self.linked: dict[str, set[str]] = {}
+        self.closed: set[int] = set()  # weekdays on which the site says it is closed
+        self.page_lang: dict[str, str] = {}
+        self.odd_searches: set[str] = set()
         self.listed: dict[tuple, set[str]] = {}  # (role, page) -> the addresses that page links to
         self.home: dict[str, str] = {}
         self.sensed: set[str] = set()
@@ -106,7 +115,8 @@ class AgentRun(RunContext):
         self.shapes: dict[str, dict[str, set[str]]] = {}
         self.failed_before: set[str] = set()  # script errors and addresses that failed, already reported
         self.buys: dict[str, dict] = {}  # kind of page -> its "add to bag" button
-        self.back_tried = self.signed_out = False
+        self.back_tried: set[str] = set()
+        self.signed_out = False
         self.limits_tried: set[str] = set()  # promises such as "free delivery over $100", tested at that amount
         self.accepted: set[str] = set()  # forms that took ordinary data
         self.offered: dict[str, set[str]] = {}  # page -> the tests it has offered so far
@@ -492,16 +502,17 @@ class AgentRun(RunContext):
         # Everything the page offers is queued at once. The model's choices jump that queue when they arrive.
         base = {"tile": 43, "search": 40, "filter": 40, "pages": 42, "sort": 44, "column": 46, "range": 46, "form": 41, "bad": 50, "click": 55}
         for o in opts:
-            self.add_test(o, place, base[o["type"]] - self.head_start.get(o["type"], 0) + (15 if o["el"]["nav"] else 0) + self.seen_by_others(o, place), by="coverage")
+            ends = 30 if oracles.CANCEL.match(o["el"]["name"]) else 0  # what ends an entry comes after everything else that can be tried on it
+            self.add_test(o, place, base[o["type"]] + ends - self.head_start.get(o["type"], 0) + (15 if o["el"]["nav"] else 0) + self.seen_by_others(o, place), by="coverage")
         if self.lab:
             for o in [o for o in opts if o["type"] == "search" or (o["type"] == "form" and any(
                     f["role"] == "field" and f["type"] in ("text", "textarea", "") for f in fields_of(obs, o["group"])))][:2]:
                 self.add_test({**o, "type": "markup", "label": o["label"] + " using text that looks like code"}, place, 52, by="coverage")
             for o in [o for o in opts if o["type"] == "form" and any(lettered(f) for f in fields_of(obs, o["group"]))][:2]:
                 self.add_test({**o, "type": "letters", "label": o["label"].replace("with good data", "with Arabic and accented letters")}, place, 48, by="coverage")
-        if not self.back_tried and (e := next((e for e in obs["elements"] if e["role"] == "link" and e["nav"] and e["in_view"] and (e["href"] or "").startswith("http")
+        if self.role not in self.back_tried and (e := next((e for e in obs["elements"] if e["role"] == "link" and e["nav"] and e["in_view"] and (e["href"] or "").startswith("http")
                                                and urlsplit(e["href"]).path != urlsplit(obs["url"]).path and not off_limits(e, self.target)), None)) and self.role in (*self.home, ""):
-            self.back_tried = bool(self.role) or not self.accounts
+            self.back_tried.add(self.role)
             self.add_test({"id": "", "type": "back", "el": e, "label": f"open \"{e['name'][:60]}\" and go back"}, place, 47, by="coverage")
         self.tests.sort(key=lambda t: t["rank"])
         image = obs.get("_image") if self.agent.vision == "always" else None
@@ -612,7 +623,7 @@ class AgentRun(RunContext):
         new = 0
         if f"{self.role}|{key}" not in self.sensed or sig.get("page_errors") or sig.get("bad_responses") or (sig.get("main_status") or 0) >= 400:
             # A refused form often answers 4xx, which is right and no dead end.
-            new = self.sense(out.after, idx, submitted=t["type"] in ("form", "bad", "markup", "letters") or _posted(out.act), blamed=any(s["kind"] == "agent_letters" for s in out.suspects))
+            new = self.sense(out.after, idx, submitted=t["type"] in ("form", "bad", "markup", "letters") or _posted(out.act), blamed=any(s["kind"] in ("agent_letters", "agent_search_crash") for s in out.suspects))
         self.map_page(out.after, t["place"], label=t["el"]["name"])
         self.discover(t, out)
         self.log_step(idx, t["type"], t["label"], t["expect"] or ("chosen by the AI" if t["by"] == "ai" else "coverage: not picked by the AI, run because time was left"),
@@ -709,7 +720,12 @@ class AgentRun(RunContext):
     def _click(self, t: dict, el: dict, before: dict) -> Outcome:
         act = self.do("check", el, "false" if el["checked"] else "true") if el["role"] == "checkbox" else self.do("click", el)
         after = self.look()
-        found = oracles.check_dead(el, before, after, act) or oracles.check_menu(el, before, after, act)
+        found = oracles.check_dead(el, before, after, act) or oracles.check_menu(el, before, after, act) or self.old_left(t, el, after)
+        if not found and (done := oracles.check_finished(el["name"], before, after)):
+            later, _ = self.go(t["place"])  # it can be done only once, so reading it again is the proof
+            if any(oracles.CANCELLED.search(fold(x)) for x in later.get("lines", [])) and not any(oracles.FINISHED.match(fold(x)) for x in later.get("lines", [])):
+                done[0]["evidence"]["read_again"] = True
+                return Outcome(before, later, act, done)
         if not found and after["url"] == before["url"] and oracles.order_of(after) != oracles.order_of(before) and oracles.check_undone(el["name"], before, after, before):
             later, _ = self.go(Place(t["place"].url))
             found = oracles.check_undone(el["name"], before, after, later)
@@ -765,6 +781,16 @@ class AgentRun(RunContext):
                     suspects.append(suspect("agent_search_variant", "medium", {"query": query, "variant": variant, "found": found, "count": n},
                                             f"'{variant}' should find the same {found} entries as '{query}'.", f"It finds {n}."))
                     return Outcome(before, got, act2, suspects, facts)
+        sig = f"{self.role}|{self.template(t['place'].url)}|{el['name']}"
+        if not suspects and self.lab and (self.quiet or sig not in self.odd_searches):
+            self.odd_searches.add(sig)
+            again, _ = self.go(t["place"])
+            if el2 := find(t["el"], again):  # what people paste: a phone number, a name with a bracket, a quote
+                got, act2 = self._query(el2, again, ODD)
+                if self._crashed(got, act2):
+                    t["value"] = ODD
+                    return Outcome(again, got, act2, [suspect("agent_search_crash", "high", {"query": ODD}, "Any text can be searched for, and the page says when nothing is found.",
+                                                              "The server failed.")], facts)
         if not suspects and not t.get("nonsense"):
             again, _ = self.go(t["place"])
             if el2 := find(t["el"], again):
@@ -786,7 +812,7 @@ class AgentRun(RunContext):
         first = self._choose(el, t["value"])
         if not first:
             return None
-        rest = [o for o in el["options"] if o["text"] in oracles._values(names) and o is not first][:3]
+        rest = [o for o in el["options"] if o["text"] in oracles._values(names) and o is not first][:7]
         for opt in [first, *rest]:
             if last is not None:
                 start, _ = self.go(t["place"])
@@ -954,12 +980,16 @@ class AgentRun(RunContext):
             suspects = wrong
         elif lost := oracles.check_choices(chosen, after):
             suspects = lost
-        elif edits and not SENDS.search(el["name"]) and urlsplit(after["url"]).path == urlsplit(before["url"]).path and (act.get("requests") or after["state"] != before["state"]):
+        elif left := self.still_offered(t, after) or self.old_left(t, el, after):
+            suspects = left
+        elif edits and not SENDS.search(el["name"]) and not asks_for_a_page(act) and urlsplit(after["url"]).path == urlsplit(before["url"]).path and (act.get("requests") or after["state"] != before["state"]):
             later, _ = self.go(t["place"])
             if find(t["el"], later):
                 message = next(iter(after.get("messages", [])), "")
                 suspects = oracles.check_saved(edits, later, message)
                 facts.append("After reloading, the changed fields still hold the new values." if not suspects else "")
+        if not suspects and not self._crashed(after, act):
+            suspects = oracles.check_language(before, after)
         if not no and not self._crashed(after, act):
             self.accepted.add(self._form_id(t))
         return Outcome(before, after, act, suspects, facts)
@@ -1049,7 +1079,35 @@ class AgentRun(RunContext):
             if t["bad"] == "" and "*" in f["name"]:  # the site itself says that it is needed: no opinion is involved
                 return Outcome(before, after, act, [suspect("agent_required_ignored", "medium", {"field": f["name"]}, t["expect"], shown)])
             return Outcome(before, after, act, [suspect("agent_invalid_accepted", "medium", {"field": f["name"], "entered": t["bad"]}, t["expect"], shown)])
-        return Outcome(before, after, act, [], ["The site refused the wrong value." if no else "Nothing was sent."])
+        return Outcome(before, after, act, oracles.check_language(before, after) if no else [], ["The site refused the wrong value." if no else "Nothing was sent."])
+
+    def still_offered(self, t: dict, after: dict) -> list[dict]:
+        """A time or a seat that was just taken must not be offered to the next person."""
+        link = normalize_url(t["place"].url)
+        if t["place"].clicks or urlsplit(after["url"]).path == urlsplit(link).path or not (oracles.SLOT.search(link) or TAKEN_ONCE.search(urlsplit(link).query)):
+            return []
+        for (role, page), links in list(self.listed.items()):
+            if role != self.role or link not in links or urlsplit(page).path == urlsplit(link).path:
+                continue
+            obs, _ = self.go(Place(page))
+            e = next((e for e in obs["elements"] if e["role"] == "link" and not e.get("disabled") and normalize_url(e.get("href") or "") == link), None)
+            if e and not oracles.ROOM.search(obs["text"]):
+                return [suspect("agent_still_offered", "high", {"offer": e["name"][:60], "path": checks.path_of(page)},
+                                f"'{e['name'][:60]}' is no longer offered after it was taken.", f"{checks.path_of(page)} still offers it.", e["name"][:60])]
+            return []
+        return []
+
+    def old_left(self, t: dict, el: dict, after: dict) -> list[dict]:
+        """Moving an entry must not leave a second one behind: /appointments/12/change that ends at /appointments/15."""
+        was, now = RECORD.match(urlsplit(t["place"].url).path), RECORD.match(urlsplit(after["url"]).path)
+        if not was or not now or was[1] != now[1] or was[2] == now[2] or not (MOVES.search(was[3] or "") or MOVES.search(el["name"])) or (after["signals"].get("main_status") or 200) >= 400:
+            return []
+        path = was[1] + was[2]
+        old, _ = self.go(Place(self.target.origin + path))
+        if (old["signals"].get("main_status") or 200) >= 400 or urlsplit(old["url"]).path != path or GONE.search(fold(old["text"])):
+            return []
+        return [suspect("agent_old_left", "high", {"old": path, "new": now[1] + now[2]}, f"After the change, {path} is replaced or marked as moved.",
+                        f"{now[1] + now[2]} was made and {path} is still there as before.")]
 
     def _markup(self, t: dict, el: dict, before: dict) -> Outcome | None:
         """Does typed text become part of the page's code? Local copies only (see plan_page)."""
@@ -1075,7 +1133,7 @@ class AgentRun(RunContext):
     # ---------- proving ----------
     def numbers(self, obs: dict) -> list[dict]:
         row = self.rows.get(normalize_url(obs["url"]))
-        return [*(oracles.check_lines(obs) or oracles.check_money(obs)), *oracles.check_percent(obs), *oracles.check_direction(obs), *oracles.check_badge(obs), *oracles.check_garbled(obs), *oracles.check_keyboard(obs), *oracles.check_promise(obs, self.promised),
+        return [*(oracles.check_lines(obs) or oracles.check_money(obs)), *oracles.check_percent(obs), *oracles.check_weekday(obs), *oracles.check_closed(obs, self.closed), *oracles.check_direction(obs), *oracles.check_badge(obs), *oracles.check_garbled(obs), *oracles.check_keyboard(obs), *oracles.check_promise(obs, self.promised),
                 *(oracles.check_detail(*row, obs) if row else [])]
 
     def claim(self, c: dict, t: dict, idx: int, *seen: dict) -> bool:
@@ -1101,17 +1159,21 @@ class AgentRun(RunContext):
         else:
             ident = checks.fingerprint(s["kind"], where, fold(str(p.get("rule") or p.get("field") or p.get("control") or p.get("filter") or p.get("order") or p.get("label")
                                                                    or (p.get("title") if s["kind"] == "agent_judged" else ""))))
+        lang = self.page_lang.get(self.role, "")
+        same = f"{s['kind']}|{where}|{t['el']['selector'] if t.get('el') else ''}"
+        if any(x["same"] == same and x["lang"] != lang and x["status"] == "confirmed" for x in self.suspects) and s["kind"] not in PER_LANGUAGE:
+            return True  # the same fault on the same page in its other language
         if any(x["ident"] == ident for x in self.suspects):
             return any(x["ident"] == ident and x["status"] == "confirmed" for x in self.suspects)
         if s["kind"] in ONE_CAUSE and any(x["kind"] == s["kind"] and x["status"] == "confirmed" for x in self.suspects):
             return True  # the same calculation or setting, seen on another page
         title = checks.render(s["kind"], p, self.lang)[0]
         entry = {"id": f"s{len(self.suspects) + 1}", "ident": ident, "kind": s["kind"], "title": title, "expected": s["expected"], "observed": s["observed"],
-                 "status": "checking", "severity": s["severity"], "reason": ""}
+                 "status": "checking", "severity": s["severity"], "reason": "", "same": same, "lang": lang}
         self.suspects.append(entry)
         self.usage["suspects"] += 1
         self._tell(entry)
-        again = self.repeat(s, t)
+        again = self.look() if s["evidence"].pop("read_again", False) else self.repeat(s, t)
         if again is None:
             entry.update(status="suspected", reason="It did not happen again in a new session.")
         elif s["kind"] == "agent_judged" and not self.agent.opinions:
@@ -1145,6 +1207,8 @@ class AgentRun(RunContext):
     @staticmethod
     def plainly_wrong(p: dict) -> bool:
         """Text without an @ in a field that asks for an email address and nothing else: no opinion is needed."""
+        if re.search(r"birth|\bdob\b|الميلاد", p["field"], re.I) and re.fullmatch(r"20\d\d-\d\d-\d\d", p["entered"]):
+            return True
         return "@" not in p["entered"] and bool(re.search(r"e-?mail|البريد", p["field"], re.I)) and not re.search(r"\bor\b|user|phone|mobile|/|\bأو\b|اسم|هاتف", p["field"], re.I)
 
     def close_suspect(self, entry: dict, s: dict, t: dict, idx: int, again: dict | None, proof: str) -> bool:
@@ -1161,7 +1225,7 @@ class AgentRun(RunContext):
         return True
 
     def _tell(self, entry: dict) -> None:
-        self.live.publish("suspect", **{k: v for k, v in entry.items() if k not in ("ident", "kind")})
+        self.live.publish("suspect", **{k: v for k, v in entry.items() if k not in ("ident", "kind", "same", "lang")})
 
     def repeat(self, s: dict, t: dict) -> dict | None:
         """The observation that shows the problem again, or None. Second try: after the changes made so far (a filled cart)."""
@@ -1258,6 +1322,8 @@ class AgentRun(RunContext):
         return "|".join([self.template(obs["url"]).split("?")[0], obs.get("lang") or "", *on])
 
     def remember(self, obs: dict) -> None:
+        self.page_lang[self.role] = obs.get("lang") or ""
+        self.closed |= oracles.closed_days(obs)
         if self.quiet:
             return
         self.promised += [p for p in oracles.promises(obs) if p not in self.promised][:5]
@@ -1512,6 +1578,12 @@ def _grouped(found: list[dict]) -> list[dict]:
             first[k] = {**f, "evidence": dict(f["evidence"]), "fingerprint": checks.fingerprint(*k)}
             out.append(first[k])
     return out
+
+
+def asks_for_a_page(act: dict) -> bool:
+    """The form only opened a page with its choices in the address, as filters do: nothing was to be saved."""
+    sent = act.get("requests", [])
+    return any(r.get("type") == "document" for r in sent) and all(r["method"] in ("GET", "HEAD", "OPTIONS") for r in sent)
 
 
 def _portless(text: str, origin: str) -> str:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Collection
+from datetime import date
 from urllib.parse import parse_qsl, urlsplit
 
 from ..checks import parse_money
@@ -56,8 +57,10 @@ def template(url: str, kinds: Collection[str] = ()) -> str:
 
 
 def shape(obs: dict) -> set[str]:
-    """The controls of a page without its menus, links and choices: what makes two pages the same kind."""
-    return {f"{e['role']}|{fold(re.sub(r'[0-9]+', '#', e['name']))}" for e in obs["elements"] if e["name"] and not e["nav"] and e["role"] != "link" and e["type"] != "radio"}
+    """The controls of a page without its menus and choices, and where its links with data lead: what makes two pages the same kind."""
+    links = {f"link|{p.path.count('/')}|{p.path.split('/')[1]}|{','.join(sorted(k for k, _ in parse_qsl(p.query)))}" for e in obs["elements"]
+             if e["role"] == "link" and not e["nav"] and (e.get("href") or "").startswith("http") for p in [urlsplit(e["href"])] if p.query and p.path.count("/")}
+    return links | {f"{e['role']}|{fold(re.sub(r'[0-9]+', '#', e['name']))}" for e in obs["elements"] if e["name"] and not e["nav"] and e["role"] != "link" and e["type"] != "radio"}
 
 
 def page_key(obs: dict, kinds: Collection[str] = ()) -> str:
@@ -189,6 +192,8 @@ def wrong_input(f: dict) -> tuple[str, str] | None:
         return "an address that is not an email", "qa.buyer-at-example"
     if f["type"] == "number" or re.search(r"qty|quantity|amount|price|الكمية", w, re.I):
         return "a negative number", "-3"
+    if re.search(r"birth|\bdob\b|الميلاد", w, re.I) and f["type"] in ("date", "text", ""):
+        return "a date that is still to come", f"{date.today().year + 2}-01-15"
     if f["type"] == "tel" or re.search(r"phone|mobile|الهاتف|الجوال", w, re.I):
         return "letters instead of a phone number", "abcde"
     if f.get("required") or "*" in f["name"]:
@@ -228,7 +233,7 @@ def good_values(obs: dict, group: int, target_value: str = "", arabic: bool = Fa
             out.append((f, "123" if re.search(r"cvv|cvc|security", w, re.I) else "12/30" if re.search(r"exp|انتهاء", w, re.I)
                         else "Layla Hassan" if re.search(r"name|اسم", w, re.I) else "4242424242424242"))  # the public test card
         elif f["value"]:
-            if changed >= 4 or f["type"] == "email" or re.search(r"e-?mail|البريد", w, re.I):
+            if changed >= 12 or f["type"] == "email" or re.search(r"e-?mail|البريد", w, re.I):
                 continue
             changed += 1
             v = parse_money(f["value"]) if f["type"] == "number" else None

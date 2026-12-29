@@ -3,6 +3,34 @@
 SECURITY = {"agent_access", "agent_logout", "agent_file_open", "agent_idor", "agent_markup"}
 
 MESSAGES = {
+    "agent_weekday": {
+        "en": ("The day of the week does not fit the date", "{date} is shown as '{shown}', but it is a {right}."),
+        "ar": ("اسم اليوم لا يطابق التاريخ", "يظهر التاريخ {date} على أنه '{shown}' بينما هو يوم '{right}'."),
+    },
+    "agent_closed_day": {
+        "en": ("Times are offered on a day when the site is closed", "The site says it is closed on {day}, and still offers times on {date}."),
+        "ar": ("مواعيد معروضة في يوم إغلاق", "يذكر الموقع أنه مغلق في هذا اليوم من الأسبوع، ومع ذلك يعرض مواعيد بتاريخ {date}."),
+    },
+    "agent_untranslated": {
+        "en": ("A message appears in the wrong language", "The page is in {lang}, and the message says '{text}'."),
+        "ar": ("رسالة تظهر بلغة غير لغة الصفحة", "نص الرسالة '{text}' ليس بلغة الصفحة."),
+    },
+    "agent_finished_changed": {
+        "en": ("Something already completed can still be cancelled", "It was '{before}'. After '{control}' the page says '{after}'."),
+        "ar": ("يمكن إلغاء شيء اكتمل بالفعل", "كانت الحالة '{before}'، وبعد استخدام '{control}' تعرض الصفحة '{after}'."),
+    },
+    "agent_search_crash": {
+        "en": ("Some characters in a search make the server fail", "Searching for '{query}' ends in a server error."),
+        "ar": ("بعض الرموز في البحث تسبب عطلًا في الخادم", "البحث عن '{query}' ينتهي بخطأ في الخادم."),
+    },
+    "agent_still_offered": {
+        "en": ("Something already taken is still offered", "'{offer}' was taken in this test, and {path} still offers it."),
+        "ar": ("موعد أو مكان محجوز ما زال معروضًا", "تم حجز '{offer}' في هذا الاختبار، وما زالت {path} تعرضه."),
+    },
+    "agent_old_left": {
+        "en": ("A change leaves the old entry behind", "Changing {old} made {new}, and {old} is still active."),
+        "ar": ("التعديل يترك السجل القديم كما هو", "تعديل {old} أنشأ {new}، وما زال {old} قائمًا."),
+    },
     "agent_search_miss": {
         "en": ("Search misses an entry that exists", "Searching for '{query}' does not show '{missing}' ({count} missing)."),
         "ar": ("البحث لا يعرض عنصرًا موجودًا", "البحث عن '{query}' لا يعرض '{missing}' (عدد الناقص: {count})."),
@@ -151,6 +179,34 @@ MESSAGES = {
 }
 
 FIXES = {
+    "agent_weekday": {
+        "en": ("People come on the wrong day.", "Take the name of the day from the date itself, with the platform's date functions."),
+        "ar": ("يحضر الناس في يوم خاطئ.", "استخرج اسم اليوم من التاريخ نفسه بدوال التاريخ المدمجة."),
+    },
+    "agent_closed_day": {
+        "en": ("People book a time at which nobody is there.", "Use the same opening hours for the notice and for the times that are offered."),
+        "ar": ("يحجز الناس موعدًا لا يوجد فيه أحد.", "استخدم مواعيد العمل نفسها في الإعلان وفي المواعيد المعروضة."),
+    },
+    "agent_untranslated": {
+        "en": ("Visitors who do not read the other language do not know what went wrong.", "Take every message from the translations, those of the server as well."),
+        "ar": ("الزائر الذي لا يقرأ اللغة الأخرى لا يعرف ما المشكلة.", "خذ كل الرسائل من ملفات الترجمة، ومنها رسائل الخادم."),
+    },
+    "agent_finished_changed": {
+        "en": ("Records and invoices no longer say what happened.", "Check the state on the server before changing it, and hide the button when it does not apply."),
+        "ar": ("لا تعود السجلات والفواتير مطابقة لما حدث.", "تحقق من الحالة في الخادم قبل تغييرها، وأخفِ الزر عندما لا يناسب."),
+    },
+    "agent_search_crash": {
+        "en": ("People who paste a phone number or a name with a bracket see an error page.", "Escape what is typed before it goes into a pattern or a query."),
+        "ar": ("من يلصق رقم هاتف أو اسمًا به قوس يرى صفحة خطأ.", "عالج رموز النص المكتوب قبل استخدامه في نمط بحث أو استعلام."),
+    },
+    "agent_still_offered": {
+        "en": ("Two people get the same time or place.", "Leave out what is taken, and let the database refuse a second one."),
+        "ar": ("يحصل شخصان على الموعد أو المكان نفسه.", "استبعد المحجوز من القائمة، واجعل قاعدة البيانات ترفض الحجز الثاني."),
+    },
+    "agent_old_left": {
+        "en": ("The old entry stays reserved and may be charged.", "Change the entry itself, or close the old one in the same transaction."),
+        "ar": ("يبقى السجل القديم محجوزًا وقد تُحسب تكلفته.", "عدّل السجل نفسه، أو أغلق القديم في العملية نفسها."),
+    },
     "agent_search_miss": {
         "en": ("Visitors believe that you do not have what they came for.", "Search every field a person would use (name, description, category) and add a test with this word."),
         "ar": ("يظن الزائر أن ما يريده غير موجود لديك.", "ابحث في كل الحقول التي يستخدمها الناس (الاسم، الوصف، الفئة) وأضف اختبارًا بهذه الكلمة."),
@@ -340,6 +396,11 @@ CODE = {
     "agent_badge_wrong": [("javascript", "javascript", "const shown = tasks.filter((t) => t.column === column && !t.archived);\nbadge.textContent = shown.length;   // the same rows that are drawn below")],
     "agent_garbled": [("html", "html", "<meta charset=\"utf-8\">"), ("python", "python", "text = data.decode(\"utf-8\")   # not latin-1 or cp1252")],
     "agent_no_keyboard": [("html", "html", "<button type=\"button\" onclick=\"openForm()\">New task</button>   <!-- not a <div> -->")],
+    "agent_weekday": [("javascript", "javascript", "new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(date);")],
+    "agent_search_crash": [("python", "python", "pattern = re.compile(re.escape(query), re.I)   # + ( * are ordinary characters here")],
+    "agent_still_offered": [("sql", "sql", "CREATE UNIQUE INDEX one_booking ON bookings (resource_id, starts_at) WHERE status <> 'cancelled';")],
+    "agent_old_left": [("sql", "sql", "UPDATE bookings SET starts_at = :new_time WHERE id = :id;   -- the same row, not a second one")],
+    "agent_finished_changed": [("sql", "sql", "UPDATE bookings SET status = 'cancelled' WHERE id = :id AND status = 'confirmed';   -- 0 rows: say why not")],
     "agent_back_broken": [("javascript", "javascript", "window.addEventListener('popstate', () => render(location.pathname));")],
     "agent_logout": [("python", "python", "@app.post(\"/sign-out\")\ndef sign_out(request, response):\n    sessions.delete(request.cookies.get(\"session\"))   # on the server, not only in the browser\n    response.delete_cookie(\"session\")")],
     "agent_access": _ACCESS, "agent_file_open": _ACCESS,
