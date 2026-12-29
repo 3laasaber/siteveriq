@@ -84,3 +84,15 @@ def test_destructive_hints():
     assert looks_destructive("", "Log out")
     assert looks_destructive("", "حذف الحساب")
     assert not looks_destructive("/products", "Dropdown menu")
+
+
+def test_the_ipv4_address_is_used_first(monkeypatch):
+    import socket
+
+    from siteveriq import scope
+    found = [(socket.AF_INET6, 1, 6, "", ("2606:4700::1", 443, 0, 0)), (socket.AF_INET, 1, 6, "", ("93.184.216.34", 443)),
+             (socket.AF_INET, 1, 6, "", ("93.184.216.35", 443))]
+    monkeypatch.setattr(scope.socket, "getaddrinfo", lambda *a, **k: found)
+    assert scope.resolve("shop.example", 443) == ("93.184.216.34", "93.184.216.35", "2606:4700::1")
+    monkeypatch.setattr(scope.socket, "getaddrinfo", lambda *a, **k: found[:1])
+    assert scope.resolve("shop.example", 443) == ("2606:4700::1",)  # a site with IPv6 only
