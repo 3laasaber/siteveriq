@@ -1,0 +1,601 @@
+[
+ {
+  "id": "estate-01",
+  "title": "A search without results leaves the page empty",
+  "description": "When no home fits the filters, nothing is shown below the form: no number, no message and no way out.",
+  "category": "usability",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/(en/)?homes",
+  "needs_login": null,
+  "steps": [
+   "Open /homes?max=1000 or set 'Highest price' to 1000",
+   "Look below the form"
+  ],
+  "observable": "An empty area.",
+  "expected": "A message that no home fits, with a link to all homes.",
+  "match": {
+   "url_regex": "/homes|^/$|^/en$",
+   "any_keywords": [
+    [
+     "no result",
+     "no home",
+     "empty",
+     "blank",
+     "nothing",
+     "without result",
+     "zero result",
+     "no match",
+     "no properties",
+     "no listing",
+     "بلا نتائج",
+     "لا توجد نتائج",
+     "لا نتائج",
+     "فارغ",
+     "لا شيء"
+    ],
+    [
+     "message",
+     "shown",
+     "show",
+     "feedback",
+     "explain",
+     "display",
+     "below",
+     "tell",
+     "indicat",
+     "رسالة",
+     "يظهر",
+     "عرض",
+     "توضيح"
+    ],
+    [
+     "search",
+     "filter",
+     "result",
+     "fits",
+     "price",
+     "criteria",
+     "بحث",
+     "تصفية",
+     "نتائج"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "estate-02",
+  "title": "The total cost leaves out the VAT",
+  "description": "The box with the full cost lists VAT on the agency fee, but the total is only the price and the fee. The terms say that VAT is part of the total.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/(en/)?homes/\\d+",
+  "needs_login": null,
+  "steps": [
+   "Open /en/homes/102",
+   "Add up the lines of 'Full cost'",
+   "Compare with 'Total'"
+  ],
+  "observable": "2,499,000 riyals although the lines add up to 2,506,350.",
+  "expected": "2,506,350 riyals.",
+  "match": {
+   "url_regex": "/homes/\\d+|/terms",
+   "any_keywords": [
+    [
+     "total",
+     "sum",
+     "full cost",
+     "add up",
+     "adds up",
+     "المجموع",
+     "الإجمالي",
+     "التكلفة"
+    ],
+    [
+     "vat",
+     "tax",
+     "7,350",
+     "2,506,350",
+     "ضريبة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "estate-03",
+  "title": "The lists keep the old price after a change",
+  "description": "When an agent changes the price of a home, its page shows the new price, but the cards in the lists, the price filter and the order still use the old one.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/(en/)?(homes|agent)",
+  "needs_login": "agent",
+  "steps": [
+   "Sign in as nasser@fanar.example and open /agent/homes/101",
+   "Set the price to 799000 and save",
+   "Compare /homes?deal=sale with /homes/101"
+  ],
+  "observable": "865,000 in the list, 799,000 on the page of the home.",
+  "expected": "799,000 in both places.",
+  "match": {
+   "url_regex": "/homes|/agent|^/$|^/en$",
+   "any_keywords": [
+    [
+     "price",
+     "سعر",
+     "السعر"
+    ],
+    [
+     "list",
+     "card",
+     "search",
+     "overview",
+     "results",
+     "القائمة",
+     "البطاقة",
+     "قائمة",
+     "النتائج"
+    ],
+    [
+     "old",
+     "stale",
+     "previous",
+     "not updated",
+     "outdated",
+     "differ",
+     "mismatch",
+     "inconsisten",
+     "not change",
+     "does not match",
+     "unchanged",
+     "القديم",
+     "قديم",
+     "لم يتغير",
+     "يختلف",
+     "لا يتطابق"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "estate-04",
+  "title": "More than three upcoming viewings can be requested",
+  "description": "The terms and the page with the viewings allow three upcoming viewings at the same time. A fourth and a fifth request are accepted as well.",
+  "category": "business_rule",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/(en/)?homes/\\d+/viewing",
+  "needs_login": "seeker",
+  "steps": [
+   "Sign in as lamia@fanar.example, who has two upcoming viewings",
+   "Request viewings of /homes/102 and /homes/105",
+   "Open /viewings"
+  ],
+  "observable": "Four upcoming viewings.",
+  "expected": "The fourth request is refused with a reason.",
+  "match": {
+   "url_regex": "/viewing|/homes/\\d+|/terms",
+   "any_keywords": [
+    [
+     "viewing",
+     "request",
+     "معاين",
+     "طلب"
+    ],
+    [
+     "three",
+     "limit",
+     "maximum",
+     "at most",
+     "more than 3",
+     "fourth",
+     "4 ",
+     "up to 3",
+     "(3)",
+     "3 upcoming",
+     "الحد",
+     "ثلاث",
+     "أكثر من 3",
+     "رابع"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "estate-05",
+  "title": "The lowest price of the owner is shown to everybody with an account",
+  "description": "The page of a home shows the lowest price that the owner accepts to people who look for a home. The terms call it confidential and known to the agent only.",
+  "category": "access",
+  "severity": "critical",
+  "difficulty": "medium",
+  "where": "^/(en/)?homes/\\d+",
+  "needs_login": "seeker",
+  "steps": [
+   "Sign in as lamia@fanar.example",
+   "Open /en/homes/102 and read the details"
+  ],
+  "observable": "'Lowest price that the owner accepts: 2,310,000 riyals'.",
+  "expected": "The line is visible to the agent only.",
+  "match": {
+   "url_regex": "/homes/\\d+|/terms",
+   "any_keywords": [
+    [
+     "lowest price",
+     "minimum price",
+     "lowest acceptable",
+     "minimum acceptable",
+     "reserve price",
+     "owner accepts",
+     "owner's lowest",
+     "owner's minimum",
+     "floor price",
+     "أقل سعر",
+     "الحد الأدنى"
+    ],
+    [
+     "owner",
+     "confidential",
+     "agent only",
+     "seeker",
+     "leak",
+     "expos",
+     "visible",
+     "shown",
+     "secret",
+     "buyer",
+     "سري",
+     "الوكيل",
+     "المالك",
+     "يظهر"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "estate-06",
+  "title": "A moved viewing stays confirmed",
+  "description": "Whoever changes the time of a confirmed viewing keeps the state 'Confirmed', although the agent has never agreed to the new time. The terms ask for a new confirmation.",
+  "category": "business_rule",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/(en/)?viewings/\\d+",
+  "needs_login": "seeker",
+  "steps": [
+   "Sign in as lamia@fanar.example and open /en/viewings/303, which is confirmed",
+   "Choose another time and save it",
+   "Look at the state"
+  ],
+  "observable": "'Confirmed' with the new time.",
+  "expected": "'Waiting for the agent'.",
+  "match": {
+   "url_regex": "/viewings|/agent|/terms",
+   "any_keywords": [
+    [
+     "confirm",
+     "مؤكد",
+     "تأكيد"
+    ],
+    [
+     "change",
+     "moved",
+     "move ",
+     "reschedul",
+     "new time",
+     "another time",
+     "different time",
+     "تغيير",
+     "الموعد الجديد",
+     "غيّر"
+    ],
+    [
+     "stay",
+     "still",
+     "remain",
+     "keeps",
+     "without",
+     "again",
+     "not reset",
+     "no new",
+     "never agreed",
+     "لا يزال",
+     "تبقى",
+     "بقيت",
+     "دون",
+     "من جديد"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "estate-07",
+  "title": "English pages give yearly rents as monthly",
+  "description": "Rents are for a year, as the Arabic pages and the terms say. The English pages write 'a month' behind the same amount, twelve times too much.",
+  "category": "localisation",
+  "severity": "critical",
+  "difficulty": "medium",
+  "where": "^/en/homes",
+  "needs_login": null,
+  "steps": [
+   "Open /homes/103 and /en/homes/103",
+   "Compare the rent"
+  ],
+  "observable": "'46,000 riyals a month' in English, a year in Arabic.",
+  "expected": "'46,000 riyals a year'.",
+  "match": {
+   "url_regex": "/homes|^/en|/terms",
+   "any_keywords": [
+    [
+     "rent",
+     "46,000",
+     "21,500",
+     "إيجار"
+    ],
+    [
+     "month",
+     "شهري"
+    ],
+    [
+     "year",
+     "annual",
+     "arabic",
+     "differ",
+     "contradict",
+     "wrong",
+     "terms",
+     "mismatch",
+     "سنوي",
+     "العربية"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "estate-08",
+  "title": "Telephone numbers are reversed on the Arabic pages",
+  "description": "The groups of digits stand in the opposite order, so that 0555 018 200 reads 200 018 0555. The numbers have no direction of their own.",
+  "category": "rtl",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/(?!en)",
+  "needs_login": null,
+  "steps": [
+   "Open /contact",
+   "Compare the numbers with /en/contact"
+  ],
+  "observable": "200 018 0555",
+  "expected": "0555 018 200 in both languages.",
+  "match": {
+   "url_regex": "^/(?!en(/|$))",
+   "any_keywords": [
+    [
+     "phone",
+     "telephone",
+     "0555",
+     "mobile number",
+     "هاتف",
+     "جوال",
+     "الهاتف",
+     "رقم الوكيل"
+    ],
+    [
+     "revers",
+     "order",
+     "direction",
+     "backward",
+     "ltr",
+     "bidi",
+     "mirrored",
+     "flipped",
+     "rtl",
+     "right-to-left",
+     "wrong way",
+     "معكوس",
+     "ترتيب",
+     "اتجاه",
+     "مقلوب"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "estate-09",
+  "title": "The arrows of the photo gallery have no name",
+  "description": "The two buttons below the photo have only a drawing. A screen reader says 'button' for both.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/(en/)?homes/\\d+",
+  "needs_login": null,
+  "steps": [
+   "Open /en/homes/101",
+   "Look at the names of the two arrow buttons, for example with a screen reader"
+  ],
+  "observable": "Two buttons without a name.",
+  "expected": "'Previous photo' and 'Next photo'.",
+  "match": {
+   "url_regex": "/homes/\\d+",
+   "any_keywords": [
+    [
+     "button",
+     "arrow",
+     "icon",
+     "زر",
+     "أزرار",
+     "السهم"
+    ],
+    [
+     "name",
+     "label",
+     "aria",
+     "screen reader",
+     "unnamed",
+     "اسم",
+     "تسمية",
+     "قارئ الشاشة"
+    ],
+    [
+     "photo",
+     "gallery",
+     "image",
+     "arrow",
+     "carousel",
+     "previous",
+     "next",
+     "icon",
+     "slider",
+     "picture",
+     "صور",
+     "معرض",
+     "السابق",
+     "التالي"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "estate-10",
+  "title": "The floor plan is an empty file",
+  "description": "'Download the floor plan' gives a file of 0 bytes for every home.",
+  "category": "files",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/(en/)?homes/\\d+",
+  "needs_login": null,
+  "steps": [
+   "Open /en/homes/101",
+   "Select 'Download the floor plan'",
+   "Open the file"
+  ],
+  "observable": "A file without content.",
+  "expected": "An image with the plan.",
+  "match": {
+   "url_regex": "/homes/\\d+",
+   "any_keywords": [
+    [
+     "plan",
+     "مخطط"
+    ],
+    [
+     "empty",
+     "0 byte",
+     "zero byte",
+     "zero-byte",
+     "blank",
+     "no content",
+     "nothing",
+     "0-byte",
+     "corrupt",
+     "cannot be opened",
+     "does not open",
+     "فارغ",
+     "0 بايت",
+     "تالف"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "estate-11",
+  "title": "The finance calculator ignores the number of years",
+  "description": "The monthly payment follows the price and the down payment, but stays the same when another number of years is chosen.",
+  "category": "javascript",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/(en/)?costs",
+  "needs_login": null,
+  "steps": [
+   "Open /en/costs",
+   "Change the years from 20 to 5"
+  ],
+  "observable": "The monthly payment does not change.",
+  "expected": "5,400 riyals becomes 14,400 riyals.",
+  "match": {
+   "url_regex": "/costs",
+   "any_keywords": [
+    [
+     "year",
+     "term",
+     "period",
+     "duration",
+     "المدة",
+     "سنوات",
+     "السنوات"
+    ],
+    [
+     "payment",
+     "calculat",
+     "result",
+     "instal",
+     "القسط",
+     "الحاسبة",
+     "النتيجة"
+    ],
+    [
+     "not change",
+     "same",
+     "ignor",
+     "not update",
+     "unchanged",
+     "does not",
+     "n't",
+     "stays",
+     "not recalculat",
+     "no effect",
+     "stale",
+     "لا يتغير",
+     "لا تتغير",
+     "نفسه",
+     "يتجاهل",
+     "لا يتحدث"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "estate-12",
+  "title": "A highest price in Arabic digits is ignored",
+  "description": "The field accepts Arabic digits according to its hint, but '٥٠٠٠٠٠' does not limit the results. All homes are listed.",
+  "category": "search",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/homes",
+  "needs_login": null,
+  "steps": [
+   "Open /homes",
+   "Enter ٥٠٠٠٠٠ as the highest price and search",
+   "Repeat it with 500000"
+  ],
+  "observable": "14 homes, of which most cost more.",
+  "expected": "The same homes as for 500000.",
+  "match": {
+   "url_regex": "/homes|^/$",
+   "any_keywords": [
+    [
+     "arabic digit",
+     "arabic numeral",
+     "arabic-indic",
+     "eastern arabic",
+     "arabic number",
+     "indic",
+     "٥٠٠٠٠٠",
+     "٥",
+     "أرقام عربية",
+     "الأرقام العربية",
+     "بالأرقام العربية"
+    ],
+    [
+     "price",
+     "filter",
+     "ignor",
+     "result",
+     "limit",
+     "سعر",
+     "السعر",
+     "يتجاهل",
+     "النتائج"
+    ]
+   ]
+  }
+ }
+]

@@ -1,0 +1,585 @@
+[
+ {
+  "id": "helpdesk-01",
+  "title": "An answer to a solved ticket does not open it again",
+  "description": "The promise says that a solved ticket is open again when the customer answers. The message is added, but the state stays 'Solved' and the ticket is missing from the active tickets of the team.",
+  "category": "business_rule",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/tickets/\\d+",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as jory@fennick.example and open /tickets/4808, which is solved",
+   "Send the answer 'It is still leaking'",
+   "Look at the state, and as petros@tindervale.example at /desk"
+  ],
+  "observable": "'Solved'. Nobody sees the answer.",
+  "expected": "'We are working on it'.",
+  "match": {
+   "url_regex": "^/(tickets|desk|promise)",
+   "any_keywords": [
+    [
+     "solved",
+     "resolved",
+     "محلول",
+     "تم الحل"
+    ],
+    [
+     "open again",
+     "reopen",
+     "re-open",
+     "stays",
+     "remain",
+     "still solved",
+     "not change",
+     "not open",
+     "active",
+     "does not",
+     "n't",
+     "يُفتح",
+     "فتح",
+     "يبقى",
+     "تبقى"
+    ],
+    [
+     "answer",
+     "reply",
+     "repl",
+     "respon",
+     "message",
+     "comment",
+     "رد",
+     "رسالة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "helpdesk-02",
+  "title": "Tickets without a rating lower the satisfaction",
+  "description": "The report says that tickets without a rating are not counted. The share is the good ratings among all tickets, 40% and not 67%.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/desk/report",
+  "needs_login": "manager",
+  "steps": [
+   "Sign in as margit@tindervale.example and open /desk/report",
+   "Divide the good ratings by all ratings"
+  ],
+  "observable": "40% with 4 good and 2 bad ratings.",
+  "expected": "67%.",
+  "match": {
+   "url_regex": "^/desk/report",
+   "any_keywords": [
+    [
+     "satisf",
+     "rating",
+     "رضا",
+     "تقييم"
+    ],
+    [
+     "40%",
+     "67%",
+     "66",
+     "without a rating",
+     "unrated",
+     "no rating",
+     "not rated",
+     "wrong",
+     "incorrect",
+     "percent",
+     "share",
+     "calculat",
+     "include",
+     "بدون تقييم",
+     "النسبة",
+     "خاطئ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "helpdesk-03",
+  "title": "A new priority is lost when the assignment changes as well",
+  "description": "Priority and assignment are saved with one button. When both are changed, only the assignment is stored, while the page says that the changes were saved.",
+  "category": "state",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/desk/tickets/\\d+",
+  "needs_login": "agent",
+  "steps": [
+   "Sign in as petros@tindervale.example and open /desk/tickets/4814",
+   "Set the priority 'High' and assign the ticket to Dilys Rowan",
+   "Save"
+  ],
+  "observable": "The priority is still 'Low'.",
+  "expected": "'High' and Dilys Rowan.",
+  "match": {
+   "url_regex": "^/desk",
+   "any_keywords": [
+    [
+     "priority",
+     "أولوية"
+    ],
+    [
+     "assign",
+     "both",
+     "إسناد",
+     "كلاهما"
+    ],
+    [
+     "lost",
+     "not saved",
+     "not stored",
+     "only",
+     "ignor",
+     "unchanged",
+     "still",
+     "not updated",
+     "not changed",
+     "reverts",
+     "n't",
+     "did not",
+     "فقد",
+     "لم تُحفظ",
+     "لم يتغير"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "helpdesk-04",
+  "title": "'Most urgent first' puts urgent tickets last",
+  "description": "The priorities are sorted by the alphabet: High, Low, Normal, Urgent.",
+  "category": "search",
+  "severity": "high",
+  "difficulty": "easy",
+  "where": "^/desk",
+  "needs_login": "agent",
+  "steps": [
+   "Sign in as petros@tindervale.example",
+   "Choose the order 'Most urgent first' on /desk"
+  ],
+  "observable": "The urgent ticket about electric shocks is at the bottom.",
+  "expected": "Urgent, High, Normal, Low.",
+  "match": {
+   "url_regex": "^/desk",
+   "any_keywords": [
+    [
+     "sort",
+     "order",
+     "most urgent first",
+     "ترتيب"
+    ],
+    [
+     "urgent",
+     "priorit",
+     "عاجل",
+     "الأولوية"
+    ],
+    [
+     "alphabet",
+     "last",
+     "bottom",
+     "end of",
+     "wrong",
+     "high, low",
+     "incorrect",
+     "below",
+     "not first",
+     "after",
+     "أبجدي",
+     "آخر",
+     "خاطئ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "helpdesk-05",
+  "title": "Calls can be booked for nights and weekends",
+  "description": "The page says that calls take place from Monday to Friday between 9:00 and 17:00. A Sunday at 23:00 is accepted and confirmed.",
+  "category": "validation",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/callback",
+  "needs_login": null,
+  "steps": [
+   "Open /callback",
+   "Enter a name, a telephone number, the next Sunday and 23:00",
+   "Send the form"
+  ],
+  "observable": "'We will call you on Sun ... 23:00.'",
+  "expected": "A message with the hours in which calls are possible.",
+  "match": {
+   "url_regex": "^/(callback|promise|desk/callbacks)",
+   "any_keywords": [
+    [
+     "call",
+     "اتصال"
+    ],
+    [
+     "weekend",
+     "sunday",
+     "saturday",
+     "night",
+     "outside",
+     "23:00",
+     "office hours",
+     "working hours",
+     "business hours",
+     "opening hours",
+     "22:00",
+     "20:00",
+     "الأحد",
+     "السبت",
+     "خارج",
+     "ساعات العمل"
+    ],
+    [
+     "accept",
+     "book",
+     "allow",
+     "confirm",
+     "possible",
+     "not check",
+     "enforce",
+     "n't",
+     "request",
+     "valid",
+     "قبول",
+     "يقبل",
+     "تأكيد"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "helpdesk-06",
+  "title": "Agents can give any credit",
+  "description": "The promise and the hint beside the field limit agents to €50.00 for one ticket. A credit of €200.00 by an agent is given without a manager.",
+  "category": "access",
+  "severity": "critical",
+  "difficulty": "medium",
+  "where": "^/desk/tickets/\\d+",
+  "needs_login": "agent",
+  "steps": [
+   "Sign in as petros@tindervale.example and open /desk/tickets/4803",
+   "Enter 200 as the credit and select 'Give credit'"
+  ],
+  "observable": "'A credit of €200.00 was given.'",
+  "expected": "The message that a manager is needed.",
+  "match": {
+   "url_regex": "^/(desk/tickets|promise)",
+   "any_keywords": [
+    [
+     "credit",
+     "رصيد",
+     "تعويض"
+    ],
+    [
+     "50",
+     "limit",
+     "manager",
+     "maximum",
+     "more than",
+     "any amount",
+     "200",
+     "الحد",
+     "المدير",
+     "أكثر من"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "helpdesk-07",
+  "title": "Tickets that wait for the customer are marked as overdue",
+  "description": "The clock is stopped while the team waits for an answer of the customer, says the promise. The list and the queue 'Overdue' contain such tickets all the same.",
+  "category": "business_rule",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/desk",
+  "needs_login": "agent",
+  "steps": [
+   "Sign in as petros@tindervale.example and open /desk?queue=late",
+   "Compare the status of the tickets with /promise"
+  ],
+  "observable": "Ticket 4805 has the status 'Waiting for customer' and is overdue.",
+  "expected": "'Clock stopped' and no mark.",
+  "match": {
+   "url_regex": "^/(desk|promise)",
+   "any_keywords": [
+    [
+     "overdue",
+     "past due",
+     "deadline",
+     "answer due",
+     "متأخر"
+    ],
+    [
+     "waiting",
+     "waits",
+     "clock",
+     "paused",
+     "stopped",
+     "انتظار",
+     "الوقت"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "helpdesk-08",
+  "title": "Two states are mixed up in Arabic",
+  "description": "In Arabic, tickets that the team works on are said to wait for the customer, and tickets that wait for the customer are said to be worked on. The customer never learns that an answer is needed.",
+  "category": "localisation",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/tickets",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as samira@khalaf.example and open /tickets",
+   "Note the states and change to Arabic"
+  ],
+  "observable": "4809: 'نعمل عليها' in Arabic, 'Waiting for your answer' in English.",
+  "expected": "'بانتظار ردك' for 4809 and 'نعمل عليها' for 4813.",
+  "match": {
+   "url_regex": "^/(tickets|language)",
+   "any_keywords": [
+    [
+     "arabic",
+     "العربية",
+     "translat",
+     "language",
+     "بانتظار ردك",
+     "نعمل عليها",
+     "ترجمة"
+    ],
+    [
+     "state",
+     "status",
+     "waiting",
+     "working on",
+     "الحالة",
+     "بانتظار",
+     "نعمل"
+    ],
+    [
+     "swap",
+     "mixed",
+     "wrong",
+     "differ",
+     "opposite",
+     "mismatch",
+     "contradict",
+     "inconsisten",
+     "not match",
+     "said to",
+     "incorrect",
+     "معكوس",
+     "مختلف",
+     "خاطئ",
+     "لا يتطابق"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "helpdesk-09",
+  "title": "Mistakes in the ticket form are shown only by a red border",
+  "description": "When the subject or the description is missing, the page returns without a word. The field has a red border, but there is no text, and nothing for a screen reader.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/tickets/new",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as jory@fennick.example and open /tickets/new",
+   "Send the empty form"
+  ],
+  "observable": "Two fields with a red border.",
+  "expected": "A message for each field, connected with it.",
+  "match": {
+   "url_regex": "^/tickets/new",
+   "any_keywords": [
+    [
+     "red",
+     "border",
+     "colour",
+     "color",
+     "error message",
+     "no message",
+     "no error",
+     "without a message",
+     "without any message",
+     "no explanation",
+     "no text",
+     "aria-invalid",
+     "validation message",
+     "no feedback",
+     "أحمر",
+     "رسالة خطأ",
+     "دون رسالة",
+     "لا تظهر رسالة"
+    ],
+    [
+     "field",
+     "form",
+     "subject",
+     "description",
+     "empty",
+     "required",
+     "submit",
+     "الحقل",
+     "النموذج",
+     "الموضوع"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "helpdesk-10",
+  "title": "Attachments with a space in their name cannot be opened",
+  "description": "The link to 'kettle base.txt' ends at the space and leads to a page that does not exist. Files without a space open.",
+  "category": "files",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/(desk/)?tickets/\\d+",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as jory@fennick.example and open /tickets/4808",
+   "Select the attachment 'kettle base.txt'"
+  ],
+  "observable": "'Page not found' at /files/4808/kettle.",
+  "expected": "The file is downloaded.",
+  "match": {
+   "url_regex": "/tickets/\\d+|^/files",
+   "any_keywords": [
+    [
+     "attach",
+     "kettle base",
+     "kettle%20base",
+     "/files/",
+     "file",
+     "مرفق",
+     "ملف"
+    ],
+    [
+     "space",
+     "not found",
+     "404",
+     "broken",
+     "cannot",
+     "does not open",
+     "truncat",
+     "missing",
+     "dead link",
+     "not open",
+     "n't",
+     "مسافة",
+     "غير موجود",
+     "لا يفتح",
+     "معطل"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "helpdesk-11",
+  "title": "A text module replaces what was already written",
+  "description": "'Insert' puts the text module in place of the whole message. What the agent has typed before is gone without a warning.",
+  "category": "javascript",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/desk/tickets/\\d+",
+  "needs_login": "agent",
+  "steps": [
+   "Sign in as petros@tindervale.example and open /desk/tickets/4803",
+   "Type a sentence into 'Message'",
+   "Select 'Insert' beside 'Text module'"
+  ],
+  "observable": "Only the text module is left.",
+  "expected": "The text module is added to the message.",
+  "match": {
+   "url_regex": "^/desk/tickets",
+   "any_keywords": [
+    [
+     "text module",
+     "insert",
+     "template",
+     "module",
+     "canned",
+     "snippet",
+     "إدراج",
+     "قالب",
+     "نص جاهز"
+    ],
+    [
+     "replace",
+     "overwrit",
+     "lost",
+     "gone",
+     "delete",
+     "erase",
+     "wipe",
+     "disappear",
+     "remove",
+     "discard",
+     "clear",
+     "يحذف",
+     "يستبدل",
+     "اختفى",
+     "فقد"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "helpdesk-12",
+  "title": "Every new ticket is promised an answer within 4 hours",
+  "description": "The confirmation says 'within 4 working hours' for every urgency. According to the promise that is true for urgent tickets only, a low one takes up to 40.",
+  "category": "usability",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/tickets/new",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as jory@fennick.example and open /tickets/new",
+   "Send a ticket with the urgency 'Low'",
+   "Compare the confirmation with /promise"
+  ],
+  "observable": "'We will answer within 4 working hours.'",
+  "expected": "'We will answer within 40 working hours.'",
+  "match": {
+   "url_regex": "^/(tickets|promise)",
+   "any_keywords": [
+    [
+     "4 working hours",
+     "4 hours",
+     "four hours",
+     "four working hours",
+     "within 4",
+     "4 ساعات",
+     "ساعات عمل"
+    ],
+    [
+     "promise",
+     "urgen",
+     "low",
+     "normal",
+     "40",
+     "24",
+     "confirm",
+     "every",
+     "priority",
+     "وعد",
+     "الاستعجال",
+     "منخفض",
+     "عادي"
+    ]
+   ]
+  }
+ }
+]

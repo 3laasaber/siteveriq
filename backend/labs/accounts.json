@@ -112,5 +112,43 @@
       {"role": "buyer", "email": "dario@stowbridge.example", "password": "Invoice-2026!"},
       {"role": "storekeeper", "email": "wendeline@stowbridge.example", "password": "Shelf-2026!"}
     ]
+  },
+  "library": {
+    "product": "Quillhaven Library, a public library where members search the catalogue, renew loans and reserve titles, and the staff run the desk.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "member", "email": "petra@quillhaven.example", "password": "Bookmark-2026!"},
+      {"role": "member", "email": "silas@quillhaven.example", "password": "Inkwell-2026!"},
+      {"role": "librarian", "email": "ivy@quillhaven.example", "password": "Trolley-2026!"}
+    ]
+  },
+  "estate": {
+    "product": "Fanar Gate Homes, a site in Arabic and English with homes for sale and for rent, where people request viewings and agents handle them.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "seeker", "email": "lamia@fanar.example", "password": "Marsa-2026!"},
+      {"role": "seeker", "email": "ziad@fanar.example", "password": "Shira-2026!"},
+      {"role": "agent", "email": "nasser@fanar.example", "password": "Miftah-2026!"}
+    ]
+  },
+  "gym": {
+    "product": "Kettle and Crane, a gym where members book classes and manage their membership, coaches mark attendance and the front desk lets people in.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "member", "email": "wren@kettlecrane.example", "password": "Kettle-2026!"},
+      {"role": "member", "email": "ossian@kettlecrane.example", "password": "Crane-2026!"},
+      {"role": "coach", "email": "maud@kettlecrane.example", "password": "Whistle-2026!"},
+      {"role": "manager", "email": "hollis@kettlecrane.example", "password": "Turnstile-2026!"}
+    ]
+  },
+  "helpdesk": {
+    "product": "Tindervale Support, where customers of a maker of kitchen appliances open tickets, in English and Arabic, and support agents and a manager handle them.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "customer", "email": "jory@fennick.example", "password": "Teapot-2026!"},
+      {"role": "customer", "email": "samira@khalaf.example", "password": "Samovar-2026!"},
+      {"role": "agent", "email": "petros@tindervale.example", "password": "Headset-2026!"},
+      {"role": "manager", "email": "margit@tindervale.example", "password": "Roster-2026!"}
+    ]
   }
 }
