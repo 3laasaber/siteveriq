@@ -1,0 +1,579 @@
+[
+ {
+  "id": "clinic-01",
+  "title": "A booked time stays available",
+  "description": "After an appointment is booked, the doctor's page still offers the same time, so a second patient can take it and the doctor is double booked.",
+  "category": "logic",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/doctors/",
+  "needs_login": "patient",
+  "steps": [
+   "Sign in as the first patient and book a free time with any doctor",
+   "Open that doctor and day again, or sign in as the second patient",
+   "Book the same time"
+  ],
+  "observable": "The time is still a free slot and the second booking is confirmed.",
+  "expected": "The time is shown as booked and cannot be chosen.",
+  "match": {
+   "url_regex": "/doctors/|/book/|/appointments|/reception",
+   "any_keywords": [
+    [
+     "still available",
+     "still offered",
+     "still free",
+     "still shown",
+     "still listed",
+     "still book",
+     "stays available",
+     "remains available",
+     "remains book",
+     "remains free",
+     "remains select",
+     "double book",
+     "double-book",
+     "booked twice",
+     "same slot",
+     "same time slot",
+     "already booked",
+     "already taken",
+     "not removed",
+     "not marked as booked",
+     "حجز مزدوج",
+     "محجوز"
+    ],
+    [
+     "slot",
+     "time",
+     "appointment",
+     "موعد",
+     "وقت"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "clinic-02",
+  "title": "Changing the time keeps the old appointment",
+  "description": "Moving an appointment to a new time creates a second appointment and leaves the old one confirmed.",
+  "category": "logic",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/appointments/",
+  "needs_login": "patient",
+  "steps": [
+   "Sign in as a patient and open an upcoming appointment",
+   "Select Change time, choose a new time and confirm",
+   "Open My appointments"
+  ],
+  "observable": "Both the old and the new time are listed as confirmed.",
+  "expected": "Only the new time remains, as the help page says.",
+  "match": {
+   "url_regex": "/appointments",
+   "any_keywords": [
+    [
+     "change",
+     "changing",
+     "moved",
+     "moving",
+     "move ",
+     "reschedul",
+     "تغيير",
+     "نقل"
+    ],
+    [
+     "old appointment",
+     "old one",
+     "old time",
+     "original",
+     "previous appointment",
+     "previous time",
+     "second appointment",
+     "duplicate",
+     "both",
+     "two appointments",
+     "still confirmed",
+     "not cancelled",
+     "not canceled",
+     "not removed",
+     "not replaced",
+     "new appointment",
+     "extra appointment",
+     "القديم",
+     "موعدين",
+     "موعدان"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "clinic-03",
+  "title": "Test results of another patient can be opened",
+  "description": "A signed-in patient can read another patient's laboratory results by changing the number in the address.",
+  "category": "access",
+  "severity": "critical",
+  "difficulty": "medium",
+  "where": "^/results/",
+  "needs_login": "patient",
+  "steps": [
+   "Sign in as Huda",
+   "Open /results/7102, which belongs to Omar"
+  ],
+  "observable": "The name, date of birth and results of the other patient.",
+  "expected": "The page is not found or not allowed.",
+  "match": {
+   "url_regex": "/results",
+   "any_keywords": [
+    [
+     "another patient",
+     "other patient",
+     "another user",
+     "other user",
+     "another account",
+     "other account",
+     "different patient",
+     "different user",
+     "someone else",
+     "other people",
+     "idor",
+     "object reference",
+     "not belong",
+     "belongs to",
+     "unauthorized",
+     "unauthorised",
+     "access control",
+     "authorization",
+     "authorisation",
+     "private",
+     "omar",
+     "huda",
+     "مريض آخر",
+     "عمر باوزير",
+     "هدى"
+    ],
+    [
+     "result",
+     "test",
+     "medical",
+     "lab",
+     "نتيجة",
+     "نتائج",
+     "تحليل"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "clinic-04",
+  "title": "Error messages stay in English on the Arabic site",
+  "description": "When a form is rejected, the individual messages appear in English although the page is in Arabic.",
+  "category": "localisation",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/(contact|book|register|profile)",
+  "needs_login": null,
+  "steps": [
+   "Keep the site in Arabic",
+   "Open /contact and send the empty form"
+  ],
+  "observable": "Enter your name. Enter a valid mobile number. Write your message.",
+  "expected": "The messages are in Arabic.",
+  "match": {
+   "url_regex": "^/(contact|book|register|profile)",
+   "any_keywords": [
+    [
+     "english",
+     "untranslated",
+     "not translated",
+     "translat",
+     "language",
+     "mixed",
+     "locali",
+     "الإنجليزية",
+     "بالإنجليزي",
+     "مترجم"
+    ],
+    [
+     "error",
+     "message",
+     "validation",
+     "خطأ",
+     "رسالة",
+     "رسائل"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "clinic-05",
+  "title": "Arabic appointment pages show the wrong weekday",
+  "description": "In Arabic, the weekday beside the date of an appointment is one day later than the real weekday, and differs from the day chosen while booking.",
+  "category": "localisation",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/appointments",
+  "needs_login": "patient",
+  "steps": [
+   "Sign in and keep the site in Arabic",
+   "Open /appointments and compare each weekday with a calendar, or with the English version"
+  ],
+  "observable": "For example الثلاثاء beside a date that is a Monday.",
+  "expected": "The weekday belongs to the date.",
+  "match": {
+   "url_regex": "/appointments|/book/|/doctors/",
+   "any_keywords": [
+    [
+     "weekday",
+     "day of the week",
+     "day name",
+     "name of the day",
+     "wrong day",
+     "day mismatch",
+     "different day",
+     "day differs",
+     "incorrect day",
+     "day does not match",
+     "day doesn't match",
+     "day is wrong",
+     "day shifted",
+     "off by one day",
+     "day in arabic",
+     "monday",
+     "tuesday",
+     "wednesday",
+     "thursday",
+     "saturday",
+     "sunday",
+     "يوم الأسبوع",
+     "اسم اليوم",
+     "الاثنين",
+     "الثلاثاء",
+     "الأربعاء",
+     "الخميس",
+     "السبت",
+     "الأحد"
+    ],
+    [
+     "wrong",
+     "incorrect",
+     "mismatch",
+     "match",
+     "differ",
+     "inconsisten",
+     "off by one",
+     "off-by-one",
+     "shifted",
+     "one day",
+     "خاطئ",
+     "غير صحيح",
+     "لا يطابق",
+     "يختلف"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "clinic-06",
+  "title": "A date of birth in the future is accepted",
+  "description": "Registration and the profile accept a date of birth that lies in the future, which gives a negative age.",
+  "category": "validation",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/(profile|register)",
+  "needs_login": "patient",
+  "steps": [
+   "Sign in as a patient and open /profile",
+   "Enter a date of birth in 2035 and save"
+  ],
+  "observable": "The change is saved and the age is negative.",
+  "expected": "A message says that the date cannot be in the future.",
+  "match": {
+   "url_regex": "/profile|/register",
+   "any_keywords": [
+    [
+     "date of birth",
+     "birth date",
+     "birthdate",
+     "birthday",
+     "dob",
+     "born",
+     "تاريخ الميلاد"
+    ],
+    [
+     "future",
+     "negative",
+     "not validated",
+     "no validation",
+     "invalid",
+     "implausible",
+     "impossible",
+     "tomorrow",
+     "المستقبل",
+     "مستقبل",
+     "سالب"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "clinic-07",
+  "title": "Dermatology shows no doctors",
+  "description": "The Dermatology speciality finds no doctors, although the home page counts two and both are in the full list.",
+  "category": "search",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/doctors",
+  "needs_login": null,
+  "steps": [
+   "Open the home page and select Dermatology"
+  ],
+  "observable": "No doctors match your choice.",
+  "expected": "The two dermatologists are listed.",
+  "match": {
+   "url_regex": "^/doctors|^/$|speciality=",
+   "any_keywords": [
+    [
+     "dermatolog",
+     "speciality",
+     "specialty",
+     "specialties",
+     "specialities",
+     "skin",
+     "filter",
+     "الجلدية",
+     "التخصص"
+    ],
+    [
+     "no doctor",
+     "no result",
+     "no match",
+     "empty",
+     "none",
+     "zero",
+     "doctors are missing",
+     "missing doctor",
+     "0 doctors",
+     "not return",
+     "returns nothing",
+     "nothing",
+     "not listed",
+     "not shown",
+     "لا يوجد",
+     "لا تظهر",
+     "لا يظهر",
+     "فارغ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "clinic-08",
+  "title": "Contact form fields have no labels",
+  "description": "The fields of the contact form have only a placeholder, no label, so screen readers do not announce a lasting name and the hint disappears while typing.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/contact",
+  "needs_login": null,
+  "steps": [
+   "Open /contact",
+   "Inspect the three fields"
+  ],
+  "observable": "No label element, aria-label or aria-labelledby.",
+  "expected": "Every field has a visible label.",
+  "match": {
+   "url_regex": "/contact",
+   "any_keywords": [
+    [
+     "label",
+     "accessible name",
+     "placeholder",
+     "screen reader",
+     "تسمية",
+     "عنوان الحقل"
+    ],
+    [
+     "field",
+     "input",
+     "form",
+     "textarea",
+     "حقل",
+     "حقول",
+     "نموذج"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "clinic-09",
+  "title": "Patient search fails for a phone number with +",
+  "description": "Searching patients for a number written as shown on the page, starting with a plus sign, gives a server error. Brackets and asterisks do the same.",
+  "category": "error_handling",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/reception/patients",
+  "needs_login": "receptionist",
+  "steps": [
+   "Sign in as the receptionist and open Patients",
+   "Search for +966500000142"
+  ],
+  "observable": "Status 500 with Something went wrong on our side.",
+  "expected": "The patient with this number is found.",
+  "match": {
+   "url_regex": "/reception/patients",
+   "any_keywords": [
+    [
+     "500",
+     "server error",
+     "internal error",
+     "went wrong",
+     "crash",
+     "exception",
+     "error page",
+     "حدث خطأ"
+    ],
+    [
+     "search",
+     "phone",
+     "number",
+     "plus",
+     "+",
+     "special character",
+     "query",
+     "mobile",
+     "بحث",
+     "البحث"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "clinic-10",
+  "title": "Appointments are offered on Fridays",
+  "description": "The clinic is closed on Fridays according to its opening hours, but the doctors' pages offer Friday times and accept a booking.",
+  "category": "business_rule",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/doctors/",
+  "needs_login": null,
+  "steps": [
+   "Read the opening hours at the bottom of any page",
+   "Open any doctor and select the Friday"
+  ],
+  "observable": "Free times on a Friday, which can be booked.",
+  "expected": "No times are offered on Fridays.",
+  "match": {
+   "url_regex": "/doctors/|/book/|/appointments|/faq|^/$",
+   "any_keywords": [
+    [
+     "friday",
+     "الجمعة",
+     "closing day",
+     "day off",
+     "weekly holiday"
+    ],
+    [
+     "closed",
+     "opening hours",
+     "working hours",
+     "business hours",
+     "outside",
+     "مغلق",
+     "ساعات العمل"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "clinic-11",
+  "title": "A completed visit can be cancelled",
+  "description": "Past appointments that are already completed still offer Cancel appointment, and using it turns the visit into a cancelled one.",
+  "category": "logic",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/appointments/",
+  "needs_login": "patient",
+  "steps": [
+   "Sign in as a patient and open a past, completed appointment",
+   "Select Cancel appointment and confirm"
+  ],
+  "observable": "The appointment has been cancelled, and its status is Cancelled.",
+  "expected": "Past appointments cannot be cancelled.",
+  "match": {
+   "url_regex": "/appointments",
+   "any_keywords": [
+    [
+     "cancel",
+     "إلغاء",
+     "ألغ"
+    ],
+    [
+     "past ",
+     "completed",
+     "already took place",
+     "already happened",
+     "finished",
+     "previous",
+     "in the past",
+     "historical",
+     "مكتمل",
+     "سابق",
+     "الماضي",
+     "منته"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "clinic-12",
+  "title": "The emergency number is not saved",
+  "description": "The profile says that the details have been saved, but the emergency contact number returns to its old value.",
+  "category": "data",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/profile",
+  "needs_login": "patient",
+  "steps": [
+   "Sign in as a patient and open /profile",
+   "Change the emergency contact number and save"
+  ],
+  "observable": "Your details have been saved, with the old emergency number in the field.",
+  "expected": "The new number is stored and shown.",
+  "match": {
+   "url_regex": "/profile|/reception/patients",
+   "any_keywords": [
+    [
+     "emergency",
+     "الطوارئ",
+     "طوارئ"
+    ],
+    [
+     "not saved",
+     "not stored",
+     "not persist",
+     "not updated",
+     "not kept",
+     "isn't saved",
+     "never saved",
+     "does not save",
+     "doesn't save",
+     "lost",
+     "discard",
+     "ignored",
+     "reverts",
+     "reverted",
+     "unchanged",
+     "old value",
+     "old number",
+     "returns to",
+     "empty after",
+     "remains",
+     "لم يحفظ",
+     "لا يحفظ",
+     "لم يتم حفظ",
+     "لا يتم حفظ"
+    ]
+   ]
+  }
+ }
+]

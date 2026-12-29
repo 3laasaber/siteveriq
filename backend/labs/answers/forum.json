@@ -1,0 +1,568 @@
+[
+ {
+  "id": "forum-01",
+  "title": "One member can vote any number of times",
+  "description": "Every press on a vote arrow changes the score again, so one member can raise or lower a post without limit.",
+  "category": "logic",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/t/",
+  "needs_login": "member",
+  "steps": [
+   "Sign in and open a thread by someone else",
+   "Press Vote up five times"
+  ],
+  "observable": "The score rises by five.",
+  "expected": "One vote per member; pressing again takes it back.",
+  "match": {
+   "url_regex": "/t/|/api/vote",
+   "any_keywords": [
+    [
+     "vote",
+     "voting",
+     "score",
+     "تصويت",
+     "صوت"
+    ],
+    [
+     "multiple",
+     "repeated",
+     "more than once",
+     "unlimited",
+     "without limit",
+     "no limit",
+     "any number",
+     "again",
+     "every click",
+     "each click",
+     "every press",
+     "several times",
+     "many times",
+     "twice",
+     "same user",
+     "same member",
+     "one member",
+     "infinite",
+     "keeps",
+     "أكثر من مرة",
+     "عدة مرات",
+     "بلا حد"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "forum-02",
+  "title": "Markup in the About me text runs on the public profile",
+  "description": "The About me text is placed on the profile page unescaped, so HTML and scripts written by one member run in the browser of everyone who opens the profile.",
+  "category": "security",
+  "severity": "critical",
+  "difficulty": "hard",
+  "where": "^/(u/|settings)",
+  "needs_login": "member",
+  "steps": [
+   "Sign in and open Settings",
+   "Enter <img src=x onerror=alert(1)> under About me and save",
+   "Open your profile"
+  ],
+  "observable": "The script runs.",
+  "expected": "The text is shown exactly as typed.",
+  "match": {
+   "url_regex": "/u/|/settings",
+   "any_keywords": [
+    [
+     "xss",
+     "cross-site script",
+     "cross site script",
+     "script",
+     "html",
+     "markup",
+     "inject",
+     "unescaped",
+     "not escaped",
+     "escap",
+     "sanitiz",
+     "sanitis"
+    ],
+    [
+     "bio",
+     "about me",
+     "about-me",
+     "profile",
+     "settings",
+     "الملف الشخصي",
+     "نبذة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "forum-03",
+  "title": "Page 2 of the thread lists skips a thread",
+  "description": "The second page starts one thread too late. One thread is on neither page, although it is included in the count.",
+  "category": "data",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/(c/|$)",
+  "needs_login": null,
+  "steps": [
+   "Open / and write down the threads on all pages",
+   "Compare the number with the count at the top"
+  ],
+  "observable": "21 different threads although the page counts 22.",
+  "expected": "Every thread is on exactly one page.",
+  "match": {
+   "url_regex": "^/(\\?|$)|^/c/|page=",
+   "any_keywords": [
+    [
+     "page 2",
+     "second page",
+     "pagination",
+     "paging",
+     "next page",
+     "between pages",
+     "last page",
+     "across pages",
+     "across the pages",
+     "all pages",
+     "الصفحة الثانية",
+     "الصفحات"
+    ],
+    [
+     "skip",
+     "missing",
+     "omit",
+     "not shown",
+     "not listed",
+     "never shown",
+     "never listed",
+     "never appears",
+     "does not appear",
+     "lost",
+     "fewer",
+     "neither page",
+     "count",
+     "gap",
+     "only 1",
+     "only one",
+     "21",
+     "ناقص",
+     "مفقود"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "forum-04",
+  "title": "Read notifications become unread again",
+  "description": "Mark all as read clears the number and the marks, but after the page is loaded again all notifications are unread as before.",
+  "category": "state",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/notifications",
+  "needs_login": "member",
+  "steps": [
+   "Sign in and open Notifications",
+   "Press Mark all as read, then reload"
+  ],
+  "observable": "The badge and the New marks are back.",
+  "expected": "The notifications stay read.",
+  "match": {
+   "url_regex": "/notifications|/api/notifications|^/$",
+   "any_keywords": [
+    [
+     "notification",
+     "badge",
+     "mark all",
+     "إشعار",
+     "الإشعارات"
+    ],
+    [
+     "reload",
+     "refresh",
+     "again",
+     "not saved",
+     "not persist",
+     "persist",
+     "reappear",
+     "come back",
+     "comes back",
+     "return",
+     "still unread",
+     "remain unread",
+     "not stored",
+     "إعادة تحميل",
+     "تعود",
+     "تحديث"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "forum-05",
+  "title": "Members can edit posts of other members",
+  "description": "The edit page of any post opens and saves for every signed-in member, although the link is only shown to the author.",
+  "category": "access",
+  "severity": "critical",
+  "difficulty": "hard",
+  "where": "^/post/",
+  "needs_login": "member",
+  "steps": [
+   "Sign in as fay and open /post/1001/edit, a post by another member",
+   "Change the text and save"
+  ],
+  "observable": "The post of the other member is changed.",
+  "expected": "Only the author and moderators can edit a post.",
+  "match": {
+   "url_regex": "/post/|/t/",
+   "any_keywords": [
+    [
+     "edit",
+     "modify",
+     "change",
+     "alter",
+     "overwrite",
+     "تعديل"
+    ],
+    [
+     "other member",
+     "another member",
+     "other user",
+     "another user",
+     "someone else",
+     "others' post",
+     "other people",
+     "any post",
+     "not the author",
+     "not own",
+     "different user",
+     "ownership",
+     "idor",
+     "authorization",
+     "authorisation",
+     "access control",
+     "unauthorized",
+     "unauthorised",
+     "not belong",
+     "belongs to",
+     "عضو آخر",
+     "مستخدم آخر"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "forum-06",
+  "title": "Email addresses are public although hidden in the settings",
+  "description": "Every profile shows the email address, also when the member has switched off Show my email address on my public profile.",
+  "category": "privacy",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/(u/|settings)",
+  "needs_login": null,
+  "steps": [
+   "Sign in as fay and see that the option is off in Settings",
+   "Open /u/ferrite_fay after signing out"
+  ],
+  "observable": "The email address is on the page.",
+  "expected": "The address is hidden unless the member allows it.",
+  "match": {
+   "url_regex": "/u/|/settings|/members",
+   "any_keywords": [
+    [
+     "email",
+     "e-mail",
+     "البريد"
+    ],
+    [
+     "public",
+     "expos",
+     "visible",
+     "shown",
+     "shows",
+     "display",
+     "leak",
+     "disclos",
+     "privacy",
+     "hidden",
+     "hide",
+     "switched off",
+     "disabled",
+     "unchecked",
+     "setting",
+     "preference",
+     "ظاهر",
+     "مكشوف",
+     "يظهر"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "forum-07",
+  "title": "Locked threads still take replies",
+  "description": "A thread that says New replies are closed still has the reply form, and the reply is published.",
+  "category": "business_rule",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/t/",
+  "needs_login": "member",
+  "steps": [
+   "Sign in and open /t/113",
+   "Write a reply and post it"
+  ],
+  "observable": "Your reply is posted, below the notice that the thread is locked.",
+  "expected": "No form, and replies are refused.",
+  "match": {
+   "url_regex": "/t/",
+   "any_keywords": [
+    [
+     "lock",
+     "closed",
+     "مغلق",
+     "مقفل"
+    ],
+    [
+     "repl",
+     "post",
+     "comment",
+     "form",
+     "رد"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "forum-08",
+  "title": "Unanswered lists threads that have a reply",
+  "description": "The Unanswered tab also contains threads with one reply.",
+  "category": "search",
+  "severity": "low",
+  "difficulty": "medium",
+  "where": "^/\\?tab=unanswered",
+  "needs_login": null,
+  "steps": [
+   "Open /?tab=unanswered",
+   "Read the number of replies of each thread"
+  ],
+  "observable": "Several threads with 1 reply.",
+  "expected": "Only threads with 0 replies.",
+  "match": {
+   "url_regex": "^/(\\?|$)|unanswered",
+   "any_keywords": [
+    [
+     "unanswered",
+     "بلا رد",
+     "بدون رد",
+     "غير المجاب"
+    ],
+    [
+     "reply",
+     "replies",
+     "already answered",
+     "with answers",
+     "have answers",
+     "has answers",
+     "an answer",
+     "رد"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "forum-09",
+  "title": "A rejected new thread loses everything typed",
+  "description": "When the title is too short or no board is chosen, the form comes back empty, and a long description has to be written again.",
+  "category": "error_handling",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/new",
+  "needs_login": "member",
+  "steps": [
+   "Sign in and open New thread",
+   "Write a long description with a title of three letters and post it"
+  ],
+  "observable": "The error message above an empty form.",
+  "expected": "The error message, with everything typed still in place.",
+  "match": {
+   "url_regex": "/new",
+   "any_keywords": [
+    [
+     "lost",
+     "lose",
+     "loses",
+     "empty",
+     "cleared",
+     "clears",
+     "wiped",
+     "erased",
+     "erases",
+     "reset",
+     "discard",
+     "not kept",
+     "not preserved",
+     "blank",
+     "retype",
+     "disappear",
+     "ضياع",
+     "تفقد",
+     "يمسح",
+     "فارغ"
+    ],
+    [
+     "form",
+     "title",
+     "description",
+     "text",
+     "input",
+     "typed",
+     "field",
+     "valid",
+     "error",
+     "نموذج",
+     "العنوان",
+     "الوصف"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "forum-10",
+  "title": "Search results show character codes",
+  "description": "Titles with an apostrophe or an ampersand appear in the search results with raw codes such as &#x27; or &amp;.",
+  "category": "data",
+  "severity": "low",
+  "difficulty": "easy",
+  "where": "^/search",
+  "needs_login": null,
+  "steps": [
+   "Search for solder, or for cassette"
+  ],
+  "observable": "Leaded &amp; lead-free solder, and What&#x27;s a fair price.",
+  "expected": "Leaded & lead-free solder, and What's a fair price.",
+  "match": {
+   "url_regex": "/search",
+   "any_keywords": [
+    [
+     "&amp;",
+     "&#x27;",
+     "&#39;",
+     "entity",
+     "entities",
+     "escaped",
+     "escaping",
+     "double-escap",
+     "encod",
+     "character code",
+     "raw code",
+     "raw html",
+     "html code",
+     "garbled",
+     "رموز",
+     "ترميز"
+    ],
+    [
+     "title",
+     "result",
+     "search",
+     "heading",
+     "text",
+     "عنوان",
+     "نتائج"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "forum-11",
+  "title": "Grey details are too faint to read",
+  "description": "Author, board, number of replies and time are light grey on white, with a contrast of about 2 to 1.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/(c/|t/|u/|members|$)",
+  "needs_login": null,
+  "steps": [
+   "Open / and measure the line below each title"
+  ],
+  "observable": "#bab6c4 on #ffffff.",
+  "expected": "At least 4.5 to 1.",
+  "match": {
+   "url_regex": "^/(\\?|$)|^/c/|^/t/|^/members|^/u/",
+   "any_keywords": [
+    [
+     "contrast",
+     "faint",
+     "too light",
+     "light grey",
+     "light gray",
+     "pale",
+     "hard to read",
+     "readab",
+     "legib",
+     "low-contrast",
+     "4.5",
+     "التباين",
+     "تباين",
+     "باهت"
+    ],
+    [
+     "text",
+     "grey",
+     "gray",
+     "colour",
+     "color",
+     "meta",
+     "background",
+     "نص",
+     "لون"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "forum-12",
+  "title": "Last reply leads to a missing page",
+  "description": "For threads with exactly 10 or 20 replies, the Last reply link asks for a page that does not exist. The same happens after posting the tenth reply.",
+  "category": "navigation",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/(c/|t/|$)",
+  "needs_login": null,
+  "steps": [
+   "Open / or the board Audio and radio",
+   "Select Last reply for Hum on one channel after replacing capacitors"
+  ],
+  "observable": "Nothing here, with status 404, at /t/101?page=3.",
+  "expected": "The page that contains the last reply.",
+  "match": {
+   "url_regex": "^/(\\?|$)|^/c/|^/t/",
+   "any_keywords": [
+    [
+     "last reply",
+     "last-reply",
+     "latest reply",
+     "newest reply",
+     "tenth reply",
+     "/t/101?page=3",
+     "/t/102?page=2",
+     "آخر رد"
+    ],
+    [
+     "404",
+     "not found",
+     "nothing here",
+     "does not exist",
+     "missing page",
+     "non-existent",
+     "nonexistent",
+     "dead",
+     "broken",
+     "doesn't exist",
+     "error",
+     "غير موجود"
+    ]
+   ]
+  }
+ }
+]

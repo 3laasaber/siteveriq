@@ -17,12 +17,14 @@ import pytest
 import uvicorn
 from fastapi.testclient import TestClient
 
-from labs import LABS, load
+from labs import LABS as ALL, load
+
+LABS = ALL[:5]  # the other labs: test_blind_labs.py
 
 HERE = Path(__file__).parent.parent / "labs"
 ACCOUNTS = json.loads((HERE / "accounts.json").read_text("utf-8"))
 ANSWERS = {lab: json.loads((HERE / "answers" / f"{lab}.json").read_text("utf-8")) for lab in LABS}
-SIGN_IN = {lab: ACCOUNTS[lab]["sign_in"] for lab in LABS}
+SIGN_IN = {lab: a["sign_in"] for lab, a in ACCOUNTS.items()}
 CHECKS, BROWSER = {}, set()
 
 

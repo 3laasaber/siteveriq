@@ -40,5 +40,40 @@
       {"role": "customer", "email": "janet@oakfield.example", "password": "Oakfield-26"},
       {"role": "customer", "email": "yousef@nakheel-trading.example", "password": "Nakheel-26"}
     ]
+  },
+  "clinic": {
+    "product": "Nakhlah Clinic, a medical clinic where patients book appointments and read test results and a receptionist runs the day schedule, in Arabic and English.",
+    "start": "/", "sign_in": "/login",
+    "accounts": [
+      {"role": "patient", "email": "huda@nakhlah.example", "password": "Nakhla-2026!"},
+      {"role": "patient", "email": "omar@nakhlah.example", "password": "Sidra-2026!"},
+      {"role": "receptionist", "email": "reem@nakhlah.example", "password": "Desk-2026!"}
+    ]
+  },
+  "rental": {
+    "product": "Marejada Stays, a site for booking holiday homes on one stretch of coast.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "guest", "email": "elena@marejada.example", "password": "Oleaje-2026!"},
+      {"role": "guest", "email": "jonas@marejada.example", "password": "Brisa-2026!"}
+    ]
+  },
+  "forum": {
+    "product": "Solderpost, a community where people help each other repair electronics.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "member", "email": "fay@solderpost.example", "password": "Ferrite-2026!"},
+      {"role": "member", "email": "marek@solderpost.example", "password": "Resistor-2026!"},
+      {"role": "moderator", "email": "inge@solderpost.example", "password": "Moderate-2026!"}
+    ]
+  },
+  "finance": {
+    "product": "Tallybrook, an application where a small joinery company keeps its invoices, expenses and approvals.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "owner", "email": "harriet@tallybrook.example", "password": "Dovetail-2026!"},
+      {"role": "accountant", "email": "priya@tallybrook.example", "password": "Mortise-2026!"},
+      {"role": "employee", "email": "owen@tallybrook.example", "password": "Chisel-2026!"}
+    ]
   }
 }

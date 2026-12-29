@@ -24,6 +24,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from labs import LABS
+
 HERE = Path(__file__).parent
 
 
@@ -133,7 +135,7 @@ def report(lab: str, fixed: bool, data: dict) -> dict:
 
 def main() -> None:
     p = argparse.ArgumentParser(prog="labs.bench", description=__doc__.split("\n")[0])
-    p.add_argument("labs", nargs="+", choices=("store", "lms", "admin", "saas", "roles"))
+    p.add_argument("labs", nargs="+", choices=LABS)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--seconds", type=int, default=1800)
     p.add_argument("--steps", type=int, default=400)
