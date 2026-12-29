@@ -251,7 +251,7 @@ def check_closed(obs: dict, closed: set[int]) -> list[dict]:
         m = SLOT.search(e.get("href") or "")
         if m and not e.get("disabled") and date.fromisoformat(m[1]).weekday() in closed:
             day = next(n for n, i in DAYS.items() if i == date.fromisoformat(m[1]).weekday())
-            return [suspect("agent_closed_day", "medium", {"date": m[1], "day": day}, f"Nothing is offered on {day}: the site says it is closed then.",
+            return [suspect("agent_closed_day", "medium", {"date": m[1]}, f"Nothing is offered on {day}: the site says it is closed then.",
                             f"It offers {e['name'][:40]} on {m[1]}.", e["name"][:40])]
     return []
 
@@ -265,7 +265,7 @@ def check_language(before: dict, after: dict) -> list[dict]:
     own = re.compile(r"[\u0621-\u064a]" if arabic else r"[A-Za-z]")
     for line in added_lines(before, after, 40):
         if other.search(line) and not own.search(line) and (BAD.search(line) or _DONE_WORDS.search(line)):
-            return [suspect("agent_untranslated", "medium", {"text": line[:120], "lang": "Arabic" if arabic else "English"},
+            return [suspect("agent_untranslated", "medium", {"text": line[:120]},
                             f"The message is in {'Arabic' if arabic else 'English'}, like the page.", f"It says '{line[:120]}'.", line[:120])]
     return []
 

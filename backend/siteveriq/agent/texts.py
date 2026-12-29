@@ -8,11 +8,11 @@ MESSAGES = {
         "ar": ("اسم اليوم لا يطابق التاريخ", "يظهر التاريخ {date} على أنه '{shown}' بينما هو يوم '{right}'."),
     },
     "agent_closed_day": {
-        "en": ("Times are offered on a day when the site is closed", "The site says it is closed on {day}, and still offers times on {date}."),
+        "en": ("Times are offered on a day when the site is closed", "The site says it is closed on this day of the week, and still offers times on {date}."),
         "ar": ("مواعيد معروضة في يوم إغلاق", "يذكر الموقع أنه مغلق في هذا اليوم من الأسبوع، ومع ذلك يعرض مواعيد بتاريخ {date}."),
     },
     "agent_untranslated": {
-        "en": ("A message appears in the wrong language", "The page is in {lang}, and the message says '{text}'."),
+        "en": ("A message appears in the wrong language", "The message '{text}' is not in the language of the page."),
         "ar": ("رسالة تظهر بلغة غير لغة الصفحة", "نص الرسالة '{text}' ليس بلغة الصفحة."),
     },
     "agent_finished_changed": {
@@ -396,6 +396,8 @@ CODE = {
     "agent_badge_wrong": [("javascript", "javascript", "const shown = tasks.filter((t) => t.column === column && !t.archived);\nbadge.textContent = shown.length;   // the same rows that are drawn below")],
     "agent_garbled": [("html", "html", "<meta charset=\"utf-8\">"), ("python", "python", "text = data.decode(\"utf-8\")   # not latin-1 or cp1252")],
     "agent_no_keyboard": [("html", "html", "<button type=\"button\" onclick=\"openForm()\">New task</button>   <!-- not a <div> -->")],
+    "agent_closed_day": [("python", "python", "slots = [s for s in slots if s.weekday() not in CLOSED_DAYS]   # the notice on the page reads CLOSED_DAYS too")],
+    "agent_untranslated": [("python", "python", "errors[\"phone\"] = translate(\"phone_invalid\", request.state.lang)   # not a fixed English text")],
     "agent_weekday": [("javascript", "javascript", "new Intl.DateTimeFormat(lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(date);")],
     "agent_search_crash": [("python", "python", "pattern = re.compile(re.escape(query), re.I)   # + ( * are ordinary characters here")],
     "agent_still_offered": [("sql", "sql", "CREATE UNIQUE INDEX one_booking ON bookings (resource_id, starts_at) WHERE status <> 'cancelled';")],
