@@ -85,7 +85,7 @@ everything else that was reported on the repaired site, right or wrong.
 | Clinic | 2 of 12, 6 remarks, 1,206 s, 36 questions | Not blind: improved on this site |
 | Rental | 1 of 12, 5 remarks, 799 s, 20 questions | 1 of 12, 4 remarks, 219 s |
 | Forum | 2 of 12, 4 remarks, 1,239 s, 36 questions | 2 of 12, 2 remarks, 439 s |
-| Finance | Invalid: the machine ran out of memory. To be repeated | 2 of 12, 3 remarks, 393 s |
+| Finance | First run invalid: out of memory. Repeated with `83860b0`: 2 of 12, 3 remarks, 896 s, 16 questions | 2 of 12, 3 remarks, 393 s |
 
 **This is the honest measure of the agent on a site nobody prepared it for: weak.** It proves what it reports, and it missed
 most defects of these sites. Improving it on the clinic did not help on the others. The cost was $0.
@@ -101,8 +101,35 @@ With them, without a model (read by a person; keyword score in brackets):
 
 These show that the rules work, not that the agent finds as much elsewhere.
 
-**Checked on the unread finance site with `83860b0`, without a model: 2 of 12 again** (464 s; 3 remarks on the repaired site).
-The new rules did not help on a site they were not written for. More rules of this kind are not the way to a good result.
+**Checked on the unread finance site with `83860b0`: 2 of 12 again**, with and without the model. Read by a person it was
+**1 of 12**: the other hit was a false claim about the VAT, which also appeared on the repaired site. A keyword match is not proof.
+
+The finance answers were then read. The main cause was not a missing rule: 8 of 10 forms refused the data the agent typed, and
+it then took that refusal as proof that wrong values are refused. The agent now reads why a form refuses, corrects its data,
+remembers what was accepted, and reports a test that proves nothing as "not decided".
+
+| Site, no longer blind, without a model | Read by a person | Keyword score | Time | False alarms, repaired site |
+|---|---|---|---|---|
+| Finance (`830dc30`) | 10 of 12 | 9 | 573 s | 0 |
+
+### A second set of four unseen sites
+
+Events, jobs, a kitchen shop and a depot, 12 defects each, by a separate agent. The person who improves the tester has not read
+these sites, their answers or their single results, only the counts below.
+
+An independent agent read every finding against the source of the sites and reported only counts. Without a model, `4bfe932`:
+
+| Site | Proven faults | Keyword score | False claims, faulty site | False claims, repaired site | Time |
+|---|---|---|---|---|---|
+| Events | 3 of 12 | 3 | 0 | 0 | 385 s |
+| Jobs | 4 of 12 | 6 | 4 | 4 | 488 s |
+| Kitchen | 2 of 12 | 1 | 4 | 3 | 861 s |
+| Depot | 5 of 12 | 7 | 7 | 7 | 278 s |
+| **All** | **14 of 48 (29%)** | 17 | **15** | **14** | |
+
+**About half of the distinct findings on the faulty sites were wrong** (15 of 30, repeats left out). On three of four unseen sites the
+agent reported problems that are not there. That is the most important thing to repair before anybody pays for a report. 4 of the
+17 keyword hits were for a wrong reason and 1 proven fault was missed by the keywords. No scan ended early. The cost was $0.
 
 ### Memory of the local model
 
