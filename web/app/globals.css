@@ -21,10 +21,10 @@
 }
 
 /* Owl (default): warm paper, ink brown, scarf green and an amber eye. */
-@font-face { font-family: "Baloo Bhaijaan 2"; src: url("/fonts/baloo-bhaijaan-2-arabic-wght-normal.woff2") format("woff2"); font-weight: 400 800; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFC, U+200C-200F; }
-@font-face { font-family: "Baloo Bhaijaan 2"; src: url("/fonts/baloo-bhaijaan-2-latin-wght-normal.woff2") format("woff2"); font-weight: 400 800; font-display: swap; unicode-range: U+0000-00FF, U+2000-200B, U+2010-206F, U+20AC; }
+@font-face { font-family: "Baloo Bhaijaan 2"; src: url("/fonts/baloo-bhaijaan-2-arabic-wght-normal.woff2") format("woff2"); font-weight: 400 800; font-display: optional; unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFC, U+200C-200F; }
+@font-face { font-family: "Baloo Bhaijaan 2"; src: url("/fonts/baloo-bhaijaan-2-latin-wght-normal.woff2") format("woff2"); font-weight: 400 800; font-display: optional; unicode-range: U+0000-00FF, U+2000-200B, U+2010-206F, U+20AC; }
 :root { --font-display: var(--font); }
-[data-palette="owl"], :root:not([data-palette]) { --font-display: "Baloo Bhaijaan 2", "Inter Variable", "IBM Plex Sans Arabic", sans-serif; }
+[data-palette="owl"], :root:not([data-palette]) { --font-display: "Baloo Bhaijaan 2", system-ui, sans-serif; } /* a font of the system behind it: another web font would arrive late and move the page */
 [data-palette="owl"][data-appearance="light"], :root:not([data-appearance]) {
   color-scheme: light;
   --bg: #fff3df; --bg-2: #ffe9c6; --surface: #fffaf0; --surface-2: #fff1d9;

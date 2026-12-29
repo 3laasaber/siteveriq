@@ -81,6 +81,24 @@ test("with no API deployed, sign-in says the API cannot be reached instead of a 
   await ctx.close();
 });
 
+test("nothing moves under the pointer while fonts and pictures arrive", async ({ browser }) => {
+  const { ctx, page } = await visitor(browser);
+  await ctx.route(/\.(woff2|webp)$/, async (r) => {
+    await new Promise((done) => setTimeout(done, 900));
+    await r.continue().catch(() => {});
+  });
+  const places = () => page.evaluate(() => [...document.querySelectorAll(".lp-details, .lp h2")].map((e) => Math.round(e.getBoundingClientRect().top + scrollY)));
+  await page.goto("/welcome", { waitUntil: "commit" });
+  await page.getByTestId("demo-details").waitFor();
+  await page.evaluate(() => Promise.all([...document.querySelectorAll('link[rel="stylesheet"]')].map((l) => (l as HTMLLinkElement).sheet || new Promise((done) => l.addEventListener("load", done)))));
+  const early = await places();
+  await page.waitForLoadState("load");
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(300);
+  expect(await places()).toEqual(early);
+  await ctx.close();
+});
+
 test("the demo timeline is keyboard operable and drives the evidence viewer", async ({ browser }) => {
   const { ctx, page } = await visitor(browser);
   const wrong: string[] = [];
