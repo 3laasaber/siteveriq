@@ -204,6 +204,18 @@ def test_a_page_of_another_account_is_proven_without_asking_the_model():
     assert ask("Order 5 for mona@x.example") is None
 
 
+def test_an_entry_listed_for_one_account_only_is_private():
+    run = AgentRun.__new__(AgentRun)
+    run.kinds, run.list_fields, run.switch, run.lang, run.role = set(), {}, {}, "en", ""
+    base = "http://x.test"
+    run.listed = {("customer 1", f"{base}/orders"): {f"{base}/orders/5", f"{base}/shop"}, ("customer 2", f"{base}/orders"): {f"{base}/orders/9", f"{base}/shop"}}
+    ask = lambda url: run.listed_apart("customer 1", "customer 2", base + url)  # noqa: E731
+    assert ask("/orders/5")["decision"] == "must_be_blocked"
+    assert ask("/shop") is None and ask("/orders/7") is None
+    run.listed["customer 2", f"{base}/orders"].add(f"{base}/orders/5")  # shared between them
+    assert ask("/orders/5") is None
+
+
 @pytest.mark.browser
 def test_access_matrix(settings, tmp_path, scan, monkeypatch):
     monkeypatch.setattr("siteveriq.agent.runner.MAX_PER_TEMPLATE", 1)

@@ -94,6 +94,7 @@ class AgentRun(RunContext):
         self.changes: dict[str, list[dict]] = {}
         self.visited: dict[str, dict[str, dict]] = {}
         self.linked: dict[str, set[str]] = {}
+        self.listed: dict[tuple, set[str]] = {}  # (role, page) -> the addresses that page links to
         self.home: dict[str, str] = {}
         self.sensed: set[str] = set()
         self.failures = 0
@@ -664,6 +665,7 @@ class AgentRun(RunContext):
             elif e["role"] == "link" and (e.get("href") or "").startswith("http") and not off_limits(e, self.target):
                 url = e["href"] if "#/" in e["href"] or "#!" in e["href"] else normalize_url(e["href"])
                 self.linked[self.role].add(url)
+                self.listed.setdefault((self.role, normalize_url(obs["url"])), set()).add(url)
                 self.queue(Place(url, came=f"the link \"{e['name'][:60]}\""))
             elif e["role"] == "link" and (why := off_limits(e, self.target)) == "looks destructive":
                 self.skip(e, why)
@@ -1374,6 +1376,20 @@ class AgentRun(RunContext):
             return None
         return {"decision": "must_be_blocked", "reason": f"الصفحة تعرض بيانات الحساب «{owner}» لحساب آخر." if self.lang == "ar" else f"The page shows the data of the account '{owner}' to another account."}
 
+    def listed_apart(self, owner: str, visitor: str, addr: str) -> dict | None:
+        """One page, such as "My orders", lists this entry for its owner and only other entries for the visitor."""
+        kind = self.template(addr)
+        if kind == urlsplit(addr).path:  # an address without a number or name in it is no entry
+            return None
+        for (role, page), links in self.listed.items():
+            theirs = {u for u in links if self.template(u) == kind}
+            mine = {u for u in self.listed.get((visitor, page), set()) if self.template(u) == kind}
+            if role == owner and addr in theirs and mine and not mine & theirs:
+                where = checks.path_of(page)
+                return {"decision": "must_be_blocked", "reason": f"صفحة {where} تعرض هذا السجل للحساب «{owner}» فقط." if self.lang == "ar"
+                        else f"The page {where} lists this entry for the account '{owner}' only."}
+        return None
+
     def check_files(self) -> None:
         """The files this visitor's pages offer: do they exist, is a table intact, and are they as private as their page?"""
         mine, seen, open_ = self.files.get(self.role, {}), set(), []
@@ -1433,13 +1449,14 @@ class AgentRun(RunContext):
         roles = [r for r in self.visited if r and self.visited[r]]
         asked: set[tuple] = set()
         proven: set[str] = set()
+        public = {*self.linked.get("", set()), *self.visited.get("", {})}  # what anyone sees without an account
         for owner in roles:
             for visitor in [*[r for r in roles if r != owner], ""]:
                 self.call({"cmd": "use_session", "name": visitor})
                 self.do("goto", value=self.home.get(visitor, self.target.url), label=f"check access as {visitor or 'a visitor'}")
                 own = {self.template(u) for u in [*self.visited.get(visitor, {}), *self.linked.get(visitor, set())]}
                 for url, page in list(self.visited[owner].items()):
-                    if url in self.linked.get(visitor, set()) or url in self.visited.get(visitor, {}):
+                    if url in public or url in self.linked.get(visitor, set()) or url in self.visited.get(visitor, {}):
                         continue
                     for addr, seen in [(url, page["text"]), *[(u, "") for u in page["api"]]]:
                         if (visitor, self.template(addr)) in asked or len(asked) > 40:
@@ -1450,7 +1467,9 @@ class AgentRun(RunContext):
                         if seen and not _alike(fold(seen), fold(got["text"])):
                             continue
                         asked.add((visitor, self.template(addr)))
-                        ans = self.private_to(owner, visitor, addr, got["text"]) or self.hidden_from(visitor, addr) or self.recall("access", owner, visitor, self.template(addr), text=got["text"])
+                        ans = self.private_to(owner, visitor, addr, got["text"]) or self.listed_apart(owner, visitor, addr) or self.hidden_from(visitor, addr) or self.recall("access", owner, visitor, self.template(addr), text=got["text"])
+                        if ans is None and self.template(addr) in own:
+                            continue  # both use this kind of page: only the other's own data, found by calculation, is a leak
                         if ans is None:
                             ans = self.think("review", brain.access(page["title"], addr, got["text"], owner, visitor or "a visitor who is not signed in"), brain.ACCESS, max_tokens=160)
                             if ans:

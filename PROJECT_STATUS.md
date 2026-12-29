@@ -141,12 +141,11 @@ The five bugs listed here before (server versions never looked up, sign-in pages
 outside the worker, the unused rate limiter, silent failed probes) were fixed in pull request 24, with tests. The
 vulnerability lookup has still never reached the real service.
 
-## Differences from GitHub
+## Branches on GitHub
 
-Branch `claude/m9-port16` starts from pull request 17, the owl version, which contains all of `main` and of pull request
-13. The useful changes of the last 8 commits of `claude/m8-ironeye-reconcile` (pull request 16) were ported to it by hand,
-with their tests. [docs/reconciliation-matrix.md](docs/reconciliation-matrix.md) lists every one and what became of it.
-The branch has not been pushed, so GitHub CI has not run on it.
+All are draft pull requests; none is merged. Pull request 23 (`claude/m9-port16`) ports PR 16 onto the owl version of pull
+request 17: [docs/reconciliation-matrix.md](docs/reconciliation-matrix.md). Pull request 24 (`claude/m9-fixes`) fixes issues 18
+to 22. Pull request 25 (`claude/m9-autonomous-agent`) contains both and everything on this page.
 
 ## Local setup
 
@@ -162,13 +161,14 @@ Guides: [deploy/local/README.md](deploy/local/README.md) and [deploy/local/MOVE.
 
 Which claims are proven, and where: [docs/release-gates.md](docs/release-gates.md).
 
-Autonomous agent branch, pull request 25 (29 December 2026, Linux development container):
+Pull request 25 at `11a7fa7`, in GitHub CI, 29 December 2026 ([run 52435064240](https://github.com/3laasaber/siteveriq/actions/runs/52435064240)):
 
 | Suite | Result |
 |---|---|
-| Backend, without a browser | 865 passed, 0 failed |
-| Backend, with a real browser | 48 passed, 0 failed |
-| Web interface in Chromium and WebKit | Reported by CI on pull request 25 |
+| Backend, without a browser | 871 passed, 0 failed |
+| Backend, with a real browser | 53 passed, 0 failed |
+| Web interface in Chromium, with accessibility checks | 67 passed, 0 failed |
+| Web interface in WebKit (Safari's engine) | 57 passed, 0 failed. One of them failed in 2 of the last 5 runs, cause unknown: [release gates](docs/release-gates.md) |
 
 After the port of pull request 16 (28 December 2026, Linux development container):
 

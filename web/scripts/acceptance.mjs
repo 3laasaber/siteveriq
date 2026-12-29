@@ -73,7 +73,7 @@ async function watched(fixed) {
   const frame = await live.until((e) => e.type === "frame");
   const out = { run: id, first_picture_ms: frame.got - began, status_at_first_picture: (await detail(id)).status };
   if (!fixed) {
-    await live.until((e) => e.type === "action" && e.test, 600_000).catch(() => null);
+    await live.until((e) => e.type === "action" && (e.test || planner !== "agent"), 600_000);
     await shoot("live");
     out.pause_ack_ms = await press("pause", live, (e) => e.type === "state" && e.state === "paused");
     const steps = (await detail(id)).steps.length, at = live.events.length;
