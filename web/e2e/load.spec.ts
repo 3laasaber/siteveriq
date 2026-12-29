@@ -51,7 +51,9 @@ test("the server page is for operators only", async ({ page }) => {
   await register(ops.request, "operator@e2e.test", "Operators", "Op");
   await ops.goto("/machine");
   await expect(ops.getByTestId("machine")).toContainText("GB");
+  // Entrance animations fade content in; measure contrast on the final frame.
+  await ops.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
   const r = await new AxeBuilder({ page: ops }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-  expect(r.violations.map((v) => v.id)).toEqual([]);
+  expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(" ")} (${n.any[0]?.message ?? ""})`).join(" | ")}`)).toEqual([]);
   await other.close();
 });
