@@ -43,7 +43,11 @@ event at all, `ping` included, arrives for 6 seconds: show "disconnected" and re
 ## Recording
 
 `GET /api/runs/{id}/recording` (after the run, when `run.recording` is true): NDJSON of the same events, at most four
-pictures a second. Must be labelled as a recording, never as live.
+pictures a second. Must be labelled as a recording, never as live. Past 40 MB only the 25 seconds before each problem keep their
+pictures, up to 120 MB; the other events are always kept.
+
+`GET /api/runs/{id}/clip/{fingerprint}` (after the run): `{again_at, events}`, the part of the recording in which this problem was
+found and, from `again_at` on, repeated. 404 when there is none. A finding's `evidence.spot` is its place on a picture (fractions).
 
 ## Run detail additions (`GET /api/runs/{id}`)
 

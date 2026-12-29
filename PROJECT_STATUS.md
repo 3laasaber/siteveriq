@@ -23,6 +23,7 @@ working local product under development. It is not deployed and has no customers
 | Auto defense: approved protections through Cloudflare, checked from outside, with rollback | Working against a stand-in for Cloudflare. **Never tried on the real service** ([docs/auto-defense.md](docs/auto-defense.md)) |
 | Shared server: scans wait for free memory, a full disk refuses new scans, old pictures are deleted, operator page | Working, automated tests. The production image was built and run once in a test container, table below |
 | Live browser view, pause, resume, take control, stop, labelled recording | Working, tested with the real browser in Chromium |
+| Each problem plays how it was found, cut out of the scan's recording, and shows its place on the page | Working, tested in Chromium. On one lab 10 of 12 problems had a marked place and on another 6 of 14; problems of a whole page have none |
 
 Guide to the agent: [docs/agent.md](docs/agent.md).
 
