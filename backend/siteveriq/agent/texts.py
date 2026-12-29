@@ -1,6 +1,6 @@
 """Texts of the problems found by the agent's tests: (title, detail) and (why it matters, how to fix it)."""
 
-SECURITY = {"agent_access", "agent_idor", "agent_markup"}
+SECURITY = {"agent_access", "agent_file_open", "agent_idor", "agent_markup"}
 
 MESSAGES = {
     "agent_search_miss": {
@@ -90,6 +90,34 @@ MESSAGES = {
     "agent_markup": {
         "en": ("Text typed by a visitor becomes part of the page's code", "A harmless tag typed in '{field}' was inserted as HTML instead of being shown as text."),
         "ar": ("نص يكتبه الزائر يتحول إلى كود داخل الصفحة", "وسم غير ضار كُتب في '{field}' أُدرج كـ HTML بدل عرضه كنص."),
+    },
+    "agent_filter_lost": {
+        "en": ("The filter is switched off on the next page", "With '{filter}' chosen, the next page of the list contains: {wrong}"),
+        "ar": ("الفلتر يضيع عند الانتقال للصفحة التالية", "بعد اختيار '{filter}' تعرض الصفحة التالية من القائمة: {wrong}"),
+    },
+    "agent_count_stale": {
+        "en": ("The count above the list does not follow the filter", "The page still says '{line}' while the filtered list has {count} entries."),
+        "ar": ("العدد فوق القائمة لا يتغير مع الفلتر", "ما زالت الصفحة تقول '{line}' بينما القائمة بعد التصفية فيها {count}."),
+    },
+    "agent_tile_wrong": {
+        "en": ("A number does not match the list it opens", "'{label}' says {claimed}, but the list it opens has {count} entries."),
+        "ar": ("رقم لا يطابق القائمة التي يفتحها", "'{label}' يقول {claimed}، لكن القائمة التي يفتحها فيها {count}."),
+    },
+    "agent_direction": {
+        "en": ("The text runs in the wrong direction", "{lang} text is laid out as {shown}; it should be {want}."),
+        "ar": ("اتجاه النص غير صحيح", "اتجاه الصفحة {shown} بينما لغة النص ({lang}) تحتاج {want}."),
+    },
+    "agent_file_broken": {
+        "en": ("A file cannot be downloaded", "The link '{label}' leads to {path}, which answers HTTP {status}: the file is missing."),
+        "ar": ("ملف لا يمكن تنزيله", "الرابط '{label}' يؤدي إلى {path} الذي يرد بـ HTTP {status}: الملف غير موجود."),
+    },
+    "agent_table_file": {
+        "en": ("The exported file has broken rows", "In the CSV export {path}, line {line} has {found} columns instead of {want}: a value with a comma or a quote is not escaped, so its columns move."),
+        "ar": ("الملف المُصدَّر فيه صفوف مكسورة", "في ملف CSV ‏{path} السطر {line} فيه {found} عمودًا بدل {want}: قيمة فيها فاصلة أو علامة اقتباس لم تُكتب بشكل صحيح فتحركت الأعمدة."),
+    },
+    "agent_file_open": {
+        "en": ("Private data can be downloaded without signing in", "{path} gives a visitor who is not signed in the same {rows} rows of data; the page that links to it asks to sign in."),
+        "ar": ("بيانات خاصة يمكن تنزيلها بدون تسجيل دخول", "{path} يعطي زائرًا لم يسجل الدخول نفس البيانات ({rows} صفًا)، مع أن الصفحة التي تشير إليه تطلب تسجيل الدخول."),
     },
     "agent_judged": {"en": ("{title}", "Expected: {expected} Seen: {observed}"), "ar": ("{title}", "المتوقع: {expected} الموجود: {observed}")},
 }
@@ -183,6 +211,34 @@ FIXES = {
         "en": ("An attacker could run code in your visitors' browsers (XSS).", "Escape user text when it is written into the page, and add a Content-Security-Policy."),
         "ar": ("قد يشغّل مهاجم كودًا في متصفحات زوارك (XSS).", "حوّل نص المستخدم إلى نص آمن عند كتابته في الصفحة، وأضف سياسة Content-Security-Policy."),
     },
+    "agent_filter_lost": {
+        "en": ("People read entries of another kind and take them for the ones they chose.", "Carry every chosen filter in the links of the pages (?status=…&page=2)."),
+        "ar": ("يقرأ الناس عناصر من نوع آخر ويظنونها ما اختاروه.", "انقل كل الفلاتر المختارة داخل روابط الصفحات (?status=…&page=2)."),
+    },
+    "agent_count_stale": {
+        "en": ("Visitors do not know how many matches there are.", "Count with the same conditions as the list."),
+        "ar": ("لا يعرف الزائر عدد النتائج الحقيقي.", "احسب العدد بنفس شروط القائمة."),
+    },
+    "agent_tile_wrong": {
+        "en": ("Decisions are taken on a wrong number.", "Use one query for the number and for the list it opens."),
+        "ar": ("تُتخذ قرارات بناءً على رقم خاطئ.", "استخدم استعلامًا واحدًا للرقم وللقائمة التي يفتحها."),
+    },
+    "agent_direction": {
+        "en": ("Lines start on the wrong side and punctuation jumps.", "Set dir on <html> together with lang whenever the language changes."),
+        "ar": ("تبدأ السطور من الجهة الخطأ وتتحرك علامات الترقيم.", "غيّر dir على <html> مع lang عند كل تغيير للغة."),
+    },
+    "agent_file_broken": {
+        "en": ("People cannot get what the page offers.", "Upload the file or correct the link, and check the links of all files after each release."),
+        "ar": ("لا يحصل الناس على ما تعرضه الصفحة.", "ارفع الملف أو صحّح الرابط، وافحص روابط كل الملفات بعد كل إصدار."),
+    },
+    "agent_table_file": {
+        "en": ("Spreadsheets show amounts in the wrong column, and imports fail.", "Write the file with a CSV library, which quotes values when needed."),
+        "ar": ("تظهر المبالغ في عمود خاطئ ويفشل الاستيراد.", "اكتب الملف بمكتبة CSV تضيف علامات الاقتباس عند الحاجة."),
+    },
+    "agent_file_open": {
+        "en": ("Anybody who guesses the address gets all the data.", "Check the session and the role in the export's own route, exactly as on the page."),
+        "ar": ("أي شخص يخمّن العنوان يحصل على كل البيانات.", "تحقق من الجلسة والصلاحية داخل مسار التصدير نفسه كما في الصفحة."),
+    },
     "agent_judged": {
         "en": ("The tester judged that this works against the visitor.", "Repeat the steps in the evidence, and correct what the page shows."),
         "ar": ("رأى المختبِر أن هذا يضر الزائر.", "كرّر الخطوات المذكورة في الدليل، ثم صحّح ما تعرضه الصفحة."),
@@ -217,7 +273,13 @@ CODE = {
     "agent_promise_broken": [("python", "python", "FREE_DELIVERY_FROM = Decimal(\"100\")   # the banner and the cart both read this\ndelivery = 0 if subtotal >= FREE_DELIVERY_FROM else DELIVERY_FEE")],
     "agent_code_wrong": [("python", "python", "subtotal = sum(line.price * line.quantity for line in cart)   # quantities included\ndiscount = (subtotal * percent / 100).quantize(Decimal(\"0.01\"))")],
     "agent_detail_differs": [("javascript", "javascript", "export const showDate = (iso) => new Intl.DateTimeFormat(lang, { dateStyle: 'long' }).format(new Date(iso));\n// use showDate(order.placedAt) in the list and on the order page")],
-    "agent_access": _ACCESS,
+    "agent_filter_lost": [("html", "html", "<!-- every page link keeps the chosen filters -->\n<a href=\"/orders?status=pending&amp;month=2026-04&amp;page=2\">Next</a>")],
+    "agent_count_stale": _PAGES, "agent_tile_wrong": _PAGES,
+    "agent_direction": [("html", "html", "<html lang=\"en\" dir=\"ltr\">   <!-- Arabic: lang=\"ar\" dir=\"rtl\" -->")],
+    "agent_file_broken": [("bash", "bash", "curl -I https://example.com/files/summary.pdf   # must answer 200")],
+    "agent_table_file": [("python", "python", "import csv\nout = csv.writer(response)          # quotes \"Hotels, Ltd\" by itself\nout.writerow([order.id, order.customer, order.amount])"),
+                         ("javascript", "javascript", "const cell = (v) => /[\",\\n]/.test(v) ? `\"${v.replaceAll('\"', '\"\"')}\"` : v;\nconst line = row.map(String).map(cell).join(',');")],
+    "agent_access": _ACCESS, "agent_file_open": _ACCESS,
     "agent_idor": [("sql", "sql", "SELECT * FROM orders WHERE id = :id AND customer_id = :signed_in_customer;   -- no row: answer 404")],
     "agent_markup": [("javascript", "javascript", "title.textContent = userText;      // shown as text\n// not: title.innerHTML = userText"),
                      ("python", "python", "from markupsafe import escape\nheading = f\"<h1>Results for {escape(query)}</h1>\"")],

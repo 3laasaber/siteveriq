@@ -63,7 +63,7 @@ LOCATE_JS = """(targets) => {
   });
 }"""
 
-AGENT_COMMANDS = {"observe_full", "live_start", "new_session", "use_session", "agent_observe", "act", "fetch_as_user", "has", "user_input"}
+AGENT_COMMANDS = {"observe_full", "live_start", "new_session", "use_session", "agent_observe", "act", "fetch_as_user", "fetch_file", "has", "user_input"}
 CHROMIUM_ARGS = [
     "--disable-background-networking",
     "--disable-component-update",
@@ -119,6 +119,13 @@ class Worker(AgentOps):
         self.page.on("pageerror", lambda err: self.signals["page_errors"].append(str(err)[:500]))
         self.page.on("response", self._on_response)
         self.page.on("requestfailed", self._on_failed)
+        self.page._iye_under_way = under_way = set()
+        page = self.page
+        # Requests of the page before it may never report an end.
+        page.on("framenavigated", lambda f: under_way.clear() if f == page.main_frame else None)
+        page.on("request", lambda r: under_way.add(r) if r.resource_type != "eventsource" and not r.is_navigation_request() else None)
+        for end in ("requestfinished", "requestfailed"):
+            self.page.on(end, lambda r: under_way.discard(r))
         self.page.on("dialog", self._on_dialog)
         self.page.on("popup", self._on_popup)
 
@@ -400,7 +407,21 @@ class Worker(AgentOps):
         return {"ok": True, "results": results}
 
     def audit(self) -> dict:
-        return {"ok": True, "audit": self.page.evaluate(AUDIT_JS, {"mobile": False})}
+        out = self.page.evaluate(AUDIT_JS, {"mobile": False})
+        if out.get("brokenImages"):  # a picture can report no size for a moment after loading: only decoding it proves a fault
+            bad = set(self.page.evaluate("""async (srcs) => {
+                const bad = [];
+                await Promise.all([...document.images].map(async (i) => {
+                    const src = i.currentSrc || i.src;
+                    if (!srcs.includes(src)) return;
+                    const late = new Promise((r) => setTimeout(() => r("late"), 3000));
+                    const got = await Promise.race([i.decode().then(() => "ok", () => "bad"), late]);
+                    if (got === "bad" && !i.naturalWidth) bad.push(src);
+                }));
+                return bad;
+            }""", [x["src"] for x in out["brokenImages"]]))
+            out["brokenImages"] = [x for x in out["brokenImages"] if x["src"] in bad]
+        return {"ok": True, "audit": out}
 
     def security_scan(self) -> dict:
         """Collect security-relevant observations from the current page."""

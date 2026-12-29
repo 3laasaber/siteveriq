@@ -9,7 +9,7 @@ from urllib.parse import parse_qsl, urlsplit
 from ..checks import parse_money
 from ..planner import SENSITIVE_FIELD, synthetic_value
 from ..scope import Target, looks_destructive, same_origin
-from .oracles import NEXT, fold, main_list, next_control, price_of
+from .oracles import NEXT, fold, main_list, next_control, price_of, tile_number
 
 SEARCH = re.compile(r"search|find|بحث|ابحث|^q$", re.I)
 SORT = re.compile(r"sort|order by|arrange|ترتيب|رتب", re.I)
@@ -20,6 +20,16 @@ COUPON = re.compile(r"coupon|promo|discount|voucher|gift code|كوبون|كود 
 CARD = re.compile(r"card|cc-|cvv|cvc|expir|\bexp\b|بطاقة", re.I)
 LOW, HIGH = re.compile(r"min|from|low|من|الأدنى", re.I), re.compile(r"max|to\b|high|up to|إلى|الأقصى", re.I)
 PASSWORD = "Test-Pass-4821"  # for accounts invented during a test on a local copy, never a real one
+
+
+LIST_PARAMS = {"lang", "page", "p", "sort", "dir", "order", "direction", "per_page"}  # the same page, shown in another way
+FILE_LINK = re.compile(r"\b(export|download)\b|\bcsv\b|تصدير|تنزيل", re.I)
+
+
+def is_file(e: dict) -> bool:
+    """A link that gives a file and not a page."""
+    href = e.get("href") or ""
+    return e["role"] == "link" and href.startswith("http") and bool(SKIP_FILE.search(urlsplit(href).path) or FILE_LINK.search(re.sub(r"[/_-]", " ", urlsplit(href).path)))
 
 
 def words(e: dict) -> str:
@@ -37,7 +47,7 @@ def template(url: str, kinds: Collection[str] = ()) -> str:
     path = "/".join("#" if re.search(r"\d", x) and not re.fullmatch(r"v\d", x) else x for x in p.path.rstrip("/").split("/")) or "/"
     if parent(url) and parent(url) in kinds:
         path = path.rpartition("/")[0] + "/#"
-    names = ",".join(sorted({k for k, _ in parse_qsl(p.query) if k not in ("lang", "page", "p", "sort")}))
+    names = ",".join(sorted({k for k, _ in parse_qsl(p.query) if k not in LIST_PARAMS}))
     route = p.fragment if p.fragment.startswith(("/", "!")) else ""
     route = "/".join("#" if re.search(r"\d", x) else x for x in route.split("/"))
     return path + ("?" + names if names else "") + ("#" + route if route else "")
@@ -66,7 +76,7 @@ def off_limits(e: dict, target: Target) -> str | None:
         return "looks destructive"
     if e.get("disabled"):
         return "disabled"
-    if e.get("type") == "file" or SKIP_FILE.search(urlsplit(href).path):
+    if e.get("type") == "file" or is_file(e):
         return "file"
     return None
 
@@ -115,13 +125,16 @@ def options(obs: dict, target: Target, lab: bool) -> list[dict]:
         for e in els:
             if e["role"] in ("clickable", "button", "link") and clean(e["name"]) in heads and e["selector"] not in used:
                 add("column", e, f"sort the table by its column \"{e['name']}\"")
+    for e in els:
+        if e["role"] == "link" and "?" in (e.get("href") or "") and tile_number(e["name"], obs.get("lines", [])) is not None and sum(o["type"] == "tile" for o in out) < 4:
+            add("tile", e, f"compare the number on \"{e['name'][:60]}\" with the list it opens")
     if nxt := next_control(obs):
         if not off_limits(nxt, target):
             add("pages", nxt, "go through the pages of the list")
     for g in dict.fromkeys(e["group"] for e in els if e["group"] is not None):
         fields = [f for f in fields_of(obs, g) if f["selector"] not in used]
         btn = submit_of(obs, g)
-        if not fields or not btn or btn["selector"] in used or off_limits(btn, target) or not any(f["role"] in ("field", "select") for f in fields):
+        if not fields or not btn or btn["selector"] in used or off_limits(btn, target) or not any(f["role"] in ("field", "select", "radio") for f in fields):
             continue
         if any(o["type"] in ("search", "filter", "range", "sort") and o["el"]["group"] == g for o in out):
             continue
@@ -189,7 +202,7 @@ def good_values(obs: dict, group: int, target_value: str = "", arabic: bool = Fa
             opts = [o for o in f["options"] if o["value"] and not re.match(r"(choose|select|--|—|اختر)", fold(o["text"]))]
             other = [o for o in opts if fold(o["text"]) != fold(f["value"] or "")]
             want = next((o for o in opts if target_value and fold(target_value) == fold(o["text"])), None)
-            pick = want or (other[0] if other and (not f["value"] or changed < 3) else None)
+            pick = want or (other[0] if other and (not f["value"] or changed < 5) else None)
             if pick:
                 changed += bool(f["value"])
                 out.append((f, pick["value"]))
@@ -208,7 +221,7 @@ def good_values(obs: dict, group: int, target_value: str = "", arabic: bool = Fa
             out.append((f, "123" if re.search(r"cvv|cvc|security", w, re.I) else "12/30" if re.search(r"exp|انتهاء", w, re.I)
                         else "Layla Hassan" if re.search(r"name|اسم", w, re.I) else "4242424242424242"))  # the public test card
         elif f["value"]:
-            if changed >= 3 or f["type"] == "email":
+            if changed >= 4 or f["type"] == "email" or re.search(r"e-?mail|البريد", w, re.I):
                 continue
             changed += 1
             v = parse_money(f["value"]) if f["type"] == "number" else None

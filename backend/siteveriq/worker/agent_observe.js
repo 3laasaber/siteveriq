@@ -74,8 +74,8 @@
       field_name: el.name || el.id || "", placeholder: el.placeholder || "", autocomplete: el.getAttribute("autocomplete") || "",
       required: field ? !!el.required || el.getAttribute("aria-required") === "true" : null,
       min: el.min || "", max: el.max || "", disabled: !!el.disabled || el.getAttribute("aria-disabled") === "true",
-      expanded: el.getAttribute("aria-expanded"), current: el.getAttribute("aria-current") || el.getAttribute("aria-selected"),
-      nav: !!(el.closest("nav,header,footer,[role=navigation],[role=tablist]") || (tag === "a" && el.closest("aside"))),
+      expanded: el.getAttribute("aria-expanded"), current: [el.getAttribute("aria-current"), el.getAttribute("aria-selected")].find((v) => v && v !== "false") || null,
+      nav: !!(el.closest("nav,header,footer,[role=navigation]") || (tag === "a" && el.closest("aside"))),
       submit: type === "submit" || (tag === "button" && !el.getAttribute("type") && !!el.form),
       box: { x: r.left / vw, y: r.top / vh, w: r.width / vw, h: r.height / vh }, in_view: r.top < vh && r.bottom > 0 && r.left < vw && r.right > 0,
     });
@@ -121,9 +121,13 @@
     .filter(visible).map((e) => clean(e.innerText, 200)).filter(Boolean);
   const invalid = [...document.querySelectorAll("input,select,textarea")].filter((e) => e.willValidate && !e.validity.valid && visible(e)).slice(0, 12)
     .map((e) => ({ name: named(e), message: e.validationMessage }));
+  // The direction in which most of the text is laid out, whatever the page declares.
+  const run = { rtl: 0, ltr: 0 };
+  for (const e of [...document.querySelectorAll("p,h1,h2,h3,h4,li,td,label,button")].slice(0, 400)) if (visible(e)) run[getComputedStyle(e).direction] += e.innerText.length;
   const text = clean((modal || document.body).innerText, 12000);
   return {
     url: location.href, title: document.title, lang: document.documentElement.lang || "", dir: document.documentElement.dir || getComputedStyle(document.body).direction,
+    flow: run.rtl > run.ltr ? "rtl" : "ltr",
     headings: [...document.querySelectorAll("h1,h2,h3")].filter(visible).slice(0, 20).map((h) => clean(h.innerText)),
     text, lines: ((modal || document.body).innerText || "").split("\n").map((l) => clean(l, 200)).filter(Boolean).slice(0, 400), modal: modal ? clean(named(modal) || modal.innerText, 80) : null,
     elements, collections: collections.slice(0, 5), messages: [...new Set(messages)].slice(0, 8), invalid,

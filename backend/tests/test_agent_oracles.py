@@ -208,3 +208,74 @@ def test_a_purchase_just_above_the_promised_limit():
     D = o.Decimal
     assert o.just_above(D(100), [("a", D(219)), ("b", D("54.50")), ("c", D(149))]) == ("b", 2)  # 109.00
     assert o.just_above(D(100), [("a", D(219))]) is None and o.just_above(D(100), [("a", D(50))]) == ("a", 3)
+
+
+def _page(lines=(), items=(), url="http://x.test/list?kind=a", elements=(), text="", flow=None, kind="list"):
+    coll = [{"kind": kind, "selector": "ul", "headers": [], "count": len(items), "items": list(items), "titles": [i.split(" | ")[0] for i in items], "links": []}] if items else []
+    return {"url": url, "lines": list(lines), "elements": list(elements), "collections": coll, "text": text, "flow": flow, "lang": "en"}
+
+
+def test_a_table_row_is_found_by_its_first_two_cells():
+    row = "#7 | Quay Print | Pending"
+    before = {**_page(items=[row, "#8 | Osprey | Paid"], kind="table")}
+    before["collections"][0]["titles"] = ["#7 Quay Print", "#8 Osprey"]
+    after = {**_page(items=[row], kind="table")}
+    after["collections"][0]["titles"] = ["#7 Quay Print"]
+    assert o.check_filter("Pending", ["Any status", "Pending", "Paid"], before, after) == ([], [])
+
+
+def test_labels_that_touch_are_not_read_as_another_category():
+    before = _page(items=["Code Beginner Python", "Design Beginner Screens"])
+    after = _page(items=["CodeAdvanced Web apps for Design teams"])
+    assert not [s for s in o.check_filter("Code", ["All", "Code", "Design"], before, after)[0] if s["kind"] == "agent_filter_wrong"]
+
+
+def test_a_count_must_follow_the_filter():
+    before, after = _page(["Courses: 3"], ["a one", "b two", "c three"]), _page(["Courses: 3"], ["a one"])
+    assert o.check_count(before, after)[0]["params"] == {"line": "Courses: 3", "count": 1}
+    assert o.check_count(before, _page(["Courses: 1"], ["a one"])) == []
+    link = [{"name": "3 courses", "role": "link"}]  # a menu entry about another list
+    assert o.check_count(_page(["3 courses"], ["a", "b", "c"], elements=link), _page(["3 courses"], ["a"], elements=link)) == []
+    assert o.check_count(_page(["All 3 courses are free"], ["a", "b", "c"]), _page(["All 3 courses are free"], ["a"])) == []
+
+
+def test_a_number_on_a_link_is_compared_only_when_it_counts_something():
+    assert o.tile_number("Pending orders 8 Waiting", ["Pending orders", "8", "Waiting"]) == 8
+    assert o.tile_number("Orders in June 2026 21 All", ["Orders in June 2026", "21"]) == 21
+    assert o.tile_number("Tents (12)", []) == 12
+    for name in ("iPhone 15", "Net sales $17,451.65", "Active staff 34 of 46", "Cart 2", "Page 2", "2", "Save 20%", "Version 1.5"):
+        assert o.tile_number(name, [name, "Price", "15", "Total", "2", "Off", "20"]) is None, name
+    before = _page(["Pending orders", "9"])
+    assert o.check_tile("Pending orders 9", before, _page(["1–8 of 8"], ["x"] * 8))[0]["params"]["count"] == 8
+    assert o.check_tile("Pending orders 9", before, _page(["1–8 of 9"], ["x"] * 8)) == []
+    assert o.check_tile("Pending orders 9", before, _page(["1–8 of 40"], ["x"] * 8, url="http://x.test/messages")) == []
+
+
+def test_text_must_run_in_the_direction_of_its_language():
+    en, ar = "This lesson explains variables and types. " * 10, "يشرح هذا الدرس المتغيرات والأنواع. " * 12
+    assert o.check_direction(_page(text=en, flow="rtl"))[0]["params"]["want"] == "ltr"
+    assert o.check_direction(_page(text=ar, flow="ltr"))[0]["params"]["want"] == "rtl"
+    for text, flow in ((en, "ltr"), (ar, "rtl"), (en + ar, "rtl"), (en + ar, "ltr"), ("Short", "rtl"), (en, None)):
+        assert o.check_direction(_page(text=text, flow=flow)) == []
+
+
+def test_a_csv_row_that_lost_its_quotes_is_found():
+    head = "id,customer,amount\n"
+    assert o.check_table_file(head + "1,Bloom,5\n2,Kingsley Hotels, Ltd,7\n3,Osprey,8\n", True) == (3, 3, 4)
+    assert o.check_table_file(head + '1,Bloom,5\n2,"Kingsley Hotels, Ltd",7\n3,"two\nlines",8\n', True) is None
+    assert o.check_table_file(head + "1,Bloom,5\n2,Osprey,7\nTotal,12\n", True) is None  # a last line of totals
+    assert o.check_table_file(head + "1,Bloom,5\n2,Osprey,7\n3,Lark", False) is None  # cut off by our own limit
+    assert o.check_table_file("id;name\n1;a, b\n2;c\n", True) is None
+
+
+def test_a_marked_quiz_is_not_a_lost_choice():
+    after = _page(["Your score: 1 of 2", "Wrong answer, correct: print"])
+    assert o.check_choices([("q1", "len", ["print", "input"])], after) == []
+
+
+def test_a_search_answered_in_its_own_panel_did_not_ignore_the_query():
+    before = _page(["Plan", "Invoices"], ["Plan", "Invoices"])
+    kinds = lambda after: [s["kind"] for s in o.check_search("zqxjv", before, after, ["Plan", "Invoices"])[0]]  # noqa: E731
+    assert kinds(_page(["Plan", "Invoices", "No tasks found"], ["Plan", "Invoices"])) == []
+    assert kinds(_page(["Plan", "Invoices"], ["Plan", "Invoices"])) == ["agent_search_ignored"]
+    assert kinds(_page(["Plan", "Invoices", "Results for zqxjv", "2 results"], ["Plan", "Invoices"])) == ["agent_search_ignored"]

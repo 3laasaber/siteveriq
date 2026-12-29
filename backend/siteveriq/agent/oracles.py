@@ -7,6 +7,8 @@ returned as `facts`: plain sentences for the model to weigh, never findings by t
 
 from __future__ import annotations
 
+import csv
+import io
 import re
 import unicodedata
 from datetime import datetime
@@ -22,6 +24,7 @@ SUB = re.compile(r"sub-?\s?total|items? total|المجموع الفرعي", re.I
 TOTAL = re.compile(r"\btotal\b|amount due|to pay|الإجمالي|الاجمالي|المجموع الكلي|المبلغ المستحق", re.I)
 OFF = re.compile(r"discount|coupon|promo|saving|خصم|كوبون", re.I)
 EXTRA = re.compile(r"shipping|delivery|tax|vat|fee|service|الشحن|التوصيل|ضريبة|رسوم", re.I)
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 TOL = Decimal("0.011")
 
 
@@ -57,7 +60,7 @@ def has_more_pages(obs: dict) -> bool:
 
 # ---------- search ----------
 def check_search(query: str, before: dict | None, after: dict, corpus: list[str]) -> tuple[list[dict], list[str]]:
-    """`corpus`: names of entries seen on this list before searching."""
+    """`corpus`: names of entries seen before on this list, in the same language and with the same filters."""
     now = main_list(after)
     shown = [fold(t) for t in (now or {}).get("titles", [])]
     q = fold(query)
@@ -70,7 +73,10 @@ def check_search(query: str, before: dict | None, after: dict, corpus: list[str]
                            {"query": query, "missing": missing[0], "count": len(missing)},
                            f"'{missing[0]}' contains '{query}', so the search should show it.",
                            f"{len(missing)} of {len(match)} matching entries are not in the results."))
-    if not match and now and shown and before and shown == [fold(t) for t in (main_list(before) or {}).get("titles", [])]:
+    old = {fold(x) for x in (before or {}).get("lines", [])}
+    # An answer somewhere else on the page ("No tasks found" under a search field in the header): this list is not the one searched.
+    answered = any(q not in x and not re.search(rf"\b{len(shown)}\b", x) for x in (fold(y) for y in after.get("lines", [])) if x and x not in old)
+    if not match and now and shown and before and not answered and shown == [fold(t) for t in (main_list(before) or {}).get("titles", [])]:
         out.append(suspect("agent_search_ignored", "high", {"query": query, "count": len(shown)},
                            f"No entry contains '{query}', so the list should be empty.",
                            f"The same {len(shown)} entries are still shown."))
@@ -96,12 +102,13 @@ def check_filter(chosen: str, options: list[str], before: dict, after: dict) -> 
     if len(told) < max(2, 0.6 * len(b["items"])):
         return [], [f"After choosing '{chosen}' the list went from {b['count']} to {(a or {}).get('count', 0)} entries."]
     out = []
-    wrong = [t for t in (a or {}).get("items", []) if not word(chosen, t) and any(word(n, t) for n in names if fold(n) != fold(chosen))]
+    # Two labels side by side can be read as one word ("CodeBeginner"), so any trace of the chosen name counts for the entry.
+    wrong = [t for t in (a or {}).get("items", []) if fold(chosen) not in fold(t) and any(word(n, t) for n in names if fold(n) != fold(chosen))]
     if wrong:
         out.append(suspect("agent_filter_wrong", "high", {"filter": chosen, "wrong": wrong[0][:90], "count": len(wrong)},
                            f"Only entries of '{chosen}' should be listed.", f"{len(wrong)} listed entries belong to something else.",
                            wrong[0][:120]))
-    shown = " \n ".join(fold(t) for t in (a or {}).get("items", []))
+    shown = " \n ".join(fold(t) for k in ("titles", "items") for t in (a or {}).get(k, []))
     lost = [ti for ti, t in zip(b["titles"], b["items"]) if word(chosen, t) and fold(ti) not in shown]
     if lost and not has_more_pages(after):
         out.append(suspect("agent_filter_drops", "high", {"filter": chosen, "missing": lost[0], "count": len(lost)},
@@ -273,6 +280,8 @@ def check_code(code: tuple[str, int, str], after: dict) -> list[dict]:
 def check_choices(chosen: list[tuple[str, str, list[str]]], after: dict) -> list[dict]:
     """`chosen`: (group, chosen text, the other options). A page that repeats the choice must repeat the right one."""
     lines = [fold(x) for x in after.get("lines", [])]
+    if any(re.search(r"\b(correct|incorrect|wrong|right) answer|answer (is|was)|\bscore\b|اجابه|النتيجه", x) for x in lines):
+        return []  # a marked quiz names the right answers, not the chosen ones
     has = lambda o: any(re.search(rf"(?<!\w){re.escape(fold(o))}(?!\w)", x) for x in lines)  # noqa: E731
     controls = {fold(e["name"]) for e in after.get("elements", [])} | {fold(o["text"]) for e in after.get("elements", []) for o in e.get("options") or []}
     for group, want, others in chosen:
@@ -404,6 +413,80 @@ def check_percent(obs: dict) -> list[dict]:
                 return [suspect("agent_percent_wrong", "medium", {"part": part[0][0], "whole": part[0][1], "shown": pct[0], "expected": f"{real:.0f}"},
                                 f"{part[0][0]} of {part[0][1]} is {real:.0f}%.", f"The page shows {pct[0]}%.", raw[:120])]
     return []
+
+
+COUNTS = re.compile(r"\b(results?|items?|products?|courses?|users?|people|orders?|tasks?|projects?|members?|documents?|customers?|entries|records?|invoices?|articles?|posts?|number of|count)\b|عدد|نتيجة|نتائج", re.I)
+
+
+def list_total(obs: dict) -> int | None:
+    """How many entries the list has over all its pages, as far as this page can tell."""
+    a = main_list(obs)
+    if a is None or (n := claimed_total(obs)) is not None:
+        return n if a else None
+    return None if has_more_pages(obs) or a["count"] >= 60 else a["count"]
+
+
+def check_count(before: dict, after: dict) -> list[dict]:
+    """A line that counted the list before ("Courses: 9") and still says the same when the list has become shorter."""
+    b, a = list_total(before), list_total(after)
+    if not a or not b or a == b or claimed_total(after) is not None:
+        return []
+    names = {fold(e["name"]) for o in (before, after) for e in o["elements"]} | {fold(i) for o in (before, after) for c in o.get("collections", []) for i in c["items"]}
+    same = {fold(x) for x in before.get("lines", [])}
+    for line in after.get("lines", []):
+        f = fold(line)
+        if len(line) < 60 and f in same and f not in names and re.findall(r"\d+", f) == [str(b)] and COUNTS.search(f) \
+                and not re.search(r"\b(all|total|every|over)\b|كل|جميع|اجمالي", f):
+            return [suspect("agent_count_stale", "low", {"line": line, "count": a}, f"The number should become {a}, as {a} entries are listed.",
+                            f"It still says '{line}'.", line)]
+    return []
+
+
+def tile_number(name: str, lines: list[str]) -> int | None:
+    """The one count a link shows ("Pending orders 8"). It must stand on its own: the 15 of "iPhone 15" is part of a name."""
+    t = re.sub(rf"\b(?:{_NAMES}|q[1-4])\W*20\d\d\b", "", fold(name))
+    found = re.findall(r"(?<![\w.,/$€£%-])\d{1,6}(?![\w.,/%-]*[\d%])", t)
+    if len(found) != 1 or re.search(r"\bof\b|\bpage\b|cart|bag|basket|سله|عربه|صفحه", t) or not re.search(r"[^\W\d_]{3}", t):
+        return None
+    whole, seen = fold(name), [fold(x) for x in lines]
+    alone = any(x == found[0] and any(y and y in whole for y in [*seen[max(0, i - 1):i], *seen[i + 1:i + 2]]) for i, x in enumerate(seen))
+    return int(found[0]) if alone or f"({found[0]})" in t else None
+
+
+def check_tile(name: str, before: dict, after: dict) -> list[dict]:
+    """A number on a link against the list that the link opens. Only for a filtered list: "Unread 3" may well open all messages."""
+    n, total = tile_number(name, before.get("lines", [])), list_total(after)
+    if n is None or total is None or n == total or not re.search(r"=[^&]", urlsplit(after["url"]).query):
+        return []
+    label = re.sub(r"\s+", " ", name)[:80]
+    return [suspect("agent_tile_wrong", "medium", {"label": label, "claimed": n, "count": total}, f"'{label}' should open a list with {n} entries.",
+                    f"The list it opens has {total}.", "")]
+
+
+def check_direction(obs: dict) -> list[dict]:
+    """English laid out from right to left, or Arabic from left to right."""
+    t = obs.get("text", "")
+    arabic, latin = len(re.findall(r"[\u0621-\u064A]", t)), len(re.findall(r"[A-Za-z]", t))
+    want = "ltr" if latin > 200 and arabic < 0.1 * latin else "rtl" if arabic > 200 and latin < 0.1 * arabic else None
+    if not want or not obs.get("flow") or obs["flow"] == want:
+        return []
+    lang = "English" if want == "ltr" else "Arabic"
+    return [suspect("agent_direction", "medium", {"lang": lang, "shown": obs["flow"], "want": want, "rule": want},
+                    f"{lang} text is laid out {'left to right' if want == 'ltr' else 'right to left'} ({want}).", f"The page is laid out as {obs['flow']}.")]
+
+
+def check_table_file(text: str, complete: bool) -> tuple[int, int, int] | None:
+    """(line, columns in the first row, columns there) of the first row of a CSV file that does not fit its header."""
+    rows = text.lstrip("\ufeff").splitlines()
+    if len(rows) < 3:
+        return None
+    sep = max(",;\t", key=rows[0].count)
+    table = [r for r in csv.reader(io.StringIO(text.lstrip("\ufeff")), delimiter=sep)]
+    table = [(i, r) for i, r in enumerate(table if complete else table[:-1], 1) if r]
+    want = len(table[0][1])
+    odd = [(i, len(r)) for i, r in table[1:] if len(r) != want]
+    # Many files end with a line of totals or begin with a title: only a clear majority says what a row looks like.
+    return (odd[0][0], want, odd[0][1]) if want > 1 and odd and odd != [(table[-1][0], len(table[-1][1]))] and len(odd) < 0.5 * len(table) else None
 
 
 COUNT = re.compile(r"(?<![\d.,/%-])(\d{1,5})\s+(results?|items?|products?|courses?|users?|orders?|tasks?|projects?|members?|documents?|"

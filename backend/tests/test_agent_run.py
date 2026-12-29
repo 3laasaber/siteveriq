@@ -259,5 +259,5 @@ def test_every_known_defect_of_the_demo_shop_and_none_after_the_repair(scan, fix
     functional = sorted((f["kind"], f["url"].split("/", 3)[-1]) for f in findings if f["severity"] != "info" and f["evidence"].get("engine") != "security"
                         and not f["kind"].startswith(("missing_", "cookie_", "password_", "http_")))
     assert functional == ([] if fixed else [
-        ("a11y_field_label", "checkout"), ("a11y_img_alt", ""), ("agent_letters", "checkout"), ("agent_required_ignored", "checkout"),
+        ("a11y_field_label", "checkout"), ("a11y_img_alt", ""), ("agent_invalid_accepted", "checkout"), ("agent_letters", "checkout"), ("agent_required_ignored", "checkout"),
         ("agent_sum_wrong", "cart"), ("broken_link", "shipping"), ("broken_resource", ""), ("js_error", "product/2")])

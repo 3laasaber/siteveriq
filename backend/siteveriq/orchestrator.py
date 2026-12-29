@@ -207,7 +207,8 @@ class RunContext:
         findings: list[dict] = []
         # Analyze response headers captured during navigation
         resp_headers = (obs.get("signals") or {}).get("response_headers") or {}
-        findings += security_checks.analyze_security_headers(resp_headers, obs.get("url", ""))
+        if resp_headers:  # none are known when a script changed the page without a new navigation
+            findings += security_checks.analyze_security_headers(resp_headers, obs.get("url", ""))
         # CSP directive-level analysis
         csp_value = resp_headers.get("content-security-policy", resp_headers.get("Content-Security-Policy", ""))
         if csp_value:

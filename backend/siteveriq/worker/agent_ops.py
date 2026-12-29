@@ -197,16 +197,21 @@ class AgentOps:
             error = str(exc).splitlines()[0][:300]
             if secret and value:
                 error = error.replace(value, "***")
-        self._settle_fast()
+        self._settle_fast({"goto": 0.2, "click": 0.35}.get(op, 0.5))  # a page that waits for a pause in typing needs longer
         return {"ok": error is None, "error": error, "url": self.page.url,
                 "status": self.signals["main_status"], "requests": self.signals["requests"], "dialogs": self.signals["dialogs"]}
 
-    def _settle_fast(self) -> None:
-        """Wait for the page to load and for its own requests to end, but not for long polls."""
+    def _settle_fast(self, quiet: float = 0.5) -> None:
+        """Wait for the page to load and for its own requests to end, but not for long polls.
+        `quiet`: how long nothing may be under way before the page counts as finished."""
         try:
             self.page.wait_for_load_state("load", timeout=self.nav_timeout)
-            self.page.wait_for_timeout(150)
-            self.page.wait_for_load_state("networkidle", timeout=2500)
+            end, still = time.monotonic() + 2.8, time.monotonic()
+            while time.monotonic() - still < quiet and time.monotonic() < end:
+                self.page.wait_for_timeout(50)
+                if getattr(self.page, "_iye_under_way", ()):
+                    still = time.monotonic()
+            self.page.wait_for_load_state("load", timeout=self.nav_timeout)  # a click may have opened another page meanwhile
         except PlaywrightError:
             pass
 
@@ -223,6 +228,27 @@ class AgentOps:
                 if (doc) doc.querySelectorAll('script,style,nav,header,footer').forEach((e) => e.remove());
                 return {ok: true, status: r.status, url: r.url, type: r.headers.get('content-type') || '', title: doc ? doc.title : '',
                         text: (doc ? doc.body.textContent : body).replace(/\\s+/g, ' ').trim().slice(0, 6000)};
+            } catch (e) { return {ok: false, error: String(e).slice(0, 200)}; } finally { clearTimeout(t); }
+        }""", url)
+
+    def fetch_file(self, url: str) -> dict:
+        """The beginning of a file as the session's user gets it. At most 300 KB are read, and nothing is saved."""
+        if not self._in_scope(url):
+            return {"ok": False, "error": "out_of_scope"}
+        return self.page.evaluate("""async (u) => {
+            const c = new AbortController(); const t = setTimeout(() => c.abort(), 10000);
+            try {
+                const r = await fetch(u, {credentials: 'same-origin', cache: 'no-store', redirect: 'follow', signal: c.signal});
+                const out = {ok: true, status: r.status, url: r.url, type: r.headers.get('content-type') || '', complete: true, text: ''};
+                const reader = r.body && r.body.getReader(), parts = [];
+                for (let size = 0; reader;) {
+                    const {done, value} = await reader.read();
+                    if (done) break;
+                    parts.push(value); size += value.length;
+                    if (size > 300000) { out.complete = false; c.abort(); break; }
+                }
+                if (/text|csv|json/.test(out.type)) out.text = await new Blob(parts).text();
+                return out;
             } catch (e) { return {ok: false, error: String(e).slice(0, 200)}; } finally { clearTimeout(t); }
         }""", url)
 
