@@ -8,6 +8,7 @@ import { fill } from "@/lib/i18n-live";
 import { usePrefs } from "@/lib/prefs";
 import { formatNumber } from "@/app/ui";
 import { Icon } from "@/components/Icon";
+import { withScheme } from "@/components/Scans";
 import "./new.css";
 
 type Planner = "agent" | "heuristic" | "ai";
@@ -87,7 +88,7 @@ export default function NewRunPage() {
   const aiReady = config?.ai.configured ?? false;
   const costs = form.planner === "ai" || (form.planner === "agent" && !agent?.local);
   const maxSeconds = (form.planner === "agent" ? agent?.max_seconds : undefined) ?? config?.limits.max_seconds ?? 600;
-  const reason = agent?.reason ? (t(`go.reason.${agent.reason}`) === `go.reason.${agent.reason}` ? agent.reason : t(`go.reason.${agent.reason}`)) : t("go.agentUnknown");
+  const reason = t(agent?.reason === "not_running" || agent?.reason === "model_missing" ? `go.reason.${agent.reason}` : "go.reason.no_model");
   const edit = (i: number, patch: Partial<Account>) => setAccounts((all) => all.map((a, j) => (j === i ? { ...a, ...patch } : a)));
 
   const option = (planner: Planner, icon: string, title: string, lead: string, enabled: boolean, status: ReactNode) => (
@@ -109,7 +110,7 @@ export default function NewRunPage() {
         <div className="field start-url">
           <label htmlFor="target_url">{t("go.site")}<span className="visually-hidden"> {t("targetUrl")}</span></label>
           <input id="target_url" type="url" required dir="ltr" inputMode="url" placeholder="https://example.com/" value={form.target_url}
-            onChange={(e) => setForm({ ...form, target_url: e.target.value })} aria-describedby="target_help" />
+            onChange={(e) => setForm({ ...form, target_url: e.target.value })} onBlur={() => setForm((f) => ({ ...f, target_url: withScheme(f.target_url) }))} aria-describedby="target_help" />
           <p id="target_help" className="help">{t("targetHelp")}</p>
         </div>
 
@@ -118,13 +119,13 @@ export default function NewRunPage() {
           {option("agent", "sparkle", t("go.agent"), t("go.agentLead"), agent?.available ?? false, config && (
             <span className="way-status" data-testid="agent-status" data-available={agent?.available ?? false}>
               {agent?.available ? <>{fill(t("go.agentReady"), { model: "" })}<bdi>{agent.model}</bdi>{agent.local && <>. {t("go.agentLocal")}</>}</>
-                : <>{t("go.agentOff")} <bdi>{reason}</bdi></>}
+                : <>{t("go.agentOff")} {reason}</>}
             </span>
           ))}
           {option("heuristic", "steps", t("go.fixed"), t("go.fixedLead"), true, null)}
           {option("ai", "runs", t("go.ai"), t("go.aiLead"), aiReady, config && (
             <span className="way-status" data-testid="ai-status">
-              {aiReady ? `${t("aiReady")} (${config.ai.model})` : `${t("aiUnavailable")} ${config.ai.missing.join("; ")}`}
+              {aiReady ? `${t("aiReady")} (${config.ai.model})` : t("aiUnavailable")}
             </span>
           ))}
         </fieldset>

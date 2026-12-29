@@ -230,13 +230,14 @@ def analyze_form_submit(action: dict, result: dict, step_idx: int) -> tuple[list
     key = action.get("form_key")
     native = result.get("native_validation") or {}
     alerts = obs.get("alerts", [])
+    spot = {"spot": result["spot"]} if result.get("spot") else {}
     sent_values = {k: v for k, v in action.get("values", {}).items()}
 
     if result.get("submitted") and status is not None and status >= 500:
         msg = f"form_submit_error.{variant}" if variant in ("i18n", "missing") else "form_submit_error"
         findings.append(_finding("form_submit_error", "high", msg,
                                  {"form": key, "variant": variant, "status": status}, url, step_idx,
-                                 {"status": status, "variant": variant, "values_sent": sent_values, "screenshot": shot},
+                                 {"status": status, "variant": variant, "values_sent": sent_values, "screenshot": shot} | spot,
                                  key, variant))
         return findings, passed
 
@@ -255,7 +256,7 @@ def analyze_form_submit(action: dict, result: dict, step_idx: int) -> tuple[list
                 {"label": label, "status": status},
                 url, step_idx,
                 {"omitted_field": omitted, "status": status, "page_title": obs.get("title"),
-                 "page_text_excerpt": (obs.get("text") or "")[:300], "screenshot": shot},
+                 "page_text_excerpt": (obs.get("text") or "")[:300], "screenshot": shot} | spot,
                 key, omitted.get("name") or omitted.get("selector")))
     elif result.get("submitted") and status is not None and status < 400:
         passed.append(f"Form {key} ({variant}) accepted with HTTP {status}")

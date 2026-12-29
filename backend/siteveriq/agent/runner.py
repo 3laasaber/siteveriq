@@ -16,7 +16,7 @@ from datetime import date, timedelta
 from urllib.parse import parse_qsl, urlsplit
 
 from .. import checks
-from ..orchestrator import RunContext
+from ..orchestrator import RunContext, tidy
 from ..scope import looks_destructive, normalize_url, same_origin
 from ..worker_client import WorkerError, WorkerTimeout
 from . import brain, facts, flows, inputs, oracles, outcomes
@@ -168,6 +168,8 @@ class AgentRun(RunContext):
         self.gated: list[Place] = []  # what a visitor could begin but not go on with, because the site asked to sign in
         self.steps_seen: set[tuple] = set()  # (role, controls) of the pages that a sent form led to
         self.quiet = False  # while a problem is being repeated: no model, no new discoveries
+        self.seek: set[str] = set()  # names of the fields and buttons that the problem being repeated is about
+        self.spot: dict | None = None  # where one of them was seen: which picture, and where on it
         self.pool = ThreadPoolExecutor(1, thread_name_prefix="think")
         self.usage |= {"model_seconds": 0.0, "tests_run": 0, "suspects": 0, "suspects_rejected": 0, "claims_without_quote": 0, "ai_calls_saved": 0, "tests_unclear": 0, "forms_learned": 0}
 
@@ -278,8 +280,30 @@ class AgentRun(RunContext):
             return {"ok": False, "error": "leaves the site", "requests": [], "dialogs": [], "status": None}
         self.live.publish("action", step=self.meter.steps + 1, phase="start", kind=op, label=label or (el or {}).get("name") or value or "",
                           value=None if secret or op == "goto" else value, checking=self.quiet)
+        about = el is not None and fold(el["name"]) in self.seek
+        if about and op == "click":  # after the click it may be gone
+            self.mark({"selector": el["selector"]})
         res = self.call({"cmd": "act", "op": op, "selector": el["selector"] if el else None, "value": value, "secret": secret})
+        if about and op != "click":  # with what was entered
+            self.mark({"selector": el["selector"]})
         return {"requests": [], "dialogs": [], "status": None, **res}
+
+    def mark(self, *targets: dict) -> bool:
+        """Remember where the first of these is, on a picture taken now. The last one marked counts."""
+        spots = self.call({"cmd": "locate", "targets": list(targets), "shot": None, "best": True}).get("spots") or []
+        spot = next((s for s in spots if s), None)
+        if spot:
+            self.spot = tidy(spot)
+        return bool(spot)
+
+    def show_place(self, s: dict) -> None:
+        """The problem is on the screen again: where? The words that are wrong come first, then the control that was used."""
+        p = s["params"]
+        near = str(p.get("label") or p.get("field") or "")[:80]
+        words = [s["quote"], *[p.get(k) for k in ("message", "text", "wrong", "after", "shown", "label", "control")]]
+        self.mark(*[{"text": str(w)[:200], "near": near} for w in dict.fromkeys(words) if w])
+        if self.spot:
+            s["spot"] = self.spot
 
     def skip(self, el: dict, why: str) -> None:
         entry = {"url": (el.get("href") or el["name"])[:200], "reason": f"{why}: {el['name'][:60]}"}
@@ -1822,7 +1846,15 @@ class AgentRun(RunContext):
         self.suspects.append(entry)
         self.usage["suspects"] += 1
         self._tell(entry)
-        again = s.pop("proof")() if s.get("proof") else self.read_again(*s.pop("again")) if s.get("again") else self.repeat(s, t)
+        self.spot, self.seek = None, {fold(str(p[k])) for k in ("field", "control", "label", "low", "high") if p.get(k)}
+        try:
+            if s.get("proof"):
+                if again := s.pop("proof")():
+                    self.show_place(s)
+            else:
+                again = self.read_again(s, *s.pop("again")) if s.get("again") else self.repeat(s, t)
+        finally:
+            self.seek = set()
         if again is None:
             entry.update(status="suspected", reason="It did not happen again in a new session.")
         elif s["kind"] == "agent_judged" and not self.agent.opinions:
@@ -1878,7 +1910,7 @@ class AgentRun(RunContext):
     def _tell(self, entry: dict) -> None:
         self.live.publish("suspect", **{k: v for k, v in entry.items() if k not in ("ident", "kind", "same", "lang")})
 
-    def read_again(self, place: Place, holds) -> dict | None:
+    def read_again(self, s: dict, place: Place, holds) -> dict | None:
         """What was done can be done only once (the time is taken now), so its result is read in a new session instead: as
         somebody else would see it, then signed in."""
         account, self.quiet = next((a for a in self.accounts if a.role == self.role), None), True
@@ -1891,6 +1923,7 @@ class AgentRun(RunContext):
                     self.do("goto", value=lang, label=lang)
                 obs, _ = self.go(place)
                 if holds(obs):
+                    self.show_place(s)
                     return obs
                 if name == CHECK and urlsplit(obs["url"]).path == urlsplit(place.url).path and (obs["signals"].get("main_status") or 200) < 400:
                     return None  # it was shown, and is right
@@ -1926,8 +1959,10 @@ class AgentRun(RunContext):
                 if out:
                     if s["kind"] == "agent_judged":
                         if oracles.quoted(s["quote"], out.after, out.before):
+                            self.show_place(s)
                             return out.after if oracles.quoted(s["quote"], out.after) else out.before
                     elif any(x["kind"] == s["kind"] for x in [*out.suspects, *self.numbers(out.after)]):
+                        self.show_place(s)
                         return out.after
                 if not self.changes[self.role]:
                     return None
@@ -1944,7 +1979,9 @@ class AgentRun(RunContext):
                               *([t["label"] + (f": {t['value']}" if t.get("value") else "")] if t["type"] != "visit" else [])]}
         if s["kind"] in SECURITY:
             evidence["engine"] = "security"
-        if el and el["in_view"] and obs.get("screenshot"):
+        if s.get("spot"):
+            evidence["spot"] = s["spot"]
+        elif el and el["in_view"] and obs.get("screenshot"):
             evidence["spot"] = {"shot": obs["screenshot"], "sha256": obs.get("screenshot_sha256"), **{k: round(min(max(v, 0), 1), 4) for k, v in el["box"].items()}}
         f = checks._finding(s["kind"], s["severity"], s["kind"], s["params"], obs["url"], idx, evidence, self.template(obs["url"]),
                             *[fold(str(s["params"].get(k, ""))) for k in (("rule",) if s["params"].get("rule") else ("field", "control", "filter", "order", "label", "title", "path"))])

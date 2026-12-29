@@ -79,7 +79,7 @@ test("another organization cannot see, open, cancel or download this workspace's
   await signUpThroughUi(page, uniqueEmail("tenant-b"), "Other Org");
 
   await page.goto(`/runs/${runId}`);
-  await expect(page.getByTestId("run-error")).toHaveText("Run not found.");
+  await expect(page.getByTestId("run-error")).toHaveText("Scan not found.");
   await page.goto("/runs");
   await expect(page.locator(`a[href="/runs/${runId}"]`)).toHaveCount(0);
 

@@ -101,7 +101,7 @@ export default function MonitoringPage() {
               </button>
             </form>
           )}
-          {canEdit && !full && candidates.length === 0 && (
+          {canEdit && !full && candidates.length === 0 && data.monitors.length > 0 && (
             <p className="help">
               {t("mon.noCandidates")} <Link href="/domains">{t("domains")}</Link>
             </p>
@@ -125,9 +125,15 @@ export default function MonitoringPage() {
       {data === null ? (
         <p className="muted">{t("loading")}</p>
       ) : data.monitors.length === 0 ? (
-        <p className="card muted" data-testid="no-monitors">
-          {t("mon.none")}
-        </p>
+        <section className="empty-state" data-testid="no-monitors">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/owl/bell.webp" alt="" width={112} height={112} />
+          <div>
+            <h2>{t("mon.none")}</h2>
+            <p>{t("mon.noneLead")}</p>
+            {canEdit && candidates.length === 0 && <Link className="button" href="/domains">{t("mon.addDomain")}</Link>}
+          </div>
+        </section>
       ) : (
         <ul className="monitor-list" aria-label={t("monitoring")}>
           {data.monitors.map((m, i) => (

@@ -37,16 +37,37 @@ SECURITY_OBSERVE_JS = (Path(__file__).parent / "security_observe.js").read_text(
 PERFORMANCE_OBSERVE_JS = (Path(__file__).parent / "performance_observe.js").read_text(encoding="utf-8")
 PHONE = {"width": 390, "height": 844}
 MAX_FOCUS_SHOTS_PER_STEP = 4
-MAX_FOCUS_SHOTS = 40
+MAX_FOCUS_SHOTS = 120
 
 # Where each target is inside the current viewport, as fractions of it. An element without a size (a picture that
 # failed to load) is represented by its nearest ancestor that has one.
 LOCATE_JS = """(targets) => {
   const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  const fold = (s) => (s || "").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, "");
+  // The smallest elements that show the text. Shown twice: the one beside `near`, or no honest answer.
+  const showing = (text, near) => {
+    const q = fold(text), out = [];
+    if (q.length < 3) return null;
+    const has = (e) => e.getClientRects().length > 0 && fold(e.innerText).includes(q);
+    const down = (e) => {
+      const kids = [...e.children].filter(has);
+      if (kids.length) kids.forEach(down);
+      else if (e !== document.body) out.push(e);
+    };
+    if (document.body && fold(document.body.innerText).includes(q)) down(document.body);
+    if (out.length < 2) return out[0] || null;
+    const n = fold(near);
+    for (let up = out.slice(), i = 0; n && i < 4; i++) {
+      const beside = out.filter((_, j) => up[j] && up[j] !== document.body && fold(up[j].innerText).includes(n));
+      if (beside.length) return beside.length === 1 ? beside[0] : null;
+      up = up.map((e) => e && e.parentElement);
+    }
+    return null;
+  };
   return targets.map((t) => {
     let el = null;
     try {
-      el = t.selector ? document.querySelector(t.selector)
+      el = t.text ? showing(t.text, t.near) : t.form !== undefined ? document.forms[t.form] : t.selector ? document.querySelector(t.selector)
         : [...document.querySelectorAll("img,script,source")].find((e) => e.src === t.src || e.currentSrc === t.src);
     } catch (e) { return null; }
     let r = el && el.getBoundingClientRect();
@@ -305,14 +326,16 @@ class Worker(AgentOps):
         self._settle()
         return {"ok": error is None, "error": error, "observation": self._observation()}
 
-    def fill_submit(self, form_selector: str, values: dict, submit_selector: str | None) -> dict:
-        """Fill fields (value None = leave empty) and submit. Reports native validation."""
+    def fill_submit(self, form_selector: str, values: dict, submit_selector: str | None, mark: str | None = None) -> dict:
+        """Fill fields (value None = leave empty) and submit. Reports native validation.
+        `mark`: the field this test is about; its picture is taken before the form is sent and the page is gone."""
         self._reset_signals()
         url_before = self.page.url
         form = self.page.locator(form_selector).first
         fill_errors = []
         for sel, value in values.items():
             loc = self.page.locator(sel).first
+            self.point_at(loc)
             try:
                 kind = loc.evaluate("e => e.tagName.toLowerCase() + ':' + (e.type || '').toLowerCase()")
                 if kind.startswith("select"):
@@ -334,10 +357,12 @@ class Worker(AgentOps):
             validity = {"valid": None, "invalid": [], "error": str(exc)[:200]}
         submitted = False
         error = None
+        spot = self.locate([{"selector": mark}], None)["spots"][0] if mark else None
         # A form with novalidate submits regardless of constraints, exactly as for a real user.
         if validity.get("valid") is not False or validity.get("novalidate"):
             try:
                 if submit_selector:
+                    self.point_at(self.page.locator(submit_selector).first, press=True)
                     self.page.locator(submit_selector).first.click(timeout=5000)
                 else:
                     form.evaluate("f => f.requestSubmit ? f.requestSubmit() : f.submit()")
@@ -352,6 +377,7 @@ class Worker(AgentOps):
             "submitted": submitted,
             "native_validation": validity,
             "fill_errors": fill_errors,
+            "spot": spot,
             "navigated": self.page.url != url_before or self.signals["main_status"] is not None,
             "observation": obs,
         }
@@ -482,8 +508,10 @@ class Worker(AgentOps):
             self.page.evaluate("([x, y]) => scrollTo({left: x, top: y, behavior: 'instant'})", scroll)
         return {"ok": True, "mobile": out}
 
-    def locate(self, targets: list[dict], shot: str | None) -> dict:
-        """Find where each target is on a screenshot. Targets outside the step's screenshot get a closer one."""
+    def locate(self, targets: list[dict], shot: str | None, best: bool = False) -> dict:
+        """Find where each target (a selector, the address of a file, or words) is on a screenshot. Targets outside the
+        step's screenshot, and all of them when there is none, get their own picture.
+        `best`: the targets are ways to find one place, the best first; one picture is enough."""
         spots: list[dict | None] = [None] * len(targets)
         found = self.page.evaluate(LOCATE_JS, targets)
         todo = []
@@ -493,11 +521,13 @@ class Worker(AgentOps):
             elif f:
                 todo.append(i)
         scroll = self.page.evaluate("() => [scrollX, scrollY]")
-        todo.sort(key=lambda i: found[i]["top"])
+        if not best:
+            todo.sort(key=lambda i: found[i]["top"])
         taken = 0
-        while todo and taken < MAX_FOCUS_SHOTS_PER_STEP and self.extra_seq["focus"] < MAX_FOCUS_SHOTS:
+        while todo and taken < (1 if best else MAX_FOCUS_SHOTS_PER_STEP) and self.extra_seq["focus"] < MAX_FOCUS_SHOTS:
             first = found[todo[0]]
-            self.page.evaluate("(y) => scrollTo({top: y, behavior: 'instant'})", max(0, first["top"] - 160))
+            if not first["inView"]:
+                self.page.evaluate("(y) => scrollTo({top: y, behavior: 'instant'})", max(0, first["top"] - 160))
             now = self.page.evaluate(LOCATE_JS, targets)
             here = [i for i in todo if now[i] and now[i]["inView"]]
             if not here:
@@ -565,7 +595,7 @@ def main() -> int:
             elif cmd == "click":
                 send(worker.click(msg["selector"]))
             elif cmd == "fill_submit":
-                send(worker.fill_submit(msg["form"], msg.get("values", {}), msg.get("submit")))
+                send(worker.fill_submit(msg["form"], msg.get("values", {}), msg.get("submit"), msg.get("mark")))
             elif cmd == "check_links":
                 send(worker.check_links(msg.get("urls", [])))
             elif cmd == "audit":
@@ -581,7 +611,7 @@ def main() -> int:
             elif cmd == "performance_scan":
                 send(worker.performance_scan())
             elif cmd == "locate":
-                send(worker.locate(msg.get("targets", [])[:60], msg.get("shot")))
+                send(worker.locate(msg.get("targets", [])[:60], msg.get("shot"), bool(msg.get("best"))))
             elif cmd in AGENT_COMMANDS:
                 send(getattr(worker, cmd)(**{k: v for k, v in msg.items() if k != "cmd"}))
             elif cmd == "close":

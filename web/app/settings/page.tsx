@@ -1,5 +1,6 @@
 "use client";
 
+import { ServicesCard } from "@/components/Services";
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, api, type AIStatus, type AssistantModels } from "@/lib/api";
 import { formatNumber, formatPercent, formatTime, formatUsd } from "../ui";
@@ -506,6 +507,7 @@ export default function SettingsPage() {
             <AccentField which="accentDark" />
           </div>
         </section>
+        <ServicesCard />
         <AccountCard />
         <BrandingCard />
         <ModelCard />

@@ -23,14 +23,16 @@ async function axe(page: Page) {
 
 test("start a run from the UI, watch it live, and inspect real evidence", async ({ page }) => {
   await page.goto("/runs/new");
-  await expect(page.getByTestId("ai-status")).toContainText("SITEVERIQ_AI_PROVIDER");
+  await expect(page.getByTestId("ai-status")).toContainText("Not available now.");
+  // Names of server settings are for the administrator (Settings), not for whoever starts a scan.
+  await expect(page.locator("main")).not.toContainText("SITEVERIQ_");
   await axe(page);
 
   await page.getByLabel("Website URL").fill(SHOP);
   await page.getByTestId("limits").click();
   await page.getByLabel("Max steps").fill("30");
   await page.getByLabel("I own this website or am authorized to test it.").check();
-  await page.getByRole("button", { name: "Start run" }).click();
+  await page.getByRole("button", { name: "Start scan" }).click();
 
   await expect(page).toHaveURL(/\/runs\/[0-9a-f]{32}$/);
   // The live window is there while the browser works (its behaviour is covered in live.spec.ts).
@@ -105,7 +107,7 @@ test("blocked targets show the server's reason", async ({ page }) => {
   await page.goto("/runs/new");
   await page.getByLabel("Website URL").fill("http://169.254.169.254/latest/meta-data/");
   await page.getByLabel("I own this website or am authorized to test it.").check();
-  await page.getByRole("button", { name: "Start run" }).click();
+  await page.getByRole("button", { name: "Start scan" }).click();
   await expect(page.getByTestId("submit-error")).toContainText("non-public address");
 });
 
@@ -113,7 +115,7 @@ test("cancel a running run from the UI", async ({ page }) => {
   await page.goto("/runs/new");
   await page.getByLabel("Website URL").fill(SHOP + "slow?s=60");
   await page.getByLabel("I own this website or am authorized to test it.").check();
-  await page.getByRole("button", { name: "Start run" }).click();
+  await page.getByRole("button", { name: "Start scan" }).click();
   await expect(page.getByTestId("run-status")).toHaveAttribute("data-status", "running");
   await page.getByTestId("stop").click();
   await page.getByTestId("stop-yes").click();

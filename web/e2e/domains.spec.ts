@@ -21,7 +21,7 @@ test("an unverified domain cannot be tested; the form points to verification", a
   await page.goto("/runs/new");
   await page.getByLabel("Website URL").fill("https://unverified-shop-example.com/");
   await page.getByLabel("I own this website or am authorized to test it.").check();
-  await page.getByRole("button", { name: "Start run" }).click();
+  await page.getByRole("button", { name: "Start scan" }).click();
   await expect(page.getByTestId("submit-error")).toContainText("Verify that your organization owns unverified-shop-example.com");
   await page.getByTestId("go-domains").click();
   await expect(page).toHaveURL(/\/domains$/);

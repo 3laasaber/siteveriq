@@ -71,11 +71,11 @@ class AgentOps:
         self._mouse = (x / v["width"], y / v["height"])
         self.emit({"event": "cursor", "kind": kind, "x": round(self._mouse[0], 4), "y": round(self._mouse[1], 4)})
 
-    def _glide(self, x: float, y: float) -> None:
+    def _glide(self, x: float, y: float, steps: int = 14) -> None:
         """Move the real mouse in small steps, so hover effects happen and a viewer can follow."""
         v = self._view()
         x0, y0 = self._mouse[0] * v["width"], self._mouse[1] * v["height"]
-        steps = 14 if getattr(self, "live", False) else 2
+        steps = steps if getattr(self, "live", False) else 2
         for i in range(1, steps + 1):
             k = i / steps
             k = k * k * (3 - 2 * k)
@@ -90,6 +90,26 @@ class AgentOps:
         self._cursor(x, y, "down")
         self.page.mouse.click(x, y)
         self._cursor(x, y, "up")
+
+    def point_at(self, loc, press: bool = False) -> None:
+        """Show a viewer which field or button a fixed test uses. The test itself does not depend on it."""
+        if not getattr(self, "live", False):
+            return
+        try:
+            loc.scroll_into_view_if_needed(timeout=1000)
+            box = loc.bounding_box(timeout=1000)
+        except PlaywrightError:
+            return
+        if not box:
+            return
+        v = self._view()
+        self.emit({"event": "target", "box": {"x": box["x"] / v["width"], "y": box["y"] / v["height"],
+                                              "w": box["width"] / v["width"], "h": box["height"] / v["height"]}})
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        self._glide(x, y, 6)
+        if press:
+            self._cursor(x, y, "down")
+            self._cursor(x, y, "up")
 
     # sessions
     def new_session(self, name: str = "") -> dict:

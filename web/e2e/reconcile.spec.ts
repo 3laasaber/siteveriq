@@ -103,7 +103,7 @@ test("live demo: with the showcase on and a recorded synthetic run, the landing 
   let v = await visitor(browser);
   await v.page.goto("/welcome");
   await v.page.waitForLoadState("networkidle"); // the live demo has been asked for and answered 404
-  await expect(v.page.getByTestId("demo-provenance")).toContainText("deterministic planner");
+  await expect(v.page.getByTestId("demo-provenance")).toContainText("fixed checks, no AI");
   await expect(v.page.getByTestId("demo-provenance")).not.toHaveAttribute("data-live", "true");
   await v.ctx.close();
 

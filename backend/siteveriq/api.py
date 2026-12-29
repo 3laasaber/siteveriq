@@ -65,6 +65,9 @@ from .scope import ScopeError, same_origin, validate_target
 from .showcase import register_showcase_routes
 from .brand import BRAND
 
+WEIGHT = ("critical", "high", "medium", "low", "info")
+TELLS = ("functional", "security", "performance")  # at equal weight, what a customer runs into comes first
+
 log = logging.getLogger(__name__)
 
 ARTIFACT_NAME = re.compile(r"^(step|focus|mobile)-\d{3}\.jpg$")
@@ -76,7 +79,7 @@ UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 # Requests that follow a running scan: what the pages poll, screenshots, long-lived streams, and stopping the scan.
 # They have their own, larger allowance, so watching a scan does not use up the normal one, nor the reverse.
 PROGRESS = re.compile(r"GET /api/(runs|overview|demo)"
-                      r"|GET /api/runs/[0-9a-f]{32}(/live|/recording|/rechecks|/artifacts/[^/]+|/compare/[0-9a-f]{32})?"
+                      r"|GET /api/runs/[0-9a-f]{32}(/live|/recording|/clip/[^/]+|/rechecks|/artifacts/[^/]+|/compare/[0-9a-f]{32})?"
                       r"|POST /api/runs/[0-9a-f]{32}/(cancel|control|input)")
 
 
@@ -847,7 +850,10 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
 
     @app.get("/api/runs")
     def list_runs(p: Principal = Depends(current)):
-        return {"runs": db.list_runs(p.org_id)}
+        runs = db.list_runs(p.org_id)
+        found = db.severities([r["id"] for r in runs])
+        return {"runs": [{**r, "findings": found[r["id"]],
+                          "score": run_score(r, [s for s, n in found[r["id"]].items() for _ in range(n)])} for r in runs]}
 
     @app.get("/api/runs/{run_id}")
     def get_run(run_id: str, p: Principal = Depends(current)):
@@ -1113,10 +1119,16 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
                 "target": target, "run_id": history[-1]["id"], "scanned_at": history[-1]["created_at"],
                 "previous_run_id": history[-2]["id"] if len(history) > 1 else None,
                 "score": scores[-1], "previous_score": scores[-2] if len(scores) > 1 else None,
-                "engine_scores": engine_scores(found[-1]), "open": len(found[-1]), "resolved": resolved,
+                "engine_scores": engine_scores(found[-1]), "open": sum(f["severity"] != "info" for f in found[-1]), "resolved": resolved,
                 "urgent": [{"title": f["title"], "text": f["text"], "severity": f["severity"], "engine": f["engine"],
                             "fingerprint": f["fingerprint"], "kind": f["kind"]}
                            for f in found[-1] if f["severity"] in ("critical", "high")][:3],
+                # What to repair first, whatever its weight; notes are not problems.
+                "first": [{"title": f["title"], "text": f["text"], "severity": f["severity"], "engine": f["engine"],
+                           "fingerprint": f["fingerprint"], "kind": f["kind"]}
+                          for f in sorted((f for f in found[-1] if f["severity"] != "info"),
+                                          key=lambda f: (WEIGHT.index(f["severity"]), TELLS.index(f["engine"])))[:3]],
+                "severities": {s: sum(f["severity"] == s for f in found[-1]) for s in WEIGHT},
                 "history": [{"run_id": r["id"], "at": r["created_at"], "score": sc}
                             for r, sc in zip(history, scores)],
             })

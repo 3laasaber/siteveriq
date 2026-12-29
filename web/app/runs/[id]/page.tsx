@@ -84,6 +84,12 @@ export default function RunPage() {
     }
   }, [run, finished]);
 
+  // A link from the home page names the problem to open.
+  useEffect(() => {
+    const fingerprint = new URLSearchParams(window.location.search).get("problem");
+    if (finished && fingerprint) setOpen({ fingerprint, n: 1 });
+  }, [finished]);
+
   async function compareWith(otherId: string) {
     const other = historyRuns.find((r) => r.id === otherId);
     if (!other || !run) return;

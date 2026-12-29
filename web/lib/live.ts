@@ -308,6 +308,21 @@ export async function loadRecording(runId: string, signal: AbortSignal, onPart: 
   return out();
 }
 
+/** The piece of the recording that shows how one problem was found, cut out by the server. */
+export type Clip = { events: RecordedEvent[]; againAt: number | null };
+
+export async function loadClip(runId: string, fingerprint: string, signal: AbortSignal): Promise<Clip> {
+  const res = await fetch(`/api/runs/${encodeURIComponent(runId)}/clip/${encodeURIComponent(fingerprint)}`, { credentials: "same-origin", signal });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const c = (await res.json()) as { again_at: number | null; events: (RecordedEvent & { jpeg?: string })[] };
+  for (const e of c.events) {
+    if (e.type !== "frame") continue;
+    e.picture = jpegBlob(e.jpeg!);
+    delete e.jpeg;
+  }
+  return { events: c.events, againAt: c.again_at };
+}
+
 export function jpegBlob(base64: string): Blob {
   const raw = atob(base64);
   const bytes = new Uint8Array(raw.length);

@@ -23,6 +23,11 @@ export function formatTime(epochSeconds: number | null, lang: string): string {
   );
 }
 
+/** Without the seconds: for lists, where the scan is what matters. */
+export function formatWhen(epochSeconds: number, lang: string): string {
+  return new Intl.DateTimeFormat(lang === "ar" ? "ar-EG" : "en-GB", { dateStyle: "medium", timeStyle: "short" }).format(new Date(epochSeconds * 1000));
+}
+
 export function formatNumber(value: unknown, lang: string): string {
   if (typeof value !== "number") return value === null || value === undefined ? "—" : String(value);
   return new Intl.NumberFormat(lang === "ar" ? "ar-EG" : "en-US", { maximumFractionDigits: 6 }).format(value);

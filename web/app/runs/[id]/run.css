@@ -245,12 +245,35 @@
 .finding h3 { margin: 0; font-size: 1.05rem; line-height: 1.4; }
 .finding-meta { display: flex; flex-wrap: wrap; gap: 2px var(--s3); color: var(--muted); font-size: var(--fs-sm); }
 .proof { display: inline-flex; align-items: center; gap: 4px; color: var(--ok); font-weight: 650; }
-.finding-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 30%); gap: var(--s6); padding: 0 var(--s5) var(--s5) calc(76px + var(--s3) + var(--s5)); }
+.finding-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 46%); gap: var(--s6); padding: 0 var(--s5) var(--s5) calc(76px + var(--s3) + var(--s5)); }
 [dir="rtl"] .finding-body { padding: 0 calc(76px + var(--s3) + var(--s5)) var(--s5) var(--s5); }
 .finding-main { min-width: 0; max-inline-size: 78ch; } .finding-main:last-child { grid-column: 1 / -1; }
 .finding-main > p { margin: 0 0 var(--s3); }
-.finding .finding-shot img { max-width: none; inline-size: 100%; }
-.finding-shot { text-decoration: none; }
+/* how one problem was found: the marked place, and the piece of the recording that ends on it */
+.how { margin: 0; min-width: 0; align-self: start; }
+.how-picture { position: relative; aspect-ratio: 16 / 10; background: var(--nav-bg); }
+.how-picture > * { position: absolute; inset: 0; }
+.how-place { container-type: size; display: grid; place-items: center; overflow: hidden; }
+.how-place a { position: relative; display: block; inline-size: min(100cqw, 160cqh); overflow: hidden; transform: scale(var(--near, 1)); animation: how-near 700ms var(--ease); }
+@keyframes how-near { from { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .how-place a { animation: none; } } [data-motion="reduce"] .how-place a { animation: none; }
+ .how-place a[data-phone] { inline-size: min(100cqw, 46.2cqh); }
+.how-place a:focus-visible { outline-offset: -3px; }
+.finding .how-place img { display: block; max-inline-size: none; inline-size: 100%; block-size: auto; border: 0; border-radius: 0; }
+.how-transport, [dir="rtl"] .how-transport { flex-wrap: wrap; padding: 8px 12px 10px; gap: 6px var(--s3); }
+.how-transport .seek { flex: 1 1 70px; padding: 0; }
+.how-play { flex: none; display: inline-flex; align-items: center; gap: 8px; min-block-size: 44px; padding: 0 16px 0 12px; border: 0; border-radius: 999px; background: var(--nav-active); color: var(--nav-active-text); font-weight: 700; cursor: pointer; }
+.how-play[aria-disabled] { opacity: 0.65; cursor: progress; }
+.how-play .icon { fill: currentColor; }
+.how-where { display: flex; align-items: flex-start; gap: 8px; margin: var(--s3) 0 0; font-size: var(--fs-sm); } .how-where .icon { flex: none; margin-block-start: 3px; color: var(--accent); }
+.how-steps { margin: var(--s2) 0 0; padding: 0; list-style: none; counter-reset: how; font-size: var(--fs-sm); }
+.how-steps button { display: block; position: relative; inline-size: 100%; min-block-size: 34px; padding: 6px 8px; padding-inline-start: 34px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); text-align: start; line-height: 1.5; cursor: pointer; overflow-wrap: anywhere; }
+.how-steps button::before { counter-increment: how; content: counter(how); position: absolute; inset-inline-start: 8px; min-inline-size: 18px; color: var(--muted); font-variant-numeric: tabular-nums; }
+[lang="ar"] .how-steps button::before { content: counter(how, arabic-indic); }
+.how-steps button:hover { background: var(--surface-2); }
+.how-steps [aria-current] button { background: var(--surface-2); font-weight: 650; box-shadow: inset 3px 0 0 var(--accent); } [dir="rtl"] .how-steps [aria-current] button { box-shadow: inset -3px 0 0 var(--accent); }
+.how-value { font-weight: 650; }
+.how-failed { margin: var(--s2) 0 0; color: var(--high); font-size: var(--fs-sm); }
 .finding-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .raw pre { max-block-size: 320px; overflow: auto; white-space: pre-wrap; padding: var(--s3); margin: 0; border-radius: var(--radius-sm); background: var(--surface-2); }
 .raw > summary { color: var(--muted); font-size: var(--fs-sm); inline-size: fit-content; display: flex; align-items: center; }
@@ -260,6 +283,7 @@
   .finding > details > summary { grid-template-columns: minmax(0, 1fr) 16px; padding: 12px var(--s4); gap: 4px var(--s3); } .finding summary .badge { grid-column: 1 / -1; }
   .finding > details > summary::after { grid-row: 2; grid-column: 2; }
   .finding-body, [dir="rtl"] .finding-body { grid-template-columns: minmax(0, 1fr); padding: 0 var(--s4) var(--s4); }
+  .finding-body .how { order: -1; } .finding-body { gap: var(--s4); } .how .window { margin-inline: calc(var(--s4) * -1 + 6px); }
 }
 
 /* ---------- evidence ---------- */

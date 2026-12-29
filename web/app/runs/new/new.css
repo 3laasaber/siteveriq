@@ -13,10 +13,9 @@
 .way-text { display: grid; gap: 2px; } .way-text > b { font-size: var(--fs-md); }
 .way-text > span { display: grid; gap: 4px; color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .way-status { font-weight: 600; } .way-status[data-available="true"] { color: var(--ok); }
-.way[data-off] { cursor: not-allowed; background: transparent; border-style: dashed; } .way[data-off] .way-icon { color: var(--muted); }
+.way[data-off] { padding-block: var(--s3); cursor: not-allowed; background: transparent; border-style: dashed; } .way[data-off] .way-icon { color: var(--muted); }
 .accounts { display: grid; gap: var(--s3); justify-items: start; } .accounts legend { font-weight: 650; margin-block-end: var(--s1); }
 .account { justify-self: stretch; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)) 44px; gap: var(--s3); align-items: end; padding: var(--s4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
-.account input[type="password"] { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; min-height: 44px; width: 100%; }
 .passwords-note { display: flex; gap: var(--s2); align-items: flex-start; } .passwords-note .icon { color: var(--ok); }
 .limits > summary { min-block-size: 44px; display: flex; flex-wrap: wrap; gap: 0 var(--s3); align-items: center; inline-size: fit-content; } .limits > summary::before { content: "+"; font-family: var(--mono); } .limits[open] > summary::before { content: "−"; }
 .limits .form-grid { margin-block: var(--s2) var(--s3); }

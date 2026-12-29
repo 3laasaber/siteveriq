@@ -330,7 +330,7 @@ test.describe("agent planner, scripted from the contract", () => {
     await expect(page.locator("#passwords-note")).toBeVisible();
     await axe(page, "agent form");
     await page.getByLabel("I own this website or am authorized to test it.").check();
-    await page.getByRole("button", { name: "Start run" }).click();
+    await page.getByRole("button", { name: "Start scan" }).click();
     await expect(page.getByTestId("submit-error")).toContainText("stopped by the test");
     expect(sent).toMatchObject({ planner: "agent", lang: "en", goal: "Checkout must work", accounts: [{ role: "Customer", username: "buyer@example.test", password: "not-a-real-password" }] });
     expect(sent!.accounts).toEqual([{ role: "Customer", username: "buyer@example.test", password: "not-a-real-password" }]);

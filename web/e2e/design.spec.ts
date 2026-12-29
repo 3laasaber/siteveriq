@@ -330,7 +330,7 @@ test("recording + measured performance: navigation and theme change", async ({
   });
   const transitions: Record<string, number> = {};
   for (const [key, testid, heading] of [
-    ["overview_to_runs", "nav-runs", "main table"],
+    ["overview_to_runs", "nav-runs", "[data-testid=scan-list]"],
     ["runs_to_settings", "nav-settings", "[data-testid=daynight-preview]"],
     ["settings_to_overview", "nav-overview", "[data-testid=overview]"],
   ] as const) {

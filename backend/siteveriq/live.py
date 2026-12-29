@@ -21,11 +21,68 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 MAX_VIEWERS = 6
-RECORDING_LIMIT = 40 * 1024 * 1024
+RECORDING_LIMIT = 40 * 1024 * 1024  # after this, pictures are kept only around the problems that are found
+RECORDING_LIMIT_ALL = 120 * 1024 * 1024
+AROUND_S = 25.0  # how much before a problem is kept then: the try that shows it and its repetition
 RECORDING_FRAME_GAP_S = 0.25
 STALL_S = 6.0
 RECORDING = "live.ndjson"
 KEPT = {"plan", "mission", "action", "suspect", "finding", "note", "thinking"}  # sent again to a viewer who joins later
+
+
+CLIP_TRY_S = 12.0  # the longest part of a clip: a try that took longer is shown from its last page load on
+WITHIN = {"type", "select", "check", "click", "key", "scroll", "back"}  # what is done on a page that is open already
+
+
+def clip(path: Path, fingerprint: str) -> dict | None:
+    """The part of a recording that shows how one problem was found: the try that showed it and, for a problem that was
+    proven by repeating it, the repetition. `again_at` is when the repetition begins."""
+    events: list[tuple[dict, str]] = []  # pictures stay text until they are needed
+    found = None
+    with path.open(encoding="utf-8") as fh:
+        for line in fh:
+            is_frame = line.startswith('{"type":"frame"')
+            e = {"type": "frame", "at": float(line.split('"at":', 1)[1].split(",", 1)[0])} if is_frame else json.loads(line)
+            events.append((e, line))
+            if e["type"] == "finding" and e.get("fingerprint") == fingerprint:
+                found = len(events) - 1
+                break
+    if found is None:
+        return None
+    plain = [e for e, _ in events]
+    begins = lambda i: plain[i]["type"] == "action" and plain[i].get("phase") == "start"  # noqa: E731
+    titles = {t.get("title") for t in (plain[found].get("text") or {}).values()}
+    proven = next((i for i in range(found, -1, -1) if plain[i]["type"] == "suspect" and plain[i].get("status") == "confirmed" and plain[i].get("title") in titles), None)
+    seen = next((i for i in range(proven) if plain[i]["type"] == "suspect" and plain[i].get("id") == plain[proven].get("id")), None) if proven is not None else None
+
+    def last_try(lo: int, hi: int) -> int:
+        """Where the last complete try between two events begins: opening the page, then doing something on it."""
+        whole = next((i for i in range(hi, lo, -1) if begins(i) and plain[i].get("test")), None)
+        if whole is not None and plain[hi]["at"] - plain[whole]["at"] <= CLIP_TRY_S:
+            return whole
+        opened = [i for i in range(hi, lo, -1) if begins(i) and not plain[i].get("test") and plain[i].get("kind") not in WITHIN]
+        did = next((i for i in range(hi, lo, -1) if begins(i) and plain[i].get("kind") in WITHIN), None)
+        return next((i for i in opened if did is None or i < did), opened[0] if opened else max(lo, 0))
+
+    if seen is None:
+        opened = next((i for i in range(found, -1, -1) if begins(i) and not plain[i].get("test") and plain[i].get("kind") not in WITHIN), 0)
+        parts, again = [(opened, found)], None
+    else:
+        end = seen  # a problem that a model looked at later: its repetition ended long before the finding
+        while end < found and not (begins(end + 1) and not plain[end + 1].get("checking")):
+            end += 1
+        first, second = last_try(-1, seen), last_try(seen, end)
+        parts, again = [(first, seen), (second, end)], plain[second]["at"]
+        if not any(begins(i) for i in range(seen + 1, end + 1)):
+            parts, again = parts[:1], None
+    out: list[dict] = []
+    for lo, hi in parts:
+        out += [json.loads(line) for _, line in events[lo:hi + 1]]
+    if not any(e["type"] == "frame" for e in out):  # nothing was repainted: what was on the screen then
+        before = next((line for e, line in reversed(events[:parts[0][0]]) if e["type"] == "frame"), None)
+        if before:
+            out.insert(0, {**json.loads(before), "at": out[0]["at"]})
+    return {"again_at": again, "events": [e for e in out if e["type"] in ("frame", "cursor", "target", "action", "suspect", "finding")]}
 
 
 class _Viewer:
@@ -74,6 +131,9 @@ class LiveRun:
         self.changed = threading.Condition()
         self.inputs: deque[dict] = deque()
         self._file, self._written, self._rec_frame_at = None, 0, 0.0
+        self._closed = False
+        self._skipped: str | None = None  # the newest picture that came too soon after the one before it
+        self._tail: deque[tuple[float, bool, str]] = deque()  # past the limit: what waits to see whether a problem follows
 
     # events
     def publish(self, type_: str, **data) -> None:
@@ -94,14 +154,41 @@ class LiveRun:
         self.publish(kind, **e)
 
     def _record(self, e: dict) -> None:
-        if e["type"] == "frame":
-            if e["at"] - self._rec_frame_at < RECORDING_FRAME_GAP_S or self._written > RECORDING_LIMIT:
-                return
-            self._rec_frame_at = e["at"]
+        if self._closed:
+            return
+        line = json.dumps(e, ensure_ascii=False, separators=(",", ":")) + "\n"
+        frame = e["type"] == "frame"
+        if frame and e["at"] - self._rec_frame_at < RECORDING_FRAME_GAP_S:
+            self._skipped = line
+            return
+        if frame:
+            self._rec_frame_at, self._skipped = e["at"], None
+        elif self._skipped and e["type"] in ("action", "suspect", "finding", "end"):  # what the last action led to
+            self._keep(e["at"], True, self._skipped)
+            self._skipped = None
+        self._keep(e["at"], frame, line)
+        if e["type"] == "finding":
+            self._flush_tail(pictures=self._written < RECORDING_LIMIT_ALL)
+
+    def _keep(self, at: float, frame: bool, line: str) -> None:
+        if self._written <= RECORDING_LIMIT and not self._tail:
+            return self._write(line)
+        self._tail.append((at, frame, line))
+        while self._tail and at - self._tail[0][0] > AROUND_S:
+            _, old_frame, old = self._tail.popleft()
+            if not old_frame:
+                self._write(old)
+
+    def _flush_tail(self, pictures: bool) -> None:
+        while self._tail:
+            _, frame, line = self._tail.popleft()
+            if pictures or not frame:
+                self._write(line)
+
+    def _write(self, line: str) -> None:
         if self._file is None:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             self._file = self.path.open("w", encoding="utf-8")
-        line = json.dumps(e, ensure_ascii=False, separators=(",", ":")) + "\n"
         self._file.write(line)
         self._written += len(line)
 
@@ -179,6 +266,8 @@ class LiveRun:
             self.state = self.wanted = "finished"
         self.publish("end", status=status)
         with self.lock:
+            self._flush_tail(pictures=False)
+            self._closed = True
             if self._file:
                 self._file.close()
                 self._file = None
@@ -285,3 +374,12 @@ def register(app: FastAPI, *, current, run_for, runner, data_dir: Path, session_
         if run_id in runner.active or not path.is_file():
             raise HTTPException(404, "No recording for this scan.")
         return FileResponse(path, media_type="application/x-ndjson")
+
+    @app.get("/api/runs/{run_id}/clip/{fingerprint}")
+    def finding_clip(run_id: str, fingerprint: str, p=Depends(current)):
+        run_for(run_id, p)
+        path = data_dir / "artifacts" / run_id / RECORDING
+        found = clip(path, fingerprint) if run_id not in runner.active and path.is_file() else None
+        if found is None:
+            raise HTTPException(404, "No recording of this problem.")
+        return found

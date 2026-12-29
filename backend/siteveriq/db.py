@@ -501,18 +501,22 @@ class Database:
         ).fetchall()
         return [{k: v for k, v in _run(r).items() if k != "agent"} for r in rows]  # the agent's record is long
 
-    def overview(self, org_id: str, limit: int = 12) -> dict:
-        """Aggregates for one organization, computed from stored runs and findings only (no estimates)."""
-        runs = self.list_runs(org_id, limit)
-        ids = [r["id"] for r in runs]
-        per_run: dict[str, dict[str, int]] = {i: {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0} for i in ids}
+    def severities(self, ids: list[str]) -> dict[str, dict[str, int]]:
+        """How many findings of each severity every one of these runs has."""
+        out = {i: {"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0} for i in ids}
         if ids:
             marks = ",".join("?" for _ in ids)
             for run_id, sev, n in self._exec(
                 f"SELECT run_id, severity, COUNT(*) FROM findings WHERE run_id IN ({marks}) GROUP BY run_id, severity",
                 tuple(ids),
             ).fetchall():
-                per_run[run_id][sev] = n
+                out[run_id][sev] = n
+        return out
+
+    def overview(self, org_id: str, limit: int = 12) -> dict:
+        """Aggregates for one organization, computed from stored runs and findings only (no estimates)."""
+        runs = self.list_runs(org_id, limit)
+        per_run = self.severities([r["id"] for r in runs])
         status_counts = {s: n for s, n in self._exec(
             "SELECT status, COUNT(*) FROM runs WHERE org_id=? AND recheck_of IS NULL GROUP BY status", (org_id,)).fetchall()}
         all_runs = self._exec("SELECT usage_json FROM runs WHERE org_id=?", (org_id,)).fetchall()

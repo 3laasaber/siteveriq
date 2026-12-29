@@ -27,6 +27,10 @@ from .worker_client import WorkerError, WorkerProcess, WorkerTimeout
 INIT_TIMEOUT_S = 60.0
 
 
+def tidy(spot: dict) -> dict:
+    return {k: round(v, 4) if isinstance(v, float) else v for k, v in spot.items()}
+
+
 class Revoked(Exception):
     """The organization no longer holds a valid ownership proof for the target."""
 
@@ -172,16 +176,17 @@ class RunContext:
             ev = f["evidence"]
             sel = ev.get("selector") or ev.get("table")
             src = (ev.get("resource") or {}).get("url")
-            if "spot" in ev or not (sel or src):
+            form = ev.get("form_index")
+            if "spot" in ev or not (sel or src or form is not None):
                 continue
             todo.append(f)
-            targets.append({"selector": sel} if sel else {"src": src})
+            targets.append({"selector": sel} if sel else {"src": src} if src else {"form": form})
         if not targets:
             return
         res = self.call({"cmd": "locate", "targets": targets, "shot": (self.last_obs or {}).get("screenshot")})
         for f, spot in zip(todo, res.get("spots", [])):
             if spot:
-                f["evidence"]["spot"] = {k: round(v, 4) if isinstance(v, float) else v for k, v in spot.items()}
+                f["evidence"]["spot"] = tidy(spot)
 
     def audit_page(self, obs: dict, idx: int) -> tuple[list[dict], dict | None]:
         """Quality checks, once per page of the site (a page seen again in another state is not re-audited)."""
@@ -442,7 +447,7 @@ class RunContext:
             if not self.lab:
                 raise PermissionError("Forms are only sent on an approved local copy.")
             result = self.call({"cmd": "fill_submit", "form": action["form"], "values": action["values"],
-                                "submit": action.get("submit")})
+                                "submit": action.get("submit"), "mark": (action.get("omitted_field") or {}).get("selector")})
             if result.get("submitted"):
                 self.state.state_version += 1
         else:

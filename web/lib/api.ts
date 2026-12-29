@@ -22,6 +22,9 @@ export type Run = {
   cancel_requested: boolean;
 };
 
+/** A scan in a list: its result without its steps. */
+export type RunSummary = Run & { findings: SeverityCounts; score: number | null };
+
 export type Finding = {
   fingerprint: string;
   kind: string;
@@ -127,6 +130,8 @@ export type Dashboard = {
     target: string; run_id: string; scanned_at: number; previous_run_id: string | null;
     score: number | null; previous_score: number | null; engine_scores: EngineScores; open: number; resolved: number;
     urgent: (ComparedFinding & { engine: Engine })[];
+    first: (ComparedFinding & { engine: Engine })[];
+    severities: SeverityCounts;
     history: { run_id: string; at: number; score: number | null }[];
   }[];
   severity_breakdown: Partial<SeverityCounts>;
@@ -229,13 +234,7 @@ export type Member = {
 };
 export type Invitation = { id: string; email: string; role: "admin" | "member"; created_at: number; expires_at: number; accept_url?: string };
 
-export type SeverityCounts = { critical?: number; high: number; medium: number; low: number; info: number };
-export type Overview = {
-  status_counts: Record<string, number>;
-  totals: { runs: number; steps: number; browser_seconds: number; ai_cost_usd: number; ai_calls: number; links_checked: number; blocked_requests: number };
-  findings_by_severity: SeverityCounts;
-  recent: { id: string; target_url: string; status: Run["status"]; planner: string; created_at: number; stop_reason: string | null; steps: number; ai_cost_usd: number; findings: SeverityCounts }[];
-};
+export type SeverityCounts = { critical: number; high: number; medium: number; low: number; info: number };
 
 export class ApiError extends Error {
   constructor(public status: number, message: string, public code?: string) {
@@ -574,8 +573,7 @@ export const api = {
   health: () => request<{ status: string; version: string; demo_inbox?: boolean; fixture_only?: boolean; showcase?: boolean }>("/api/health"),
   aiStatus: () => request<AIStatus>("/api/ai/status"),
   aiCheck: () => request<AIStatus>("/api/ai/check", { method: "POST" }),
-  overview: () => request<Overview>("/api/overview"),
-  runs: () => request<{ runs: Run[] }>("/api/runs"),
+  runs: () => request<{ runs: RunSummary[] }>("/api/runs"),
   run: (id: string) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}`),
   create: (body: Record<string, unknown>) => request<Run>("/api/runs", { method: "POST", body: JSON.stringify(body) }),
   cancel: (id: string) => request<Run>(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: "POST" }),

@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { api, findingEngine, type Engine, type Finding, type Recheck, type RunDetail } from "@/lib/api";
+import { findingEngine, type Engine, type Finding, type Recheck, type RunDetail } from "@/lib/api";
 import { pathOf } from "@/lib/live";
 import { usePrefs } from "@/lib/prefs";
 import { fill } from "@/lib/i18n-live";
 import { SeverityBadge, formatNumber } from "@/app/ui";
 import { Icon } from "@/components/Icon";
 import { FixPrompt, Solutions } from "@/components/RichText";
+import { HowFound } from "./HowFound";
 import { RecheckButton, useRechecks } from "./Recheck";
 import { byWeight, titleOf } from "./Verdict";
 
@@ -93,7 +94,6 @@ function FindingCard({ f, runId, first, look, recheck, open, onWatch }: {
   const [shown, setShown] = useState(first);
   const text = f.text?.[lang];
   const ev = f.evidence;
-  const shot = typeof ev.screenshot === "string" ? ev.screenshot : null;
   const engine = findingEngine(f);
   const proof = typeof ev.proof === "string" && PROOFS.has(ev.proof) ? ev.proof : null;
   const id = `finding-${f.fingerprint}`;
@@ -133,6 +133,7 @@ function FindingCard({ f, runId, first, look, recheck, open, onWatch }: {
             {proof && <p className="help">{t(`proofWhy.${proof}`)}</p>}
             <dl className="kv">
               {f.url && <><dt>URL</dt><dd className="mono" dir="ltr">{f.url}</dd></>}
+              {typeof ev.selector === "string" && <><dt>{t("how.element")}</dt><dd className="mono" dir="ltr">{ev.selector}</dd></>}
               {f.step_idx && <><dt>{t("step")}</dt><dd>{formatNumber(f.step_idx, lang)}</dd></>}
               {"expected" in ev && (
                 <>
@@ -152,13 +153,7 @@ function FindingCard({ f, runId, first, look, recheck, open, onWatch }: {
               <pre className="mono" dir="ltr" tabIndex={0}>{JSON.stringify(ev, null, 2)}</pre>
             </details>
           </div>
-          {shot && (
-            <a className="finding-shot" href={api.artifactUrl(runId, shot)} target="_blank" rel="noopener noreferrer">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={api.artifactUrl(runId, shot)} alt={`${t("screenshot")}: ${titleOf(f, lang)}`} loading="lazy" width={1280} height={800} />
-              <span className="help">{t("f.picture")}</span>
-            </a>
-          )}
+          {shown && f.url && <HowFound f={f} runId={runId} recorded={!!onWatch} />}
         </div>
       </details>
     </li>

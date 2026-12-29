@@ -176,9 +176,10 @@ def boats_site(bad: bool) -> FastAPI:
     def home(r: Request):
         cards = "".join(f'<li><h3>{n}</h3><p>Boat for {s} people. <a href="/boats/{k}">Hire {n}</a></p></li>' for k, (n, _, s) in BOATS.items())
         pins = "".join(f'<button type=button data-n="{n}">{n}, €{p}</button>' for n, p, _ in BOATS.values())
-        return html(r, f"""<h1>Boats</h1><ul>{cards}</ul><p>{pins}</p><div role=dialog id=panel hidden><h2 id=pt></h2><p>Moored by the bridge.</p></div>
+        return html(r, f"""<h1>Boats</h1><ul>{cards}</ul><p>{pins}</p><div role=dialog aria-labelledby=pt tabindex=-1 id=panel hidden><h2 id=pt></h2><p>Moored by the bridge.</p></div>
           <script>fetch('/api/boats').then(x => x.json()).then(all => document.querySelectorAll('[data-n]').forEach(b => b.onclick = () => {{
-            const i = all.findIndex(x => x.name === b.dataset.n); document.getElementById('pt').textContent = all[{'(i + 1) % all.length' if bad else 'i'}].name; document.getElementById('panel').hidden = false; }}));</script>""")
+            const i = all.findIndex(x => x.name === b.dataset.n); document.getElementById('pt').textContent = all[{'(i + 1) % all.length' if bad else 'i'}].name; panel.hidden = false; panel.focus(); }}));
+            const panel = document.getElementById('panel'); panel.onkeydown = e => {{ if (e.key === 'Escape') panel.hidden = true; }};</script>""")
 
     @app.get("/api/boats")
     def api():

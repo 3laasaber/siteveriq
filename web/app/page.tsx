@@ -2,221 +2,147 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MIN_RUNS_FOR_TREND, RunsChart, SeverityBreakdown, SeverityChips, total } from "@/components/charts";
-import { Icon } from "@/components/Icon";
-import { ACTIVE, api, type ApiConfig, type Overview } from "@/lib/api";
+import { Delta } from "@/components/Comparison";
+import { ScanRows, StartScan, band, problems, siteName } from "@/components/Scans";
+import { ACTIVE, api, type Dashboard, type RunSummary } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
-import { StatusBadge, formatNumber, formatTime, formatUsd } from "./ui";
+import { SeverityBadge, formatNumber, formatWhen } from "./ui";
 
-function Kpi({ icon, label, value, testId }: { icon: string; label: string; value: string; testId?: string }) {
-  return (
-    <div className="kpi">
-      <span className="kpi-icon">
-        <Icon name={icon} size={18} />
-      </span>
-      <span className="kpi-label">{label}</span>
-      <span className="kpi-value" data-testid={testId}>
-        {value}
-      </span>
-    </div>
-  );
-}
+const POLL_MS = 2500;
+const RECENT = 5;
+const POSE = { great: "w_cheer", fair: "w_look", poor: "w_shock" } as const;
 
-function Service({ icon, name, state, note, ok, testId }: { icon: string; name: string; state: string; note: string; ok: boolean; testId: string }) {
-  return (
-    <li className="service" data-testid={testId} data-ok={ok}>
-      <span className="kpi-icon">
-        <Icon name={icon} size={18} />
-      </span>
-      <span className="service-text">
-        <span className="service-name">
-          {name} <span className={`pill ${ok ? "pill-ok" : "pill-off"}`}>{state}</span>
-        </span>
-        <span className="help">{note}</span>
-      </span>
-    </li>
-  );
-}
-
-export default function OverviewPage() {
+/** Two questions, answered first: how is my website doing, and what do I fix now? */
+export default function HomePage() {
   const { t, lang } = usePrefs();
-  const [data, setData] = useState<Overview | null>(null);
-  const [config, setConfig] = useState<ApiConfig | null>(null);
-  const [payProvider, setPayProvider] = useState<string | null>(null);
-  const [monitoring, setMonitoring] = useState<{ used: number; allowed: number } | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [runs, setRuns] = useState<RunSummary[] | null>(null);
+  const [sites, setSites] = useState<Dashboard["sites"] | null>(null);
+  const [target, setTarget] = useState("");
+  const [failed, setFailed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const live = useRef(true);
+  const finished = useRef(-1);
 
   const load = useCallback(async () => {
     try {
-      const o = await api.overview();
-      setData(o);
-      setError(null);
-      const active = (o.status_counts.running ?? 0) + (o.status_counts.queued ?? 0);
-      if (active) timer.current = setTimeout(load, 2500);
+      const { runs } = await api.runs();
+      const done = runs.filter((r) => !ACTIVE.has(r.status)).length;
+      if (done !== finished.current) {
+        const d = await api.dashboard();
+        if (!live.current) return;
+        finished.current = done;
+        setSites(d.sites);
+      }
+      if (!live.current) return;
+      setRuns(runs);
+      setFailed(false);
+      if (runs.length > done) timer.current = setTimeout(load, POLL_MS);
     } catch {
-      setError(t("apiDown"));
+      if (live.current) setFailed(true);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
+    live.current = true;
     load();
-    api.config().then(setConfig).catch(() => setConfig(null));
-    // The Services card reports what the API says is connected, never a fixed label.
-    api.billing().then((b) => setPayProvider(b.provider)).catch(() => setPayProvider(null));
-    api.monitors().then((m) => setMonitoring({ used: m.used, allowed: m.allowed })).catch(() => setMonitoring(null));
     return () => {
+      live.current = false;
       if (timer.current) clearTimeout(timer.current);
     };
   }, [load]);
 
-  const latest = data?.recent[0];
-  const finished = data?.recent.filter((r) => !ACTIVE.has(r.status)) ?? [];
-  const findingsTotal = data ? total(data.findings_by_severity) : 0;
-  const aiOn = config?.ai.configured ?? false;
-  const payTest = payProvider === "sandbox" || payProvider === "stripe_test";
-  const monOn = (monitoring?.used ?? 0) > 0;
+  if (!runs || !sites) {
+    return failed ? <p className="alert" role="alert">{t("apiDown")}</p> : <p className="muted">{t("loading")}</p>;
+  }
+
+  const n = (v: number) => formatNumber(v, lang);
+  const site = sites.find((s) => s.target === target) ?? sites[0];
+  const running = runs.find((r) => ACTIVE.has(r.status));
+  const state = site && site.score !== null ? band(site.score) : null;
+  const count = site ? problems(site.severities) : 0;
+  const serious = site ? site.severities.critical + site.severities.high : 0;
 
   return (
-    <>
-      {error && (
-        <p className="alert" role="alert">
-          {error}
+    <div className="home" data-testid="overview">
+      {failed && <p className="alert" role="alert">{t("apiDown")}</p>}
+      {running && (
+        <p className="home-running" role="status">
+          <span className="live-dot" aria-hidden="true" />
+          <span>{t("home.running")} <bdi dir="ltr">{siteName(running.target_url)}</bdi></span>
+          <Link className="button small" href={`/runs/${running.id}`}>{t("home.watch")}</Link>
         </p>
       )}
-      {!data && !error && <p className="muted">{t("loading")}</p>}
-      {data && data.totals.runs === 0 && (
-        <section className="card spotlight empty-state">
-          <h2>{t("noData")}</h2>
-          <Link className="button" href="/runs/new">
-            <Icon name="play" size={18} />
-            {t("startFirst")}
-          </Link>
-        </section>
-      )}
-      {data && data.totals.runs > 0 && (
-        <div className="dash enter" data-testid="overview">
-          <section className="card spotlight area-latest" style={{ ["--i" as string]: 0 }} aria-labelledby="latest-h">
-            <div className="spotlight-head">
-              <h2 id="latest-h" className="eyebrow">
-                {t("latestRun")}
-              </h2>
-              <Link className="button" href="/runs/new">
-                <Icon name="play" size={18} />
-                {t("newRun")}
-              </Link>
-            </div>
-            {latest && (
-              <>
-                <Link href={`/runs/${latest.id}`} className="latest-target mono" dir="ltr">
-                  {latest.target_url}
-                </Link>
-                <div className="meta-row">
-                  <StatusBadge status={latest.status} />
-                  <span>{formatTime(latest.created_at, lang)}</span>
-                  <span>
-                    {formatNumber(latest.steps, lang)} {t("steps")}
-                  </span>
-                </div>
-                <SeverityChips counts={latest.findings} />
-              </>
-            )}
-          </section>
 
-          <section className="card kpis area-kpis" style={{ ["--i" as string]: 1 }} aria-label={t("totals")}>
-            <Kpi icon="runs" label={t("totalRuns")} value={formatNumber(data.totals.runs, lang)} testId="total-runs" />
-            <Kpi icon="steps" label={t("totalSteps")} value={formatNumber(data.totals.steps, lang)} />
-            <Kpi
-              icon="clock"
-              label={t("totalBrowser")}
-              value={`${formatNumber(Math.round(data.totals.browser_seconds), lang)} ${t("seconds")}`}
-            />
-            <Kpi icon="coin" label={t("totalAiCost")} value={formatUsd(data.totals.ai_cost_usd, lang)} />
-          </section>
-
-          <section className="card area-severity" style={{ ["--i" as string]: 2 }} aria-labelledby="sev-h">
-            <div className="card-head">
-              <h2 id="sev-h">{t("findingsBySeverity")}</h2>
-              <span className="card-figure">{formatNumber(findingsTotal, lang)}</span>
-            </div>
-            <SeverityBreakdown counts={data.findings_by_severity} />
-          </section>
-
-          <section className="card area-recent" style={{ ["--i" as string]: 3 }} aria-labelledby="recent-h">
-            <div className="card-head">
-              <h2 id="recent-h">{t("earlierRuns")}</h2>
-              <Link href="/runs" className="text-link">
-                {t("viewAll")}
-              </Link>
-            </div>
-            {data.recent.length < 2 && <p className="help">{t("noEarlierRuns")}</p>}
-            <ol className="runlist">
-              {data.recent.slice(1, 6).map((r) => (
-                <li key={r.id}>
-                  <Link href={`/runs/${r.id}`} className="runlist-target mono" dir="ltr">
-                    {r.target_url}
-                  </Link>
-                  <span className="runlist-meta">
-                    <StatusBadge status={r.status} />
-                    <span>{formatTime(r.created_at, lang)}</span>
-                    <span>
-                      {formatNumber(r.steps, lang)} {t("steps")}
-                    </span>
-                  </span>
-                  <SeverityChips counts={r.findings} />
-                </li>
-              ))}
-            </ol>
-            {finished.length < MIN_RUNS_FOR_TREND && (
-              <p className="help" data-testid="trend-pending">
-                {t("trendNeedsData")}
+      <section className="home-stage" data-band={state ?? undefined} aria-labelledby="home-h">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`/owl/${state ? POSE[state] : "w_look"}.webp`} alt="" width={200} height={200} />
+        <div className="home-say">
+          {site && (sites.length > 1 ? (
+            <select className="home-site" aria-label={t("dash.site")} value={site.target} dir="ltr" onChange={(e) => setTarget(e.target.value)} data-testid="home-site">
+              {sites.map((s) => <option key={s.target} value={s.target}>{siteName(s.target)}</option>)}
+            </select>
+          ) : <p className="home-site"><bdi dir="ltr">{siteName(site.target)}</bdi></p>)}
+          <h2 id="home-h">{t(site ? `v.${state ?? "noScore"}` : "home.first")}</h2>
+          {site ? (
+            <>
+              <p>
+                {count === 0 ? t("v.clean") : t(serious ? "home.countSerious" : "home.count").replace("{n}", n(count)).replace("{s}", n(serious))}{" "}
+                <span className="muted">{t("dash.lastScan")}: {formatWhen(site.scanned_at, lang)}</span>
               </p>
+              <div className="toolbar">
+                <Link className="button" href={`/runs/${site.run_id}`} data-testid="home-open">{t(count ? "home.see" : "dash.openScan")}</Link>
+                <Link className="button secondary" href={`/runs/new?url=${encodeURIComponent(site.target)}`}>{t("v.again")}</Link>
+              </div>
+            </>
+          ) : <><p>{t("home.firstLead")}</p><StartScan /></>}
+        </div>
+        {site && site.score !== null && (
+          <div className="home-score">
+            <p dir="ltr" data-testid="home-score"><strong>{site.score}</strong><span>/ 100<span className="visually-hidden"> {t("score")}</span></span></p>
+            {site.previous_score !== null && site.previous_score !== site.score && (
+              <p className="home-delta"><Delta value={site.score - site.previous_score} /> <span className="help">{t("dash.sincePrevious")}</span></p>
             )}
-          </section>
+          </div>
+        )}
+      </section>
 
-          <section className="card area-services" style={{ ["--i" as string]: 4 }} aria-labelledby="svc-h">
-            <h2 id="svc-h">{t("services")}</h2>
-            <ul className="services">
-              <Service
-                icon="sparkle"
-                testId="svc-ai"
-                name={t("svc.ai")}
-                ok={aiOn}
-                state={aiOn ? t("configured") : t("unavailable")}
-                note={aiOn ? t("svcAiOn") : t("svcAiOff")}
-              />
-              <Service
-                icon="card"
-                testId="svc-payments"
-                name={t("svc.payments")}
-                ok={payTest}
-                state={payTest ? t("svcTestMode") : t("unavailable")}
-                note={payProvider === "sandbox" ? t("svcPaymentsSandbox") : payProvider === "stripe_test" ? t("svcPaymentsStripeTest") : t("svcPaymentsOff")}
-              />
-              <Service
-                icon="shield"
-                testId="svc-defense"
-                name={t("svc.defense")}
-                ok={monOn}
-                state={monOn ? t("svcActive") : t("svcIdle")}
-                note={
-                  monOn && monitoring
-                    ? t("svcDefenseOn").replace("{used}", formatNumber(monitoring.used, lang)).replace("{allowed}", formatNumber(monitoring.allowed, lang))
-                    : t("svcDefenseNone")
-                }
-              />
-            </ul>
-          </section>
-
-          {finished.length >= MIN_RUNS_FOR_TREND && (
-            <section className="card area-trend" style={{ ["--i" as string]: 5 }} aria-labelledby="trend-h">
-              <h2 id="trend-h">{t("trendTitle")}</h2>
-              <RunsChart runs={finished} />
+      {site && (
+        <div className="home-grid">
+          {site.first.length > 0 && (
+            <section className="home-fix" aria-labelledby="fix-h">
+              <h2 id="fix-h">{t("home.fixFirst")}</h2>
+              <ol data-testid="fix-list">
+                {site.first.map((f) => (
+                  <li key={f.fingerprint}>
+                    <Link href={`/runs/${site.run_id}?problem=${encodeURIComponent(f.fingerprint)}`} dir="auto">{f.text?.[lang]?.title ?? f.title}</Link>
+                    <span className="home-meta"><SeverityBadge severity={f.severity} /> {t(`engine.${f.engine}`)}</span>
+                  </li>
+                ))}
+              </ol>
+              {count > site.first.length && <Link className="text-link" href={`/runs/${site.run_id}`}>{t("home.allProblems").replace("{n}", n(count))}</Link>}
             </section>
           )}
+          <div className="home-side">
+            <section aria-labelledby="new-h">
+              <h2 id="new-h">{t("home.another")}</h2>
+              <StartScan />
+            </section>
+            <section aria-labelledby="recent-h">
+              <div className="card-head">
+                <h2 id="recent-h">{t("home.recent")}</h2>
+                {runs.length > RECENT && <Link className="text-link" href="/runs">{t("viewAll")}</Link>}
+              </div>
+              <ScanRows runs={runs.slice(0, RECENT)} />
+            </section>
+          </div>
         </div>
       )}
-    </>
+      {!site && runs.length > 0 && (
+        <section aria-labelledby="recent-h">
+          <h2 id="recent-h">{t("home.recent")}</h2>
+          <ScanRows runs={runs.slice(0, RECENT)} />
+        </section>
+      )}
+    </div>
   );
 }
