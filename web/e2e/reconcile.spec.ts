@@ -181,7 +181,7 @@ test("signed-in pages fit a 360 px phone in Arabic (the team invite form used to
   await page.setViewportSize({ width: 360, height: 844 });
   await page.goto("/");
   await setPrefs(page, { lang: "ar" });
-  for (const p of ["/", "/runs", "/runs/new", "/monitoring", "/assistant", "/dashboard", "/domains", "/team", "/billing", "/schedules",
+  for (const p of ["/", "/runs", "/runs/new", "/monitoring", "/assistant", "/dashboard", "/domains", "/team", "/billing", "/schedules", "/assessment",
     "/audit", "/settings"]) {
     await page.goto(p);
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");

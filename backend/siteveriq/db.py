@@ -284,6 +284,19 @@ CREATE TABLE IF NOT EXISTS load_tests (
   ended_at REAL
 );
 CREATE INDEX IF NOT EXISTS load_tests_org ON load_tests(org_id, created_at);
+CREATE TABLE IF NOT EXISTS assessments (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL,
+  hostname TEXT NOT NULL,
+  status TEXT NOT NULL,
+  reason TEXT,
+  result_json TEXT NOT NULL,
+  by_user TEXT,
+  by_name TEXT,
+  created_at REAL NOT NULL,
+  ended_at REAL
+);
+CREATE INDEX IF NOT EXISTS assessments_org ON assessments(org_id, created_at);
 CREATE TABLE IF NOT EXISTS agent_memory (
   org_id TEXT NOT NULL,
   origin TEXT NOT NULL,

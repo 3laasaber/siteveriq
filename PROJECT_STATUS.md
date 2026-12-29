@@ -18,6 +18,7 @@ working local product under development. It is not deployed and has no customers
 | Command palette (Ctrl or ⌘ K) with every destination | Working, tested on the desktop layout |
 | Autonomous agent: missions, tests chosen per page, checks by calculation, proof in a new session | Working with the real local model on the synthetic store. Measured results are in "Agent benchmark" |
 | Learning: earlier answers reused for the same page, productive kinds of tests run first | Working, automated tests |
+| Authorized security assessment: eight harmless tests, request limits, stop button, only on an approved local copy with proven ownership | Working against a local site with every fault and the same site repaired, automated tests ([docs/security-assessment.md](docs/security-assessment.md)). Refused on live sites |
 | Authorized load test: growing groups of visitors, protective stop, stop button | Working against a local server, automated tests ([docs/load-test.md](docs/load-test.md)) |
 | Auto defense: approved protections through Cloudflare, checked from outside, with rollback | Working against a stand-in for Cloudflare. **Never tried on the real service** ([docs/auto-defense.md](docs/auto-defense.md)) |
 | Shared server: scans wait for free memory, a full disk refuses new scans, old pictures are deleted, operator page | Working, automated tests. The production image was built and run once in a test container, table below |

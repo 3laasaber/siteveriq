@@ -31,6 +31,7 @@ const NAV: { href: string; key: string; primary: boolean; demoOnly?: boolean; op
   { href: "/team", key: "team", primary: false },
   { href: "/billing", key: "billing", primary: false },
   { href: "/schedules", key: "schedules", primary: false },
+  { href: "/assessment", key: "assessment", primary: false },
   { href: "/load", key: "load", primary: false },
   { href: "/audit", key: "audit", primary: false },
   { href: "/demo", key: "demo", primary: false, demoOnly: true },
@@ -62,6 +63,7 @@ function pageHeading(pathname: string): { title: string; lead: string } {
   if (pathname === "/dashboard") return { title: "dashboard", lead: "dashboardLead" };
   if (pathname === "/schedules") return { title: "schedules", lead: "schedulesLead" };
   if (pathname === "/machine") return { title: "machine", lead: "machineLead" };
+  if (pathname === "/assessment") return { title: "assessment", lead: "assessmentLead" };
   if (pathname === "/load") return { title: "load", lead: "loadLead" };
   if (pathname === "/audit") return { title: "audit", lead: "auditLead" };
   if (pathname === "/demo") return { title: "demo", lead: "demoLead" };

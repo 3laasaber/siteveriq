@@ -451,10 +451,24 @@ export type LoadTest = {
 };
 export type LoadList = { tests: LoadTest[]; max_visitors: number; max_seconds: number; verified_domains: string[] };
 
+export type AssessmentFinding = {
+  kind: string; severity: string; path: string; field: string; observed: string; sent: string; times: number;
+  request: { method: string; path: string; headers: Record<string, string> };
+};
+export type Assessment = {
+  id: string; hostname: string; status: "running" | "finished" | "stopped" | "failed"; reason: string | null; by_name: string; created_at: number;
+  result: { doing: string; requests: number; pages: number; fields: number; seconds: number; findings: AssessmentFinding[]; tests: Record<string, { places: number; found: number; state: string }> };
+};
+export type AssessmentList = { assessments: Assessment[]; hosts: string[]; max_requests: number; max_seconds: number; per_second: number };
+
 const edgePath = (host: string) => `/api/edge/${encodeURIComponent(host)}`;
 
 export const api = {
   machine: () => request<MachineView>("/api/machine"),
+  assessments: () => request<AssessmentList>("/api/assessments"),
+  startAssessment: (body: { host: string; authorization_confirmed: boolean }) =>
+    request<Assessment>("/api/assessments", { method: "POST", body: JSON.stringify(body) }),
+  stopAssessment: (id: string) => request<Assessment>(`/api/assessments/${encodeURIComponent(id)}/stop`, { method: "POST" }),
   loadTests: () => request<LoadList>("/api/load"),
   startLoad: (body: { host: string; pages: string[]; visitors: number; seconds: number; authorization_confirmed: boolean }) =>
     request<LoadTest>("/api/load", { method: "POST", body: JSON.stringify(body) }),

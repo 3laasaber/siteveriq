@@ -52,6 +52,7 @@ from .comparison import engine_scores
 from .accounts_api import Deps, register_account_routes
 from .billing import CostRates
 from .billing_api import Billing, BillingDeps, register_billing_routes
+from .assessment import register_assessment_routes
 from .assistant_api import AssistantDeps, register_assistant_routes
 from .ai_status import AIDeps, register_ai_routes
 from .edge import register_edge_routes
@@ -463,6 +464,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
                                                    verified_admin=verified_admin), monitoring)
     app.state.monitoring = monitoring
     app.state.load = register_load_routes(app, db, settings, current, verified_admin)
+    app.state.assessments = register_assessment_routes(app, db, settings, current, verified_admin)
     app.state.edge = register_edge_routes(app, db, settings, current, verified_admin)
     register_ai_routes(app, AIDeps(settings=settings, admin=admin, owner=owner, billing=billing))
     register_showcase_routes(app, db, settings, billing)
