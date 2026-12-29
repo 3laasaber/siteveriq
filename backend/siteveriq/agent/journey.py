@@ -3,7 +3,8 @@
 Each goal (a mission) has a browser session of its own. The model sees the page as it is now and what its last steps really
 did, and answers with one step and with what should happen. Code decides whether that step is allowed, performs it, checks
 the expectation on the page, and tells the model the truth about it. A goal counts as reached only when words that the model
-quotes as proof are on the page.
+quotes as proof are on the page, and when code finds the state that the goal names (goals.py): something in the bag, a form
+that the site accepted.
 
 While the model thinks, the browser goes on with other tests. When the model gives no usable answer, the goal ends and says
 so: no prepared step takes its place.
@@ -18,7 +19,7 @@ from dataclasses import dataclass, field
 
 from ..scope import same_origin
 from ..worker_client import WorkerError
-from . import brain, flows, inputs, oracles
+from . import brain, flows, goals, inputs, oracles
 from .actions import CARD, PASSWORD, SIGN_OUT, fields_of, find, off_limits, submit_of, words
 from .oracles import fold
 
@@ -59,7 +60,9 @@ class Journey:
     history: list[str] = field(default_factory=list)
     misses: int = 0
     unproven: int = 0
+    checks: list[dict] = field(default_factory=list)  # what the last look at the goal's state gave
     silent: int = 0  # answers that could not be used
+    trail: list[dict] = field(default_factory=list)  # each step with the page before and after it
     been: dict = field(default_factory=dict)  # what was done on which page, and what it led to
     stale: bool = False  # a person used the browser since the page was read
     answer: dict | None = None
@@ -179,7 +182,11 @@ class Journeys:
         if arrived:
             def looked(ans: dict | None) -> None:
                 proof = self.proof(j, ans["words"], ans["shows"]) if ans and ans["decision"] == "done" else ""
-                if proof:
+                if proof and not self.is_reached(j, proof):
+                    if (note := f"the goal is not reached yet: {goals.why_not(j.checks)}") not in j.history:
+                        j.history.append(note)
+                    self.ask_for_step(j)
+                elif proof:
                     j.answer = {"action": "done", "seen": ans["shows"], "words": proof}
                 else:  # not there yet, or it says so without any proof on the page
                     self.ask_for_step(j)
@@ -332,6 +339,7 @@ class Journeys:
         self.remember(after)
         j.obs = after
         j.moves.append(move)
+        j.trail.append({"before": before, "after": after, "move": move, "act": act})
         j.mission["goal"]["steps"] = len(j.moves)
         self.usage["goal_steps"] += 1
         names = [f["name"] for f in fields_of(before, move.el["group"])] if move.el else None
@@ -388,9 +396,17 @@ class Journeys:
 
     def claim_done(self, j: Journey, d: dict) -> None:
         on_page = bool(j.moves) and shown(d["words"], j.obs)
-        if proof := self.proof(j, d["words"], d["seen"]):
+        proof = self.proof(j, d["words"], d["seen"])
+        if proof and self.is_reached(j, proof):
             return self.arrived(j, proof)
         j.unproven += 1
+        if proof:
+            why = goals.why_not(j.checks)
+            wrong_sum = [c["name"] for c in j.checks if c["ok"] is False] == ["total"]
+            if j.unproven >= 3 or wrong_sum:  # nobody can go on to a right total
+                return self.finish("blocked", f"Not reached: {why}.")
+            j.history.append(f"done: not accepted, {why}")
+            return self.ask_for_step(j)
         if j.unproven >= 2:
             return self.finish("blocked", "The AI model said it was done, and the page does not show it.")
         j.history.append("done: not accepted. " + ("Nothing has been done yet." if not j.moves else "Those words were there from the start and prove nothing. Copy words that only the reached goal shows."
@@ -402,6 +418,14 @@ class Journeys:
         said = [words_, *re.split(r"\s+/\s+|(?<=[.!?])\s+", seen)]
         return next((w for w in said if j.moves and shown(w, j.obs) and shown_new(w, j.first, j.obs)), "")
 
+    def is_reached(self, j: Journey, proof: str) -> bool:
+        """The words are there. Is the state there that the goal names?"""
+        j.checks = goals.judge(j.mission["title"], j.first, j.trail, j.obs, proof)
+        if ok := goals.reached(j.checks):
+            return ok
+        self.usage["goals_refused"] += 1
+        return False
+
     def arrived(self, j: Journey, proof: str) -> None:
         for key, ans, text in j.asked_with:
             self.memory.keep("goal", ans, *key, text=text)
@@ -411,7 +435,7 @@ class Journeys:
         j, self.journey = self.journey, None
         self.waiting = [w for w in self.waiting if w[1] != "step" or not w[0].cancel()]
         m = j.mission
-        m["goal"].update(reached=reached, steps=len(j.moves), result=result[:200])
+        m["goal"].update(reached=reached, steps=len(j.moves), result=result[:200], checks=[{k: c[k] for k in ("name", "ok", "params")} for c in j.checks])
         self.usage["goals_reached"] += reached
         m["status"] = "problem" if m["status"] == "problem" else status
         if m["status"] != "problem":

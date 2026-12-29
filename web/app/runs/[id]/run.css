@@ -352,3 +352,6 @@
 .share-form { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: end; } .share-form .field { margin: 0; flex: 0 1 200px; }
 .share-url { display: flex; flex-wrap: wrap; gap: var(--s2); margin-block-start: var(--s2); } .share-url input { flex: 1 1 260px; min-inline-size: 0; }
 .share-links { list-style: none; margin: var(--s4) 0 0; padding: 0; } .share-links li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s2) var(--s4); padding-block: 10px; border-block-start: 1px solid var(--line); }
+.ms-checks { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; font-size: var(--fs-sm); }
+.ms-checks li { display: grid; grid-template-columns: 16px 1fr; gap: 6px; align-items: baseline; padding: 0; border: 0; overflow-wrap: anywhere; }
+.ms-checks [data-ok="yes"] svg { color: var(--ok); } .ms-checks [data-ok="no"] svg { color: var(--high); }

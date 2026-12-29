@@ -67,6 +67,10 @@
     if (el.parentElement && getComputedStyle(el.parentElement).cursor === "pointer") continue;
     if (!el.querySelector(native)) set.add(el);
   }
+  const lead = (e) => {  // what a person would call this entry: its heading or link, else its first line
+    const h = e.querySelector("h1,h2,h3,h4,h5,a[href],strong,b");
+    return clean((h && clean(h.innerText).length > 1 && h.innerText) || (e.innerText || "").trim().split("\n")[0], 100);
+  };
   const vw = document.documentElement.clientWidth, vh = innerHeight;
   const elements = [];
   for (const el of set) {
@@ -92,6 +96,7 @@
       expanded: el.getAttribute("aria-expanded"), current: [el.getAttribute("aria-current"), el.getAttribute("aria-selected")].find((v) => v && v !== "false") || null,
       nav: !!(el.closest("nav,header,footer,[role=navigation]") || (tag === "a" && el.closest("aside"))),
       focusable: el.tabIndex >= 0,
+      entry: !field && (tag !== "a" || !el.href) && el.closest("li,tr,article,[class*=card],[class*=item],[class*=product]") ? lead(el.closest("li,tr,article,[class*=card],[class*=item],[class*=product]")) : "",
       hint: field ? hintOf(el) : "", row: field && el.closest("tr,li") ? [...(el.closest("tr") || { cells: [el.closest("li")] }).cells].map((c) => c.contains(el) && tag === "select" ? "" : clean(c.innerText, 80)).join(" | ") : "", legend: ["radio", "checkbox"].includes(type) || tag === "select" ? legendOf(el) : "",
       posts: !!el.form && el.form.method === "post",  // its form changes something
       asks: !!el.form && el.form.method === "get" && (el.form.hasAttribute("method") || el.form.hasAttribute("action")),  // its form only opens a page
@@ -101,10 +106,6 @@
   }
   // Repeated siblings: product cards, table rows, list entries.
   const collections = [], seen = new Set();
-  const lead = (e) => {  // what a person would call this entry: its heading or link, else its first line
-    const h = e.querySelector("h1,h2,h3,h4,h5,a[href],strong,b");
-    return clean((h && clean(h.innerText).length > 1 && h.innerText) || (e.innerText || "").trim().split("\n")[0], 100);
-  };
   const link = (e) => { const a = e.matches("a[href]") ? e : e.querySelector("a[href]"); return a ? a.href : null; };
   const cells = (tr) => [...tr.cells].map((c) => {  // a quantity is often a field inside its cell
     const f = c.querySelector("input:not([type=hidden]):not([type=password]):not([type=checkbox]):not([type=radio]),select");

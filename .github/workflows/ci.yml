@@ -37,7 +37,7 @@ jobs:
       - name: Unit tests
         run: .venv/bin/python -m pytest -q -m "not browser" --junitxml=test-results/unit.xml
       - name: Browser end-to-end tests (real Chromium, synthetic fixture)
-        run: .venv/bin/python -m pytest -q -m browser --ignore-glob='tests/test_agent_*' --ignore-glob='tests/test_*labs*' --ignore=tests/test_journey.py --junitxml=test-results/browser.xml
+        run: .venv/bin/python -m pytest -q -m browser --ignore-glob='tests/test_agent_*' --ignore-glob='tests/test_*labs*' --ignore=tests/test_journey.py --ignore=tests/test_goals.py --junitxml=test-results/browser.xml
       # Per-test results (names, outcomes, durations) as evidence for docs/release-gates.md.
       - uses: actions/upload-artifact@v4
         if: always()
@@ -58,7 +58,7 @@ jobs:
           - part: records
             tests: tests/test_agent_records.py tests/test_agent_inputs.py tests/test_agent_outcomes.py tests/test_agent_app.py
           - part: labs
-            tests: tests/test_labs.py tests/test_blind_labs.py tests/test_blind_labs_2.py tests/test_blind_labs_3.py tests/test_journey.py
+            tests: tests/test_labs.py tests/test_blind_labs.py tests/test_blind_labs_2.py tests/test_blind_labs_3.py tests/test_journey.py tests/test_goals.py
           - part: rules  # every other test_agent_*, so that a new file is never left out
             tests: >-
               tests/test_agent_*.py --deselect=tests/test_agent_run.py --deselect=tests/test_agent_records.py --deselect=tests/test_agent_inputs.py

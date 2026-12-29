@@ -301,6 +301,11 @@ test.describe("agent planner, scripted from the contract", () => {
     expect(wishes).toEqual([{ skip: "goal" }, { goal: "Buy two mugs with the code SAVE10" }]);
     await push({ type: "mission", id: "m3", title: "Buy two mugs with the code SAVE10", why: "", status: "pending", result: "", by: "person" });
     await expect(page.getByTestId("missions").locator("li").last()).toContainText("Your goal");
+    // What code found on the page when the model said that the goal was reached: the state, not only words.
+    const checked = page.getByRole("list", { name: "Checked on the page" });
+    await push({ type: "mission", ...missions[0], status: "blocked", goal: { reached: false, steps: 3, checks: [
+      { name: "bag", ok: true, params: { count: "1" } }, { name: "quantity", ok: false, params: { wanted: "3", shown: "1" } }] } });
+    await expect(checked.getByRole("listitem")).toHaveText(["Right: Something is in the bag", "Wrong: 3 wanted, 1 in the bag"]);
     await page.getByTestId("goal-text").fill("One more");
     await page.getByTestId("goal-add").click();
     await expect(page.getByTestId("missions").getByRole("alert")).toHaveText("This scan takes no more goals.");

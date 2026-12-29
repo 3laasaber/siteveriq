@@ -122,8 +122,10 @@ def test_the_model_buys_step_by_step_and_a_wrong_total_on_the_way_is_proved(scan
     run, findings, _, db, ctx = scan(model, app=lamp_shop(log, wrong), steps=80)
     assert run["status"] == "completed", run["error"]
     use, goal = run["usage"], run["agent"]["missions"][0]["goal"]
-    assert (use["goals_tried"], use["goals_reached"]) == (1, 1)
-    assert goal["reached"] and goal["steps"] == 3 and goal["result"] == "Your bag"
+    checks = {c["name"]: c["ok"] for c in goal["checks"]}
+    assert (use["goals_tried"], use["goals_reached"]) == (1, 0 if wrong else 1) and goal["steps"] == 3
+    assert checks == {"bag": True, "item": True, "quantity": True, "total": not wrong}  # the state of the bag, not only its heading
+    assert goal["reached"] is not wrong and goal["result"] == ("Not reached: the amount for \"Desk lamp\" is 127 and should be 120." if wrong else "Your bag")
     assert [s["action"]["label"] for s in db.steps(run["id"]) if s["action"]["type"] == "goal"] == \
         ['click "Desk lamp"', 'type "3" into "Quantity"', 'click "Put it in the bag"']
     assert 'Not sent yet: press "Put it in the bag".' in model.steps[2]  # what was typed counts only when it is sent

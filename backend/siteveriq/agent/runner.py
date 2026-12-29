@@ -181,7 +181,7 @@ class AgentRun(Journeys, RunContext):
         self.pool = Thinker()
         self.thinks = True
         self.usage |= {"ai_models": {}, "model_seconds": 0.0, "tests_run": 0, "suspects": 0, "suspects_rejected": 0, "claims_without_quote": 0, "ai_calls_saved": 0, "tests_unclear": 0, "forms_learned": 0,
-                       "goals_tried": 0, "goals_reached": 0, "goal_steps": 0, "goal_questions": 0}
+                       "goals_tried": 0, "goals_reached": 0, "goals_refused": 0, "goal_steps": 0, "goal_questions": 0}
 
     # ---------- set-up ----------
     def prepare(self) -> None:

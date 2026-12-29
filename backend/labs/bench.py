@@ -132,6 +132,9 @@ def report(lab: str, fixed: bool, data: dict) -> dict:
     return {"lab": lab, "state": "fixed" if fixed else "defective", "valid": valid, "status": run["status"], "stop_reason": run["stop_reason"], "error": run["error"],
             "model": (run["agent"] or {}).get("model"), "defects": 0 if fixed else len(answers), "hits": len(result["detected"]),
             "seconds": round(use.get("elapsed_seconds", 0)), "model_calls": use["ai_calls"], "model_seconds": use.get("model_seconds"),
+            # Reached: code found the state that the goal names. Refused: the model said "done" and the page did not bear it out.
+            "goals": {**{k: use.get(f"goals_{k}", 0) for k in ("tried", "reached", "refused")}, "each": [
+                {"title": m["title"], **{k: m["goal"].get(k) for k in ("reached", "steps", "result", "checks")}} for m in (run["agent"] or {}).get("missions", []) if m.get("goal")]},
             "tokens_in": use["ai_input_tokens"], "tokens_out": use["ai_output_tokens"], "cost_usd": use["ai_cost_usd"],
             "tests_run": use.get("tests_run"), "pages": len(((run["agent"] or {}).get("map") or {}).get("nodes") or []),
             "tests_left": use.get("tests_left"), "pages_left": use.get("pages_left"), "browser_restarts": use.get("browser_restarts"), **data["memory"], "suspects": use.get("suspects"), "dropped_suspects": [s["title"] for s in (run["agent"] or {}).get("suspects", []) if s["status"] != "confirmed"], **result}

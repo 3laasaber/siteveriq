@@ -155,11 +155,13 @@ export function findingEngine(f: Finding): Engine {
 }
 
 export type SiteInfo = { type?: string; purpose?: string };
+/** What code read from the page when the model said that the goal is reached. `ok` null: the page gives nothing to judge by. */
+export type GoalCheck = { name: string; ok: boolean | null; params: Record<string, string> };
 export type Mission = {
   id: string; title: string; why?: string; status: "pending" | "running" | "passed" | "problem" | "blocked" | "skipped";
   result?: string | null; page?: string | null;
   /** Set once the model has tried to reach it by itself, step by step. */
-  goal?: { reached: boolean; steps: number; by?: string; result?: string } | null;
+  goal?: { reached: boolean; steps: number; by?: string; result?: string; checks?: GoalCheck[] } | null;
   /** "person": somebody typed it while the scan was running. */
   by?: string;
 };

@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { usePrefs } from "@/lib/prefs";
 import { fill } from "@/lib/i18n-live";
 import type { LiveInput, Mission } from "@/lib/api";
+import type { Key } from "@/lib/i18n";
 import { addressAt, describeAction, pathOf, type LiveAction, type LiveState, type Thinking, type Use } from "@/lib/live";
 import { SeverityBadge, formatNumber, formatUsd } from "@/app/ui";
 import { Icon } from "@/components/Icon";
@@ -160,6 +161,21 @@ export function MissionList({ missions, site, onSkip, onAdd }: {
                   {says(m) && <span>{says(m)} </span>}
                   <bdi>{m.result || (m.status === "running" || m.status === "pending" ? m.why : "")}</bdi>
                 </p>
+                {!!m.goal?.checks?.length && (
+                  <ul className="ms-checks" aria-label={t("plan.checks")}>
+                    {m.goal.checks.map((c) => {
+                      const how = c.ok === null ? "open" : c.ok ? "yes" : "no";
+                      const key = `goal.${c.name}.${how}` as Key;
+                      return (
+                        <li key={c.name} data-ok={how}>
+                          <Icon name={how === "yes" ? "check" : how === "no" ? "alert" : "minus"} size={12} />
+                          <span className="visually-hidden">{t(`goal.${how}`)}: </span>
+                          <span>{fill(t(key), c.params)}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
                 {onSkip && m.status === "running" && m.goal && !m.goal.reached && (
                   <button type="button" className="button small secondary" onClick={onSkip} data-testid="skip-goal">{t("ctl.skipGoal")}</button>
                 )}

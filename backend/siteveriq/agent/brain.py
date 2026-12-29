@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from . import goals
 from .oracles import added_lines, main_list
 
 SYSTEM = """You are a senior software tester. You lead the test of one website through a real browser and decide what to test, with which data, and what should happen.
@@ -185,7 +186,7 @@ def arrived(goal: str, history: list[str], obs: dict) -> str:
         "Somebody uses a website to reach a goal. Look at the page that is open now and decide whether the goal is done.",
         "shows: what this page shows about the goal. decision: done when the goal as it is written has been carried out, even if one could go on from here; "
         "not_done when a part of it has not happened yet. words: the exact words of the page that prove it.",
-        f"Goal: {goal}", "Steps so far:\n" + lines_of([f"{i}. {h}" for i, h in enumerate(history, 1)][-9:]),
+        f"Goal: {goal}", f"It is reached when {goals.needs(goal)}.", "Steps so far:\n" + lines_of([f"{i}. {h}" for i, h in enumerate(history, 1)][-9:]),
         "<page>", describe(obs, elements=False, text=450), "</page>"])
 
 
@@ -201,7 +202,7 @@ def step(goal: str, site: dict, history: list[str], obs: dict, role: str, lab: b
         "For done, words copies the text on the page that proves it. For problem, seen says what is wrong and words copies it from the page.",
         "" if lab else "This is a live website: only look, search and navigate.",
         f"Site: {site.get('type')} - {site.get('purpose')}", f"You are {'signed in as ' + role if role else 'a visitor who is not signed in'}.",
-        f"Goal: {goal}",
+        f"Goal: {goal}", f"It is reached when {goals.needs(goal)}.",
         "Read elsewhere on this site: " + " / ".join(x[:140] for x in told) if told else "",
         "Steps so far:\n" + lines_of([f"{i}. {h}" for i, h in enumerate(history, 1)][-9:]),
         "<page>", "New since the last step: " + " / ".join(x[:90] for x in news) if news else "", describe(obs, elements=False, text=450),

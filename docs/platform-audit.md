@@ -5,7 +5,7 @@ What the autonomous testing platform needs, what exists, and what is missing. Wr
 
 | # | Area | State | Evidence | Missing |
 |---|---|---|---|---|
-| 1 | AI decides: observe, decide, act, verify, adapt | Being built. The model plans missions, picks tests, and pursues each mission step by step (`agent/journey.py`) | `test_journey.py` with a scripted stand-in; runs with the real local model are in [PROJECT_STATUS.md](../PROJECT_STATUS.md) | A goal reached rate measured on unseen sites. On the development shop: [benchmarks.md](benchmarks.md) |
+| 1 | AI decides: observe, decide, act, verify, adapt | Being built. The model plans missions, picks tests, and pursues each mission step by step (`agent/journey.py`). A goal counts as reached only when code finds the state it names: the right thing in the bag in the right number for the right total, an order the site confirmed, results that fit (`agent/goals.py`) | `test_journey.py`, `test_goals.py` with pages that only sound like success. A scripted stand-in plays the model there; runs with the real local model are in [PROJECT_STATUS.md](../PROJECT_STATUS.md) | A goal reached rate measured on unseen sites. On the development shop: [benchmarks.md](benchmarks.md) |
 | 2 | Supervisor and specialist agents | Partly. One scheduler owns scope, budgets, duplicates and proof. Function, access rights, visual, accessibility, speed and security are modules it calls, not separate agents | `test_agent_*.py` | Separate roles with their own budget and report section; review of one by another |
 | 3 | Live view with control | Working: real frames, pointer, typing, pause, resume, take over, give back, stop, skip, goals added during a scan; the page's requests and errors; AI answers, tokens and memory; several tabs, kept open like a visitor's | `test_live.py`, `test_tabs.py`, `e2e/live.spec.ts` | |
 | 4 | Recording and replay, separate from live | Working, labelled as a recording; each problem has its own clip and place | `test_clip.py`, `e2e/live.spec.ts` | |
@@ -24,6 +24,8 @@ What the autonomous testing platform needs, what exists, and what is missing. Wr
 | 16 | Backup and restore | Working. A restored copy serves the same reports, pictures and links and keeps organizations apart | `test_operations.py` in CI; the Docker commands by hand | |
 | 17 | Reports | Web page, PDF, JSON, prompt for a coding assistant, and links for people without an account that end on a set day and can be stopped | `test_report_pdf.py`, `test_fix_prompt.py`, `test_shares.py`, `e2e/run.spec.ts` | |
 | 18 | Arabic, English, right to left, light, dark, phone | Working | `web/e2e` in Chromium and WebKit | |
+| 19 | Themes per person: five palettes (one is "Enterprise"), light, dark and OLED, an accent colour of one's own | Tested in CI, **not approved**. All 15 combinations pass axe on three pages; a colour with too little contrast is refused in the browser and by the server; the choice follows the account to another browser | `e2e/design.spec.ts`, `e2e/auth.spec.ts`, `test_auth.py` | The 15 combinations on all other pages, and on the live view. The owner has not judged the design |
+| 20 | Marketplace | Partly: a catalogue of IronEye's own plans and add-ons with quotes, bought in the sandbox | `test_billing.py`, `test_billing_integrity.py`, `e2e/billing.spec.ts` | Anything from other sellers: listing, review, payout. Prices are proposals and need the owner's approval |
 
 ## Not real today
 
