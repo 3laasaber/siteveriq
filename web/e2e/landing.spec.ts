@@ -81,6 +81,12 @@ test("with no API deployed, sign-in says the API cannot be reached instead of a 
   await ctx.close();
 });
 
+test("a page that is reloaded again and again always finishes loading", async ({ page }) => {
+  // WebKit waited forever in one of ten reloads when the font was asked for twice (Link header and page).
+  await page.goto("/login");
+  for (let i = 0; i < 40; i++) await page.reload({ timeout: 10_000 });
+});
+
 test("nothing moves under the pointer while fonts and pictures arrive", async ({ browser }) => {
   const { ctx, page } = await visitor(browser);
   await ctx.route(/\.(woff2|webp)$/, async (r) => {
