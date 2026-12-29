@@ -447,10 +447,10 @@ class Database:
 
     # runs
     def create_run(self, *, org_id: str, created_by: str, target_url: str, origin: str, planner: str,
-                   limits, recheck: tuple[str, str] | None = None) -> str:
+                   limits, recheck: tuple[str, str] | None = None, run_id: str | None = None) -> str:
         if not org_id:
             raise ValueError("A run must belong to an organization.")
-        run_id = uuid.uuid4().hex
+        run_id = run_id or uuid.uuid4().hex
         self._exec(
             "INSERT INTO runs (id,org_id,created_by,target_url,origin,planner,status,max_steps,max_seconds,"
             "max_ai_cost_usd,created_at,recheck_of,recheck_finding) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",

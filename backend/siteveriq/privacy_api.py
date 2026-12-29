@@ -25,7 +25,7 @@ PUBLIC_PLAN = ("code", "kind", "price_cents", "period_days", "max_steps", "max_s
                "ai_budget_usd")
 # Tables removed with an organization, children first. `payments` is kept on purpose (accounting).
 ORG_TABLES = ("recommendation_events", "recommendations", "monitor_alerts", "monitor_checks", "monitors", "domains",
-              "invitations", "run_charges", "credits", "subscriptions", "sessions", "memberships", "agent_memory", "finding_marks", "edge_changes", "load_tests",
+              "invitations", "run_charges", "credits", "subscriptions", "sessions", "memberships", "agent_memory", "finding_marks", "devices", "device_codes", "edge_changes", "load_tests",
               "assessments")
 RUN_TABLES = ("events", "findings", "steps")
 
@@ -61,6 +61,7 @@ def export_org(db, org_id: str) -> dict:
         "invitations": rows("SELECT email,role,created_at,expires_at,accepted_at,revoked_at FROM invitations WHERE org_id=?"),
         "domains": rows("SELECT hostname,status,method,created_at,verified_at,proof_expires_at FROM domains WHERE org_id=?"),
         "runs": [db.get_run(r["id"]) | {"steps": db.steps(r["id"]), "findings": db.findings(r["id"])} for r in runs],
+        "devices": rows("SELECT name,created_at,last_seen_at,revoked_at,version FROM devices WHERE org_id=?"),
         "finding_marks": rows("SELECT origin,fingerprint,note,at FROM finding_marks WHERE org_id=?"),
         "monitors": rows("SELECT * FROM monitors WHERE org_id=?"),
         "monitor_checks": rows("SELECT * FROM monitor_checks WHERE org_id=?"),

@@ -138,6 +138,7 @@ class LiveRun:
         self._file, self._written, self._rec_frame_at = None, 0, 0.0
         self._closed = False
         self._skipped: str | None = None  # the newest picture that came too soon after the one before it
+        self.tap: Callable[[dict], None] | None = None  # a second reader of every event (companion.py)
         self._tail: deque[tuple[float, bool, str]] = deque()  # past the limit: what waits to see whether a problem follows
 
     # events
@@ -153,6 +154,8 @@ class LiveRun:
             self._record(e)
             for v in self.viewers:
                 v.put(e)
+        if self.tap:
+            self.tap(e)
 
     def worker_event(self, e: dict) -> None:
         kind = e.pop("event")

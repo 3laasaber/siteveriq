@@ -48,7 +48,8 @@ def run_routes(app):
     out = []
     for r in app.routes:
         path = getattr(r, "path", "")
-        if "{run_id}" in path:
+        # A paired computer signs in with a token, not as a person: test_devices.py checks who may use these two.
+        if "{run_id}" in path and not path.startswith("/api/runner/"):
             for m in r.methods - {"HEAD", "OPTIONS"}:
                 out.append((m, path))
     assert len(out) >= 5, out  # get, cancel, report.json, report.html, artifacts

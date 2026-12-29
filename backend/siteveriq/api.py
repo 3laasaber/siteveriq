@@ -47,7 +47,8 @@ from .orchestrator import RunContext
 from .privacy_api import PrivacyDeps, register_privacy_routes
 from .prefs import DEFAULT_PREFS, PrefsError, validate_brand_accent, validate_prefs
 from . import domains as dom
-from . import fix_prompt, images, live, recheck, solutions, standing
+from . import device_api, fix_prompt, images, live, recheck, solutions, standing
+from .device_api import RemoteRun
 from .comparison import engine_scores
 from .accounts_api import Deps, register_account_routes
 from .billing import CostRates
@@ -95,6 +96,7 @@ class RunRequest(BaseModel):
     target_url: str = Field(max_length=2048)
     planner: Literal["heuristic", "ai", "agent"] = "heuristic"
     mode: Literal["local", "cloud", "hybrid", "none"] | None = None  # which AI leads an autonomous scan; without it, the server's first choice
+    device: str | None = Field(default=None, max_length=40)  # one of the organization's own computers runs it (device_api.py)
     lang: Literal["en", "ar"] = "en"
     goal: str = Field(default="", max_length=300)
     accounts: list[TestAccount] = Field(default=[], max_length=4)
@@ -801,7 +803,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             raise HTTPException(400, "You must confirm you own or are authorized to test this website.")
         if req.planner == "ai" and not settings.ai.configured:
             raise HTTPException(409, {"message": "AI planner is not configured.", "missing": settings.ai.missing})
-        agent = agent_status(req.mode) if req.planner == "agent" else None
+        remote = device_for(req, org_id) if req.device else None
+        agent = (remote["agent"] if remote else agent_status(req.mode)) if req.planner == "agent" else None
         if agent and not agent["available"]:
             raise HTTPException(409, {"message": "The AI model for autonomous scans is not available.", "code": "agent_unavailable",
                                       "reason": agent["reason"]})
@@ -810,19 +813,22 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             raise HTTPException(429, "Your organization already has the maximum number of active runs.")
         if db.count_active() >= settings.max_concurrent_runs + settings.max_queued_runs:
             raise HTTPException(429, "Too many active runs. Try again later.")
+        inside = remote and dom.address_of(req.target_url) in remote["info"]["allow"]  # a site of the customer's own network, opened there
         if runner.machine.disk_full():
             raise HTTPException(503, {"code": "disk_full", "message": "The server is out of storage. Please try again later."})
         # Ownership before any network work: an unverified hostname is never resolved or contacted.
         host = (urlsplit(req.target_url.strip()).hostname or "").rstrip(".").lower()
         if settings.fixture_only and dom.fixture_port(host, settings) is None:
             raise HTTPException(400, "This preview only reaches its built-in demo shop; other sites are not contacted.")
-        must_verify = settings.require_domain_verification and dom.fixture_port(host, settings) is None
+        if remote and not inside and (dom.is_local_name(host) or dom.fixture_port(host, settings) is not None):
+            raise HTTPException(400, {"code": "not_open", "message": "This address is not open for tests on that computer. Open it there with: allow"})
+        must_verify = settings.require_domain_verification and dom.fixture_port(host, settings) is None and not inside
         resolvable_name = bool(host) and not dom.is_ip(host) and not dom.is_local_name(host)
         if must_verify and resolvable_name and not dom.covers(db.verified_hostnames(org_id), host):
             raise HTTPException(403, not_verified(host))
         try:
             limits = (BudgetLimits.for_agent if agent else BudgetLimits.validated)(req.max_steps, req.max_seconds, req.max_ai_cost_usd, settings)
-            target = validate_target(req.target_url, settings)
+            target = validate_target(req.target_url, settings, inside=bool(inside))
         except (BudgetError, ScopeError) as exc:
             raise HTTPException(400, str(exc)) from exc
         if must_verify and not target.private_allowed and not dom.covers(db.verified_hostnames(org_id), target.host):
@@ -849,7 +855,12 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         db.add_event(run_id, "info", "Run accepted", {
             "origin": target.origin, "resolved": list(target.addresses), "approved_local_fixture": target.private_allowed,
         })
-        if again:
+        if remote:
+            job = {"id": run_id, "target_url": target.url, "origin": target.origin, "local": bool(inside), "planner": req.planner, "mode": req.mode, "lang": req.lang,
+                   "goal": req.goal.strip(), "max_steps": limits.max_steps, "max_seconds": limits.max_seconds,
+                   "accounts": [{"role": a.role.strip(), "username": a.username, "password": a.password.get_secret_value(), "login_url": a.login_url} for a in req.accounts]}
+            ctx = RemoteRun(run_id, org_id, remote["id"], job, settings.data_dir / "artifacts" / run_id, settings.max_pause_s)
+        elif again:
             ctx = recheck.Recheck(run_id, target, limits, recheck.PLANNER, settings, db, finding=again[1])
         elif agent:
             ctx = AgentRun(run_id, target, limits, req.planner, settings, db, ai_client=runner.ai_client, agent=settings.agent, lang=req.lang, mode=req.mode,
@@ -868,8 +879,20 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             ctx.authorize = authorize
         audit_mod.log_event(audit_mod.SCAN_STARTED, org_id=org_id, user_id=user_id, resource_type="scan",
                             resource_id=run_id, detail=f"{target.origin}; {via}; authorization confirmed")
-        runner.submit(ctx)
+        (devices if remote else runner).submit(ctx)
         return db.get_run_for_org(run_id, org_id)
+
+    def device_for(req: RunRequest, org_id: str) -> dict:
+        d = next((d for d in devices.of_org(org_id) if d["id"] == req.device), None)
+        if not d:
+            raise HTTPException(404, {"code": "no_device", "message": "This computer is not connected to your organization."})
+        if not d["online"]:
+            raise HTTPException(409, {"code": "device_offline", "message": "This computer is not connected right now. Start the runner on it."})
+        if req.planner == "ai":
+            raise HTTPException(400, "This kind of scan does not run on your own computer.")
+        mode = req.mode or "local"
+        reason = None if mode in d["info"]["modes"] else d["info"]["problem"] or "no_model"
+        return {**d, "agent": {"available": reason is None, "reason": reason, "local": True}}
 
     @app.get("/api/overview")
     def overview(p: Principal = Depends(current)):
@@ -889,7 +912,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         findings = standing.apply(run, db.findings(run_id), steps, db, p.org_id)
         for f in findings:
             f["code"] = solutions.for_kind(f["kind"])
-            f["can_recheck"] = run["status"] in TERMINAL and page_again(run, f, steps) is not None
+            f["can_recheck"] = run["status"] in TERMINAL and not run["device_id"] and page_again(run, f, steps) is not None
         ctx = runner.active.get(run_id)
         return {**run, "live": {"state": ctx.live.state} if ctx else None,
                 "recording": ctx is None and (settings.data_dir / "artifacts" / run_id / live.RECORDING).is_file(),
@@ -917,7 +940,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             raise HTTPException(404, "Finding not found")
         if run["status"] not in TERMINAL:
             raise HTTPException(409, {"code": "scan_running", "message": "Wait until this scan has finished."})
-        url = page_again(run, finding, db.steps(run_id))
+        url = None if run["device_id"] else page_again(run, finding, db.steps(run_id))
         if url is None:
             raise HTTPException(409, {"code": "needs_scan", "message": "Only a new scan can show whether this problem is gone."})
         last = db.rechecks(run_id, p.org_id).get(fingerprint)
@@ -973,6 +996,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         s = db.session(p.session_hash)
         return bool(s) and s["org_id"] == p.org_id
 
+    devices = app.state.devices = device_api.register(app, db=db, runner=runner, settings=settings, current=current, verified_admin=verified_admin, audit=audit_mod, client_ip=_client_ip)
+    devices.start()
     live.register(app, current=current, run_for=run_for, runner=runner, data_dir=settings.data_dir, session_ok=session_ok)
 
     def artifact_integrity(run_id: str, steps: list[dict], findings: list[dict]) -> list[dict]:

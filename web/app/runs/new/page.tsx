@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ApiError, api, type AgentMode, type ApiConfig, type ModelTrial } from "@/lib/api";
+import { ApiError, api, type AgentMode, type ApiConfig, type Computer, type ModelTrial } from "@/lib/api";
 import { fill } from "@/lib/i18n-live";
 import { usePrefs } from "@/lib/prefs";
 import { formatNumber } from "@/app/ui";
@@ -28,6 +28,8 @@ export default function NewRunPage() {
   const [goal, setGoal] = useState("");
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [mode, setMode] = useState<AgentMode["id"] | null>(null);
+  const [computers, setComputers] = useState<Computer[]>([]);
+  const [device, setDevice] = useState("");
   const [trial, setTrial] = useState<{ busy: boolean; got?: ModelTrial[]; error?: string }>({ busy: false });
   const [form, setForm] = useState({
     target_url: "",
@@ -50,6 +52,7 @@ export default function NewRunPage() {
   useEffect(() => {
     const url = new URLSearchParams(window.location.search).get("url");
     if (url && /^https?:\/\//.test(url)) setForm((f) => ({ ...f, target_url: url }));
+    api.computers().then((d) => setComputers(d.devices), () => undefined); // without them the scan runs on the server
     api
       .config()
       .then((c) => {
@@ -71,6 +74,7 @@ export default function NewRunPage() {
       const run = await api.create({
         ...form,
         max_ai_cost_usd: costs ? form.max_ai_cost_usd : 0,
+        ...(device && { device }),
         ...(agent && {
           lang,
           ...(chosen && { mode: chosen.id }),
@@ -87,9 +91,15 @@ export default function NewRunPage() {
     }
   }
 
-  const agent = config?.agent;
-  const aiReady = config?.ai.configured ?? false;
-  const modes = agent?.modes ?? [];
+  // On a computer of the customer, that computer says what it has.
+  const pc = computers.find((c) => c.id === device);
+  const there = (id: "local" | "none"): AgentMode => {
+    const ready = pc?.info.modes.includes(id) ?? false;
+    return { id, available: ready, model: id === "none" ? null : pc?.info.model ?? null, local: true, reason: ready ? null : pc?.info.problem || "no_model" };
+  };
+  const agent = pc ? { ...config?.agent, ...there("local"), modes: [there("local"), there("none")] } : config?.agent;
+  const aiReady = !pc && (config?.ai.configured ?? false);
+  const modes: AgentMode[] = agent?.modes ?? [];
   // Without a choice: the server's own model, or no AI when it has none that works.
   const chosen = modes.find((m) => m.id === mode && m.available) ?? modes.find((m) => m.available && m.id !== "none" && m.model === agent?.model) ?? modes.find((m) => m.available);
   const thinks = chosen?.id !== "none";
@@ -130,6 +140,21 @@ export default function NewRunPage() {
           <p id="target_help" className="help">{t("targetHelp")}</p>
         </div>
 
+        {computers.length > 0 && (
+          <div className="field">
+            <label htmlFor="device">{t("go.where")}</label>
+            <select id="device" value={device} aria-describedby="device_help" onChange={(e) => {
+              setDevice(e.target.value);
+              setTrial({ busy: false });
+              if (e.target.value && form.planner === "ai") choose("heuristic", config);
+            }}>
+              <option value="">{t("go.whereServer")}</option>
+              {computers.map((c) => <option key={c.id} value={c.id} disabled={!c.online}>{c.name}{c.online ? "" : ` (${t("go.offline")})`}</option>)}
+            </select>
+            <p id="device_help" className="help">{t("go.whereHelp")}</p>
+          </div>
+        )}
+
         <fieldset className="ways">
           <legend>{t("go.how")}</legend>
           {option("agent", "sparkle", t("go.agent"), t("go.agentLead"), modes.some((m) => m.available) || (agent?.available ?? false), config && (
@@ -157,12 +182,12 @@ export default function NewRunPage() {
                       onChange={() => { setMode(m.id); setTrial({ busy: false }); }} />
                     <span>
                       <b>{t(`go.mode.${m.id}`)}</b>
-                      <span id={`mode-${m.id}`} className="help">{t(`go.mode.${m.id}Lead`)}{" "}
+                      <span id={`mode-${m.id}`} className="help">{t(pc && m.id === "local" ? "go.mode.deviceLead" : `go.mode.${m.id}Lead`)}{" "}
                         {m.available ? m.id !== "none" && <bdi>{m.model}</bdi> : <>{t("go.agentOff")} {why(m.reason)}</>}</span>
                     </span>
                   </label>
                 ))}
-                {chosen && thinks && (
+                {chosen && thinks && !pc && (
                   <div className="trial">
                     <button type="button" className="button secondary small" disabled={trial.busy} onClick={() => tryModel(chosen.id)} data-testid="try-model">
                       {trial.busy ? t("go.trying") : t("go.try")}

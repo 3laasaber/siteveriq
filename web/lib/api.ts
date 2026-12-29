@@ -203,6 +203,11 @@ export type PublicPlan = {
 
 /** Which AI leads an autonomous scan. Listed only when the server has it. */
 export type AgentMode = { id: "local" | "cloud" | "hybrid" | "none"; available: boolean; model: string | null; local: boolean; reason: string | null };
+/** One of the organization's own computers, with the local runner on it. */
+export type Computer = {
+  id: string; name: string; created_at: number; last_seen_at: number | null; version: string; online: boolean; busy: boolean;
+  info: { system: string; cpus: number; memory_mb: number; memory_free_mb: number; disk_free_mb: number; allow: string[]; modes: ("local" | "none")[]; model: string; problem: string };
+};
 /** What a model really did when it was asked. */
 export type ModelTrial = { model: string; answers: boolean; reads_pictures: boolean; reason: string | null; seconds: number | null; cost_usd: number };
 
@@ -592,6 +597,9 @@ export const api = {
   run: (id: string) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}`),
   create: (body: Record<string, unknown>) => request<Run>("/api/runs", { method: "POST", body: JSON.stringify(body) }),
   cancel: (id: string) => request<Run>(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+  computers: () => request<{ devices: Computer[]; max: number }>("/api/devices"),
+  pairCode: () => request<{ code: string; expires_at: number }>("/api/devices/codes", { method: "POST" }),
+  removeComputer: (id: string) => request<{ ok: boolean }>(`/api/devices/${encodeURIComponent(id)}`, { method: "DELETE" }),
   checkAgent: (mode: AgentMode["id"]) => request<{ models: ModelTrial[] }>("/api/agent/check", { method: "POST", body: JSON.stringify({ mode }) }),
   /** A further goal for the agent, or what it should leave out. */
   guide: (id: string, wish: { goal: string } | { skip: "test" | "goal" }) =>

@@ -1,5 +1,6 @@
 "use client";
 
+import { ComputersCard } from "@/components/Computers";
 import { ServicesCard } from "@/components/Services";
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, api, type AIStatus, type AssistantModels } from "@/lib/api";
@@ -510,6 +511,7 @@ export default function SettingsPage() {
         <ServicesCard />
         <AccountCard />
         <BrandingCard />
+        <ComputersCard />
         <ModelCard />
         <AICard />
         <DataCard />

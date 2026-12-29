@@ -14,6 +14,9 @@ dependencies = [
   "httpx>=0.28,<1",
 ]
 
+[project.scripts]
+ironeye-runner = "siteveriq.companion:main"
+
 [project.optional-dependencies]
 dev = ["pytest>=8", "httpx>=0.28"]
 

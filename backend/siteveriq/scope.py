@@ -103,7 +103,9 @@ def resolve(host: str, port: int) -> tuple[str, ...]:
     return tuple(sorted(seen, key=lambda x: ":" in x))
 
 
-def validate_target(url: str, settings: Settings, resolver=resolve) -> Target:
+def validate_target(url: str, settings: Settings, resolver=resolve, inside: bool = False) -> Target:
+    """`inside`: a site of a customer's own network, for the customer's own runner. Only that computer can look the name up,
+    so it has no addresses here, and that computer checks everything again."""
     if not isinstance(url, str) or not url.strip():
         raise ScopeError("Target URL is required.")
     url = url.strip()
@@ -124,7 +126,7 @@ def validate_target(url: str, settings: Settings, resolver=resolve) -> Target:
         raise ScopeError("Invalid port.") from exc
 
     host_key = f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
-    private_allowed = host_key in settings.allowed_private_targets
+    private_allowed = inside or host_key in settings.allowed_private_targets
     if getattr(settings, "fixture_only", False) and not private_allowed:
         # Checked before any DNS lookup: a fixture-only preview makes no request beyond its demo shop.
         raise ScopeError("This preview only reaches its built-in demo shop; other sites are not contacted.")
@@ -134,7 +136,7 @@ def validate_target(url: str, settings: Settings, resolver=resolve) -> Target:
         if not private_allowed:
             raise ScopeError("Local and internal hosts are not allowed.")
 
-    addresses = resolver(host, port)
+    addresses = () if inside else resolver(host, port)
     if not private_allowed:
         bad = [a for a in addresses if not is_public_address(a)]
         if bad:
