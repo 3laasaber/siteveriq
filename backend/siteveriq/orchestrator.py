@@ -41,6 +41,7 @@ class Cancelled(Exception):
 
 
 class RunContext:
+    seen_with: dict = {}  # the browser and its window, as the worker reports them
     def __init__(self, run_id: str, target: Target, limits: BudgetLimits, planner_name: str,
                  settings: Settings, db: Database, ai_client=None):
         self.run_id = run_id
@@ -142,9 +143,14 @@ class RunContext:
         return self.worker.call(msg, self.remaining(cap or self.settings.command_timeout_s))
 
     def record_findings(self, items: list[dict]) -> int:
+        """Every finding says when it was seen, in which browser, and at which window size."""
         new = 0
         for f in items:
-            if self.db.upsert_finding(self.run_id, checks.with_fingerprint(f)):
+            f = checks.with_fingerprint(f)
+            phone = (f["evidence"].get("spot") or {}).get("device") == "phone"
+            size = self.seen_with.get("phone" if phone else "viewport") or {}
+            f["evidence"]["found"] = {"at": round(time.time(), 3), "browser": self.seen_with.get("browser"), "viewport": [size.get("width"), size.get("height")]}
+            if self.db.upsert_finding(self.run_id, f):
                 new += 1
                 self.live.publish("finding", fingerprint=f["fingerprint"], severity=f["severity"], kind=f["kind"],
                                   text=localized(f) or {"en": {"title": f["title"], "detail": f["detail"]}},
@@ -397,6 +403,7 @@ class RunContext:
         }}, INIT_TIMEOUT_S)
         if not init.get("ok"):
             raise WorkerError(f"worker init failed: {init.get('error')}")
+        self.seen_with = {k: init.get(k) for k in ("browser", "viewport", "phone")}
         self.call({"cmd": "live_start"})
 
     def prepare(self) -> None:

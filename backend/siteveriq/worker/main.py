@@ -605,7 +605,7 @@ def main() -> int:
         try:
             if cmd == "init":
                 worker = Worker(msg["config"])
-                send({"ok": True, "pid": os.getpid()})
+                send({"ok": True, "pid": os.getpid(), "browser": f"Chromium {worker.browser.version}", "viewport": worker.page.viewport_size, "phone": PHONE})
             elif worker is None:
                 send({"ok": False, "error": "not_initialized"})
             elif cmd == "goto":

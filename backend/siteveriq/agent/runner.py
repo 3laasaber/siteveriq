@@ -2093,6 +2093,8 @@ class AgentRun(Journeys, RunContext):
                                 [t["label"] + (f": {t['value']}" if t.get("value") else "")] if t["type"] != "visit" else [])]}
         if s["kind"] in SECURITY:
             evidence["engine"] = "security"
+        if m := next((m for m in self.missions if m["id"] == t.get("mission")), None):
+            evidence["objective"] = m["title"]
         if s.get("spot"):
             evidence["spot"] = s["spot"]
         elif el and el["in_view"] and obs.get("screenshot"):

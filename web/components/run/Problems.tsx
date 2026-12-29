@@ -6,7 +6,7 @@ import { api, findingEngine, type Engine, type Finding, type Recheck, type RunDe
 import { pathOf } from "@/lib/live";
 import { usePrefs } from "@/lib/prefs";
 import { fill } from "@/lib/i18n-live";
-import { SeverityBadge, formatNumber } from "@/app/ui";
+import { SeverityBadge, formatNumber, formatTime } from "@/app/ui";
 import { Icon } from "@/components/Icon";
 import { FixPrompt, Solutions } from "@/components/RichText";
 import { HowFound } from "./HowFound";
@@ -96,6 +96,7 @@ function FindingCard({ f, runId, first, look, recheck, open, onWatch }: {
   const text = f.text?.[lang];
   const ev = f.evidence;
   const engine = findingEngine(f);
+  const found = ev.found as { at: number; browser: string | null; viewport?: [number, number] } | undefined;
   const proof = typeof ev.proof === "string" && PROOFS.has(ev.proof) ? ev.proof : null;
   // What a person just did here counts before what the server said when the page was opened.
   const [marked, setMarked] = useState<{ standing: Standing; mark: Finding["mark"] | null } | null>(null);
@@ -142,6 +143,14 @@ function FindingCard({ f, runId, first, look, recheck, open, onWatch }: {
               {f.url && <><dt>URL</dt><dd className="mono" dir="ltr">{f.url}</dd></>}
               {typeof ev.selector === "string" && <><dt>{t("how.element")}</dt><dd className="mono" dir="ltr">{ev.selector}</dd></>}
               {f.step_idx && <><dt>{t("step")}</dt><dd>{formatNumber(f.step_idx, lang)}</dd></>}
+              {typeof ev.objective === "string" && <><dt>{t("f.objective")}</dt><dd dir="auto">{ev.objective}</dd></>}
+              {found && (
+                <><dt>{t("f.found")}</dt><dd data-testid="found-with">
+                  <bdi>{formatTime(found.at, lang)}</bdi>
+                  {found.browser && <>{lang === "ar" ? "، " : ", "}<bdi>{found.browser}</bdi></>}
+                  {found.viewport?.[0] && <>{lang === "ar" ? "، " : ", "}<bdi dir="ltr">{found.viewport.join(" × ")}</bdi></>}
+                </dd></>
+              )}
               {"expected" in ev && (
                 <>
                   <dt>{t("expected")}</dt><dd className="mono" dir="auto">{String(ev.expected)}</dd>

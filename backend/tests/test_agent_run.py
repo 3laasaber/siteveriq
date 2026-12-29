@@ -164,6 +164,9 @@ def test_finds_and_proves_defects_without_touching_what_is_off_limits(scan):
     found = {f["kind"]: f for f in findings if f["kind"].startswith("agent_")}
     assert {"agent_search_variant", "agent_dead_control", "agent_not_saved", "agent_judged"} <= set(found)
     assert found["agent_not_saved"]["evidence"]["proof"] == "reproduced"
+    for f in findings:  # every one says when it was seen, in which browser and at which size
+        seen = f["evidence"]["found"]
+        assert run["started_at"] <= seen["at"] <= run["finished_at"] and seen["browser"].startswith("Chromium ") and seen["viewport"] in ([1280, 800], [390, 844]), f["kind"]
     assert found["agent_judged"]["evidence"]["proof"] == "ai_reviewed"
     assert found["agent_not_saved"]["evidence"]["steps"][0].startswith("open ")
     assert run["usage"]["claims_without_quote"] >= 1  # "Error 500" is not on the page: never even a suspect

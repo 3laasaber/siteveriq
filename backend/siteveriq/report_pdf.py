@@ -30,6 +30,7 @@ TEXT = {
         "defense_title": "Defense Recommendations", "correlations_title": "Threat Correlations",
         "total": "Findings", "no_findings": "No findings detected by the checks that ran.",
         "why": "Why it matters", "fix": "How to fix it", "code": "Example code", "page": "Page",
+        "found": "Seen", "objective": "While testing", "expected": "Expected", "actual": "What happened", "times": "How it was done",
         "first": "Fix these first", "compare": "Before and after", "before": "Previous scan", "after": "This scan",
         "fixed": "Fixed", "new": "New", "same": "Still there", "fixed_list": "Fixed since the previous scan",
         "effort": "Effort", "impact": "Impact", "evidence": "Evidence from the scan", "scope": "Scope and limits",
@@ -57,6 +58,7 @@ TEXT = {
         "summary": "الملخص", "findings_title": "المشاكل وحلولها", "defense_title": "توصيات الحماية",
         "correlations_title": "مشاكل يزيد بعضها خطر بعض", "total": "النتائج",
         "no_findings": "لم تجد الفحوص التي أُجريت أي مشكلة.", "why": "لماذا يهم", "fix": "طريقة الإصلاح",
+        "found": "شوهدت", "objective": "أثناء اختبار", "expected": "المتوقع", "actual": "ما حدث", "times": "خطوات الوصول إليها",
         "code": "مثال للكود", "page": "الصفحة", "first": "ابدأ بإصلاح هذه", "compare": "قبل وبعد",
         "before": "الفحص السابق", "after": "هذا الفحص", "fixed": "أُصلحت", "new": "جديدة", "same": "ما زالت موجودة",
         "fixed_list": "ما أُصلح منذ الفحص السابق", "effort": "الجهد", "impact": "الأثر",
@@ -128,13 +130,24 @@ def _finding(i: int, f: dict, lang: str, base_url: str, artifact_dir: Path | Non
     code = "".join(f'<div class="code"><span>{e(s["technology"])}</span><pre dir="ltr">{e(s["code"])}</pre></div>'
                    for s in solutions.for_kind(f.get("kind", ""))[:2])
     url = f'<p class="url"><b>{t["page"]}:</b> <span dir="ltr">{e(f["url"])}</span></p>' if f.get("url") else ""
+    ev = f.get("evidence") or {}
+    how = "".join(f"<li>{e(str(x)[:300])}</li>" for x in (ev.get("steps") or [])[:12])
+    how = f'<p><b>{t["times"]}:</b></p><ol dir="auto">{how}</ol>' if how else ""
+    if ev.get("proof") and ev.get("expected"):
+        how += f'<p dir="auto"><b>{t["expected"]}:</b> {e(str(ev["expected"])[:400])}</p><p dir="auto"><b>{t["actual"]}:</b> {e(str(ev.get("actual"))[:400])}</p>'
+    if ev.get("objective"):
+        url += f'<p><b>{t["objective"]}:</b> {e(ev["objective"])}</p>'
+    if seen := ev.get("found"):
+        at = datetime.fromtimestamp(seen["at"], timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+        size = "×".join(str(x) for x in seen.get("viewport") or [] if x)
+        url += f'<p><b>{t["found"]}:</b> <span dir="ltr">{e(", ".join(x for x in (at, seen.get("browser"), size) if x))}</span></p>'
     standing = f'<span class="engine">{t["standing"][f["standing"]]}</span>' if f.get("standing") else ""
     if f.get("mark"):
         url += f'<p><b>{t["said"]}:</b> {e(f["mark"]["note"])}</p>'
     return f"""<article class="finding" style="border-inline-start-color:{SEVERITY_COLORS.get(sev, '#55655d')}">
 <header><span class="num">{i}</span><span class="sev" style="background:{SEVERITY_COLORS.get(sev, '#55655d')}">{t["sev"].get(sev, e(sev))}</span>
 <span class="engine">{t[finding_engine(f)]}</span>{standing}</header>
-<h3>{e(txt.get("title") or f.get("title"))}</h3><p>{e(txt.get("detail") or f.get("detail"))}</p>{url}{why}{fix}
+<h3>{e(txt.get("title") or f.get("title"))}</h3><p>{e(txt.get("detail") or f.get("detail"))}</p>{url}{how}{why}{fix}
 {_evidence(f, t, base_url, artifact_dir)}{code}</article>"""
 
 
