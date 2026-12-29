@@ -2465,8 +2465,8 @@ def _grouped(found: list[dict]) -> list[dict]:
             out.append({**f, "fingerprint": checks.fingerprint(f["kind"], f["severity"])})
         elif not f["kind"].startswith("a11y_"):
             out.append(f)
-        elif f["kind"] == "a11y_rule":
-            out.append(f)  # one for a rule already
+        elif f["kind"] in ("a11y_rule", "a11y_focus_hidden", "a11y_keyboard_trap", "a11y_mouse_only"):
+            out.append(f)  # one for the whole site or page already
         elif (k := (f["kind"], "") if f["kind"] == "a11y_img_alt" else (f["kind"], f"{f['params']['fg']} {f['params']['bg']}" if "fg" in f["params"] else re.sub(r"\d+", "#", f["detail"]))) in first:
             first[k]["evidence"].setdefault("more", []).append(str(f["evidence"].get("selector") or f["detail"])[:160])
         else:

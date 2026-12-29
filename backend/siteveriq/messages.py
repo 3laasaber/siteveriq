@@ -106,6 +106,24 @@ MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
         "en": ("{name}", "WCAG {wcag}, axe rule {rule}: {selector}. {count} place(s) on this page."),
         "ar": ("{name}", "WCAG {wcag}، قاعدة axe ‏{rule}: ‏{selector}. عدد المواضع في الصفحة: {count}."),
     },
+    "a11y_focus_hidden": {
+        "en": ("The keyboard focus cannot be seen",
+               "WCAG 2.4.7: “{name}” looks exactly the same with and without the focus. {count} of {checked} controls tried on this page."),
+        "ar": ("لا يظهر مكان التركيز عند استخدام لوحة المفاتيح",
+               "WCAG 2.4.7: شكل «{name}» لا يتغير إطلاقًا عند وصول التركيز إليه. عدد العناصر المصابة {count} من {checked} جُرّبت في هذه الصفحة."),
+    },
+    "a11y_keyboard_trap": {
+        "en": ("The Tab key gets stuck",
+               "WCAG 2.1.2: from “{name}” neither Tab nor Escape goes on. {left} control(s) after it cannot be reached, the next is “{next}”."),
+        "ar": ("مفتاح Tab يعلق في مكانه",
+               "WCAG 2.1.2: من «{name}» لا يمكن المتابعة بمفتاح Tab ولا Escape. عدد العناصر التي لا يمكن الوصول إليها بعده {left}، وأولها «{next}»."),
+    },
+    "a11y_mouse_only": {
+        "en": ("Something works only with a mouse",
+               "WCAG 2.1.1: “{name}” answers a click, but the keyboard cannot reach it. {count} such element(s) on this page."),
+        "ar": ("عنصر لا يعمل إلا بالفأرة",
+               "WCAG 2.1.1: «{name}» يستجيب للضغط لكن لوحة المفاتيح لا تصل إليه. عدد هذه العناصر في الصفحة: {count}."),
+    },
     "a11y_contrast": {
         "en": ("Text is too faint to read comfortably",
                "WCAG 1.4.3: “{text}” is {fg} on {bg}: contrast {ratio}:1, at least {need}:1 is needed. {count} place(s) on this page."),

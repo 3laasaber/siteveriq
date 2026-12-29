@@ -29,6 +29,7 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
 
+from siteveriq.worker import keyboard
 from siteveriq.worker.agent_ops import MAX_TABS, AgentOps
 
 OBSERVE_JS = (Path(__file__).parent / "observe.js").read_text(encoding="utf-8")
@@ -649,6 +650,8 @@ def main() -> int:
                 send(worker.check_links(msg.get("urls", [])))
             elif cmd == "audit":
                 send(worker.audit())
+            elif cmd == "keyboard":
+                send(keyboard.walk(worker.page))
             elif cmd == "mobile":
                 send(worker.mobile())
             elif cmd == "security_scan":

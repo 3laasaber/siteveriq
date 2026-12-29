@@ -95,6 +95,23 @@ def analyze_audit(audit: dict, obs: dict, step_idx: int) -> list[dict]:
     return out
 
 
+def analyze_keyboard(k: dict, obs: dict, step_idx: int) -> list[dict]:
+    url, p, out = obs.get("url", ""), path_of(obs.get("url", "")), []
+    template = re.sub(r"\d+", "#", p)
+
+    def add(kind, severity, params, first, more, *fp):
+        out.append(_finding(kind, severity, kind, {"name": first["name"] or first["selector"], **params}, url, step_idx,
+                            {"selector": first["selector"], "more": [x["selector"] for x in more[:10]], "screenshot": obs.get("screenshot")}, *fp))
+
+    if hidden := k["hidden"]:
+        add("a11y_focus_hidden", "medium", {"count": len(hidden), "checked": k["checked"]}, hidden[0], hidden[1:], "focus")
+    if trap := k["trap"]:
+        add("a11y_keyboard_trap", "high", {"left": trap["left"], "next": trap["next"]}, trap, [], template)
+    if mouse := k["mouse_only"]:
+        add("a11y_mouse_only", "medium", {"count": len(mouse)}, mouse[0], mouse[1:], template)
+    return out
+
+
 def _zoom_blocked(viewport: str) -> bool:
     v = viewport.lower().replace(" ", "")
     if re.search(r"user-scalable=(no|0)(?![\d.])", v):

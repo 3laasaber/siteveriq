@@ -26,6 +26,7 @@ from .scope import Target, looks_destructive, normalize_url, same_origin
 from .worker_client import WorkerError, WorkerProcess, WorkerTimeout
 
 INIT_TIMEOUT_S = 60.0
+KEYBOARD_PAGES = 8
 
 
 def tidy(spot: dict) -> dict:
@@ -225,7 +226,18 @@ class RunContext:
         self.usage["pages_audited"] += 1
         if error := (res["audit"].get("axe") or {}).get("error"):
             self.event("warning", "The accessibility rules of axe-core did not run on this page.", check="axe_page", url=obs.get("url"), error=error)
-        return checks_audit.analyze_audit(res["audit"], obs, idx), res["audit"].get("speed")
+        found = checks_audit.analyze_audit(res["audit"], obs, idx)
+        return found + self.audit_keyboard(obs, idx), res["audit"].get("speed")
+
+    def audit_keyboard(self, obs: dict, idx: int) -> list[dict]:
+        """The first pages without a mouse. More of them would show the same menu and the same style again."""
+        if self.usage["pages_audited"] > KEYBOARD_PAGES or self.meter.remaining_seconds < 20:
+            return []
+        res = self.call({"cmd": "keyboard"})
+        if not res.get("ok"):
+            self.event("warning", "The keyboard check did not run on this page.", check="keyboard_page", url=obs.get("url"), error=res.get("error"))
+            return []
+        return checks_audit.analyze_keyboard(res["keyboard"], obs, idx)
 
     def audit_security(self, obs: dict, idx: int) -> list[dict]:
         """Security checks, once per unique path."""

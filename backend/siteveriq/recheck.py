@@ -22,7 +22,7 @@ STEPS, SECONDS = 2, 120
 OF_THE_SERVER = {"headers", "csp", "cors", "tls"}
 # Which failed check leaves which kind of problem open.
 CONCERNS = {"tls": "security", "paths": "security", "robots": "security", "sitemap": "security", "security_page": "security",
-            "quality_page": "functional", "phone_page": "functional", "performance_page": "performance"}
+            "quality_page": "functional", "axe_page": "functional", "keyboard_page": "functional", "phone_page": "functional", "performance_page": "performance"}
 
 
 def _plain_visit(step: dict) -> bool:
@@ -136,7 +136,8 @@ class Recheck(RunContext):
             return "still", "seen_again"
         if wrong and not (wrong == "other_page" and f["kind"].startswith("http_") and obs["signals"]["main_status"] < 400):
             return "unclear", wrong
-        if any(x["kind"] == f["kind"] for x in found):
+        rule = lambda x: (x["kind"], (x.get("params") or {}).get("rule"))  # noqa: E731
+        if any(rule(x) == rule(f) for x in found):
             return "unclear", "similar"
         if engine_of(f["kind"]) in self.failed or not wrong and self.usage["pages_audited"] < self.meter.steps:
             return "unclear", "check_failed"

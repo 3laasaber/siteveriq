@@ -100,6 +100,24 @@ FIXES: dict[str, dict[str, tuple[str, str]]] = {
         "ar": ("من يستخدم قارئ الشاشة أو لوحة المفاتيح وحدها تصله هنا معلومة خاطئة أو لا يستطيع المتابعة.",
                "الدليل التقني يوضح ما تتوقعه القاعدة من هذا العنصر. صحّحه هناك ثم أعد الفحص."),
     },
+    "a11y_focus_hidden": {
+        "en": ("People who use the keyboard do not know where they are and press the wrong thing.",
+               "Remove outline: none, or draw your own frame with :focus-visible."),
+        "ar": ("من يستخدم لوحة المفاتيح لا يعرف أين هو فيضغط على الشيء الخطأ.",
+               "احذف outline: none، أو ارسم إطارًا خاصًا بك باستخدام :focus-visible."),
+    },
+    "a11y_keyboard_trap": {
+        "en": ("People who use the keyboard cannot get any further and have to leave the page.",
+               "Do not stop the Tab key in your script. If a window must hold the focus, let Escape close it."),
+        "ar": ("من يستخدم لوحة المفاتيح لا يستطيع المتابعة ويضطر إلى ترك الصفحة.",
+               "لا توقف مفتاح Tab في السكربت. وإن كان على النافذة أن تحتفظ بالتركيز فاجعل Escape يغلقها."),
+    },
+    "a11y_mouse_only": {
+        "en": ("Whoever cannot use a mouse cannot use this at all.",
+               "Use a real <button> or <a href>. They take the focus and answer Enter by themselves."),
+        "ar": ("من لا يستطيع استخدام الفأرة لا يستطيع استخدام هذا العنصر أبدًا.",
+               "استخدم <button> أو <a href> حقيقيًا، فكلاهما يستقبل التركيز ويستجيب لمفتاح Enter تلقائيًا."),
+    },
     "a11y_contrast": {
         "en": ("The text is hard to read, above all on a phone in daylight.",
                "Darken the text or lighten the background until the ratio reaches the required value."),
