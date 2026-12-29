@@ -160,6 +160,24 @@ FIXES: dict[str, dict[str, tuple[str, str]]] = {
         "ar": ("على الموبايل تنزلق الصفحة أفقيًا ويُقطع جزء منها.",
                "اجعل العنصر المحدد يصغر: max-width: 100% للصور، والتفاف للصفوف، وصندوق قابل للتمرير حول الجداول العريضة."),
     },
+    "tablet_overflow": {
+        "en": ("On a tablet the page slides sideways and part of it is cut off.",
+               "The layout changes to the phone version too late. Let the marked element shrink or wrap between 600 and 1000 pixels."),
+        "ar": ("على التابلت تنزلق الصفحة أفقيًا ويُقطع جزء منها.",
+               "التصميم يتحول إلى نسخة الموبايل متأخرًا. اجعل العنصر المحدد يصغر أو يلتف بين 600 و1000 بكسل."),
+    },
+    "text_overlap": {
+        "en": ("Neither text can be read where they meet.",
+               "Give the box no fixed height and no negative margin, and place texts in the normal flow instead of at absolute positions."),
+        "ar": ("لا يمكن قراءة أي من النصين في موضع التقائهما.",
+               "لا تحدد للصندوق ارتفاعًا ثابتًا ولا هامشًا سالبًا، وضع النصوص في التدفق العادي بدل المواضع المطلقة."),
+    },
+    "text_cut": {
+        "en": ("Visitors do not see the whole text, and nothing tells them that something is missing.",
+               "Let the box grow with its text (min-height instead of height, no fixed width), or allow it to wrap. Test it with the longest text in each language."),
+        "ar": ("لا يرى الزائر النص كاملًا ولا شيء ينبهه إلى أن جزءًا ناقصًا.",
+               "اجعل الصندوق يكبر مع النص (min-height بدل height، ودون عرض ثابت) أو اسمح بالتفاف النص. جرّبه بأطول نص في كل لغة."),
+    },
     "content_leak": {
         "en": ("Visitors see raw code instead of your content.",
                "The page printed a value that was empty or was not text. Give it a fallback, or wait for the data before you show it."),

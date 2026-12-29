@@ -1371,7 +1371,7 @@ def _spot_html(f: dict, t: dict, e) -> str:
     if not ARTIFACT_NAME.match(str(s.get("shot", ""))):
         return ""
     x, y, w, h = (min(1.0, max(0.0, float(s.get(k, 0)))) * 100 for k in ("x", "y", "w", "h"))
-    phone = " phone" if s.get("device") == "phone" else ""
+    phone = " phone" if s.get("device") in ("phone", "tablet") else ""
     return (f'<div class="spot{phone}" dir="ltr"><img src="artifacts/{e(s["shot"])}" alt="{e(t["where"])}">'
             f'<i style="left:{x:.2f}%;top:{y:.2f}%;width:{w:.2f}%;height:{h:.2f}%"></i></div>')
 

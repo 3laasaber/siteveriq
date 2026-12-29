@@ -221,19 +221,19 @@ export function OwlPatrol({ stops, steps, src, live = false }: {
     setDone(false);
     setAt(Math.max(0, Math.min(stops.length - 1, to)));
   };
-  const phone = stop?.spot?.device === "phone";
+  const phone = ["phone", "tablet"].includes(stop?.spot?.device ?? "") ? stop?.spot?.device : undefined; // an upright picture
 
   return (
     <div className="patrol" data-testid="owl-patrol" data-live={live || undefined}>
       <div className="patrol-stage" ref={stage} dir="ltr" aria-hidden="true">
-        <div className="patrol-picture" ref={picture} data-phone={phone || undefined}>
+        <div className="patrol-picture" ref={picture} data-phone={phone}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             key={shot}
             src={src(shot)}
             alt=""
-            width={phone ? 390 : 1280}
-            height={phone ? 844 : 800}
+            width={phone === "tablet" ? 820 : phone ? 390 : 1280}
+            height={phone === "tablet" ? 1180 : phone ? 844 : 800}
             onLoad={() => setLoaded(shot)}
             // A picture that was already in the cache can finish before React attaches onLoad.
             ref={(el) => {
@@ -262,7 +262,7 @@ export function OwlPatrol({ stops, steps, src, live = false }: {
               <SeverityBadge severity={stop.severity} />
               <span>
                 {formatNumber(at + 1, lang)} / {formatNumber(stops.length, lang)}
-                {phone ? ` · ${t("patrol.phone")}` : ""}
+                {phone ? ` · ${t(phone === "tablet" ? "patrol.tablet" : "patrol.phone")}` : ""}
               </span>
             </p>
             <h3>{stop.title}</h3>

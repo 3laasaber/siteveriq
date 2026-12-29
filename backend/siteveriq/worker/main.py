@@ -45,6 +45,8 @@ AXE_RUN = """Promise.race([
 SECURITY_OBSERVE_JS = (Path(__file__).parent / "security_observe.js").read_text(encoding="utf-8")
 PERFORMANCE_OBSERVE_JS = (Path(__file__).parent / "performance_observe.js").read_text(encoding="utf-8")
 PHONE = {"width": 390, "height": 844}
+TABLET = {"width": 820, "height": 1180}
+MAX_LAYOUT_SHOTS = 3  # per page; texts over each other or cut off, at any of the three widths
 MAX_FOCUS_SHOTS_PER_STEP = 4
 MAX_FOCUS_SHOTS = 120
 
@@ -124,6 +126,7 @@ class Worker(AgentOps):
         self.nav_timeout = int(cfg.get("nav_timeout_ms", 15000))
         self.shot_seq = int(cfg.get("first_shot", 0))
         self.extra_seq = {"focus": 0, "mobile": 0}
+        self.layout_shown: set[tuple] = set()
         self._reset_signals()
         self.pw = sync_playwright().start()
         args = CHROMIUM_ARGS + [f"--host-resolver-rules={cfg['host_resolver_rules']}"]
@@ -539,24 +542,54 @@ class Worker(AgentOps):
         return {"ok": True, "performance": perf}
 
     def mobile(self) -> dict:
-        """Lay the same page out at phone width, then put the desktop size and scroll position back."""
+        """Lay the same page out at three widths, then put the desktop size and scroll position back. The phone's facts are on top,
+        the tablet's under `tablet`, and `layout` has what is unreadable at any width, each with a picture of its own."""
         desktop = self.page.viewport_size
         scroll = self.page.evaluate("() => [scrollX, scrollY]")
+        layout: list[dict] = []
+        out, tablet = {}, {}
         try:
-            self.page.set_viewport_size(PHONE)
-            self.page.evaluate("() => new Promise((r) => { scrollTo(0, 0); setTimeout(r, 120); })")
-            out = self.page.evaluate(AUDIT_JS, {"mobile": True})
-            # Bring the widest element into view so that the picture shows it.
-            if out.get("widest") and not 0.05 < out["widest"]["box"]["y"] + out["widest"]["box"]["h"] / 2 < 0.95:
-                self.page.locator(out["widest"]["selector"]).first.evaluate(
-                    "e => { e.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'}); scrollTo({left: 0, behavior: 'instant'}); }")
-                out = self.page.evaluate(AUDIT_JS, {"mobile": True})
-            if out.get("widest"):
-                out.update(self._screenshot("mobile"))
+            for device, size in (("desktop", None), ("tablet", TABLET), ("phone", PHONE)):
+                if size:
+                    self.page.set_viewport_size(size)
+                    self.page.evaluate("() => new Promise((r) => { scrollTo(0, 0); setTimeout(r, 120); })")
+                got = self.page.evaluate(AUDIT_JS, {"mobile": True})
+                self._unreadable(got, device, layout)
+                if device == "phone" or device == "tablet" and got.get("widest"):
+                    got = self._widest(got) if got.get("widest") else got
+                out, tablet = (got, tablet) if device == "phone" else (out, got if device == "tablet" else tablet)
         finally:
             self.page.set_viewport_size(desktop)
             self.page.evaluate("([x, y]) => scrollTo({left: x, top: y, behavior: 'instant'})", scroll)
-        return {"ok": True, "mobile": out}
+        return {"ok": True, "mobile": {**out, "tablet": tablet, "layout": layout}}
+
+    def _widest(self, out: dict) -> dict:
+        """Bring the widest element into view so that the picture shows it."""
+        if not 0.05 < out["widest"]["box"]["y"] + out["widest"]["box"]["h"] / 2 < 0.95:
+            self.page.locator(out["widest"]["selector"]).first.evaluate(
+                "e => { e.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'}); scrollTo({left: 0, behavior: 'instant'}); }")
+            out = self.page.evaluate(AUDIT_JS, {"mobile": True})
+        return {**out, **self._screenshot("mobile")} if out.get("widest") else out
+
+    def _unreadable(self, got: dict, device: str, layout: list[dict]) -> None:
+        for kind in ("overlaps", "cut"):
+            for x in got.pop(kind, []):
+                old = next((y for y in layout if y["kind"] == kind and (y["text"], y.get("other_text")) == (x["text"], x.get("other_text"))), None)
+                if old:
+                    if device not in old["devices"]:
+                        old["devices"].append(device)
+                    continue
+                item = {**x, "kind": kind, "devices": [device], "width": got["width"]}
+                key = (kind, x["text"], x.get("other_text"))  # the same header on every page: one picture is enough
+                if key not in self.layout_shown and sum("shot" in y for y in layout) < MAX_LAYOUT_SHOTS:
+                    self.layout_shown.add(key)
+                    self.page.locator(x["selector"]).first.evaluate("e => e.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'})")
+                    where = self.page.evaluate(LOCATE_JS, [{"selector": x["selector"]}])[0]
+                    pic = self._screenshot("mobile") if where else {}
+                    if pic.get("screenshot"):
+                        item |= {"shot": pic["screenshot"], "sha256": pic["screenshot_sha256"], "device": device, "box": where["box"]}
+                    self.page.evaluate("() => scrollTo({left: 0, top: 0, behavior: 'instant'})")
+                layout.append(item)
 
     def locate(self, targets: list[dict], shot: str | None, best: bool = False) -> dict:
         """Find where each target (a selector, the address of a file, or words) is on a screenshot. Targets outside the

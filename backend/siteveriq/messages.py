@@ -164,6 +164,22 @@ MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
         "ar": ("الصفحة أعرض من شاشة الموبايل",
                "بعرض {width} بكسل، تتجاوز الصفحة الحافة بمقدار {px} بكسل. العنصر المحدد <{tag}> هو الأبعد."),
     },
+    "tablet_overflow": {
+        "en": ("Page is wider than a tablet screen",
+               "At {width} pixels wide, the page runs {px} pixels past the edge, but on a phone it fits. The marked <{tag}> reaches furthest."),
+        "ar": ("الصفحة أعرض من شاشة التابلت",
+               "بعرض {width} بكسل، تتجاوز الصفحة الحافة بمقدار {px} بكسل، مع أنها تناسب الموبايل. العنصر المحدد <{tag}> هو الأبعد."),
+    },
+    "text_overlap": {
+        "en": ("Two texts are printed over each other",
+               "“{text}” and “{other}” cover each other in a window {width} pixels wide. Seen at {widths} of 3 widths tried."),
+        "ar": ("نصان مكتوبان فوق بعضهما",
+               "«{text}» و«{other}» يغطي كل منهما الآخر في نافذة عرضها {width} بكسل. ظهر ذلك في {widths} من 3 مقاسات جُرّبت."),
+    },
+    "text_cut": {
+        "en": ("A text is cut off", "{px} pixels of “{text}” are hidden in a window {width} pixels wide. Seen at {widths} of 3 widths tried."),
+        "ar": ("نص مقطوع", "{px} بكسل من «{text}» مخفية في نافذة عرضها {width} بكسل. ظهر ذلك في {widths} من 3 مقاسات جُرّبت."),
+    },
     "insecure_form": {
         "en": ("Form sends data without encryption", "The form on this secure page sends to {action}."),
         "ar": ("نموذج يرسل البيانات دون تشفير", "النموذج في هذه الصفحة الآمنة يرسل إلى {action}."),

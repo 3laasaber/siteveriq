@@ -865,6 +865,7 @@ pre { overflow-x: auto; }
 .patrol-picture { position: absolute; inset: 0; }
 .patrol-picture img { display: block; width: 100%; height: 100%; }
 .patrol-picture[data-phone] { inset: 10px auto 10px 50%; aspect-ratio: 390 / 844; transform: translateX(-50%); }
+.patrol-picture[data-phone=tablet] { aspect-ratio: 820 / 1180; }
 .patrol-picture[data-phone] img { border-radius: 14px; box-shadow: 0 0 0 6px var(--nav-bg); }
 .patrol-mark { position: absolute; box-sizing: content-box; margin: -6px 0 0 -6px; padding: 3px; border: 3px solid var(--chart-high); border-radius: 10px; box-shadow: 0 0 0 2px #fff, 0 0 0 2000px rgba(38, 17, 7, 0.28); animation: patrol-mark 260ms var(--ease); }
 .patrol-mark[data-sev="medium"] { border-color: var(--chart-medium); }

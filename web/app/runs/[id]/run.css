@@ -276,6 +276,7 @@
 @keyframes how-near { from { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .how-place a { animation: none; } } [data-motion="reduce"] .how-place a { animation: none; }
  .how-place a[data-phone] { inline-size: min(100cqw, 46.2cqh); }
+ .how-place a[data-phone=tablet] { inline-size: min(100cqw, 69.4cqh); }
 .how-place a:focus-visible { outline-offset: -3px; }
 .finding .how-place img { display: block; max-inline-size: none; inline-size: 100%; block-size: auto; border: 0; border-radius: 0; }
 .how-transport, [dir="rtl"] .how-transport { flex-wrap: wrap; padding: 8px 12px 10px; gap: 6px var(--s3); }

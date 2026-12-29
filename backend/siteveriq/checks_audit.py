@@ -124,12 +124,26 @@ def _zoom_blocked(viewport: str) -> bool:
 
 
 def analyze_mobile(mobile: dict, obs: dict, step_idx: int) -> list[dict]:
-    w = mobile.get("widest")
-    if not w or mobile.get("overflow", 0) <= 2 or not mobile.get("screenshot"):
-        return []
-    url = obs.get("url", "")
-    spot = {"shot": mobile["screenshot"], "sha256": mobile["screenshot_sha256"], "device": "phone", **w["box"]}
-    return [_finding("mobile_overflow", "medium", "mobile_overflow",
-                     {"px": mobile["overflow"], "width": mobile["width"], "tag": w["tag"]}, url, step_idx,
-                     {"selector": w["selector"], "element_width": w["width"], "viewport": mobile["width"],
-                      "screenshot": obs.get("screenshot"), "spot": spot}, path_of(url))]
+    """The page at phone and tablet width, and what cannot be read at any width. Without a picture that shows it, nothing is said."""
+    url, out = obs.get("url", ""), []
+    wide = [("phone", "mobile_overflow", mobile), ("tablet", "tablet_overflow", mobile.get("tablet") or {})]
+    for device, kind, m in wide:
+        w = m.get("widest")
+        if not w or m.get("overflow", 0) <= 2 or not m.get("screenshot"):
+            continue
+        out.append(_finding(kind, "medium", kind, {"px": m["overflow"], "width": m["width"], "tag": w["tag"]}, url, step_idx,
+                            {"selector": w["selector"], "element_width": w["width"], "viewport": m["width"], "screenshot": obs.get("screenshot"),
+                             "spot": {"shot": m["screenshot"], "sha256": m["screenshot_sha256"], "device": device, **w["box"]}}, path_of(url)))
+        break  # too wide for both: one fault
+    for x in mobile.get("layout", []):
+        params = {"text": x["text"], "widths": len(x["devices"]), "width": x["width"]}
+        ev = {"selector": x["selector"], "devices": x["devices"], "viewport": x["width"], "screenshot": obs.get("screenshot")}
+        if x.get("shot"):
+            ev["spot"] = {"shot": x["shot"], "sha256": x["sha256"], "device": x["device"], **x["box"]}
+        if x["kind"] == "overlaps":
+            kind, params["other"], ev["other"] = "text_overlap", x["other_text"], x["other"]
+        else:
+            kind, params["px"], ev["way"] = "text_cut", x["px"], x["way"]
+        words = [re.sub(r"\d+", "#", params[k]) for k in ("text", "other") if k in params]
+        out.append(_finding(kind, "medium" if kind == "text_overlap" else "low", kind, params, url, step_idx, ev, *words))  # one header on ten pages: one fault
+    return out

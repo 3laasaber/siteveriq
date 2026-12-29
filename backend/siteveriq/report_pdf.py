@@ -114,7 +114,7 @@ def _evidence(f: dict, t: dict, base_url: str, artifact_dir: Path | None) -> str
     if not src:
         return ""
     x, y, w, h = (min(1.0, max(0.0, float(spot.get(k, 0)))) * 100 for k in ("x", "y", "w", "h"))
-    phone = " phone" if spot.get("device") == "phone" else ""
+    phone = " phone" if spot.get("device") in ("phone", "tablet") else ""
     return (f'<figure class="shot{phone}" dir="ltr"><img src="{src}" alt="{t["evidence"]}">'
             f'<i style="left:{x:.2f}%;top:{y:.2f}%;width:{w:.2f}%;height:{h:.2f}%"></i></figure>')
 
