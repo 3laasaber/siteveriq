@@ -36,7 +36,7 @@ MAX_FILE = 8 * 1024 * 1024
 MAX_FILES = 1500
 MAX_ROWS = {"add_step": 2000, "upsert_finding": 1000, "add_event": 5000}
 FILE = re.compile(r"^(step|focus|mobile)-\d{3,5}\.jpg$")
-FROM_DEVICE = {"frame", "cursor", "target", "plan", "mission", "action", "suspect", "finding", "note", "thinking", "state", "use", "net", "console"}
+FROM_DEVICE = {"frame", "cursor", "target", "plan", "mission", "action", "suspect", "finding", "note", "thinking", "state", "use", "net", "console", "tabs"}
 TERMINAL = ("completed", "cancelled", "failed")
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # without what is easily misread
 

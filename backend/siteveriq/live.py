@@ -126,6 +126,7 @@ class LiveRun:
         self.viewers: list[_Viewer] = []
         self.kept: deque[dict] = deque(maxlen=400)
         self.last_frame: dict | None = None
+        self.last_tabs: dict | None = None
         self.last_beat = time.time()
         self.seq = 0
         self.state, self.wanted, self.holder = "running", "running", None
@@ -149,6 +150,8 @@ class LiveRun:
             self.last_beat = time.time()
             if type_ == "frame":
                 self.last_frame = e
+            elif type_ == "tabs":
+                self.last_tabs = e
             elif type_ in KEPT:
                 self.kept.append(e)
             self._record(e)
@@ -299,8 +302,7 @@ class LiveRun:
             if len(self.viewers) >= MAX_VIEWERS:
                 raise HTTPException(429, "Too many people are watching this scan.")
             first = [{"type": "hello", "state": self.state, "seq": self.seq, "at": time.time()}, *self.kept]
-            if self.last_frame:
-                first.append(self.last_frame)
+            first += [e for e in (self.last_tabs, self.last_frame) if e]
             self.viewers.append(v)
         try:
             for e in first:
@@ -351,12 +353,13 @@ class GuideRequest(BaseModel):
 
 
 class InputRequest(BaseModel):
-    kind: Literal["click", "move", "text", "key", "scroll", "back"]
+    kind: Literal["click", "move", "text", "key", "scroll", "back", "tab", "close_tab"]
     x: float = Field(0, ge=0, le=1)
     y: float = Field(0, ge=0, le=1)
     text: str = Field("", max_length=500)
     key: str = Field("", max_length=20)
     dy: float = Field(0, ge=-2000, le=2000)
+    tab: int = Field(0, ge=0, le=9)
 
 
 def register(app: FastAPI, *, current, run_for, runner, data_dir: Path, session_ok) -> None:

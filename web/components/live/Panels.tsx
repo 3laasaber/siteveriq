@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { usePrefs } from "@/lib/prefs";
 import { fill } from "@/lib/i18n-live";
-import type { Mission } from "@/lib/api";
+import type { LiveInput, Mission } from "@/lib/api";
 import { addressAt, describeAction, pathOf, type LiveAction, type LiveState, type Thinking, type Use } from "@/lib/live";
 import { SeverityBadge, formatNumber, formatUsd } from "@/app/ui";
 import { Icon } from "@/components/Icon";
@@ -289,6 +289,29 @@ export function Address({ url, label }: { url: string; label: string }) {
       <span className="visually-hidden">{label}: </span>
       <b>{host}</b>{rest}
     </p>
+  );
+}
+/** Shown as soon as the site has opened a second tab. `use`: this person controls the browser. */
+export function Tabs({ tabs, use }: { tabs: LiveState["tabs"]; use?: ((e: LiveInput) => void) | null }) {
+  const { t, lang } = usePrefs();
+  if (tabs.list.length < 2) return null;
+  return (
+    <ul className="tabs" dir="ltr" aria-label={t("ops.tabs")} data-testid="live-tabs">
+      {tabs.list.map((tab, i) => {
+        const name = <bdi>{tab.title || pathOf(tab.url)}</bdi>;
+        const here = i === tabs.active ? "true" as const : undefined;
+        return (
+          <li key={i} aria-current={use ? undefined : here} data-active={here}>
+            {use ? <button type="button" aria-current={here} onClick={() => use({ kind: "tab", tab: i })}>{name}</button> : <span>{name}</span>}
+            {use && i > 0 && (
+              <button type="button" className="tabs-close" onClick={() => use({ kind: "close_tab", tab: i })}>
+                <Icon name="close" size={14} label={fill(t("ops.tabClose"), { n: formatNumber(i + 1, lang) })} />
+              </button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 export { addressAt };

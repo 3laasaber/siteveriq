@@ -259,6 +259,30 @@ test.describe("agent planner, scripted from the contract", () => {
     await axe(page, "agent live");
     await push({ type: "suspect", ...suspect, status: "rejected", reason: "The second mug was removed" });
     await expect(problem).toHaveAttribute("data-status", "rejected");
+    // A link opened a second tab. Only a person in control can change or close tabs.
+    const tabs = page.getByTestId("live-tabs");
+    await push({ type: "tabs", tabs: [{ title: "Little Shop", url: "http://127.0.0.1/" }], active: 0 });
+    await expect(tabs).toHaveCount(0);
+    await push({ type: "tabs", tabs: [{ title: "Little Shop", url: "http://127.0.0.1/" }, { title: "", url: "http://127.0.0.1/terms" }], active: 1 });
+    await expect(tabs.locator("[data-active]")).toHaveText("/terms");
+    await expect(tabs.getByRole("button")).toHaveCount(0);
+    await axe(page, "two tabs");
+    const inputs: { kind: string; tab?: number }[] = [];
+    await page.route(`**/api/runs/${id}/control`, (r) => r.fulfill({ json: { wanted: "user_control", state: "user_control", mine: true } }));
+    await page.route(`**/api/runs/${id}/input`, (r) => { inputs.push(r.request().postDataJSON()); return r.fulfill({ status: 202, json: { ok: true } }); });
+    await page.getByTestId("take-control").click();
+    await push({ type: "wanted", state: "user_control" });
+    await push({ type: "state", state: "user_control" });
+    await tabs.getByRole("button", { name: "Little Shop" }).click();
+    await tabs.getByRole("button", { name: "Close tab 2" }).click();
+    await expect.poll(() => inputs.filter((e) => e.tab !== undefined)).toEqual([{ kind: "tab", tab: 0 }, { kind: "close_tab", tab: 1 }]);
+    await axe(page, "two tabs in control");
+    await push({ type: "tabs", tabs: [{ title: "Little Shop", url: "http://127.0.0.1/" }], active: 0 });
+    await page.route(`**/api/runs/${id}/control`, (r) => r.fulfill({ json: { wanted: "running", state: "running", mine: false } }));
+    await page.getByTestId("give-back").click();
+    await push({ type: "wanted", state: "running" });
+    await push({ type: "state", state: "running" });
+    await expect(tabs).toHaveCount(0);
     // A step towards a goal, the way out of it, and a goal of one's own.
     const wishes: object[] = [];
     await page.route(`**/api/runs/${id}/guide`, (r) => {

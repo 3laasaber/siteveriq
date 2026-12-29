@@ -8,7 +8,7 @@ import { EMPTY, loadRecording, reduce, type Box, type CursorEvent, type LiveStat
 import { formatNumber } from "@/app/ui";
 import { Icon } from "@/components/Icon";
 import { Stage, type StageHandle } from "./Stage";
-import { Address, NowCard, addressAt, clock } from "./Panels";
+import { Address, NowCard, Tabs, addressAt, clock } from "./Panels";
 
 /** Quiet stretches longer than this are shortened to it when "skip quiet time" is on. */
 const QUIET_S = 0.9;
@@ -194,6 +194,7 @@ export function Player({ run, moment }: { run: RunDetail; moment: Moment | null 
           <p className="tag tag-recording" data-testid="recording-badge"><i aria-hidden="true" />{t("rec.tag")}</p>
           <Address url={addressAt(current, run.target_url)} label={t("ops.address")} />
         </header>
+        <Tabs tabs={current.tabs} />
         <Stage ref={stage} label={t("rec.title")}
           hint={phase === "failed" ? t("rec.failed") : phase === "ready" && !pictures ? t("rec.empty") : t("rec.loading")} />
         <div className="transport">

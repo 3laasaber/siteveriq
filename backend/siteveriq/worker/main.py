@@ -29,7 +29,7 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
 
-from siteveriq.worker.agent_ops import AgentOps
+from siteveriq.worker.agent_ops import MAX_TABS, AgentOps
 
 OBSERVE_JS = (Path(__file__).parent / "observe.js").read_text(encoding="utf-8")
 AUDIT_JS = (Path(__file__).parent / "audit.js").read_text(encoding="utf-8")
@@ -135,20 +135,23 @@ class Worker(AgentOps):
         self.context.route("**/*", self._route)
         self.context.route_web_socket(lambda u: True, self._route_ws)
         self.page = self.context.new_page()
-        self.page.set_default_timeout(self.nav_timeout)
-        self.page.on("console", self._on_console)
-        self.page.on("pageerror", self._on_page_error)
-        self.page.on("response", self._on_response)
-        self.page.on("requestfailed", self._on_failed)
-        self.page._iye_under_way = under_way = set()
-        page = self.page
+        self.tabs = [self.page]
+        self._wire(self.page)
+
+    def _wire(self, page) -> None:
+        page.set_default_timeout(self.nav_timeout)
+        page.on("console", self._on_console)
+        page.on("pageerror", self._on_page_error)
+        page.on("response", self._on_response)
+        page.on("requestfailed", self._on_failed)
+        page._iye_under_way = under_way = set()
         # Requests of the page before it may never report an end.
         page.on("framenavigated", lambda f: under_way.clear() if f == page.main_frame else None)
         page.on("request", lambda r: under_way.add(r) if r.resource_type != "eventsource" and not r.is_navigation_request() else None)
         for end in ("requestfinished", "requestfailed"):
-            self.page.on(end, lambda r: under_way.discard(r))
-        self.page.on("dialog", self._on_dialog)
-        self.page.on("popup", self._on_popup)
+            page.on(end, lambda r: under_way.discard(r))
+        page.on("dialog", self._on_dialog)
+        page.on("popup", self._on_popup)
 
     # signals
     refused = 0  # requests stopped because this site may only be read
@@ -170,14 +173,11 @@ class Worker(AgentOps):
         d.dismiss()  # "cancel" for a confirmation: nothing is deleted by accident
 
     def _on_popup(self, popup) -> None:
-        """One tab only. The agent follows a link that opens a new tab in the tab it is using."""
-        url = popup.url
-        popup.close()
-        if self.cfg.get("agent") and self._in_scope(url):
-            try:
-                self.page.goto(url, wait_until="commit", timeout=5000)
-            except PlaywrightError:
-                pass
+        """The agent goes on in the new tab, like a visitor. The fixed checks stay on their page, and no tab leaves the site."""
+        if self.cfg.get("agent") and self._in_scope(popup.url) and len(self.tabs) < MAX_TABS:
+            self.add_tab(popup)
+        else:
+            popup.close()
 
     def _in_scope(self, url: str) -> bool:
         return _origin_tuple(url) == self.origin
@@ -324,6 +324,7 @@ class Worker(AgentOps):
         error = None
         if not self._in_scope(url):
             return {"ok": False, "error": "out_of_scope", "observation": None}
+        self.one_tab()
         try:
             resp = self.page.goto(url, wait_until="load", timeout=self.nav_timeout)
             if resp is not None:

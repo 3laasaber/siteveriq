@@ -44,12 +44,14 @@ export type LiveState = {
   use: Use | null;
   /** The page in the latest picture. */
   address: string | null;
+  /** The browser's open tabs; `active` is the one in the picture. */
+  tabs: { list: { title: string; url: string }[]; active: number };
   end: string | null;
 };
 
 export const EMPTY: LiveState = {
   browser: "running", wanted: "running", action: null, goal: null, actions: [], thinking: null, site: null, missions: [],
-  suspects: [], findings: [], notes: [], net: [], errors: [], use: null, address: null, end: null,
+  suspects: [], findings: [], notes: [], net: [], errors: [], use: null, address: null, tabs: { list: [], active: 0 }, end: null,
 };
 const MAX_ACTIONS = 400;
 
@@ -111,6 +113,8 @@ export function reduce(s: LiveState, e: Raw): LiveState {
       return { ...s, errors: [...s.errors, { text: String(e.text), at: e.at }].slice(-40) };
     case "use":
       return { ...s, use: { calls: Number(e.calls), tokens: Number(e.tokens), cost_usd: Number(e.cost_usd), memory_mb: (e.memory_mb as number) ?? null } };
+    case "tabs":
+      return { ...s, tabs: { list: (e.tabs as LiveState["tabs"]["list"]) ?? [], active: Number(e.active) || 0 } };
     case "frame":
       return typeof e.url === "string" && e.url !== s.address ? { ...s, address: e.url } : s;
     case "end":

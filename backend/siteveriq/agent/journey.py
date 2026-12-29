@@ -27,6 +27,7 @@ MAX_MOVES = 14  # steps for one goal
 MAX_MISSES = 3  # steps in a row that were refused, failed or changed nothing
 ABOUT_CODE = re.compile(r"\bcodes?\b|coupon|promo|discount|voucher|كود|كوبون|خصم|قسيمة", re.I)
 ABOUT_DELIVERY = re.compile(r"deliver|shipping|شحن|توصيل", re.I)
+TAB = {"new": " in a new tab, go_back closes it", "closed": ", the tab before"}
 FIELDS = ("field", "select", "checkbox", "radio", "switch")
 
 
@@ -347,7 +348,7 @@ class Journeys:
         waits = move.op == "type" and came and not moved_on(before, after) and submit_of(after, move.el["group"])
         head = f"\"{(after['headings'] or [after['title']])[0][:50]}\"" if after["url"] != before["url"] else ""
         j.been[move.at(before)] = (f"the page {head}" if head else "a change here" if moved else "nothing") + (f": {j.news[0][:60]}" if j.news and moved else "")
-        j.history.append(f"{move.told()}: {done}.{saw}" + (f" Now on the page {head}." if head else f" Not sent yet: press \"{waits['name'][:40]}\"." if waits else "" if moved else " The page did not change."))
+        j.history.append(f"{move.told()}: {done}.{saw}" + (f" Now on the page {head}{TAB.get(act.get('tab'), '')}." if head else f" Not sent yet: press \"{waits['name'][:40]}\"." if waits else "" if moved else " The page did not change."))
         observed = " / ".join(j.news[:2])[:160] or ("the page changed" if moved else "nothing changed on the page")
         if self.lab and any(r["method"] not in ("GET", "HEAD", "OPTIONS") and (r["status"] or 500) < 400 for r in act.get("requests", [])):
             self.sent += 1

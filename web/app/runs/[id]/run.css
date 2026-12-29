@@ -33,6 +33,13 @@
 [dir="rtl"] .window-bar { padding: 7px 14px 7px 8px; }
 .address { flex: 1 1 auto; min-width: 0; margin: 0; padding: 5px 14px; border-radius: 999px; background: color-mix(in srgb, var(--nav-text) 11%, transparent); color: var(--nav-text); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .address b { font-weight: 650; }
+.tabs { display: flex; gap: 4px; margin: 0; padding: 0 14px 6px; list-style: none; overflow-x: auto; }
+.tabs li { display: flex; flex: 0 1 220px; min-inline-size: 92px; align-items: center; border-radius: 9px; color: var(--nav-muted); font-size: var(--fs-sm); }
+.tabs li[data-active] { background: color-mix(in srgb, var(--nav-text) 14%, transparent); color: var(--nav-text); font-weight: 650; }
+.tabs :is(button, span) { flex: 1 1 auto; min-inline-size: 0; min-block-size: 32px; padding: 6px 12px; border: 0; border-radius: 9px; background: none; color: inherit; font: inherit; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tabs button { cursor: pointer; } .tabs button:hover { background: color-mix(in srgb, var(--nav-text) 10%, transparent); }
+.tabs .tabs-close { flex: none; inline-size: 32px; padding: 0; display: grid; place-items: center; }
+@media (pointer: coarse) { .tabs button { min-block-size: 44px; } .tabs .tabs-close { inline-size: 44px; } }
 
 /* The state word carries the owl's eye: open while live, half closed when paused, shut when nothing arrives. */
 .tag { display: inline-flex; align-items: center; gap: 8px; flex: none; margin: 0; font-weight: 750; font-size: var(--fs-sm); }

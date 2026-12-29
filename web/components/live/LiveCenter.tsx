@@ -8,7 +8,7 @@ import type { Conn, LiveState } from "@/lib/live";
 import { Icon } from "@/components/Icon";
 import { Stage, type StageHandle } from "./Stage";
 import { useControl, useLive } from "./useLive";
-import { ActionLog, Address, Budget, MissionList, NowCard, ProblemList, Traffic, addressAt, problemsOf } from "./Panels";
+import { ActionLog, Address, Budget, MissionList, NowCard, ProblemList, Tabs, Traffic, addressAt, problemsOf } from "./Panels";
 
 /** The one word that says what the picture is. "Live" only while events really arrive. */
 export function badgeOf(conn: Conn, s: LiveState, mine: boolean): string {
@@ -108,6 +108,7 @@ export function LiveCenter({ run, onGone, onStop, stopping }: {
             <Icon name={big ? "shrink" : "expand"} size={18} label={t(big ? "ops.shrink" : "ops.expand")} />
           </button>
         </header>
+        <Tabs tabs={state.tabs} use={you ? send : null} />
 
         {(note || control.problem) && (
           <div className={`banner banner-${badge}`} data-testid="stage-banner">

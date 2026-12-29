@@ -174,7 +174,7 @@ export type AgentResult = {
   map?: { nodes: MapNode[]; edges: MapEdge[] } | null; suspects?: Suspect[];
 };
 export type LiveControl = { wanted: "running" | "paused" | "user_control"; state: string; mine: boolean };
-export type LiveInput = { kind: "click" | "move" | "text" | "key" | "scroll" | "back"; x?: number; y?: number; text?: string; key?: string; dy?: number };
+export type LiveInput = { kind: "click" | "move" | "text" | "key" | "scroll" | "back" | "tab" | "close_tab"; x?: number; y?: number; text?: string; key?: string; dy?: number; tab?: number };
 
 /** A second look at one problem. `verdict` is null while it runs. */
 export type Recheck = { id: string; status: Run["status"]; at: number; verdict: "closed" | "still" | "unclear" | null; reason: string | null };
