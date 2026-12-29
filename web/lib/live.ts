@@ -336,7 +336,9 @@ export function pathOf(url: string): string {
 
 const FORM = /^form_\w+:\w+ (\S+) \[[^\]]*\](?::(.*))?$/;
 
-const AGENT_TESTS = ["search", "sort", "filter", "range", "column", "pages", "markup", "letters", "limit", "form", "bad", "click"];
+const AGENT_TESTS = ["search", "sort", "filter", "range", "column", "pages", "markup", "letters", "limit", "form", "bad", "click", "tile", "back"];
+/** Steps that code adds at the end; their label is an address, an account or both. */
+const AGENT_CHECKS: [string, RegExp][] = [["access", /^open (\S+) as (.+)$/], ["click", /^(sign out) as (.+)$/], ["file", /^(\S+)$/]];
 
 /** What a step does and why, in the reader's language. */
 export function describeAction(a: Pick<LiveAction, "kind" | "label" | "reason" | "step" | "test">, t: (k: string) => string): { what: string; path?: string; field?: string; why?: string } {
@@ -346,8 +348,12 @@ export function describeAction(a: Pick<LiveAction, "kind" | "label" | "reason" |
     if (a.kind === "bad" && names[1]) return { what: t("do.t_bad"), path: names[0], field: names[1], why: a.reason };
     if (a.kind !== "bad" && names[0]) return { what: t(`do.t_${a.kind}`), field: names[0], why: a.reason };
     if (["range", "pages", "markup"].includes(a.kind)) return { what: t(`do.t_${a.kind}0`), why: a.reason };
-  } else if (!a.test && ["type", "select", "check", "click"].includes(a.kind) && a.label) {
+  } else if (!a.test && ["type", "select", "check", "click"].includes(a.kind) && a.label && !/^sign out as /.test(a.label)) {
     return { what: t(`do.${a.kind}`), field: a.label };
+  }
+  for (const [kind, shape] of a.test ? [] : AGENT_CHECKS) {
+    const m = kind === a.kind && shape.exec(a.label);
+    if (m) return { what: t(kind === "click" ? "do.signout" : `do.${kind}`), path: m[1], field: m[2], why: a.reason };
   }
   if (a.kind === "visit" && /^https?:/.test(a.label)) {
     return { what: t("do.visit"), path: pathOf(a.label), why: a.step === 1 ? t("why.seed") : t("why.visit") };

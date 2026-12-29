@@ -272,8 +272,8 @@ class AgentRun(RunContext):
                 self.explore(a, share=1 / (len(self.accounts) - i + (1 if len(self.accounts) > 1 else 0)))
             if self.accounts and self.lab:
                 self.check_access()
-            for a in self.accounts:
-                self.check_sign_out(a)
+                for a in self.accounts:
+                    self.check_sign_out(a)
             reason = "tested_what_was_planned"
         except TimeUp:
             reason = self.meter.exhausted_reason() or "max_seconds"

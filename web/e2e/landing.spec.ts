@@ -90,9 +90,12 @@ test("the demo timeline is keyboard operable and drives the evidence viewer", as
   // Default: the first step with the most severe finding.
   const first = findings.filter((f) => f.severity === "high").map((f) => f.step_idx).sort((a, b) => a - b)[0];
   await expect(pressed).toHaveText(new RegExp(`^${first}\\b`));
-  await pressed.focus();
-  await page.keyboard.press("End");
-  await expect(pressed).toHaveText(new RegExp(`^${snap.steps.length}\\b`));
+  // <details> opens before React has attached its handlers, so the first key can come too early.
+  await expect(async () => {
+    await pressed.focus();
+    await page.keyboard.press("End");
+    await expect(pressed).toHaveText(new RegExp(`^${snap.steps.length}\\b`), { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
   await expect(viewer).toContainText(`Step ${snap.steps.length}`);
   await page.keyboard.press("Home");
   await expect(pressed).toHaveText(/^1\b/);

@@ -73,6 +73,22 @@ How to read this:
   buttons the agent does not press because they look destructive (deactivate, archive).
 - The same benchmark with the local AI model has not been run on these five sites yet, so its added value is unknown.
 
+### What learning saves
+
+The demo shop scanned twice in a row through the real web app with the real local model (`qwen3-vl:4b-instruct`, processor
+only, nothing else running), 29 December 2026. Nothing on the shop changed between the two scans.
+
+| | First scan | Second scan |
+|---|---|---|
+| Questions to the AI model | 15 | 3 (13 answered from memory) |
+| Time the model worked | 1,106 s | 61 s |
+| Length of the scan | 18 min 28 s | 2 min 54 s |
+| Known defects of the shop found | 8 of 8 | 8 of 8 |
+| Findings | 20 | The same 20 |
+
+This is one pair of scans of one small site, and the best case: a page that changed is asked about again. The memory belongs
+to one organization. It keeps answers, not a retrained model.
+
 ## Incomplete or simulated
 
 | Part | Truth |

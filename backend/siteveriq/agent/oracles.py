@@ -383,7 +383,7 @@ def check_lines(obs: dict) -> list[dict]:
         price = [i for i in col(r"price|unit|سعر") if i not in line + qty]
         if c["kind"] != "table" or not (len(qty) == len(line) == len(price) == 1):
             continue
-        sums, whole = Decimal(0), True
+        sums, whole, each = Decimal(0), True, []
         for row in c["cells"]:
             if len(row) != len(heads):
                 whole = whole and bool(SUB.search(row[0]) or TOTAL.search(row[0])) if row else whole
@@ -393,12 +393,13 @@ def check_lines(obs: dict) -> list[dict]:
                 whole = False
                 continue
             sums += t
+            each.append(str(t))
             if abs(q * p - t) > TOL:
                 return [suspect("agent_sum_wrong", "high", {"rule": "line", "label": row[0], "shown": str(t), "expected": str(q * p), "parts": f"{p} × {q}"},
                                 f"{q} × {p} is {q * p}.", f"The line of '{row[0]}' shows {t}.", row[line[0]])]
         sub = [r for r in amounts(obs) if SUB.search(r[0])] or [r for r in amounts(obs) if TOTAL.search(r[0])]
         if whole and sums and c["count"] < 60 and len(sub) == 1 and SUB.search(sub[0][0]) and abs(sub[0][1] - sums) > TOL:
-            return [suspect("agent_sum_wrong", "high", {"rule": "subtotal", "label": sub[0][0], "shown": str(sub[0][1]), "expected": str(sums), "parts": "the sum of the lines"},
+            return [suspect("agent_sum_wrong", "high", {"rule": "subtotal", "label": sub[0][0], "shown": str(sub[0][1]), "expected": str(sums), "parts": " + ".join(each[:6]) + (" + …" if len(each) > 6 else "")},
                             f"The lines add up to {sums}.", f"The page shows {sub[0][0]} {sub[0][1]}.", sub[0][2])]
     return []
 

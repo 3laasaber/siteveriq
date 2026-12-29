@@ -120,7 +120,7 @@ function FindingCard({ f, runId, first, open, onWatch }: {
         </summary>
         <div className="finding-body">
           <div className="finding-main">
-            <p dir="auto">{text?.detail ?? f.detail}</p>
+            <p dir={text ? undefined : "auto"}>{text?.detail ?? f.detail}</p>
             {text?.why && <p><b>{t("whyItMatters")}</b> {text.why}</p>}
             {text?.fix && <p className="finding-fix"><b>{t("howToFix")}</b> {text.fix}</p>}
             <Solutions items={f.code} />

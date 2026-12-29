@@ -12,7 +12,10 @@ Rules:
 - Test data must be invented and harmless. Never use real people.
 - Answers are short and concrete."""
 
-LANGUAGE = {"en": "Write every text for people in English.", "ar": "اكتب كل النصوص الموجهة للناس بالعربية البسيطة. انسخ quote كما هو من الصفحة."}
+# About the answer only. Worded so that a small model does not read it as something the page has to fulfil.
+LANGUAGE = {"en": "Language of your answer: English, whatever the language of the page. This says nothing about the page.",
+            "ar": "Language of your answer: Arabic, whatever the language of the page. This says nothing about the page.\n"
+                  "اكتب إجابتك بالعربية: القيم title وwhy وpurpose وexpect وexpected وobserved وreason. أما quote فانسخه كما هو من الصفحة."}
 
 
 def s(n: int, enum: list[str] | None = None) -> dict:
