@@ -1,0 +1,546 @@
+[
+ {
+  "id": "kitchen-01",
+  "title": "Extras are charged only once for several portions",
+  "description": "In the basket the price of the chosen extras is added once instead of once for each portion, so the line total does not match the price each times the quantity.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/(en|ar)/basket",
+  "needs_login": null,
+  "steps": [
+   "Open Shish tawook, choose grilled vegetables and garlic sauce and the quantity 3",
+   "Note the total on the dish page",
+   "Add it to the basket and compare"
+  ],
+  "observable": "The dish page says AED 159.00, the basket AED 145.00.",
+  "expected": "The price each multiplied by the quantity.",
+  "match": {
+   "url_regex": "/basket|/checkout|/dish|/order/",
+   "any_keywords": [
+    [
+     "extra",
+     "option",
+     "choice",
+     "garlic",
+     "add-on",
+     "addon",
+     "line total",
+     "unit price",
+     "price each",
+     "total"
+    ],
+    [
+     "quantity",
+     "qty",
+     "multipl",
+     "each",
+     "once",
+     "portion",
+     " x ",
+     " × ",
+     "times"
+    ],
+    [
+     "wrong",
+     "differ",
+     "incorrect",
+     "does not match",
+     "doesn't match",
+     "do not match",
+     "mismatch",
+     "not match",
+     "less than",
+     "lower",
+     "too low",
+     "instead of",
+     "only once",
+     "charged once",
+     "added once",
+     "inconsisten",
+     "should be",
+     "not equal"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "kitchen-02",
+  "title": "A required choice can be left out",
+  "description": "A dish with a choice marked as required, such as the side dish and the spice level, goes into the basket without it.",
+  "category": "validation",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/(en|ar)/dish/",
+  "needs_login": null,
+  "steps": [
+   "Open /en/dish/shish-tawook",
+   "Choose nothing and select 'Add to basket'"
+  ],
+  "observable": "The dish is in the basket without a side dish and a spice level.",
+  "expected": "A request to choose the side dish and the spice level.",
+  "match": {
+   "url_regex": "/dish|/basket",
+   "any_keywords": [
+    [
+     "required",
+     "mandatory",
+     "must choose",
+     "compulsory",
+     "without choosing",
+     "without selecting",
+     "without any",
+     "no selection",
+     "without a choice",
+     "not selected",
+     "obligatory",
+     "unselected",
+     "nothing selected"
+    ],
+    [
+     "side",
+     "spice",
+     "choice",
+     "option",
+     "bread",
+     "selection",
+     "size",
+     "sugar",
+     "group",
+     "modifier"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "kitchen-03",
+  "title": "The Arabic checkout shows a technical key instead of a label",
+  "description": "On the Arabic checkout page the label of the time field is the text key 'checkout.time_slot'.",
+  "category": "localisation",
+  "severity": "low",
+  "difficulty": "easy",
+  "where": "^/ar/checkout",
+  "needs_login": null,
+  "steps": [
+   "Add a dish to the basket on the Arabic pages",
+   "Open /ar/checkout",
+   "Read the label above the list of times"
+  ],
+  "observable": "'checkout.time_slot'",
+  "expected": "An Arabic label such as 'الوقت'.",
+  "match": {
+   "url_regex": "^/ar/checkout",
+   "any_keywords": [
+    [
+     "time_slot",
+     "checkout.time",
+     "translation key",
+     "untranslated",
+     "raw key",
+     "not translated",
+     "missing translation",
+     "placeholder key",
+     "technical key",
+     "internal key",
+     "key name",
+     "instead of arabic",
+     "in english"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "kitchen-04",
+  "title": "Arabic pages are declared as English",
+  "description": "The html element of the Arabic pages has lang=\"en\", so screen readers use an English voice and browsers offer the wrong translation.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/ar/",
+  "needs_login": null,
+  "steps": [
+   "Open /ar/menu",
+   "Look at the lang attribute of the html element"
+  ],
+  "observable": "<html lang=\"en\" dir=\"rtl\">",
+  "expected": "lang=\"ar\"",
+  "match": {
+   "url_regex": "^/ar/",
+   "any_keywords": [
+    [
+     "lang"
+    ],
+    [
+     "attribute",
+     "lang=",
+     "html lang",
+     "declare",
+     "document language",
+     "page language",
+     "screen reader",
+     "pronounc",
+     "marked as"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "kitchen-05",
+  "title": "Changing the language empties the basket",
+  "description": "Each language has its own basket. Dishes that were added in English are missing after changing to Arabic, and the other way round.",
+  "category": "state",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/(en|ar)/basket",
+  "needs_login": null,
+  "steps": [
+   "Add a dish to the basket on the English pages",
+   "Select 'العربية'",
+   "Open the basket"
+  ],
+  "observable": "The basket is empty.",
+  "expected": "The basket keeps its dishes and shows their Arabic names.",
+  "match": {
+   "url_regex": "^/(en|ar)/",
+   "any_keywords": [
+    [
+     "language",
+     "arabic",
+     "english",
+     "switch",
+     "العربية"
+    ],
+    [
+     "basket",
+     "cart"
+    ],
+    [
+     "empty",
+     "empties",
+     "lost",
+     "emptied",
+     "disappear",
+     "clear",
+     "gone",
+     "lose",
+     "not kept",
+     "missing",
+     "separate",
+     "(0)",
+     "reset",
+     "not preserved",
+     "vanish",
+     "not carried"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "kitchen-06",
+  "title": "The Arabic page of a dish hides its allergens",
+  "description": "The Arabic page of Muhammara says that it has none of the listed allergens, while the English page lists nuts and gluten.",
+  "category": "data",
+  "severity": "critical",
+  "difficulty": "hard",
+  "where": "^/ar/dish/muhammara",
+  "needs_login": null,
+  "steps": [
+   "Open /en/dish/muhammara and read the allergens",
+   "Change to Arabic and compare"
+  ],
+  "observable": "'لا يحتوي على مسببات الحساسية المدرجة.' for a dish with walnuts.",
+  "expected": "Nuts and gluten are listed in both languages.",
+  "match": {
+   "url_regex": "/dish/muhammara|^/ar/",
+   "any_keywords": [
+    [
+     "allerg",
+     "nuts",
+     "walnut",
+     "gluten",
+     "حساسية"
+    ],
+    [
+     "arabic",
+     "differ",
+     "missing",
+     "none",
+     "not list",
+     "contradict",
+     "inconsisten",
+     "mismatch",
+     "not mention",
+     "no allerg",
+     "لا يحتوي",
+     "hides",
+     "omits"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "kitchen-07",
+  "title": "The minimum for delivery is not enforced",
+  "description": "The pages say that delivery starts at AED 60, but an order below that amount is accepted for delivery.",
+  "category": "functional",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/(en|ar)/checkout",
+  "needs_login": null,
+  "steps": [
+   "Add one Ayran to the basket",
+   "Choose delivery at the checkout and fill in the form",
+   "Place the order"
+  ],
+  "observable": "A delivery order for AED 10.00 is accepted.",
+  "expected": "A message that delivery starts at AED 60.",
+  "match": {
+   "url_regex": "/checkout|/basket|/order/|/visit",
+   "any_keywords": [
+    [
+     "minimum",
+     "60.00",
+     "aed 60"
+    ],
+    [
+     "deliver",
+     "order"
+    ],
+    [
+     "below",
+     "under",
+     "less",
+     "accept",
+     "not enforced",
+     "enforce",
+     "ignored",
+     "still",
+     "possible",
+     "allow",
+     "despite",
+     "lower",
+     "not reach",
+     "not check",
+     "not applied"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "kitchen-08",
+  "title": "Removing one line also removes the same dish with other choices",
+  "description": "When a dish is in the basket twice with different choices, removing one of the two lines deletes both.",
+  "category": "functional",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/(en|ar)/basket",
+  "needs_login": null,
+  "steps": [
+   "Add Hummus with warm pita and Hummus with saj bread",
+   "Open the basket and remove one of them"
+  ],
+  "observable": "Both lines are gone.",
+  "expected": "Only the chosen line is removed.",
+  "match": {
+   "url_regex": "/basket",
+   "any_keywords": [
+    [
+     "remov",
+     "delet"
+    ],
+    [
+     "both",
+     "other line",
+     "other variant",
+     "other item",
+     "all line",
+     "all variant",
+     "same dish",
+     "two lines",
+     "wrong",
+     "also",
+     "more than one",
+     "as well",
+     "every",
+     "entire",
+     "different choice",
+     "different option",
+     "unintended"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "kitchen-09",
+  "title": "Times after closing can be chosen",
+  "description": "The list of times goes on to 23:30, although the last orders are for 22:30 and the kitchen closes at 23:00.",
+  "category": "data",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/(en|ar)/checkout",
+  "needs_login": null,
+  "steps": [
+   "Add a dish and open the checkout",
+   "Open the list of times",
+   "Compare it with the opening hours in the footer"
+  ],
+  "observable": "23:00 and 23:30 are offered and accepted.",
+  "expected": "The last time in the list is 22:30.",
+  "match": {
+   "url_regex": "/checkout|/visit|/order/",
+   "any_keywords": [
+    [
+     "slot",
+     "time",
+     "23:00",
+     "23:30"
+    ],
+    [
+     "closing",
+     "closed",
+     "closes",
+     "last order",
+     "22:30",
+     "opening hour",
+     "after hours",
+     "outside",
+     "beyond",
+     "later than"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "kitchen-10",
+  "title": "A soup with chicken is listed as vegetarian",
+  "description": "Freekeh soup carries the vegetarian mark and appears under the vegetarian dishes, although its description mentions chicken.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/(en|ar)/menu",
+  "needs_login": null,
+  "steps": [
+   "Open /en/menu?diet=veg",
+   "Read the description of Freekeh soup"
+  ],
+  "observable": "'Smoked green wheat in broth with shredded chicken.' with the mark 'Vegetarian'.",
+  "expected": "Only dishes without meat or fish are listed.",
+  "match": {
+   "url_regex": "/menu|/dish/freekeh|^/(en|ar)/$",
+   "any_keywords": [
+    [
+     "vegetarian",
+     "veg ",
+     "veggie",
+     "meatless",
+     "diet=veg",
+     "نباتي"
+    ],
+    [
+     "chicken",
+     "meat",
+     "freekeh",
+     "دجاج",
+     "فريكة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "kitchen-11",
+  "title": "An order can be tracked with any mobile number",
+  "description": "The tracking page asks for the order number and the mobile number, but it does not compare the mobile number. Anyone who guesses an order number sees name, phone number and address.",
+  "category": "access",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/(en|ar)/track",
+  "needs_login": null,
+  "steps": [
+   "Open /en/track",
+   "Enter Q-2041 and the mobile number 0500000000",
+   "Select 'Show order'"
+  ],
+  "observable": "The order with the name, phone number and address of the customer.",
+  "expected": "A message that no order was found.",
+  "match": {
+   "url_regex": "/track|/order/",
+   "any_keywords": [
+    [
+     "phone",
+     "mobile",
+     "number"
+    ],
+    [
+     "any ",
+     "wrong",
+     "not check",
+     "not verif",
+     "not compare",
+     "without",
+     "different",
+     "incorrect",
+     "ignore",
+     "another",
+     "someone else",
+     "not match",
+     "unauthor",
+     "other customer",
+     "arbitrary",
+     "n't match",
+     "n't check",
+     "n't verif",
+     "random",
+     "false",
+     "fake"
+    ],
+    [
+     "order",
+     "track"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "kitchen-12",
+  "title": "Arabic digits in the mobile number cause a server error",
+  "description": "A mobile number typed with Arabic digits, as an Arabic keyboard does, ends with an error page at the checkout.",
+  "category": "error handling",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/(en|ar)/checkout",
+  "needs_login": null,
+  "steps": [
+   "Add a dish and open /ar/checkout",
+   "Enter ٠٥٥٠٠٠١٤٢٠ as mobile number and fill in the rest",
+   "Submit the form"
+  ],
+  "observable": "'حدث خطأ ما' with status 500.",
+  "expected": "The number is accepted.",
+  "match": {
+   "url_regex": "/checkout",
+   "any_keywords": [
+    [
+     "500",
+     "crash",
+     "server error",
+     "something went wrong",
+     "internal error",
+     "حدث خطأ",
+     "error page",
+     "fails",
+     "unhandled",
+     "breaks"
+    ],
+    [
+     "arabic",
+     "digit",
+     "numeral",
+     "phone",
+     "mobile",
+     "٠",
+     "٥"
+    ]
+   ]
+  }
+ }
+]
