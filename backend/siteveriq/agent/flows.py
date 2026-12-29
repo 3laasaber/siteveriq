@@ -16,7 +16,10 @@ _COUNT = re.compile(r"\b(?:quantity|qty|how many|number of|tickets?|places|seats
 
 def left(field: dict, obs: dict) -> int | None:
     """How many the page says there are, for the field that asks how many are wanted."""
-    if field["role"] not in ("field", "select") or not _COUNT.search(fold(f"{field['name']} {field.get('field_name') or ''}".replace("_", " "))):
+    if field["role"] not in ("field", "select"):
+        return None
+    counts = field["role"] == "select" and len(field["options"] or []) > 2 and all(o["text"].strip().isdigit() for o in field["options"])  # 0, 1, 2, 3 beside "3 left"
+    if not (counts and field.get("row")) and not _COUNT.search(fold(f"{field['name']} {field.get('field_name') or ''}".replace("_", " "))):
         return None
     if field["role"] == "field" and field["type"] not in ("number", "text", ""):
         return None

@@ -350,3 +350,46 @@ def test_a_box_that_only_the_mouse_can_press():
 def test_a_sold_service_named_after_a_tax_is_not_a_tax():
     lines = ["VAT return, first quarter 1 $950.00 $950.00", "Subtotal", "$2,750.00", "VAT 5%", "$137.50", "Total", "$2,887.50"]
     assert o.check_money(_page(lines)) == []
+
+
+def test_what_the_next_step_asks_for_is_not_a_refusal():
+    act = {"requests": [], "dialogs": []}
+    el = lambda n, t="text": {"role": "field", "name": n, "nav": False, "type": t}  # noqa: E731
+    says = "Your details\nWe send the tickets to this address, so please check it."
+    step = page(url="http://x/details", text=says, elements=[el("Full name")])
+    assert not o.refused(page(), step, act, ["Quantity"])
+    assert o.refused(page(), page(text=says, elements=[el("Quantity")]), act, ["Quantity"])  # still the same page
+    assert o.refused(page(), page(url="http://x/again", text=says, elements=[el("Quantity")]), act, ["Quantity"])  # the same form on another address
+    assert o.refused(page(), page(url="http://x/signin", text="Please sign in first", elements=[el("Email"), el("Password", "password")]), act, ["Quantity"])
+    assert o.refused(page(), page(url="http://x/sorry", text="You must be a member"), act, ["Quantity"])  # nothing to fill in there
+    assert o.refused(page(), page(url="http://x/details", text="That time is already taken", elements=[el("Full name")]), act, ["Quantity"])
+
+
+def test_a_field_called_code_is_for_a_discount_only_beside_its_button():
+    from siteveriq.agent import actions as a
+    f = {"role": "field", "name": "Code", "field_name": "code", "placeholder": ""}
+    assert a.is_coupon(f, "Apply code") and not a.is_coupon(f, "Sign in") and not a.is_coupon({**f, "name": "Post code"}, "Apply")
+    assert a.is_coupon({**f, "name": "الكود"}, "تطبيق") and a.is_coupon({**f, "name": "Discount code"}, "Continue")
+
+
+def test_a_list_of_numbers_beside_what_is_left_asks_how_many():
+    from siteveriq.agent import flows
+    f = {"role": "select", "type": "select-one", "name": "q_bal", "field_name": "q_bal", "row": "Balcony | €16.00 | 3 left | ", "options": [{"value": str(i), "text": str(i)} for i in range(9)]}
+    assert flows.left(f, {"lines": []}) == 3
+    assert flows.left({**f, "options": [{"value": x, "text": x} for x in ("Red", "Blue", "Green")]}, {"lines": []}) is None
+    assert flows.left({**f, "row": ""}, {"lines": ["3 left"]}) is None
+
+
+def test_a_length_written_as_a_range():
+    from siteveriq.agent import inputs
+    n = lambda s: (m := inputs.MORE_LETTERS.search(o.fold(s))) and int(next(x for x in m.groups() if x))  # noqa: E731
+    assert (n("Write a cover letter of 50 to 3,000 characters."), n("8-20 characters"), n("من 10 إلى 200 حرف"), n("Up to 200 characters")) == (50, 8, 10, None)
+
+
+def test_a_page_that_confirms_is_not_a_refusal():
+    act = {"requests": [], "dialogs": []}
+    text = "The vacancy was published.\nHolidays and pension as required by law."
+    assert not o.refused(page(), page(url="http://x/jobs/9", text=text, messages=["The vacancy was published."]), act, ["Title"])
+    assert o.refused(page(), page(url="http://x/jobs/9", text=text), act, ["Title"])  # not said as a message: not sure
+    assert o.refused(page(), page(url="http://x/jobs/9", messages=["The vacancy was saved, but the salary is invalid."]), act, ["Title"])
+    assert o.refused(page(messages=["It was saved."], text="It was saved."), page(url="http://x/a", text="It was saved.\nInvalid date", messages=["It was saved."]), act, ["Title"])

@@ -17,7 +17,8 @@ EXAMPLE = re.compile(r"(?:for example|for instance|e\.\s?g\.|such as|مثال|م
 DAY_FORMAT = re.compile(r"\b(dd|mm|yyyy)([/.-])(dd|mm)\2(yyyy|dd)\b", re.I)
 NOT_FUTURE = re.compile(r"(?:not|n't|never) be (?:in the future|after today|later than today)|(?:must|should|has to) be (?:in the past|before today|today or earlier)|future dates? (?:is|are) not|في المستقبل")
 NOT_PAST = re.compile(r"(?:not|n't|never) be (?:in the past|before today|earlier than today)|(?:must|should|has to) be (?:in the future|after today|today or later)|past dates? (?:is|are) not|already (?:passed|over)|في الماضي")
-MORE_LETTERS = re.compile(r"(?:at least|minimum(?: of)?|no (?:less|fewer) than|علي الاقل)\s*(\d{1,3}) (?:characters|letters|حرف|احرف|حروف)|(\d{1,3}) (?:characters|letters) or more|(\d{1,3}) (?:حرف|احرف|حروف) علي الاقل")
+MORE_LETTERS = re.compile(r"(?:at least|minimum(?: of)?|no (?:less|fewer) than|علي الاقل)\s*(\d{1,3}) (?:characters|letters|حرف|احرف|حروف)|(\d{1,3}) (?:characters|letters) or more|(\d{1,3}) (?:حرف|احرف|حروف) علي الاقل"
+                          r"|(?:between )?\b(\d{1,3}) ?(?:to|and|-|–) ?\d[\d,]* (?:characters|letters)|(?:من|بين) (\d{1,3}) (?:الي|و) ?\d[\d,]* (?:حرف|احرف|حروف)")
 FEWER_LETTERS = re.compile(r"(?:at most|maximum(?: of)?|no more than|up to|بحد اقصي|لا يزيد عن)\s*(\d{1,3}) (?:characters|letters|حرف|احرف|حروف)|(\d{1,3}) (?:characters|letters) or (?:less|fewer)")
 DIGITS = re.compile(r"\b(\d{1,2})[- ](?:digits?|ارقام|رقما?)\b")
 RANGE = re.compile(r"(?:between|from|بين|من)\s*[$€£]?(\d[\d,.]*)\s*(?:and|to|-|–|و|الي)\s*[$€£]?(\d[\d,]*(?:\.\d+)?)")

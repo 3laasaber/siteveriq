@@ -95,3 +95,20 @@ def test_a_price_that_depends_on_what_was_chosen(extra):
     assert o.check_detail("Shish tawook Grilled vegetables AED 49.00", "Shish tawook", page(text=f"Shish tawook AED 46.00\n{extra}")) == []
     # A telephone number is no surcharge.
     assert kinds(o.check_detail("Shish tawook AED 49.00", "Shish tawook", page(text="Shish tawook AED 46.00\nCall +971 4 555 0100"))) == ["agent_detail_differs"]
+
+
+@pytest.mark.browser
+def test_a_short_last_step_stays_in_the_list():
+    """ "مكتمل" has five letters. Left out of its list, it looked like the state of the order."""
+    from playwright.sync_api import sync_playwright
+
+    from siteveriq.worker.agent_ops import AGENT_OBSERVE_JS
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        page = browser.new_page()
+        page.set_content("<main><h1>الطلب</h1><ol><li class=done>تم استلام الطلب</li><li>قيد التحضير</li><li>جاهز للاستلام</li><li>مكتمل</li></ol><button>إلغاء الطلب</button></main>")
+        steps = page.evaluate(AGENT_OBSERVE_JS)
+        page.set_content("<main><h1>الطلب</h1><p>مكتمل</p><button>إلغاء الطلب</button></main>")
+        state = page.evaluate(AGENT_OBSERVE_JS)
+        browser.close()
+    assert "مكتمل" in steps["collections"][0]["items"] and o.finished(steps) is None and o.finished(state) == "مكتمل"

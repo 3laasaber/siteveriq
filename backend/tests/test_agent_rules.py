@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 
 from siteveriq.agent import rules
 
@@ -67,8 +67,8 @@ def shop(bad: bool) -> FastAPI:
         return dish("Choose a side dish.", 422) if not (await request.form()).get("side") and not bad else html("<h1>Thank you</h1><p role=status>Your bowl is ordered</p>")
 
     @app.get("/join")
-    def join_page():
-        return join()
+    def join_page(request: Request):
+        return RedirectResponse("/", 303) if request.cookies.get("member") else join()  # who has an account does not see this form again
 
     @app.post("/join")
     async def joined(request: Request):
@@ -78,7 +78,9 @@ def shop(bad: bool) -> FastAPI:
             return join("The two email addresses are not the same.", 422)
         if not bad and (len(pw) < 10 or pw.isalpha()):
             return join("The password needs at least 10 characters with a letter and a digit.", 422)
-        return html("<h1>Welcome</h1><p role=status>Your account is ready</p>")
+        page = html("<h1>Welcome</h1><p role=status>Your account is ready</p>")
+        page.set_cookie("member", "1")
+        return page
 
     @app.get("/pay")
     def pay_page(request: Request):

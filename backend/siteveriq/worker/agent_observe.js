@@ -138,7 +138,9 @@
     (parents.get(p)[key] = parents.get(p)[key] || []).push(el);
   }
   for (const [p, byKey] of parents) for (const [key, list] of Object.entries(byKey)) {
-    const items = list.filter((e) => visible(e) && clean(e.innerText).length > 5);
+    const long = list.filter((e) => visible(e) && clean(e.innerText).length > 5);
+    // A short entry of a real list stays in it: "مكتمل" has five letters, "Completed" nine.
+    const items = long.length > 1 && long[0].tagName === "LI" ? list.filter((e) => visible(e) && clean(e.innerText).length > 1) : long;
     const lone = items.length === 1 && ["LI", "ARTICLE"].includes(items[0].tagName) && items[0].querySelector("h2,h3,h4,h5");  // one search result
     if ((items.length < 2 && !lone) || (!lone && key.endsWith(".") && !["LI", "ARTICLE"].includes(items[0].tagName) && items.length < 3)) continue;
     if ([...seen].some((s) => s !== p && s.contains(p))) continue;

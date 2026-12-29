@@ -12,6 +12,8 @@ Start a scan with `planner: "agent"`. Code: `backend/siteveriq/agent/`.
 | The outcomes (`outcomes.py`) | Whether what the page shows afterwards keeps to the page's own rules: limits it names, periods already booked, a discount from a certain length, extras taken out again, a declined card, votes, hidden data, public answers with secret fields |
 | The facts (`facts.py`) | Whether two places agree: every row of a table is compared with the page it opens, column by column, also after something was changed. It knows nothing about the kind of site |
 | The inputs (`inputs.py`) | What a field takes: from its name, its example, and the message with which the site refused the last try |
+| The rules (`rules.py`) | Whether a form keeps what it says beside its fields: a shortest length, a repeated e-mail or password, a choice that is required |
+| The flows (`flows.py`) | Whether pages agree along a way: a total that changes before paying, a step that forgets what was typed, a basket that loses lines, a change that is only announced |
 
 Each account gets a share of the time and steps. What one of them leaves is used afterwards by whoever had not finished.
 

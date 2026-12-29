@@ -138,6 +138,18 @@ raised that site to 10 of 12 and these unseen sites by one fault. **They did not
 later commits; whether that holds is measured on four more unseen sites (library, estate agent, gym, help desk), which also
 contain correct behaviour that looks suspicious. No result exists for them yet.
 
+**The same four sites again, after their faults were read. This is not blind and says nothing about sites that nobody has seen.** Without a
+model, 8 of 8 scans valid, $0, 1.8 to 2.4 GB of memory, keyword score:
+
+| Version | Events | Jobs | Kitchen | Depot | All | False claims, repaired sites |
+|---|---|---|---|---|---|---|
+| `fac4fe1` | 4 | 4 | 4 | 8 | 20 of 48 | 2 (kitchen) |
+| this one | 7 | 6 | 4 | 8 | 25 of 48 | 1 (kitchen), repaired after this run and covered by a test |
+
+One more fault of the jobs site was really proven and is missed by the keywords. What raised the score is general: instructions on the next
+page and the text around "The vacancy was published" are no longer read as a refusal, a field called only "Code" beside "Apply code" gets the
+advertised code, a length written as a range is understood, and the rules of a sign-up form are tried in a clean session after an account exists.
+
 ### Prompts for the customer's own coding assistant
 
 Every finding, and all problems of a scan together, can be copied as a prompt in English or Arabic. It is built from the finding and the reviewed

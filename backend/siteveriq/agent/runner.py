@@ -20,7 +20,7 @@ from ..orchestrator import RunContext
 from ..scope import looks_destructive, normalize_url, same_origin
 from ..worker_client import WorkerError, WorkerTimeout
 from . import brain, facts, flows, inputs, oracles, outcomes
-from .actions import AGREE, CARD, COUPON, days_after, LOGIN_LINK, SEARCH, SIGN_OUT, SORT, fields_of, find, good_values, is_file, lettered, off_limits, options, page_key, parent, shape, submit_of, template, words
+from .actions import AGREE, CARD, days_after, LOGIN_LINK, SEARCH, SIGN_OUT, SORT, fields_of, find, good_values, is_coupon, is_file, lettered, off_limits, options, page_key, parent, shape, submit_of, template, words
 from .memory import Memory
 from .model import BudgetSpent, ModelError, make_model
 from .oracles import fold, main_list, suspect
@@ -858,6 +858,8 @@ class AgentRun(RunContext):
         if kind == "visit":
             return Outcome(before, before, act)
         el = find(t["el"], before)
+        if el is None and t.get("signup") and self.lab and not self.quiet:
+            return self.as_a_stranger(t)
         if el is None:
             return None
         self.remember(before)
@@ -871,6 +873,16 @@ class AgentRun(RunContext):
                 and not self.quiet and t["type"] in ("form", "click", "bad") and len(self.changes[self.role]) < 8:
             self.changes[self.role].append({**t, "before": {"elements": before["elements"]}})
         return out
+
+    def as_a_stranger(self, t: dict) -> Outcome | None:
+        """The page to create an account is closed to who has one: its rules are tried in a clean session."""
+        self.call({"cmd": "new_session", "name": CHECK})
+        try:
+            before, _ = self.go(t["place"])
+            el = find(t["el"], before)
+            return self._bad(t, el, before) if el else None
+        finally:
+            self.call({"cmd": "use_session", "name": self.role})
 
     def not_taken(self, place: Place) -> Place:
         """An address for one time or seat can be used once. The next test takes another one from the same list."""
@@ -1262,7 +1274,7 @@ class AgentRun(RunContext):
         if not any(f["value"] and f["role"] == "field" for f, _ in values):  # an empty form is for sending, a filled one for changing
             edits = []
         code = next(((c, p, w) for c, p, w in self.codes if not t["value"]), None)
-        used = [f for f, _ in values if code and f["type"] in ("text", "") and COUPON.search(words(f))]
+        used = [f for f, _ in values if code and f["type"] in ("text", "") and is_coupon(f, el["name"])]
         values = [(f, code[0] if f in used else v) for f, v in values]  # try the code the site advertises, as a visitor would
         self._fill(values)
         act = self.do("click", el)
@@ -1325,7 +1337,7 @@ class AgentRun(RunContext):
     def code_again(self, code: str, el: dict, after: dict) -> list[dict]:
         """A discount code that is used already must not lower the price once more."""
         btn = find(el, after)
-        field = next((f for f in fields_of(after, btn["group"]) if f["role"] == "field" and COUPON.search(words(f))), None) if btn else None
+        field = next((f for f in fields_of(after, btn["group"]) if f["role"] == "field" and is_coupon(f, btn["name"])), None) if btn else None
         total = lambda o: next((r[1] for r in reversed(oracles.amounts(o)) if oracles.TOTAL.search(r[0]) and not oracles.SUB.search(r[0])), None)  # noqa: E731
         was = total(after)
         if not field or not was:

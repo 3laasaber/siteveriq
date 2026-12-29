@@ -42,6 +42,12 @@ def words(e: dict) -> str:
     return " ".join([e["name"], e.get("placeholder") or "", e.get("field_name") or ""])
 
 
+def is_coupon(f: dict, button: str) -> bool:
+    """The field for a discount code. Many shops call it "Code" and say the rest on the button beside it."""
+    return bool(COUPON.search(words(f)) or (f["role"] == "field" and re.fullmatch(r"(?:the |your |enter )?code|(?:ال)?(?:كود|رمز)", f["name"].strip(), re.I)
+                                            and re.match(r"(?:apply|redeem|use)\b|تطبيق|طبق|استخدم", button.strip(), re.I)))
+
+
 def parent(url: str) -> str:
     return urlsplit(url).path.rstrip("/").rpartition("/")[0]
 
@@ -194,6 +200,10 @@ def options(obs: dict, target: Target, lab: bool) -> list[dict]:
         free = [f for f in fields if f["role"] == "field" and f["type"] in ("text", "textarea", "") and not f["value"] and not CARD.search(words(f) + " " + f["autocomplete"])]
         if len(free) >= 2 and not any(o["type"] == "bad" and o["group"] == g and o["bad"] == "" for o in out):  # a refusal, to see what the form does with the rest
             add("bad", btn, f"send the form \"{btn['name']}\" without \"{free[0]['name']}\"", group=g, field=free[0], bad="", why="nothing", trial=True)
+        if len(fields) > 2 and any(f["type"] == "password" for f in fields):  # who has an account is not shown this form again
+            for o in out:
+                if o["type"] == "bad" and o["group"] == g:
+                    o["signup"] = True
     seen: set[str] = set()
     for e in els:
         if len(out) >= 26:

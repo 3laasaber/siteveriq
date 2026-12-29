@@ -49,6 +49,14 @@ jobs:
   agent:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: scans
+            tests: tests/test_agent_run.py
+          - part: rules  # everything else, so that a new file is never left out
+            tests: tests/test_agent_*.py --deselect=tests/test_agent_run.py
     defaults:
       run:
         working-directory: backend
@@ -64,12 +72,12 @@ jobs:
           .venv/bin/python -m playwright install --with-deps chromium
       # The scans of the autonomous agent, which take as long as all other browser tests together.
       - name: Agent end-to-end tests (real Chromium, synthetic fixtures)
-        run: .venv/bin/python -m pytest -q -m browser tests/test_agent_*.py --junitxml=test-results/agent.xml
+        run: .venv/bin/python -m pytest -q -m browser ${{ matrix.tests }} --junitxml=test-results/agent.xml
       # Per-test results (names, outcomes, durations) as evidence for docs/release-gates.md.
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: agent-junit
+          name: agent-junit-${{ matrix.part }}
           path: backend/test-results/
           retention-days: 30
 

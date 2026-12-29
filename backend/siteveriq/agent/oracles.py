@@ -905,6 +905,18 @@ def check_keyboard(obs: dict) -> list[dict]:
 _DONE_WORDS = re.compile(r"\b(saved|sent|updated|created|booked|confirmed|received|thank)\b|تم |شكرا")
 BAD = re.compile(r"error|\bnot (sent|saved|added|created|moved)|could ?n[o']t|invalid|required|must|please|cannot|can't|failed|not valid|too (short|long)|already|incorrect|wrong|"
                  r"خطأ|غير صالح|غير صحيح|مطلوب|يجب|يرجى|فشل|الرجاء|لا يمكن", re.I)
+ASKS = re.compile(r"\b(?:please|required|must|cannot|can't)\b|مطلوب|يجب|يرجى|الرجاء|لا يمكن", re.I)  # also how a page explains its next form
+
+
+CONFIRMS = re.compile(r"\b(?:was|were|is|are|has been|have been) (?:now )?(?:saved|sent|added|created|published|updated|changed|booked|received|confirmed)\b|\bthank you\b|^تم |بنجاح")
+
+
+def next_step(before: dict, after: dict, fields: list[str] | None) -> bool:
+    """Another page with a form of its own, that asks for other things than the form that was sent, and not for a password."""
+    if fields is None or urlsplit(after["url"]).path == urlsplit(before["url"]).path:
+        return False
+    new = [e for e in after.get("elements", []) if e["role"] in ("field", "select", "radio") and not e.get("nav")]
+    return bool(new) and not any(e["type"] == "password" for e in new) and not {e["name"] for e in new} & set(fields)
 
 
 def refused(before: dict, after: dict, act: dict, fields: list[str] | None = None) -> bool:
@@ -914,7 +926,13 @@ def refused(before: dict, after: dict, act: dict, fields: list[str] | None = Non
     if (here and any(fields is None or i["name"] in fields for i in after.get("invalid") or [])) or any((r["status"] or 0) in range(400, 500) for r in act.get("requests", [])):
         return True
     old = {fold(x) for x in before.get("lines", [])}
-    return any(BAD.search(x) for x in [*after.get("messages", []), *after.get("lines", [])] if fold(x) not in old)
+    says = [x for x in after.get("lines", []) if fold(x) not in old]
+    news = [x for x in after.get("messages", []) if fold(x) not in old]
+    if any(CONFIRMS.search(fold(x)) for x in news) and not any(BAD.search(x) for x in news) and urlsplit(after["url"]).path != urlsplit(before["url"]).path:
+        return False  # "The vacancy was published." The rest of that page is about the vacancy
+    if next_step(before, after, fields):  # "We send the tickets to this address, so please check it" is no refusal
+        says = [ASKS.sub("", x) for x in says]
+    return any(BAD.search(x) for x in [*news, *says])
 
 
 def check_saved(typed: list[tuple[str, str, str]], later: dict, message: str) -> list[dict]:
