@@ -59,7 +59,7 @@ def fill(path: str, rid: str) -> str:
     return path.replace("{run_id}", rid).replace("{other_id}", rid).replace("{name}", "step-001.jpg").replace("{fingerprint}", "fp-secret")
 
 
-BODIES = {"control": {"action": "pause"}, "input": {"kind": "back"}}
+BODIES = {"control": {"action": "pause"}, "input": {"kind": "back"}, "guide": {"goal": "Buy a mug"}}
 
 
 def test_every_run_route_hides_other_tenants_runs(app, two_tenants):
@@ -77,7 +77,7 @@ def test_every_run_route_hides_other_tenants_runs(app, two_tenants):
         last = path.rsplit("/", 1)[-1]
         body = {"question": "What is wrong?"} if last == "assistant" else BODIES.get(last)
         # The PDF and a second look at a finding wait for the scan to end. This seeded run has no browser: nothing to watch, control or play back.
-        expected = {"report.pdf": 409, "recheck": 409, "live": 409, "control": 409, "input": 409, "recording": 404, "{fingerprint}": 404}.get(last, 200)
+        expected = {"report.pdf": 409, "recheck": 409, "live": 409, "control": 409, "input": 409, "guide": 409, "recording": 404, "{fingerprint}": 404}.get(last, 200)
         assert a.request(method, fill(path, rid), json=body).status_code == expected, (method, path)
     assert a.post(f"/api/runs/{rid}/cancel").status_code == 200
 

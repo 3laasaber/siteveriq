@@ -259,7 +259,30 @@ test.describe("agent planner, scripted from the contract", () => {
     await axe(page, "agent live");
     await push({ type: "suspect", ...suspect, status: "rejected", reason: "The second mug was removed" });
     await expect(problem).toHaveAttribute("data-status", "rejected");
-    await push({ type: "mission", ...missions[0], status: "passed", result: "The order was confirmed" });
+    // A step towards a goal, the way out of it, and a goal of one's own.
+    const wishes: object[] = [];
+    await page.route(`**/api/runs/${id}/guide`, (r) => {
+      wishes.push(r.request().postDataJSON());
+      return r.fulfill({ status: wishes.length > 2 ? 429 : 202, json: wishes.length > 2 ? { detail: "At most 5 goals can be added to one scan." } : { ok: true } });
+    });
+    await push({ type: "mission", ...missions[0], goal: { reached: false, steps: 2 } });
+    await push({ type: "action", step: 2, phase: "start", test: true, goal: true, kind: "type", label: 'type "2" into "Quantity"', reason: "Two mugs", mission: "m1" });
+    await expect(page.getByTestId("now")).toContainText("Type in “Quantity”");
+    await expect(page.getByTestId("skip-test")).toHaveCount(0); // the goal itself has the button
+    await expect(page.getByTestId("missions")).toContainText("The AI is on its way, 2 steps so far");
+    await page.getByTestId("skip-goal").click();
+    await page.getByTestId("goal-text").fill("  Buy two mugs with the code SAVE10 ");
+    await page.getByTestId("goal-add").click();
+    await expect(page.getByTestId("goal-text")).toHaveValue("");
+    expect(wishes).toEqual([{ skip: "goal" }, { goal: "Buy two mugs with the code SAVE10" }]);
+    await push({ type: "mission", id: "m3", title: "Buy two mugs with the code SAVE10", why: "", status: "pending", result: "", by: "person" });
+    await expect(page.getByTestId("missions").locator("li").last()).toContainText("Your goal");
+    await page.getByTestId("goal-text").fill("One more");
+    await page.getByTestId("goal-add").click();
+    await expect(page.getByTestId("missions").getByRole("alert")).toHaveText("This scan takes no more goals.");
+    await axe(page, "agent live with goals");
+    await push({ type: "mission", ...missions[0], status: "passed", result: "The order was confirmed", goal: { reached: true, steps: 5 } });
+    await expect(page.getByTestId("missions")).toContainText("Reached by the AI in 5 steps");
     await expect(page.getByTestId("missions").locator('[data-status="passed"]')).toContainText("The order was confirmed");
 
     // Nothing at all, ping included, for six seconds: the page stops saying live.

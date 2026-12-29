@@ -42,8 +42,8 @@ export function Elapsed({ since, now }: { since: number; now: () => number }) {
 }
 
 /** What the browser is doing, why, and what should happen; or that the model is thinking, and for how long. */
-export function NowCard({ action, goal, thinking, now, idle, title }: {
-  action: LiveAction | null; goal?: LiveAction | null; thinking: Thinking | null; now: () => number; idle: string; title?: string;
+export function NowCard({ action, goal, thinking, now, idle, title, onSkip }: {
+  action: LiveAction | null; goal?: LiveAction | null; thinking: Thinking | null; now: () => number; idle: string; title?: string; onSkip?: () => void;
 }) {
   const { t, lang } = usePrefs();
   const main = goal ?? action;
@@ -63,6 +63,9 @@ export function NowCard({ action, goal, thinking, now, idle, title }: {
           {action?.value && <div><dt>{t("now.value")}</dt><dd><bdi className="mono">{action.value}</bdi></dd></div>}
           {action?.observed && <div><dt>{t("now.saw")}</dt><dd dir="auto">{action.observed}</dd></div>}
         </dl>
+      )}
+      {onSkip && goal && !goal.goal && (
+        <button type="button" className="button small secondary" onClick={onSkip} data-testid="skip-test">{t("ctl.skip")}</button>
       )}
       {thinking && (
         <div className="thinking" data-testid="thinking">
@@ -128,8 +131,15 @@ export function ProblemList({ state }: { state: LiveState }) {
 
 const MARK: Record<Mission["status"], string> = { pending: "", running: "", passed: "check", problem: "alert", blocked: "minus", skipped: "minus" };
 
-export function MissionList({ missions, site }: { missions: Mission[]; site?: { type?: string; purpose?: string } | null }) {
+export function MissionList({ missions, site, onSkip, onAdd }: {
+  missions: Mission[]; site?: { type?: string; purpose?: string } | null;
+  onSkip?: () => void; onAdd?: (goal: string) => Promise<string | null>;
+}) {
   const { t, lang } = usePrefs();
+  const [text, setText] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const says = (m: Mission) => m.goal?.reached ? fill(t("plan.reached"), { n: formatNumber(m.goal.steps, lang) })
+    : m.status === "running" && m.goal?.steps ? fill(t("plan.trying"), { n: formatNumber(m.goal.steps, lang) }) : null;
   const done = missions.filter((m) => m.status !== "pending" && m.status !== "running").length;
   return (
     <section className="panel" aria-labelledby="plan-h" data-testid="missions">
@@ -145,12 +155,35 @@ export function MissionList({ missions, site }: { missions: Mission[]; site?: { 
               <i className="ms-mark" aria-hidden="true">{MARK[m.status] && <Icon name={MARK[m.status]} size={14} />}</i>
               <div>
                 <p className="ms-title" dir="auto">{m.title}</p>
-                <p className="help"><b>{t(`ms.${m.status}`)}</b> <bdi>{m.result ?? (m.status === "running" || m.status === "pending" ? m.why : "")}</bdi></p>
+                <p className="help">
+                  <b>{t(`ms.${m.status}`)}</b>{m.by === "person" && <> <span className="ms-yours">{t("plan.yours")}</span></>}{" "}
+                  {says(m) && <span>{says(m)} </span>}
+                  <bdi>{m.result || (m.status === "running" || m.status === "pending" ? m.why : "")}</bdi>
+                </p>
+                {onSkip && m.status === "running" && m.goal && !m.goal.reached && (
+                  <button type="button" className="button small secondary" onClick={onSkip} data-testid="skip-goal">{t("ctl.skipGoal")}</button>
+                )}
               </div>
             </li>
           ))}
         </ol>
       </div>
+      {onAdd && (
+        <form className="ms-add" onSubmit={async (e) => {
+          e.preventDefault();
+          if (!text.trim()) return;
+          const wrong = await onAdd(text.trim());
+          setProblem(wrong);
+          if (!wrong) setText("");
+        }}>
+          <label htmlFor="ms-add">{t("plan.add")}</label>
+          <div>
+            <input id="ms-add" value={text} onChange={(e) => setText(e.target.value)} maxLength={160} dir="auto" autoComplete="off" placeholder={t("plan.addHint")} data-testid="goal-text" />
+            <button type="submit" className="button small" disabled={!text.trim()} data-testid="goal-add">{t("plan.addButton")}</button>
+          </div>
+          {problem && <p className="help" role="alert">{problem}</p>}
+        </form>
+      )}
     </section>
   );
 }

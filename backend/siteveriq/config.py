@@ -129,6 +129,7 @@ class AgentSettings:
     timeout_s: float = 300.0
     max_seconds: int = 3600
     max_steps: int = 400
+    goals: bool = True  # the model reaches goals step by step, beside the tests it picks (agent/journey.py)
     opinions: bool = False  # may a problem that only the model sees, and nothing measures, count as a finding?
 
     @classmethod
@@ -145,6 +146,7 @@ class AgentSettings:
             timeout_s=float(e("SITEVERIQ_AGENT_TIMEOUT_S", "300")),
             max_seconds=int(e("SITEVERIQ_AGENT_MAX_SECONDS", "3600")),
             max_steps=int(e("SITEVERIQ_AGENT_MAX_STEPS", "400")),
+            goals=e("SITEVERIQ_AGENT_GOALS", "1").strip() == "1",
             opinions=e("SITEVERIQ_AGENT_OPINIONS", "1" if provider == "anthropic" else "0").strip() == "1",
         )
 

@@ -21,6 +21,7 @@ from ..scope import looks_destructive, normalize_url, same_origin
 from ..worker_client import WorkerError, WorkerTimeout
 from . import brain, facts, flows, inputs, oracles, outcomes
 from .actions import AGREE, CARD, days_after, LOGIN_LINK, SEARCH, SIGN_OUT, SORT, fields_of, find, good_values, is_coupon, is_file, lettered, off_limits, options, page_key, parent, shape, submit_of, template, words
+from .journey import SESSION, Journeys, holds  # noqa: F401
 from .memory import Memory
 from .model import BudgetSpent, ModelError, make_model
 from .oracles import fold, main_list, suspect
@@ -35,6 +36,10 @@ TAG = '<i data-iye="1">iye</i>'  # harmless: shows as text when the site escapes
 
 class PageUnreadable(RuntimeError):
     pass
+
+
+class Skipped(Exception):
+    """A person asked to leave out what is running now."""
 
 
 class TimeUp(Exception):
@@ -93,10 +98,12 @@ ADDS = re.compile(r"\badd\b.*\b(?:cart|bag|basket|order)\b|^add$|اضف|اضاف
 SENDS = re.compile(r"\b(add|buy|send|search|subscribe|order|book|post|create|invite|sign|log|register|apply)\b|أضف|اضافة|إضافة|اشتر|إرسال|ارسال|أرسل|اشترك|بحث|احجز|إنشاء|دعوة|دخول", re.I)
 
 
-class AgentRun(RunContext):
+class AgentRun(Journeys, RunContext):
     def __init__(self, *args, agent, accounts=(), goal: str = "", lang: str = "en", model=None, **kw):
         super().__init__(*args, **kw)
         self.agent, self.accounts, self.goal, self.lang = agent, list(accounts), goal, lang
+        self.live.guided = True
+        self.busy_with = ""  # "test" or "goal" while one is running: what a person can skip
         self.model = model
         self.site: dict = {}
         self.missions: list[dict] = []
@@ -171,7 +178,8 @@ class AgentRun(RunContext):
         self.seek: set[str] = set()  # names of the fields and buttons that the problem being repeated is about
         self.spot: dict | None = None  # where one of them was seen: which picture, and where on it
         self.pool = ThreadPoolExecutor(1, thread_name_prefix="think")
-        self.usage |= {"model_seconds": 0.0, "tests_run": 0, "suspects": 0, "suspects_rejected": 0, "claims_without_quote": 0, "ai_calls_saved": 0, "tests_unclear": 0, "forms_learned": 0}
+        self.usage |= {"model_seconds": 0.0, "tests_run": 0, "suspects": 0, "suspects_rejected": 0, "claims_without_quote": 0, "ai_calls_saved": 0, "tests_unclear": 0, "forms_learned": 0,
+                       "goals_tried": 0, "goals_reached": 0, "goal_steps": 0, "goal_questions": 0}
 
     # ---------- set-up ----------
     def prepare(self) -> None:
@@ -194,7 +202,7 @@ class AgentRun(RunContext):
     def snapshot(self) -> dict:
         nodes = [{k: v for k, v in n.items()} for n in self.nodes.values()]
         return {"model": {"provider": self.model.provider, "name": self.model.name} if self.model else None, "site": self.site,
-                "missions": self.missions, "map": {"nodes": nodes, "edges": [{"from": a, "to": b, "label": t} for (a, b), t in self.edges.items()]},
+                "missions": [{k: v for k, v in m.items() if k != "tried"} for m in self.missions], "map": {"nodes": nodes, "edges": [{"from": a, "to": b, "label": t} for (a, b), t in self.edges.items()]},
                 "suspects": [{k: s[k] for k in ("id", "title", "expected", "observed", "status", "severity", "reason")} for s in self.suspects]}
 
     def save_usage(self) -> None:
@@ -266,6 +274,24 @@ class AgentRun(RunContext):
 
     def thinking_about(self, about: str) -> int:
         return sum(w[1] == about for w in self.waiting)
+
+    # ---------- a person's wishes ----------
+    def checkpoint(self) -> None:
+        super().checkpoint()
+        if self.live.skip and self.live.skip == self.busy_with:
+            self.live.skip, self.busy_with = "", ""
+            raise Skipped()
+
+    def listen(self) -> None:
+        """Between two tests: goals that a person typed while the scan runs come first."""
+        if self.live.skip:  # what it was about has ended, or is a goal that waits for the model
+            if self.live.skip == "goal" and self.journey:
+                self.finish("skipped", "Skipped by a person.")
+            self.live.skip = ""
+        while self.live.goals:
+            m = {"id": f"m{len(self.missions) + 1}", "title": self.live.goals.popleft(), "why": "", "status": "pending", "result": "", "page": None, "ran": 0, "by": "person"}
+            self.missions.append(m)
+            self.tell_mission(m)
 
     # ---------- acting ----------
     def do(self, op: str, el: dict | None = None, value: str | None = None, label: str = "", secret: bool = False) -> dict:
@@ -373,9 +399,11 @@ class AgentRun(RunContext):
                     x.update(status="suspected", reason="The scan ended before this was checked.")
                     self._tell(x)
             for m in self.missions:
-                if m["status"] in ("pending", "running"):  # still open: nothing wrong was proved
+                if self.journey and self.journey.mission is m:
+                    self.finish("blocked", "The scan ended before the goal was reached.")
+                elif m["status"] in ("pending", "running"):  # still open: nothing wrong was proved
                     m["status"], m["result"] = ("passed", m["result"]) if m["ran"] else ("skipped", "not reached")
-                    self.live.publish("mission", **m)
+                    self.tell_mission(m)
         return reason
 
     def left_by(self, role: str) -> bool:
@@ -414,11 +442,16 @@ class AgentRun(RunContext):
         self.unplanned.clear()  # what the last visitor's pages still wanted to ask
         while True:
             self.settle()
+            self.listen()
             open_ = self.meter.elapsed < time_end and self.meter.steps < step_end
             if not open_:  # no time left to act on a plan: do not ask for one
                 self.unplanned.clear()
                 self.waiting = [w for w in self.waiting if w[1] not in ("page", "next") or not w[0].cancel()]
-            while self.unplanned and self.missions and self.thinking_about("page") < 2:
+                if self.journey:
+                    self.finish("blocked", "The time for this visitor ended before the goal was reached.")
+            elif self.missions and (len(self.visited[self.role]) >= 2 or not (self.pages or self.tests)):
+                self.guarded(lambda _: self.pursue(), Place(self.home.get(self.role) or self.target.url))
+            while self.unplanned and self.missions and self.thinking_about("page") < (1 if self.journey else 2):
                 self.unplanned.pop(0)()
             if open_ and self.pages and (self.pages[0].next_step or not self.tests or since_page >= 3 or self.tests[0]["rank"] > 60 or len(self.visited[self.role]) < 2):
                 self.guarded(self.visit, self.pages.pop(0))
@@ -438,7 +471,7 @@ class AgentRun(RunContext):
                 self.settle(wait=True)
             elif open_ and self.more:
                 self.guarded(self.visit, self.more.pop(0))
-            elif not (self.unplanned and self.missions):
+            elif not (self.unplanned and self.missions) and not (open_ and self.goal_left()):
                 break  # (a remembered plan can have brought new tests: then the loop goes on)
             if len(self.unjudged) >= 5:
                 self.judge_results()
@@ -459,6 +492,18 @@ class AgentRun(RunContext):
         """One page that freezes or uses up the browser costs that page and not the whole scan. It is told in the report."""
         try:
             what(of)
+        except Skipped:
+            self.quiet, self.seek = False, set()
+            if self.journey and not isinstance(of, dict):
+                self.finish("skipped", "Skipped by a person.")
+            elif isinstance(of, dict):
+                self.live.publish("action", step=self.meter.steps + 1, phase="done", test=True, kind=of["type"], label=of["label"], ok=True, undecided=True,
+                                  observed="Skipped by a person.", mission=of["mission"])
+            for x in self.suspects:
+                if x["status"] == "checking" and x["reason"] == "":
+                    x.update(status="suspected", reason="Skipped by a person before it was checked.")
+                    self._tell(x)
+            self.call({"cmd": "use_session", "name": self.role})
         except (WorkerError, PageUnreadable) as exc:
             if self.revoked_reason is not None or self.db.cancel_requested(self.run_id) or self.usage["browser_restarts"] >= MAX_RESTARTS \
                     or self.meter.remaining_seconds < 30 or (isinstance(exc, WorkerTimeout) and self.meter.remaining_seconds <= 1):
@@ -468,6 +513,8 @@ class AgentRun(RunContext):
             self.state.skipped.append({"url": url, "reason": "the browser stopped answering here and was started again"})
             self.usage["browser_restarts"] += 1
             self.quiet = False
+            if self.journey:
+                self.finish("blocked", "The browser stopped answering.")
             self.worker.kill()
             self.start_worker()
             for a in self.accounts:
@@ -609,7 +656,7 @@ class AgentRun(RunContext):
                                  for i, m in enumerate(plan["missions"], 1)] or [{"id": "m1", "title": self.site["purpose"], "why": "", "status": "pending",
                                                                                   "result": "", "page": None, "ran": 0}]
                 self.memory.keep("site", plan, key, roles, text=obs["text"])
-                self.live.publish("plan", site=self.site, missions=self.missions)
+                self.live.publish("plan", site=self.site, missions=[{k: v for k, v in m.items() if k != "tried"} for m in self.missions])
             if known := self.recall("site", key, roles, text=obs["text"]):
                 use(known)
             elif not self.understanding:
@@ -761,10 +808,14 @@ class AgentRun(RunContext):
             mission["ran"] += 1
             if mission["status"] == "pending":
                 mission.update(status="running", page=t["where"])
-                self.live.publish("mission", **mission)
+                self.tell_mission(mission)
         self.live.publish("action", step=idx, phase="start", test=True, kind=t["type"], label=t["label"], reason=t["expect"], expect=t["expect"],
                           value=t["value"] or None, mission=t["mission"])
-        out = self.perform(t)
+        self.busy_with = "test"
+        try:
+            out = self.perform(t)
+        finally:
+            self.busy_with = ""
         self.usage["tests_run"] += 1
         self.memory.learned(t["type"], False)
         if out is None:
@@ -881,6 +932,8 @@ class AgentRun(RunContext):
         before, act = self.go(t["place"])
         if kind == "visit":
             return Outcome(before, before, act)
+        if kind == "goal":
+            return self.walk(t, before)
         el = find(t["el"], before)
         if el is None and t.get("signup") and self.lab and not self.quiet:
             return self.as_a_stranger(t)
@@ -897,6 +950,18 @@ class AgentRun(RunContext):
                 and not self.quiet and t["type"] in ("form", "click", "bad") and len(self.changes[self.role]) < 8:
             self.changes[self.role].append({**t, "before": {"elements": before["elements"]}})
         return out
+
+    def walk(self, t: dict, before: dict) -> Outcome | None:
+        """The steps by which the model found something, once more and without it."""
+        after, act, found = before, {}, []
+        for move in t["moves"]:
+            before = after
+            act = self.do_move(move, before)
+            after = self.look()
+            if not act.get("ok"):
+                return None
+            found = self.wrong_after(move, before, after, act)
+        return Outcome(before, after, act, found)
 
     def as_a_stranger(self, t: dict) -> Outcome | None:
         """The page to create an account is closed to who has one: its rules are tried in a clean session."""
@@ -1898,13 +1963,13 @@ class AgentRun(RunContext):
         self._tell(entry)
         if entry["status"] != "confirmed":
             return False
-        if t["type"] != "visit":
+        if t["type"] not in ("visit", "goal"):
             self.memory.learned(t["type"], True)
         self.report(s, t, idx, again, proof)
         mission = next((m for m in self.missions if m["id"] == t.get("mission")), None)
         if mission:
             mission.update(status="problem", result=s["observed"])
-            self.live.publish("mission", **mission)
+            self.tell_mission(mission)
         return True
 
     def _tell(self, entry: dict) -> None:
@@ -1976,7 +2041,8 @@ class AgentRun(RunContext):
         evidence = {**s["evidence"], "proof": proof, "expected": s["expected"], "actual": s["observed"], "quote": s["quote"], "role": self.role or None,
                     "screenshot": obs.get("screenshot"), "screenshot_sha256": obs.get("screenshot_sha256"),
                     "steps": [f"open {t['place'].url}", *[f"use \"{c['name']}\"" for c in t["place"].clicks],
-                              *([t["label"] + (f": {t['value']}" if t.get("value") else "")] if t["type"] != "visit" else [])]}
+                              *([m.told() for m in t["moves"]] if t["type"] == "goal" else
+                                [t["label"] + (f": {t['value']}" if t.get("value") else "")] if t["type"] != "visit" else [])]}
         if s["kind"] in SECURITY:
             evidence["engine"] = "security"
         if s.get("spot"):
@@ -2057,7 +2123,7 @@ class AgentRun(RunContext):
         loads = [r["url"] for r in obs["signals"].get("requests", []) if r["method"] == "GET" and r["type"] in ("xhr", "fetch") and r["status"] == 200]
         pages[here] = {"title": obs["title"], "text": obs["text"][:3000], "api": list(dict.fromkeys([*pages.get(here, {}).get("api", []), *loads]))[:20]}
 
-    def map_page(self, obs: dict, place: Place, label: str = "") -> None:
+    def map_page(self, obs: dict, place: Place | None, label: str = "") -> None:
         key = self.page_key(obs)
         n = self.nodes.setdefault(key, {"id": key, "url": obs["url"], "title": obs["title"] or key, "shot": obs.get("screenshot"),
                                         "visits": 0, "tests": 0, "problems": 0, "role": self.role})
@@ -2066,7 +2132,7 @@ class AgentRun(RunContext):
             n["tests"] += 1
         last = getattr(self, "_at", None)
         if last and last != key and (last, key) not in self.edges and len(self.edges) < 200:
-            self.edges[(last, key)] = (label or place.came)[:60]
+            self.edges[(last, key)] = (label or (place.came if place else ""))[:60]
         self._at = key
 
     def log_step(self, idx: int, kind: str, label: str, why: str, obs: dict, act: dict, new: int, began: float, t: dict | None = None, clicks: int | None = None) -> None:

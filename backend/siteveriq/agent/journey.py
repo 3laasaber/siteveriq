@@ -1,0 +1,335 @@
+"""The model reaches a goal by itself, one step at a time: observe, decide, act, verify, adapt.
+
+Each goal (a mission) has a browser session of its own. The model sees the page as it is now and what its last steps really
+did, and answers with one step and with what should happen. Code decides whether that step is allowed, performs it, checks
+the expectation on the page, and tells the model the truth about it. A goal counts as reached only when words that the model
+quotes as proof are on the page.
+
+While the model thinks, the browser goes on with other tests. When the model gives no usable answer, the goal ends and says
+so: no prepared step takes its place.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+
+from ..scope import same_origin
+from ..worker_client import WorkerError
+from . import brain, flows, inputs, oracles
+from .actions import CARD, PASSWORD, SIGN_OUT, fields_of, find, off_limits, words
+from .oracles import fold
+
+SESSION = "goal"
+MAX_MOVES = 14  # steps for one goal
+MAX_MISSES = 3  # steps in a row that were refused, failed or changed nothing
+FIELDS = ("field", "select", "checkbox", "radio", "switch")
+
+
+@dataclass
+class Move:
+    op: str  # click, type, choose, tick, send_form, go_back
+    el: dict | None = None
+    value: str = ""
+    filled: list = field(default_factory=list)  # send_form: what was typed, so that a repetition types the same
+
+    def told(self) -> str:
+        name = f"\"{self.el['name'][:60]}\"" if self.el else ""
+        return {"click": f"click {name}", "type": f"type \"{self.value}\" into {name}", "choose": f"choose \"{self.value}\" in {name}",
+                "tick": f"tick {name}", "send_form": f"fill in the form and press {name}", "go_back": "go back"}[self.op]
+
+
+@dataclass
+class Journey:
+    mission: dict
+    role: str
+    start: str
+    obs: dict | None = None
+    moves: list[Move] = field(default_factory=list)
+    history: list[str] = field(default_factory=list)
+    misses: int = 0
+    unproven: int = 0
+    silent: int = 0  # answers that could not be used
+    stale: bool = False  # a person used the browser since the page was read
+    answer: dict | None = None
+    news: list[str] = field(default_factory=list)
+    asked_with: list = field(default_factory=list)  # (question, answer), kept when the goal is reached
+
+
+def holds(check: str, words_: str, before: dict, after: dict, act: dict, names: list[str] | None = None) -> bool | None:
+    """Did what the model expected happen? None: it named nothing that can be checked."""
+    w = fold(words_).strip(" .\"'«»“”")
+    if check in ("words_appear", "words_gone"):
+        if len(w) < 2:
+            return None
+        there = lambda o: oracles.quoted(words_, o)  # noqa: E731
+        return there(after) if check == "words_appear" else there(before) and not there(after)
+    if check == "new_page":
+        return after["url"].split("#")[0] != before["url"].split("#")[0] or after["headings"][:1] != before["headings"][:1]
+    if check in ("list_shorter", "list_longer"):
+        a, b = oracles.main_list(before), oracles.main_list(after)
+        if not a:
+            return None
+        return (b["count"] if b else 0) < a["count"] if check == "list_shorter" else bool(b) and b["count"] > a["count"]
+    if check == "refused":
+        return oracles.refused(before, after, act, names)
+    return None
+
+
+class Journeys:
+    """Part of AgentRun."""
+    journey: Journey | None = None
+
+    # ---------- which goal ----------
+    def next_goal(self) -> dict | None:
+        """A goal that nobody has reached, and that this kind of visitor has not tried."""
+        if not self.agent.goals:
+            return None
+        # Visitors who are not signed in try two goals of the plan: the accounts can do more. What a person asked for always counts.
+        enough = not self.role and self.accounts and len([m for m in self.missions if "" in m.get("tried", []) and m.get("by") != "person"]) >= 2
+        first = sorted(self.missions, key=lambda m: m.get("by") != "person")
+        return next((m for m in first if m.get("title") and (not enough or m.get("by") == "person") and m["status"] != "problem" and self.role not in m.setdefault("tried", [])
+                     and not (m.get("goal") or {}).get("reached")), None)
+
+    def goal_left(self) -> bool:
+        return self.journey is not None or (bool(self.missions) and self.next_goal() is not None)
+
+    def pursue(self) -> bool:
+        """One turn of the goal in hand, if its answer has arrived. True when the browser was used."""
+        j = self.journey
+        if j is None:
+            if (m := self.next_goal()) is None:
+                return False
+            self.begin(m)
+            return True
+        if j.answer is None:
+            return False
+        self.turn(j)
+        return True
+
+    def begin(self, m: dict) -> None:
+        m["tried"].append(self.role)
+        j = self.journey = Journey(m, self.role, self.home.get(self.role) or self.target.url)
+        self.usage["goals_tried"] += 1
+        m.update(status="running", goal={"reached": False, "steps": 0, "by": self.role})
+        self.tell_mission(m)
+        try:
+            self.call({"cmd": "new_session", "name": SESSION})
+            account = next((a for a in self.accounts if a.role == self.role), None)
+            if account and self.sign_in(account) is None:
+                return self.finish("blocked", "Signing in did not work.")
+            self.do("goto", value=j.start, label=j.start)
+            j.obs = self.look()
+            self.ask_for_step(j)
+        except WorkerError:
+            self.finish("blocked", "The browser stopped answering.")
+            raise
+        finally:
+            self.call({"cmd": "use_session", "name": self.role})
+
+    # ---------- decide ----------
+    def ask_for_step(self, j: Journey) -> None:
+        j.answer = None
+        text = brain.step(j.mission["title"], j.mission.get("why") or "", self.site, j.history, j.obs, j.role, self.lab, j.news)
+        key = ["step", j.role, j.mission["title"], "\n".join(j.history), [brain.control(i, e) for i, e in brain.shown_controls(j.obs, brain.STEP_CONTROLS)]]
+
+        def use(ans: dict | None) -> None:
+            if self.journey is j:
+                j.answer = ans if ans is not None else {"action": "none"}
+                if ans is not None:
+                    j.asked_with.append((key, ans, j.obs["text"]))
+        if known := self.recall("goal", *key, text=j.obs["text"]):
+            use(known)
+        else:
+            self.usage["goal_questions"] += 1
+            self.later("step", text, brain.STEP, use, max_tokens=190)
+
+    # ---------- act and verify ----------
+    def turn(self, j: Journey) -> None:
+        d, j.answer = j.answer, None
+        if j.stale:  # the decision was about a page that may have changed: look again, then decide again
+            return self.look_again(j)
+        if d["action"] == "none":
+            j.silent += 1
+            return self.finish("blocked", "The AI model gave no usable answer.") if j.silent >= 2 else self.ask_for_step(j)
+        if d["action"] == "done":
+            return self.claim_done(j, d)
+        if d["action"] == "stuck":
+            return self.finish("blocked", d["seen"] or "The AI model found no way to go on.")
+        if d["action"] == "problem":
+            self.report_seen(j, d)
+            return self.finish("blocked", d["seen"]) if j.misses >= MAX_MISSES else self.ask_for_step(j)
+        move, why = self.checked_move(j, d)
+        if why:
+            j.misses += 1
+            j.history.append(f"{d['action']} [{d['control']}]: not possible, {why}")
+            return self.finish("blocked", why) if j.misses >= MAX_MISSES else self.ask_for_step(j)
+        found, self.busy_with = [], "goal"
+        try:
+            self.call({"cmd": "use_session", "name": SESSION})
+            found = self.carry_out(j, move, d)
+            if len(j.moves) >= MAX_MOVES:
+                self.finish("blocked", f"Not reached in {MAX_MOVES} steps.")
+            elif j.misses >= MAX_MISSES:
+                self.finish("blocked", "Three steps in a row led nowhere.")
+            else:
+                self.ask_for_step(j)
+        except WorkerError:
+            self.finish("blocked", "The browser stopped answering.")
+            raise
+        finally:
+            self.busy_with = ""
+            self.call({"cmd": "use_session", "name": self.role})
+        t = self.as_test(j)
+        for s in found:
+            self.raise_suspect(s, t, self.meter.steps)
+
+    def after_person(self) -> None:
+        if self.journey:
+            self.journey.stale = True
+
+    def look_again(self, j: Journey) -> None:
+        self.call({"cmd": "use_session", "name": SESSION})
+        try:
+            before, j.obs, j.stale = j.obs, self.look(), False
+            j.news = oracles.added_lines(before, j.obs, 8)
+            j.history.append("a person used the browser" + (" and changed the page" if j.obs["state"] != before["state"] else ""))
+            self.ask_for_step(j)
+        finally:
+            self.call({"cmd": "use_session", "name": self.role})
+
+    def checked_move(self, j: Journey, d: dict) -> tuple[Move | None, str]:
+        """The step as it may be done, or why not. The model has no other way to the browser."""
+        op = d["action"]
+        if op == "go_back":
+            return Move(op), ""
+        el = dict(brain.shown_controls(j.obs, brain.STEP_CONTROLS)).get(d["control"])
+        if el is None:
+            return None, "there is no control with that number"
+        if why := off_limits(el, self.target):
+            return None, why
+        if SIGN_OUT.match(el["name"].strip()):
+            return None, "signing out ends the test"
+        inputs_ = fields_of(j.obs, el["group"])
+        if op in ("click", "send_form"):
+            if el["role"] in FIELDS:
+                return None, "this is a field: type, choose or tick"
+            if not self.lab and any(f["type"] != "search" for f in inputs_) and len(inputs_) > 2:
+                return None, "forms are not sent on a live website"
+            if op == "send_form" and not inputs_:
+                op = "click"
+            return Move(op, el, d["value"]), ""
+        if op == "tick":
+            return (Move(op, el, "false" if el["checked"] else "true"), "") if el["role"] in ("checkbox", "radio", "switch") else (None, "this control cannot be ticked")
+        if el["role"] not in ("field", "select"):
+            return None, "this control takes no text"
+        if el["type"] == "password":
+            return Move("type", el, PASSWORD), ""
+        if CARD.search(words(el) + " " + (el.get("autocomplete") or "")):
+            value = dict((f["selector"], v) for f, v in self.good(j.obs, el)).get(el["selector"], "")
+        else:
+            value = inputs.allowed(el, d["value"])
+        if not value:
+            return None, f"\"{d['value'][:40]}\" may not be entered here"
+        return Move("choose" if el["role"] == "select" else "type", el, value), ""
+
+    def do_move(self, move: Move, before: dict) -> dict:
+        """The same code acts for the model and for the repetition that proves a problem."""
+        if move.op == "go_back":
+            return self.do("back", label="Back")
+        el = find(move.el, before)
+        if el is None:
+            return {"ok": False, "error": "the control is gone", "requests": [], "dialogs": [], "status": None}
+        if move.op == "send_form":
+            if move.filled:
+                by_place = {f["selector"]: f for f in fields_of(before, el["group"])}
+                values = [(by_place[sel], v) for sel, v in move.filled if sel in by_place]
+            else:  # what the model has typed already stays; the rest gets good data
+                mine = {m.el["selector"] for m in self.journey.moves if m.op in ("type", "choose", "tick")} if self.journey else set()
+                values = [(f, v) for f, v in self.good(before, el, move.value) if f["selector"] not in mine]
+                move.filled = [(f["selector"], v) for f, v in values]
+            self._fill(values)
+        if move.op in ("type", "choose", "tick"):
+            return self.put(el, move.value)
+        return self.do("click", el)
+
+    def carry_out(self, j: Journey, move: Move, d: dict) -> list[dict]:
+        before, idx, began = j.obs, self.meter.steps + 1, time.time()
+        self.live.publish("action", step=idx, phase="start", test=True, kind=move.op, label=move.told(), reason=d["seen"], expect=d["expect"],
+                          value=None, mission=j.mission["id"], goal=True)
+        act = self.do_move(move, before)
+        after = self.look()
+        self.remember(after)
+        j.obs = after
+        j.moves.append(move)
+        j.mission["goal"]["steps"] = len(j.moves)
+        self.usage["goal_steps"] += 1
+        names = [f["name"] for f in fields_of(before, move.el["group"])] if move.el else None
+        came = holds(d["check"], d["words"], before, after, act, names)
+        moved = after["state"] != before["state"]
+        j.misses = 0 if moved and act.get("ok") else j.misses + 1
+        j.news = oracles.added_lines(before, after, 8)
+        done = "done" if act.get("ok") else f"failed ({str(act.get('error'))[:60]})"
+        saw = "" if came is None else " As expected." if came else f" NOT as expected ({d['expect'][:70]})."
+        j.history.append(f"{move.told()}: {done}.{saw}" + ("" if moved else " The page did not change."))
+        observed = " / ".join(j.news[:2])[:160] or ("the page changed" if moved else "nothing changed on the page")
+        if self.lab and any(r["method"] not in ("GET", "HEAD", "OPTIONS") and (r["status"] or 500) < 400 for r in act.get("requests", [])):
+            self.sent += 1
+        if same_origin(after["url"], self.target) and (after["signals"].get("main_status") or 200) < 400:
+            self.follow(after)
+        new = 0
+        if f"{self.role}|{self.page_key(after)}" not in self.sensed:
+            new = self.sense(after, idx, submitted=move.op == "send_form")
+        self.map_page(after, None, label=move.told())
+        self.log_step(idx, "goal", move.told(), d["seen"] or d["expect"], after, act, new, began, {"mission": j.mission["id"], "value": move.value if move.op in ("type", "choose") else None})
+        self.live.publish("action", step=idx, phase="done", test=True, kind=move.op, label=move.told(), ok=came is not False, undecided=came is None, observed=observed,
+                          mission=j.mission["id"], goal=True)
+        return self.wrong_after(move, before, after, act)
+
+    def wrong_after(self, move: Move, before: dict, after: dict, act: dict) -> list[dict]:
+        """What can be calculated or read about this one step."""
+        if after.get("refused", 0) > before.get("refused", 0):
+            return []  # the browser held it back on a live site
+        found = []
+        if move.op in ("click", "send_form") and act.get("ok") and move.el:
+            found = oracles.check_told(before, after, act) or (oracles.check_dead(move.el, before, after, act) if move.op == "click" else []) \
+                or (flows.removed_more(move.el["name"], before, after) if self.lab else [])
+        return found + [s for s in self.numbers(after) if s["kind"] not in {f["kind"] for f in found}]
+
+    # ---------- say what came of it ----------
+    def as_test(self, j: Journey) -> dict:
+        from .runner import Place
+        return {"type": "goal", "place": Place(j.start), "el": None, "label": j.mission["title"], "value": "", "mission": j.mission["id"], "key": f"goal-{j.mission['id']}-{j.role}",
+                "moves": list(j.moves)}
+
+    def report_seen(self, j: Journey, d: dict) -> None:
+        """The model says that something is wrong. It needs the page's own words, and it has to happen again."""
+        j.misses += 1
+        title, quote = d["seen"], d["words"]
+        ok = self.claim({"title": title[:80], "quote": quote, "expected": d["expect"], "observed": quote, "severity": "medium"}, self.as_test(j), self.meter.steps, j.obs)
+        j.history.append(f"report \"{title[:60]}\": " + ("confirmed" if ok else "noted. Go on with the goal"))
+
+    def claim_done(self, j: Journey, d: dict) -> None:
+        if j.moves and len(fold(d["words"])) >= 3 and oracles.quoted(d["words"], j.obs):
+            for key, ans, text in j.asked_with:
+                self.memory.keep("goal", ans, *key, text=text)
+            return self.finish("passed", d["words"], reached=True)
+        j.unproven += 1
+        if j.unproven >= 2:
+            return self.finish("blocked", "The AI model said it was done, and the page does not show it.")
+        j.history.append("done: not accepted. " + ("The words you gave as proof are not on the page." if j.moves else "Nothing has been done yet."))
+        self.ask_for_step(j)
+
+    def finish(self, status: str, result: str, reached: bool = False) -> None:
+        j, self.journey = self.journey, None
+        self.waiting = [w for w in self.waiting if w[1] != "step" or not w[0].cancel()]
+        m = j.mission
+        m["goal"].update(reached=reached, steps=len(j.moves), result=result[:200])
+        self.usage["goals_reached"] += reached
+        m["status"] = "problem" if m["status"] == "problem" else status
+        if m["status"] != "problem":
+            m["result"] = result[:200]
+        self.tell_mission(m)
+
+    def tell_mission(self, m: dict) -> None:
+        self.live.publish("mission", **{k: v for k, v in m.items() if k != "tried"})

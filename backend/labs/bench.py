@@ -48,7 +48,8 @@ class NoModel:
         from siteveriq.agent.model import Reply, fit
         empty = {id(brain.UNDERSTAND): {"type": "site", "purpose": "", "missions": []}, id(brain.PAGE): {"wrong": [], "tests": [], "explore": []},
                  id(brain.FORM): {"values": []}, id(brain.JUDGE): {"problems": []}, id(brain.JUDGE_ONE): {"problems": []}, id(brain.NEXT): {"reason": "", "order": []},
-                 id(brain.REVIEW): {"reason": "", "decision": "not_sure"}, id(brain.ACCESS): {"reason": "", "decision": "not_sure"}}
+                 id(brain.REVIEW): {"reason": "", "decision": "not_sure"}, id(brain.ACCESS): {"reason": "", "decision": "not_sure"},
+                 id(brain.STEP): {"seen": "", "action": "stuck", "control": 0, "value": "", "expect": "", "check": "nothing_to_check", "words": ""}}
         return Reply(fit(empty[id(schema)], schema), 0, 0, 0.0, 0.0)
 
 

@@ -152,6 +152,10 @@ export type SiteInfo = { type?: string; purpose?: string };
 export type Mission = {
   id: string; title: string; why?: string; status: "pending" | "running" | "passed" | "problem" | "blocked" | "skipped";
   result?: string | null; page?: string | null;
+  /** Set once the model has tried to reach it by itself, step by step. */
+  goal?: { reached: boolean; steps: number; by?: string; result?: string } | null;
+  /** "person": somebody typed it while the scan was running. */
+  by?: string;
 };
 export type Suspect = {
   id: string; title: string; expected?: string; observed?: string;
@@ -577,6 +581,9 @@ export const api = {
   run: (id: string) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}`),
   create: (body: Record<string, unknown>) => request<Run>("/api/runs", { method: "POST", body: JSON.stringify(body) }),
   cancel: (id: string) => request<Run>(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+  /** A further goal for the agent, or what it should leave out. */
+  guide: (id: string, wish: { goal: string } | { skip: "test" | "goal" }) =>
+    request<{ ok: boolean }>(`/api/runs/${id}/guide`, { method: "POST", body: JSON.stringify(wish) }),
   control: (id: string, action: "pause" | "resume" | "takeover" | "release") =>
     request<LiveControl>(`/api/runs/${encodeURIComponent(id)}/control`, { method: "POST", body: JSON.stringify({ action }) }),
   input: (id: string, event: LiveInput) =>

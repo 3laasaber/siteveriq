@@ -20,6 +20,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
+MAX_GOALS = 5  # that a person can add to one scan
 MAX_VIEWERS = 6
 RECORDING_LIMIT = 40 * 1024 * 1024  # after this, pictures are kept only around the problems that are found
 RECORDING_LIMIT_ALL = 120 * 1024 * 1024
@@ -130,6 +131,10 @@ class LiveRun:
         self.state, self.wanted, self.holder = "running", "running", None
         self.changed = threading.Condition()
         self.inputs: deque[dict] = deque()
+        self.guided = False  # an agent scan listens to goals and "skip"; the others have a fixed list
+        self.goals: deque[str] = deque()
+        self.goals_given = 0
+        self.skip = ""  # "test" or "goal": what a person wants to leave out
         self._file, self._written, self._rec_frame_at = None, 0, 0.0
         self._closed = False
         self._skipped: str | None = None  # the newest picture that came too soon after the one before it
@@ -207,6 +212,18 @@ class LiveRun:
                 self.wanted = "paused"
             self.changed.notify_all()
         self.publish("wanted", state=self.wanted)
+
+    def guide(self, goal: str = "", skip: str = "") -> None:
+        """What a person asks of the agent. It changes what is tried, never what is allowed."""
+        with self.changed:
+            if self.state == "finished" or not self.guided:
+                raise HTTPException(409, "This scan takes no instructions.")
+            if goal:
+                if self.goals_given >= MAX_GOALS:
+                    raise HTTPException(429, f"At most {MAX_GOALS} goals can be added to one scan.")
+                self.goals_given += 1
+                self.goals.append(goal)
+            self.skip = skip or self.skip
 
     def send_input(self, user_id: str, event: dict) -> None:
         with self.changed:
@@ -324,6 +341,12 @@ class ControlRequest(BaseModel):
     action: Literal["pause", "resume", "takeover", "release"]
 
 
+class GuideRequest(BaseModel):
+    """One of the two: a further goal for the agent, or what it should leave out."""
+    goal: str = Field("", max_length=160)
+    skip: Literal["", "test", "goal"] = ""
+
+
 class InputRequest(BaseModel):
     kind: Literal["click", "move", "text", "key", "scroll", "back"]
     x: float = Field(0, ge=0, le=1)
@@ -361,6 +384,14 @@ def register(app: FastAPI, *, current, run_for, runner, data_dir: Path, session_
         lr = live_of(run_id, p)
         lr.request(req.action, p.user_id)
         return {"wanted": lr.wanted, "state": lr.state, "mine": lr.holder == p.user_id}
+
+    @app.post("/api/runs/{run_id}/guide", status_code=202)
+    def guide(run_id: str, req: GuideRequest, p=Depends(current)):
+        goal = " ".join(req.goal.split())
+        if bool(goal) == bool(req.skip):
+            raise HTTPException(422, "Give a goal or say what to skip.")
+        live_of(run_id, p).guide(goal, req.skip)
+        return {"ok": True}
 
     @app.post("/api/runs/{run_id}/input", status_code=202)
     def user_input(run_id: str, req: InputRequest, p=Depends(current)):

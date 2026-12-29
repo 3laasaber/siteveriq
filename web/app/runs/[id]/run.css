@@ -128,6 +128,9 @@
 @keyframes found { from { opacity: 0; transform: translateY(-8px); } }
 
 .plan-site { font-size: var(--fs-sm); }
+.ms-yours { padding: 1px 8px; border-radius: 99px; background: var(--accent-soft); font-weight: 600; }
+.ms-add { display: grid; gap: 6px; padding-top: var(--s3); border-top: 1px solid var(--line); } .ms-add label { font-weight: 600; font-size: var(--fs-sm); }
+.ms-add div { display: flex; gap: 8px; } .ms-add input { flex: 1; min-width: 0; }
 .missions { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s3); }
 .missions li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; } .missions p { margin: 0; overflow-wrap: anywhere; }
 .ms-title { font-weight: 600; line-height: 1.4; }

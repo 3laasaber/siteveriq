@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { RunDetail } from "@/lib/api";
+import { api, ApiError, type RunDetail } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { fill } from "@/lib/i18n-live";
 import type { Conn, LiveState } from "@/lib/live";
@@ -48,6 +48,16 @@ export function LiveCenter({ run, onGone, onStop, stopping }: {
   const [text, setText] = useState("");
   const badge = badgeOf(conn, state, control.mine);
   const you = control.active;
+  const guided = run.planner === "agent" && conn === "live" && run.status === "running";
+  const skip = (what: "test" | "goal") => () => void api.guide(run.id, { skip: what }).catch(() => {});
+  const addGoal = async (goal: string) => {
+    try {
+      await api.guide(run.id, { goal });
+      return null;
+    } catch (e) {
+      return e instanceof ApiError && e.status === 429 ? t("plan.addLimit") : `${t("ctl.failed")} ${e instanceof Error ? e.message : String(e)}`;
+    }
+  };
   const seconds = useScanSeconds(run, conn === "live" && state.browser === "running" && run.status === "running");
   const give = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -183,9 +193,11 @@ export function LiveCenter({ run, onGone, onStop, stopping }: {
 
       <div className="ops-side">
         <div className="ops-side-in">
-          <NowCard action={state.action} goal={state.goal} thinking={state.thinking} now={now} idle={run.status === "queued" ? t("ops.queued") : conn === "ended" ? t("ops.finishing") : t("now.start")} />
+          <NowCard action={state.action} goal={state.goal} thinking={state.thinking} now={now} idle={run.status === "queued" ? t("ops.queued") : conn === "ended" ? t("ops.finishing") : t("now.start")} onSkip={guided ? skip("test") : undefined} />
           <ProblemList state={state} />
-          {state.missions.length > 0 && <MissionList missions={state.missions} site={state.site} />}
+          {(state.missions.length > 0 || guided) && (
+            <MissionList missions={state.missions} site={state.site} onSkip={guided ? skip("goal") : undefined} onAdd={guided ? addGoal : undefined} />
+          )}
         </div>
       </div>
 

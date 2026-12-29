@@ -8,6 +8,7 @@ import time
 import httpx
 import pytest
 import uvicorn
+from fastapi import HTTPException
 
 from siteveriq.api import create_app
 from siteveriq.live import LiveRun, PauseTooLong
@@ -108,8 +109,8 @@ def test_another_organization_sees_nothing(served, shop_url):
     run = me.post("/api/runs", json={"target_url": shop_url, "max_steps": 6, "max_seconds": 60,
                                      "authorization_confirmed": True}).json()["id"]
     other = tenant_client(app, "other@example.com", org="Other")
-    for method, path in (("GET", "live"), ("GET", "recording"), ("POST", "control"), ("POST", "input")):
-        r = other.request(method, f"/api/runs/{run}/{path}", json={"action": "pause", "kind": "back"} if method == "POST" else None)
+    for method, path in (("GET", "live"), ("GET", "recording"), ("POST", "control"), ("POST", "input"), ("POST", "guide")):
+        r = other.request(method, f"/api/runs/{run}/{path}", json={"action": "pause", "kind": "back", "goal": "Buy a mug"} if method == "POST" else None)
         assert r.status_code == 404, path
         assert httpx.request(method, f"{base}/api/runs/{run}/{path}", headers=CSRF, json={}).status_code in (401, 422)
     # Signing out ends a picture that is already open.
@@ -169,3 +170,22 @@ def test_a_slow_viewer_misses_pictures_not_events(tmp_path):
     assert [e["step"] for e in out if e["type"] == "action"] == list(range(50))
     frames = [e["jpeg"] for e in out if e["type"] == "frame"]
     assert len(frames) <= 1 and out[-1]["type"] == "end"
+
+
+def test_goals_and_skips_are_only_for_scans_that_listen(tmp_path):
+    lr = LiveRun("r", tmp_path)
+    with pytest.raises(HTTPException) as no:
+        lr.guide(goal="Buy a mug")
+    assert no.value.status_code == 409  # a scan with a fixed list of checks
+    lr.guided = True
+    for i in range(5):
+        lr.guide(goal=f"goal {i}")
+    with pytest.raises(HTTPException) as many:
+        lr.guide(goal="one more")
+    assert many.value.status_code == 429 and len(lr.goals) == 5
+    lr.guide(skip="goal")
+    assert lr.skip == "goal"
+    lr.finish("completed")
+    with pytest.raises(HTTPException) as late:
+        lr.guide(skip="test")
+    assert late.value.status_code == 409

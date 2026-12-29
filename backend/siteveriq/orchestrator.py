@@ -102,7 +102,12 @@ class RunContext:
             held, used = self.live.hold(self._person_input, self.check_cancel, self._no_time_left)
             self.meter.held_s += held
             self.person_used_browser |= used
+            if used:
+                self.after_person()
             self.event("info", "Scan continued after a pause.", seconds=round(held, 1), person_used_browser=used)
+
+    def after_person(self) -> None:
+        """A person used the browser: what was known about the open page may no longer be true."""
 
     def skip_unsent(self, blocked: list[dict]) -> None:
         for b in blocked:

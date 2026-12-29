@@ -45,6 +45,10 @@ JUDGE_ONE = obj(problems=arr(obj(result=INT, title=s(60), quote=s(70), expected=
 REVIEW = obj(reason=s(160), decision=s(0, ["real_problem", "not_a_problem", "not_sure"]))
 NEXT = obj(reason=s(120), order=arr(s(5), 12))
 FORM = obj(values=arr(obj(field=INT, value=s(300)), 8))
+# One step towards a goal. `seen` comes first: a small model decides better after it has said what is in front of it.
+STEP_CONTROLS = 30
+STEP = obj(seen=s(120), action=s(0, ["click", "type", "choose", "tick", "send_form", "go_back", "done", "stuck", "problem"]), control=INT, value=s(80), expect=s(90),
+           check=s(0, ["words_appear", "words_gone", "new_page", "list_shorter", "list_longer", "refused", "nothing_to_check"]), words=s(60))
 ACCESS = obj(reason=s(160), decision=s(0, ["must_be_blocked", "may_be_allowed", "not_sure"]))
 
 
@@ -168,3 +172,20 @@ def access(page_title: str, url: str, excerpt: str, owner: str, visitor: str) ->
         f"The page \"{page_title}\" at {url} was seen while signed in as \"{owner}\". It does not appear in the menus of \"{visitor}\".",
         f"\"{visitor}\" then opened its address directly and the site showed:", f"<page>\n{excerpt[:1200]}\n</page>",
         f"Should a site let \"{visitor}\" see this? must_be_blocked: private, administrative or another person's data."])
+
+
+def step(goal: str, why: str, site: dict, history: list[str], obs: dict, role: str, lab: bool, news: list[str]) -> str:
+    """The next step towards a goal. What never changes comes first, so that a local model reads it only once."""
+    return "\n".join([x for x in [
+        "You are at the browser. Reach the goal the way a real user would, one step at a time.",
+        "action: click a link or button; type (value: the text); choose an entry of a list (value: its text); tick a box; send_form fills every empty field with good data "
+        "and presses the button of that form; go_back; done when the goal is reached; stuck when it cannot be reached here; problem when the site itself is clearly wrong.",
+        "control: the number in brackets. expect: what should happen. check: how the page shows it. words: the exact words that must appear or go. "
+        "For done, words copies the text on the page that proves it. For problem, seen says what is wrong and words copies it from the page.",
+        "" if lab else "This is a live website: only look, search and navigate.",
+        f"Site: {site.get('type')} - {site.get('purpose')}", f"You are {'signed in as ' + role if role else 'a visitor who is not signed in'}.",
+        f"Goal: {goal}" + (f" ({why})" if why else ""),
+        "Steps so far:\n" + lines_of([f"{i}. {h}" for i, h in enumerate(history, 1)][-9:]),
+        "<page>", "New since the last step: " + " / ".join(x[:90] for x in news) if news else "", describe(obs, elements=False, text=700),
+        "Controls:\n" + lines_of([control(i, e) for i, e in shown_controls(obs, STEP_CONTROLS)]), "</page>",
+        "Do not repeat a step that did not work: try another way. One step now."] if x])

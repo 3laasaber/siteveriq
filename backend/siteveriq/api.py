@@ -80,7 +80,7 @@ UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
 # They have their own, larger allowance, so watching a scan does not use up the normal one, nor the reverse.
 PROGRESS = re.compile(r"GET /api/(runs|overview|demo)"
                       r"|GET /api/runs/[0-9a-f]{32}(/live|/recording|/clip/[^/]+|/rechecks|/artifacts/[^/]+|/compare/[0-9a-f]{32})?"
-                      r"|POST /api/runs/[0-9a-f]{32}/(cancel|control|input)")
+                      r"|POST /api/runs/[0-9a-f]{32}/(cancel|control|input|guide)")
 
 
 class TestAccount(BaseModel):
