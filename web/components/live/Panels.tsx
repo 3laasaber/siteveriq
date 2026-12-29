@@ -296,7 +296,7 @@ export function Tabs({ tabs, use }: { tabs: LiveState["tabs"]; use?: ((e: LiveIn
   const { t, lang } = usePrefs();
   if (tabs.list.length < 2) return null;
   return (
-    <ul className="tabs" dir="ltr" aria-label={t("ops.tabs")} data-testid="live-tabs">
+    <ul className="browser-tabs" dir="ltr" aria-label={t("ops.tabs")} data-testid="live-tabs">
       {tabs.list.map((tab, i) => {
         const name = <bdi>{tab.title || pathOf(tab.url)}</bdi>;
         const here = i === tabs.active ? "true" as const : undefined;
@@ -304,7 +304,7 @@ export function Tabs({ tabs, use }: { tabs: LiveState["tabs"]; use?: ((e: LiveIn
           <li key={i} aria-current={use ? undefined : here} data-active={here}>
             {use ? <button type="button" aria-current={here} onClick={() => use({ kind: "tab", tab: i })}>{name}</button> : <span>{name}</span>}
             {use && i > 0 && (
-              <button type="button" className="tabs-close" onClick={() => use({ kind: "close_tab", tab: i })}>
+              <button type="button" className="browser-tab-close" onClick={() => use({ kind: "close_tab", tab: i })}>
                 <Icon name="close" size={14} label={fill(t("ops.tabClose"), { n: formatNumber(i + 1, lang) })} />
               </button>
             )}

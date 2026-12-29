@@ -89,7 +89,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest, macos-15-intel]  # no ARM Mac was free in three runs
     defaults:
       run:
         working-directory: backend

@@ -72,6 +72,19 @@ After the faults had been read and general rules were written for their kinds, w
 
 **Reading a site and writing rules for it works. It did not make the tester better on the next unknown site**: 14 and then 15 of 48.
 
+## Goals pursued by the local model
+
+One scan each of the shop that the agent was developed on, so **not blind**, with `qwen3-vl:4b-instruct` on 4 processor cores, limit 1,200 s, cost $0.
+A goal counts as reached when words that were not on the page at the start prove it.
+
+| Code | Goals reached | Questions | Tokens in / out | Time | Peak memory | Not reached |
+|---|---|---|---|---|---|---|
+| `c96e4c9` | 1 of 3 | 31 | 33,648 / 3,048 | 968 s | 2,211 MB | Walked in circles in the bag; invented discount codes. Two more goals were never tried and 232 s were not used |
+| `115db12` | 4 of 5 | 38 | 30,552 / 3,575 | 1,200 s | 2,113 MB | The discount code: it kept moving between an empty bag and the list of products |
+
+One of the four is weak: "Navigate to the bag and view items" was accepted with the words "Your bag is empty". The memory is that of the browser and
+the scan, without the model.
+
 ## Open
 
 - A third set (library, estate agent, gym, help desk) exists and has not been read or measured. It will be used for the matched comparison: the
