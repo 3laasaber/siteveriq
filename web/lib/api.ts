@@ -25,6 +25,8 @@ export type Run = {
 /** A scan in a list: its result without its steps. */
 export type RunSummary = Run & { findings: SeverityCounts; score: number | null };
 
+export type Standing = "confirmed" | "suspected" | "unverified" | "false_positive" | "fixed" | "regression";
+
 export type Finding = {
   fingerprint: string;
   kind: string;
@@ -35,6 +37,10 @@ export type Finding = {
   step_idx: number | null;
   evidence: Record<string, unknown>;
   occurrences: number;
+  /** Where the problem stands. Absent in the public demo and while a scan is running from an older server. */
+  standing?: Standing;
+  /** A person called it no problem. */
+  mark?: { note: string; at: number };
   /** False when only a new scan can show whether it is gone. */
   can_recheck?: boolean;
   /** Reviewed fix code for this kind of problem. */
@@ -159,7 +165,7 @@ export type Mission = {
 };
 export type Suspect = {
   id: string; title: string; expected?: string; observed?: string;
-  status: "suspected" | "checking" | "confirmed" | "rejected"; severity?: Finding["severity"]; reason?: string | null;
+  status: "suspected" | "checking" | "confirmed" | "rejected"; severity?: Finding["severity"]; reason?: string | null; standing?: Standing;
 };
 export type MapNode = { id: string; url: string; title: string; shot: string | null; visits: number; tests: number; problems: number };
 export type MapEdge = { from: string; to: string; label?: string | null };
@@ -599,6 +605,9 @@ export const api = {
     request<{ prompt: string; count: number; left_out: number }>(`/api/runs/${encodeURIComponent(id)}/fix-prompt?${new URLSearchParams({ lang, ...of })}`),
   recheck: (id: string, fingerprint: string) =>
     request<Recheck>(`/api/runs/${encodeURIComponent(id)}/findings/${encodeURIComponent(fingerprint)}/recheck`, { method: "POST" }),
+  markFinding: (id: string, fingerprint: string, false_positive: boolean, note = "") =>
+    request<{ standing: Standing; mark: Finding["mark"] | null }>(`/api/runs/${encodeURIComponent(id)}/findings/${encodeURIComponent(fingerprint)}/mark`,
+      { method: "PUT", body: JSON.stringify({ false_positive, note }) }),
   rechecks: (id: string) => request<{ rechecks: Record<string, Recheck> }>(`/api/runs/${encodeURIComponent(id)}/rechecks`),
   reportUrl: (id: string) => `/api/runs/${encodeURIComponent(id)}/report.json`,
   defense: (id: string) => request<{ recommendations: DefenseRec[]; count: number }>(`/api/runs/${encodeURIComponent(id)}/defense`),

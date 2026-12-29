@@ -102,6 +102,30 @@ test("every problem has a prompt for the customer's own coding assistant, and al
   await page.getByTestId("fix-prompt-all").screenshot({ path: "test-results/fix-prompt-ar.png" });
 });
 
+test("a person calls a finding no problem, with a reason, and takes that back", async ({ page }) => {
+  const id = await completedFixtureRun(page.request);
+  await page.goto(`/runs/${id}`);
+  const card = page.locator('[data-kind="broken_link"]').first();
+  await openCard(card);
+  const standing = card.getByTestId("standing");
+  await expect(standing).toHaveAttribute("data-standing", "confirmed");
+  await card.getByRole("button", { name: "This is not a problem" }).click();
+  await card.getByLabel("Why is it not a problem?").fill("The page opens next week");
+  await axe(page);
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(standing).toHaveAttribute("data-standing", "false_positive");
+  await setPrefs(page, { lang: "ar" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await openCard(card);
+  await expect(standing).toHaveText("ليست مشكلة");
+  await expect(card.getByTestId("mark")).toContainText("The page opens next week");
+  await noSidewaysScroll(page);
+  await axe(page);
+  await card.getByRole("button", { name: "هي مشكلة بالفعل" }).click();
+  await expect(standing).toHaveAttribute("data-standing", "confirmed");
+});
+
 test("one repaired problem is checked again on its own, and the answer is right before and after the repair", async ({ page }) => {
   await setShop(page, false);
   const id = await completedFixtureRun(page.request);

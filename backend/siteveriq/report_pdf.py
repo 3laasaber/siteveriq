@@ -24,6 +24,8 @@ TEXT = {
     "en": {
         "title": "Website Assessment Report", "target": "Website", "scan_date": "Scan date", "pages": "Pages opened",
         "overall_score": "Overall Score", "security": "Security", "performance": "Performance",
+        "standing": {"confirmed": "Confirmed", "suspected": "Suspected", "unverified": "Could not be verified", "false_positive": "Not a problem",
+                     "fixed": "Fixed", "regression": "Came back"}, "said": "Your team said",
         "functional": "Functionality", "summary": "Summary", "findings_title": "Findings and fixes",
         "defense_title": "Defense Recommendations", "correlations_title": "Threat Correlations",
         "total": "Findings", "no_findings": "No findings detected by the checks that ran.",
@@ -50,6 +52,8 @@ TEXT = {
     "ar": {
         "title": "تقرير تقييم الموقع", "target": "الموقع", "scan_date": "تاريخ الفحص", "pages": "الصفحات المفتوحة",
         "overall_score": "الدرجة الإجمالية", "security": "الأمان", "performance": "الأداء", "functional": "الوظائف",
+        "standing": {"confirmed": "مؤكدة", "suspected": "مشتبه بها", "unverified": "تعذر التحقق منها", "false_positive": "ليست مشكلة",
+                     "fixed": "تم إصلاحها", "regression": "عادت من جديد"}, "said": "قال فريقك",
         "summary": "الملخص", "findings_title": "المشاكل وحلولها", "defense_title": "توصيات الحماية",
         "correlations_title": "مشاكل يزيد بعضها خطر بعض", "total": "النتائج",
         "no_findings": "لم تجد الفحوص التي أُجريت أي مشكلة.", "why": "لماذا يهم", "fix": "طريقة الإصلاح",
@@ -124,9 +128,12 @@ def _finding(i: int, f: dict, lang: str, base_url: str, artifact_dir: Path | Non
     code = "".join(f'<div class="code"><span>{e(s["technology"])}</span><pre dir="ltr">{e(s["code"])}</pre></div>'
                    for s in solutions.for_kind(f.get("kind", ""))[:2])
     url = f'<p class="url"><b>{t["page"]}:</b> <span dir="ltr">{e(f["url"])}</span></p>' if f.get("url") else ""
+    standing = f'<span class="engine">{t["standing"][f["standing"]]}</span>' if f.get("standing") else ""
+    if f.get("mark"):
+        url += f'<p><b>{t["said"]}:</b> {e(f["mark"]["note"])}</p>'
     return f"""<article class="finding" style="border-inline-start-color:{SEVERITY_COLORS.get(sev, '#55655d')}">
 <header><span class="num">{i}</span><span class="sev" style="background:{SEVERITY_COLORS.get(sev, '#55655d')}">{t["sev"].get(sev, e(sev))}</span>
-<span class="engine">{t[finding_engine(f)]}</span></header>
+<span class="engine">{t[finding_engine(f)]}</span>{standing}</header>
 <h3>{e(txt.get("title") or f.get("title"))}</h3><p>{e(txt.get("detail") or f.get("detail"))}</p>{url}{why}{fix}
 {_evidence(f, t, base_url, artifact_dir)}{code}</article>"""
 

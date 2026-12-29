@@ -252,6 +252,9 @@
 .finding summary .badge { justify-self: start; }
 .finding h3 { margin: 0; font-size: 1.05rem; line-height: 1.4; }
 .finding-meta { display: flex; flex-wrap: wrap; gap: 2px var(--s3); color: var(--muted); font-size: var(--fs-sm); }
+.standing { font-weight: 650; }
+.standing.fixed { color: var(--ok); } .standing.regression { color: var(--high); } .standing.suspected, .standing.unverified { color: var(--medium); }
+.mark { margin-block: var(--s3); } .mark p { margin-block: 0 var(--s2); } .mark input { width: 100%; max-width: 60ch; }
 .proof { display: inline-flex; align-items: center; gap: 4px; color: var(--ok); font-weight: 650; }
 .finding-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 46%); gap: var(--s6); padding: 0 var(--s5) var(--s5) calc(76px + var(--s3) + var(--s5)); }
 [dir="rtl"] .finding-body { padding: 0 calc(76px + var(--s3) + var(--s5)) var(--s5) var(--s5); }

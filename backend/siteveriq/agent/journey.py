@@ -34,6 +34,9 @@ class Move:
     value: str = ""
     filled: list = field(default_factory=list)  # send_form: what was typed, so that a repetition types the same
 
+    def at(self, obs: dict) -> tuple:
+        return obs["state"], self.op, self.el["selector"] if self.el else "", self.value if self.op != "click" else ""
+
     def told(self) -> str:
         name = f"\"{self.el['name'][:60]}\"" if self.el else ""
         with_ = f" with \"{self.value[:40]}\"" if self.value else ""
@@ -53,6 +56,7 @@ class Journey:
     misses: int = 0
     unproven: int = 0
     silent: int = 0  # answers that could not be used
+    been: dict = field(default_factory=dict)  # what was done on which page, and what it led to
     stale: bool = False  # a person used the browser since the page was read
     answer: dict | None = None
     news: list[str] = field(default_factory=list)
@@ -191,6 +195,8 @@ class Journeys:
             self.report_seen(j, d)
             return self.finish("blocked", d["seen"]) if j.misses >= MAX_MISSES else self.ask_for_step(j)
         move, why = self.checked_move(j, d)
+        if move and (led := j.been.get(move.at(j.obs))):  # a small model likes to walk in circles
+            why = f"you did exactly this here before ({move.told()}) and it led to {led}. Use another control"
         if why:
             j.misses += 1
             j.history.append(f"{d['action']} [{d['control']}]: not possible, {why}")
@@ -309,7 +315,9 @@ class Journeys:
         j.news = oracles.added_lines(before, after, 8)
         done = "done" if act.get("ok") else f"failed ({str(act.get('error'))[:60]})"
         saw = "" if came is None else " As expected." if came else f" NOT as expected ({d['expect'][:70]})."
-        j.history.append(f"{move.told()}: {done}.{saw}" + ("" if moved else " The page did not change."))
+        head = f"\"{(after['headings'] or [after['title']])[0][:50]}\"" if after["url"] != before["url"] else ""
+        j.been[move.at(before)] = (f"the page {head}" if head else "a change here" if moved else "nothing") + (f": {j.news[0][:60]}" if j.news and moved else "")
+        j.history.append(f"{move.told()}: {done}.{saw}" + (f" Now on the page {head}." if head else "" if moved else " The page did not change."))
         observed = " / ".join(j.news[:2])[:160] or ("the page changed" if moved else "nothing changed on the page")
         if self.lab and any(r["method"] not in ("GET", "HEAD", "OPTIONS") and (r["status"] or 500) < 400 for r in act.get("requests", [])):
             self.sent += 1

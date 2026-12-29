@@ -180,6 +180,7 @@ def access(page_title: str, url: str, excerpt: str, owner: str, visitor: str) ->
 
 def step(goal: str, why: str, site: dict, history: list[str], obs: dict, role: str, lab: bool, news: list[str]) -> str:
     """The next step towards a goal. What never changes comes first, so that a local model reads it only once."""
+    shown = shown_controls(obs, STEP_CONTROLS)
     return "\n".join([x for x in [
         "You are at the browser. Reach the goal the way a real user would, one step at a time.",
         "action: click a link or button; type (value: the text); choose an entry of a list (value: its text); tick a box; send_form: control is a form's button, "
@@ -191,5 +192,6 @@ def step(goal: str, why: str, site: dict, history: list[str], obs: dict, role: s
         f"Goal: {goal}" + (f" ({why})" if why else ""),
         "Steps so far:\n" + lines_of([f"{i}. {h}" for i, h in enumerate(history, 1)][-9:]),
         "<page>", "New since the last step: " + " / ".join(x[:90] for x in news) if news else "", describe(obs, elements=False, text=450),
-        "Controls:\n" + lines_of([control(i, e) for i, e in shown_controls(obs, STEP_CONTROLS)]), "</page>",
+        "Controls of this page:\n" + lines_of([control(i, e) for i, e in shown if not e["nav"]]),
+        "Menus, the same on every page:\n" + lines_of([control(i, e) for i, e in shown if e["nav"]]), "</page>",
         "Do not repeat a step that did not work: try another way. If something is empty or missing, first do what fills it (open an entry, add it). One step now."] if x])

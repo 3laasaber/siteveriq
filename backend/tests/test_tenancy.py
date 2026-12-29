@@ -59,7 +59,7 @@ def fill(path: str, rid: str) -> str:
     return path.replace("{run_id}", rid).replace("{other_id}", rid).replace("{name}", "step-001.jpg").replace("{fingerprint}", "fp-secret")
 
 
-BODIES = {"control": {"action": "pause"}, "input": {"kind": "back"}, "guide": {"goal": "Buy a mug"}}
+BODIES = {"mark": {"false_positive": True, "note": "x"}, "control": {"action": "pause"}, "input": {"kind": "back"}, "guide": {"goal": "Buy a mug"}}
 
 
 def test_every_run_route_hides_other_tenants_runs(app, two_tenants):

@@ -47,7 +47,7 @@ from .orchestrator import RunContext
 from .privacy_api import PrivacyDeps, register_privacy_routes
 from .prefs import DEFAULT_PREFS, PrefsError, validate_brand_accent, validate_prefs
 from . import domains as dom
-from . import fix_prompt, images, live, recheck, solutions
+from . import fix_prompt, images, live, recheck, solutions, standing
 from .comparison import engine_scores
 from .accounts_api import Deps, register_account_routes
 from .billing import CostRates
@@ -114,6 +114,11 @@ class ScheduleRequest(BaseModel):
     domain: str = Field(min_length=3, max_length=2048)  # a host name or a full address
     cron_expr: Literal["every 1h", "every 6h", "every 12h", "every 24h", "every 7d"] = "every 24h"
     authorization_confirmed: bool = False
+
+
+class MarkRequest(BaseModel):
+    false_positive: bool
+    note: str = Field(default="", max_length=300)
 
 
 class DemoShopRequest(BaseModel):
@@ -880,7 +885,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     @app.get("/api/runs/{run_id}")
     def get_run(run_id: str, p: Principal = Depends(current)):
         run = run_for(run_id, p)
-        findings, steps = db.findings(run_id), db.steps(run_id)
+        steps = db.steps(run_id)
+        findings = standing.apply(run, db.findings(run_id), steps, db, p.org_id)
         for f in findings:
             f["code"] = solutions.for_kind(f["kind"])
             f["can_recheck"] = run["status"] in TERMINAL and page_again(run, f, steps) is not None
@@ -926,18 +932,32 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
                   p.org_id, p.user_id, via="recheck", again=(run_id, finding))
         return db.rechecks(run_id, p.org_id)[fingerprint]
 
+    @app.put("/api/runs/{run_id}/findings/{fingerprint}/mark")
+    def mark_finding(run_id: str, fingerprint: str, req: MarkRequest, p: Principal = Depends(verified)):
+        """A person says that a finding is no problem here, or takes that back. The finding, its evidence and the score stay as they were."""
+        run = run_for(run_id, p)
+        if fingerprint not in {f["fingerprint"] for f in db.findings(run_id)}:
+            raise HTTPException(404, "Finding not found")
+        if req.false_positive and not req.note.strip():
+            raise HTTPException(400, {"code": "note_needed", "message": "Say why this is not a problem."})
+        db.set_mark(p.org_id, run["origin"], fingerprint, req.note.strip() if req.false_positive else None, p.user_id)
+        audit_mod.log_event("finding.false_positive" if req.false_positive else "finding.reopened", org_id=p.org_id, user_id=p.user_id,
+                            resource_type="finding", resource_id=fingerprint)
+        found = next(f for f in standing.apply(run, db.findings(run_id), db.steps(run_id), db, p.org_id) if f["fingerprint"] == fingerprint)
+        return {"standing": found["standing"], "mark": found.get("mark")}
+
     @app.get("/api/runs/{run_id}/fix-prompt")
     def get_fix_prompt(run_id: str, lang: Literal["en", "ar"] = "en", engine: Literal["all", "functional", "security", "performance"] = "all",
                        finding: str | None = Query(None, max_length=128), p: Principal = Depends(current)):
         """A prompt for the customer's own coding assistant: one finding, or all problems of an engine."""
-        run_for(run_id, p)
+        run = run_for(run_id, p)
         found = db.findings(run_id)
         if finding:
             found = [f for f in found if f["fingerprint"] == finding]
             if not found:
                 raise HTTPException(404, "Finding not found")
         else:
-            closed = {fp for fp, r in db.rechecks(run_id, p.org_id).items() if r["verdict"] == "closed"}
+            closed = {fp for fp, r in db.rechecks(run_id, p.org_id).items() if r["verdict"] == "closed"} | set(db.marks(p.org_id, run["origin"]))
             found = [f for f in found if f["severity"] != "info" and engine in ("all", f["engine"]) and f["fingerprint"] not in closed]
         return fix_prompt.build(found, lang)
 
@@ -972,7 +992,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     @app.get("/api/runs/{run_id}/report.json")
     def report(run_id: str, p: Principal = Depends(current)):
         run = run_for(run_id, p)
-        steps, findings = db.steps(run_id), db.findings(run_id)
+        steps = db.steps(run_id)
+        findings = standing.apply(run, db.findings(run_id), steps, db, p.org_id)
         org = db.get_org(p.org_id) or {}
         body = {
             "schema": "siteveriq.report.v1",
@@ -1039,7 +1060,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         from .defense import generate_recommendations
         from .intelligence import correlate_findings
         from .report_pdf import generate_report_html
-        findings = db.findings(run["id"])
+        findings = standing.apply(run, db.findings(run["id"]), db.steps(run["id"]), db, p.org_id)
         old = previous_run(db, p.org_id, run)
         return generate_report_html(
             run, findings, defense_recs=generate_recommendations(findings), correlations=correlate_findings(findings),

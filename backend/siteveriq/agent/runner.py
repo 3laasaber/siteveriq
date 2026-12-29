@@ -208,7 +208,7 @@ class AgentRun(Journeys, RunContext):
         nodes = [{k: v for k, v in n.items()} for n in self.nodes.values()]
         return {"model": {"provider": self.model.provider, "name": self.model.name} if self.model else None, "site": self.site,
                 "missions": [{k: v for k, v in m.items() if k != "tried"} for m in self.missions], "map": {"nodes": nodes, "edges": [{"from": a, "to": b, "label": t} for (a, b), t in self.edges.items()]},
-                "suspects": [{k: s[k] for k in ("id", "title", "expected", "observed", "status", "severity", "reason")} for s in self.suspects]}
+                "suspects": [{k: s[k] for k in ("id", "title", "expected", "observed", "status", "severity", "reason", "why")} for s in self.suspects]}
 
     def save_usage(self) -> None:
         super().save_usage()
@@ -412,7 +412,7 @@ class AgentRun(Journeys, RunContext):
                 self.model.stop()
             for x in self.suspects:
                 if x["status"] == "checking":
-                    x.update(status="suspected", reason="The scan ended before this was checked.")
+                    x.update(status="suspected", reason="The scan ended before this was checked.", why="not_checked")
                     self._tell(x)
             for m in self.missions:
                 if self.journey and self.journey.mission is m:
@@ -515,7 +515,7 @@ class AgentRun(Journeys, RunContext):
                                   observed="Skipped by a person.", mission=of["mission"])
             for x in self.suspects:
                 if x["status"] == "checking" and x["reason"] == "":
-                    x.update(status="suspected", reason="Skipped by a person before it was checked.")
+                    x.update(status="suspected", reason="Skipped by a person before it was checked.", why="not_checked")
                     self._tell(x)
             self.call({"cmd": "use_session", "name": self.role})
         except (WorkerError, PageUnreadable) as exc:
@@ -1936,7 +1936,7 @@ class AgentRun(Journeys, RunContext):
             return True  # the same calculation or setting, seen on another page
         title = checks.render(s["kind"], p, self.lang)[0]
         entry = {"id": f"s{len(self.suspects) + 1}", "ident": ident, "kind": s["kind"], "title": title, "expected": s["expected"], "observed": s["observed"],
-                 "status": "checking", "severity": s["severity"], "reason": "", "same": same, "lang": lang}
+                 "status": "checking", "severity": s["severity"], "reason": "", "why": "not_checked", "same": same, "lang": lang}
         self.suspects.append(entry)
         self.usage["suspects"] += 1
         self._tell(entry)
@@ -1950,10 +1950,10 @@ class AgentRun(Journeys, RunContext):
         finally:
             self.seek = set()
         if again is None:
-            entry.update(status="suspected", reason="It did not happen again in a new session.")
+            entry.update(status="suspected", reason="It did not happen again in a new session.", why="not_again")
         elif s["kind"] == "agent_judged" and not self.agent.opinions:
             # A small model often calls normal behaviour a fault, and agrees with itself on a second look: not worth asking.
-            entry.update(status="suspected", reason="رأي نموذج الذكاء الاصطناعي ولم يثبته أي قياس. راجعه بنفسك." if self.lang == "ar"
+            entry.update(status="suspected", why="opinion", reason="رأي نموذج الذكاء الاصطناعي ولم يثبته أي قياس. راجعه بنفسك." if self.lang == "ar"
                          else "The AI model's opinion; nothing measured proves it. Please look at it yourself.")
         elif s["kind"] == "agent_judged" or (s["kind"] == "agent_invalid_accepted" and not self.plainly_wrong(p)):
             entry["reason"] = "Seen again. A second look is still to come."
@@ -1961,7 +1961,7 @@ class AgentRun(Journeys, RunContext):
 
             def use(ans: dict | None) -> None:
                 decision = ans["decision"] if ans else "not_sure"
-                entry.update(status={"real_problem": "confirmed", "not_a_problem": "rejected"}.get(decision, "suspected"), reason=ans["reason"] if ans else "")
+                entry.update(status={"real_problem": "confirmed", "not_a_problem": "rejected"}.get(decision, "suspected"), reason=ans["reason"] if ans else "", why="not_sure")
                 self.usage["suspects_rejected"] += entry["status"] == "rejected"
                 self.close_suspect(entry, s, t, idx, again, "ai_reviewed")
             looked = [ident, s["quote"]]

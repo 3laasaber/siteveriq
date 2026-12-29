@@ -202,6 +202,19 @@ def test_a_goal_goes_on_beside_the_next_visitor(scan, monkeypatch):  # noqa: F81
     assert ctx.role == "Ann" and set(ctx.visited) == {"", "Ann"}
 
 
+@pytest.mark.browser
+def test_walking_in_circles_is_told_and_ends(scan):  # noqa: F811
+    """The same step on the same page leads to the same place."""
+    def circle(controls, text):
+        return {"seen": "around again", "action": "click", "control": controls["About" if "Title: Lamps" in text and "About us" not in text.partition("<page>")[2] else "Lamps"]}
+    model = Reader(circle)
+    run, *_ = scan(model, app=lamp_shop([]), steps=60)
+    assert any("you did exactly this here before" in s and 'the page "About us"' in s for s in model.steps)
+    assert run["usage"]["goal_steps"] <= 4 and not run["agent"]["missions"][0]["goal"]["reached"]
+    page_, _, menu = model.steps[0].partition("Menus, the same on every page")
+    assert '"Desk lamp"' in page_ and '"About"' in menu and '"About"' not in page_
+
+
 def page(text="", url="http://a/", n=None, head="H") -> dict:
     return {"url": url, "text": text, "lines": text.split("\n"), "headings": [head], "elements": [], "messages": [], "invalid": [],
             "collections": [] if n is None else [{"kind": "list", "count": n, "items": ["x"] * n, "titles": ["x"] * n, "headers": [], "footer": False, "nav": False}]}
