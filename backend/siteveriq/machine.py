@@ -55,6 +55,25 @@ def memory(proc: Path = Path("/proc/meminfo"), group: str = "/sys/fs/cgroup") ->
     return total, free
 
 
+def held_by(pid: int, proc: Path = Path("/proc")) -> int | None:
+    """MB that a process and everything it started hold together (Linux). None: unknown here."""
+    parent, held = {}, {}
+    try:
+        page = os.sysconf("SC_PAGE_SIZE")
+        for d in proc.glob("[0-9]*"):
+            try:
+                rest = (d / "stat").read_text().rsplit(")", 1)[1].split()
+            except OSError:  # it ended meanwhile
+                continue
+            parent[int(d.name)], held[int(d.name)] = int(rest[1]), int(rest[21]) * page
+    except (AttributeError, ValueError, OSError):
+        return None
+    mine = {pid} & set(held)
+    while more := {p for p, q in parent.items() if q in mine} - mine:
+        mine |= more
+    return sum(held[p] for p in mine) // MB if mine else None
+
+
 class Machine:
     def __init__(self, data_dir: Path, memory_per_scan_mb: int, min_disk_mb: int, read_memory=memory):
         self.data_dir, self.need_mb, self.min_disk_mb, self._memory = data_dir, memory_per_scan_mb, min_disk_mb, read_memory

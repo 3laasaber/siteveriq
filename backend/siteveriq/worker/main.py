@@ -137,7 +137,7 @@ class Worker(AgentOps):
         self.page = self.context.new_page()
         self.page.set_default_timeout(self.nav_timeout)
         self.page.on("console", self._on_console)
-        self.page.on("pageerror", lambda err: self.signals["page_errors"].append(str(err)[:500]))
+        self.page.on("pageerror", self._on_page_error)
         self.page.on("response", self._on_response)
         self.page.on("requestfailed", self._on_failed)
         self.page._iye_under_way = under_way = set()
@@ -217,6 +217,10 @@ class Worker(AgentOps):
             self.signals["blocked_requests"].append({"url": ws.url[:500], "resource_type": "websocket", "layer": "route"})
             ws.close()
 
+    def _on_page_error(self, err) -> None:
+        self.signals["page_errors"].append(str(err)[:500])
+        self.tell({"event": "console", "text": str(err)[:300]})
+
     def _on_console(self, msg) -> None:
         if msg.type == "error" and len(self.signals["console_errors"]) < 50:
             text = msg.text[:500]
@@ -224,9 +228,22 @@ class Worker(AgentOps):
             if "ERR_BLOCKED_BY_CLIENT" in text or "ERR_NAME_NOT_RESOLVED" in text:
                 return
             self.signals["console_errors"].append(text)
+            self.tell({"event": "console", "text": text[:300]})
+
+    def tell(self, e: dict) -> None:
+        """What a viewer sees of the page's own work. An address is shown without its values, which can be private."""
+        now = time.monotonic()
+        self._told = [t for t in getattr(self, "_told", []) if now - t < 1]
+        if getattr(self, "live", False) and len(self._told) < 20:
+            self._told.append(now)
+            self.emit(e)
 
     def _on_response(self, resp) -> None:
         req = resp.request
+        if req.resource_type in ("document", "xhr", "fetch") or resp.status >= 400:
+            ms = req.timing.get("responseStart", -1)
+            self.tell({"event": "net", "method": req.method, "url": resp.url.split("?")[0].split("#")[0][:200], "status": resp.status, "kind": req.resource_type,
+                       "ms": round(ms) if ms >= 0 else None})
         if req.resource_type in ("document", "xhr", "fetch") and len(self.signals["requests"]) < 40:
             self.signals["requests"].append({"method": req.method, "url": resp.url[:500], "status": resp.status,
                                              "type": req.resource_type})

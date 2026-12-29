@@ -20,6 +20,9 @@ export type LiveAction = {
 export type LiveFinding = Pick<Finding, "fingerprint" | "severity" | "kind" | "text"> & { step: number | null; at: number };
 export type LiveSuspect = Suspect & { at: number };
 export type Thinking = { about: string; model: string | null; at: number };
+/** One request of the page to a server. The address comes without its values. */
+export type NetCall = { method: string; url: string; status: number; kind: string; ms: number | null; at: number };
+export type Use = { calls: number; tokens: number; cost_usd: number; memory_mb: number | null };
 export type BrowserState = "running" | "paused" | "user_control";
 
 export type LiveState = {
@@ -35,6 +38,10 @@ export type LiveState = {
   suspects: LiveSuspect[];
   findings: LiveFinding[];
   notes: string[];
+  net: NetCall[];
+  /** Errors the page itself reported. */
+  errors: { text: string; at: number }[];
+  use: Use | null;
   /** The page in the latest picture. */
   address: string | null;
   end: string | null;
@@ -42,7 +49,7 @@ export type LiveState = {
 
 export const EMPTY: LiveState = {
   browser: "running", wanted: "running", action: null, goal: null, actions: [], thinking: null, site: null, missions: [],
-  suspects: [], findings: [], notes: [], address: null, end: null,
+  suspects: [], findings: [], notes: [], net: [], errors: [], use: null, address: null, end: null,
 };
 const MAX_ACTIONS = 400;
 
@@ -98,6 +105,12 @@ export function reduce(s: LiveState, e: Raw): LiveState {
     }
     case "note":
       return { ...s, notes: [...s.notes, String(e.text)].slice(-20) };
+    case "net":
+      return { ...s, net: [...s.net, { ...(pick(e, ["method", "url", "status", "kind"]) as Omit<NetCall, "ms" | "at">), ms: (e.ms as number) ?? null, at: e.at }].slice(-80) };
+    case "console":
+      return { ...s, errors: [...s.errors, { text: String(e.text), at: e.at }].slice(-40) };
+    case "use":
+      return { ...s, use: { calls: Number(e.calls), tokens: Number(e.tokens), cost_usd: Number(e.cost_usd), memory_mb: (e.memory_mb as number) ?? null } };
     case "frame":
       return typeof e.url === "string" && e.url !== s.address ? { ...s, address: e.url } : s;
     case "end":

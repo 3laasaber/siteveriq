@@ -15,8 +15,8 @@
 .path { unicode-bidi: isolate; direction: ltr; overflow-wrap: anywhere; }
 
 /* ---------- live operations ---------- */
-.ops { display: grid; gap: var(--s4); grid-template-columns: minmax(0, 1fr) minmax(320px, 27%); grid-template-areas: "budget budget" "window side" "log log"; }
-.ops .budget { grid-area: budget; } .ops > .window { grid-area: window; scroll-margin-top: 8px; } .ops-side { grid-area: side; } .ops > .log { grid-area: log; }
+.ops { display: grid; gap: var(--s4); grid-template-columns: minmax(0, 1fr) minmax(320px, 27%); grid-template-areas: "budget budget" "window side" "log log" "traffic traffic"; }
+.ops .budget { grid-area: budget; } .ops > .window { grid-area: window; scroll-margin-top: 8px; } .ops-side { grid-area: side; } .ops > .log { grid-area: log; } .ops > .traffic { grid-area: traffic; }
 
 .budget { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s8); margin: 0; }
 .budget-item { display: grid; grid-template-columns: auto auto; gap: 2px var(--s3); align-items: baseline; font-size: var(--fs-sm); }
@@ -145,15 +145,20 @@
 .log .panel-scroll { max-block-size: 300px; list-style: none; }
 .log li { display: grid; grid-template-columns: 4.5ch minmax(0, 1fr) auto; gap: var(--s3); align-items: center; padding: 7px 2px; border-block-start: 1px solid var(--line); font-size: var(--fs-sm); }
 .log li:first-child { border: 0; }
+.traffic { display: grid; gap: var(--s4); grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.traffic .panel { min-width: 0; padding: var(--s4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+.traffic .panel-scroll { max-block-size: 220px; list-style: none; } .traffic .bad, .traffic li[data-bad] { color: var(--high); }
+.traffic li { display: grid; grid-template-columns: 5ch minmax(0, 1fr) auto minmax(7ch, auto); gap: var(--s3); padding: 5px 2px; border-block-start: 1px solid var(--line); font-size: var(--fs-sm); }
+.traffic li:first-child { border: 0; } .traffic .errors li { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; } .traffic li > .help { text-align: end; }
 .log-time { color: var(--muted); font-variant-numeric: tabular-nums; }
 .log li[data-now] { font-weight: 650; } .log .icon { color: var(--ok); } .log li[data-bad] .help { color: var(--high); }
 
-.ops[data-big] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "budget" "window" "side" "log"; }
+.ops[data-big] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "budget" "window" "side" "log" "traffic"; }
 .ops[data-big] > .window { inline-size: min(100%, (100svh - 190px) * 1.6); justify-self: center; }
 .ops[data-big] .ops-side { min-block-size: 460px; }
 
 @media (max-width: 1080px) {
-  .ops { grid-template-columns: minmax(0, 1fr); grid-template-areas: "budget" "window" "side" "log"; }
+  .ops { grid-template-columns: minmax(0, 1fr); grid-template-areas: "budget" "window" "side" "log" "traffic"; } .traffic { grid-template-columns: minmax(0, 1fr); }
   .ops-side-in { position: static; }
   .ops-side-in .panel { flex: none; }
   .ops-side-in .panel-scroll { max-block-size: 320px; }
@@ -164,7 +169,7 @@
   /* The picture stays in view while the reader scrolls through what it found. */
   .ops > .window { position: sticky; top: 6px; z-index: 10; margin-inline: calc(var(--s4) * -1 + 6px); box-shadow: 0 10px 24px rgba(20, 8, 2, 0.28); }
   .ops:is([data-state="you"], [data-state="lost"]) > .window { position: relative; top: 0; }
-  .budget { gap: var(--s3); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .budget { gap: var(--s3); display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
   .budget-item { grid-template-columns: minmax(0, 1fr); font-size: var(--fs-xs); } .budget dd i { min-inline-size: 0; } .budget dd bdi { text-align: start; }
   .window-bar { gap: var(--s2); min-block-size: 46px; padding-block: 5px; } .window-bar .bar-button, .window-owl { display: none; }
   .person form, .person-row { flex: 1 1 100%; } .person input { flex: 1 1 100%; } .person :is(form, .person-row) .bar-button { flex: 1 1 auto; }

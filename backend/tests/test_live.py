@@ -71,6 +71,11 @@ def test_watch_pause_and_take_over(served, shop_url):
     assert pic[:2] == b"\xff\xd8" and len(pic) > 3000
     assert me.get(url).json()["status"] == "running"  # pictures arrive during the scan, not after it
 
+    # What the page asks its server for, and what the scan uses, arrive too. No values of an address are shown.
+    w.wait(lambda w: w.of("net") and w.of("use"))
+    assert w.of("net")[0]["method"] == "GET" and w.of("net")[0]["status"] == 200 and not any("?" in e["url"] for e in w.of("net"))
+    assert w.of("use")[0]["calls"] == 0 and (w.of("use")[0]["memory_mb"] or 50) >= 50
+
     # Pause really stops the browser: no new step while paused.
     me.post(url + "/control", json={"action": "pause"})
     w.wait(lambda w: any(e["state"] == "paused" for e in w.of("state")))

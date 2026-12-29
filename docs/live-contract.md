@@ -18,6 +18,9 @@ first receives `hello`, then the kept history (plan, mission, action, thinking, 
 | `plan` | `site` {type, purpose}, `missions` [Mission] |
 | `mission` | a Mission that changed. `by: "person"` when somebody added it; `goal` {reached, steps, by (which account), result} once the model tries to reach it |
 | `action` | `step`, `phase` start/done, `test` (true for a whole test, whose clicks and typing follow as actions of their own), `kind`, `label`, `reason`, `expect`, `value` (test data; never a password), `ok`, `observed`, `mission` (id), `goal` (true for a step towards a goal) |
+| `net` | one request of the page: `method`, `url` (without its values), `status`, `kind`, `ms`. At most 20 a second together with `console` |
+| `console` | `text`: an error the page itself reported |
+| `use` | about every 3 seconds: `calls`, `tokens`, `cost_usd` of the AI, `memory_mb` of the browser |
 | `suspect` | `id`, `title`, `expected`, `observed`, `status` suspected/checking/confirmed/rejected, `severity`, `reason` |
 | `finding` | `fingerprint`, `severity`, `kind`, `text` {en,ar:{title,detail}}, `step` |
 | `state` | `state` running/paused/user_control: the browser has really reached that state |

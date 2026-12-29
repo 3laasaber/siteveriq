@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { usePrefs } from "@/lib/prefs";
 import { fill } from "@/lib/i18n-live";
 import type { Mission } from "@/lib/api";
-import { addressAt, describeAction, pathOf, type LiveAction, type LiveState, type Thinking } from "@/lib/live";
+import { addressAt, describeAction, pathOf, type LiveAction, type LiveState, type Thinking, type Use } from "@/lib/live";
 import { SeverityBadge, formatNumber, formatUsd } from "@/app/ui";
 import { Icon } from "@/components/Icon";
 
@@ -221,8 +221,41 @@ export function ActionLog({ state, start }: { state: LiveState; start: number | 
   );
 }
 
-export function Budget({ steps, maxSteps, seconds, maxSeconds, cost, maxCost }: {
-  steps: number; maxSteps: number; seconds: number; maxSeconds: number; cost: number; maxCost: number;
+/** What the page asks its server for, and what goes wrong inside it. */
+export function Traffic({ state }: { state: LiveState }) {
+  const { t, lang } = usePrefs();
+  const bad = state.net.filter((n) => n.status >= 400).length;
+  const count = (key: string, n: number) => <>{t(key)} <span className="muted">{formatNumber(n, lang)}</span></>;
+  return (
+    <section className="traffic" aria-label={t("net.group")} data-testid="live-traffic">
+      <div className="panel">
+        <h2 className="panel-h"><span>{count("net.title", state.net.length)}</span>{bad > 0 && <span className="bad">{fill(t("net.bad"), { n: formatNumber(bad, lang) })}</span>}</h2>
+        {state.net.length === 0 ? <p className="help panel-empty">{t("net.none")}</p> : (
+          <ol className="panel-scroll" tabIndex={0} aria-label={t("net.title")} reversed>
+            {[...state.net].reverse().map((n, i) => (
+              <li key={`${n.at}-${n.url}-${state.net.length - i}`} data-bad={n.status >= 400 || undefined}>
+                <bdi className="mono">{n.method}</bdi><bdi className="path">{pathOf(n.url)}</bdi>
+                <span className="mono">{formatNumber(n.status, lang)}</span>
+                <span className="help">{n.ms !== null && fill(t("net.ms"), { n: formatNumber(n.ms, lang) })}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+      <div className="panel">
+        <h2 className="panel-h"><span>{count("net.errors", state.errors.length)}</span></h2>
+        {state.errors.length === 0 ? <p className="help panel-empty">{t("net.noErrors")}</p> : (
+          <ol className="panel-scroll errors" tabIndex={0} aria-label={t("net.errors")} reversed>
+            {[...state.errors].reverse().map((e, i) => <li key={`${e.at}-${state.errors.length - i}`}><bdi className="mono">{e.text}</bdi></li>)}
+          </ol>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export function Budget({ steps, maxSteps, seconds, maxSeconds, cost, maxCost, use }: {
+  steps: number; maxSteps: number; seconds: number; maxSeconds: number; cost: number; maxCost: number; use: Use | null;
 }) {
   const { t, lang } = usePrefs();
   const row = (key: string, value: number, max: number, show: (n: number) => string) => (
@@ -238,7 +271,9 @@ export function Budget({ steps, maxSteps, seconds, maxSeconds, cost, maxCost }: 
     <dl className="budget" data-testid="budget">
       {row("steps", Math.min(steps, maxSteps), maxSteps, (n) => formatNumber(n, lang))}
       {row("time", Math.min(seconds, maxSeconds), maxSeconds, (n) => clock(n, lang))}
-      {maxCost > 0 && row("cost", cost, maxCost, (n) => formatUsd(n, lang))}
+      {maxCost > 0 && row("cost", use?.cost_usd ?? cost, maxCost, (n) => formatUsd(n, lang))}
+      {use && use.calls > 0 && <div className="budget-item"><dt>{t("budget.asked")}</dt><dd><bdi>{fill(t("budget.tokens"), { n: formatNumber(use.calls, lang), k: formatNumber(use.tokens, lang) })}</bdi></dd></div>}
+      {use?.memory_mb && <div className="budget-item"><dt>{t("budget.memory")}</dt><dd><bdi>{fill(t("budget.mb"), { n: formatNumber(use.memory_mb, lang) })}</bdi></dd></div>}
     </dl>
   );
 }

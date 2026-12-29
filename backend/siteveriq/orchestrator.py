@@ -19,6 +19,7 @@ from .budget import BudgetLimits, BudgetMeter
 from .config import Settings
 from .db import Database
 from .live import LiveRun, PauseTooLong
+from .machine import held_by
 from .messages import localized
 from .planner import AnthropicPlanner, HeuristicPlanner, PlanState, build_candidates
 from .scope import Target, looks_destructive, normalize_url, same_origin
@@ -50,6 +51,7 @@ class RunContext:
         self.state = PlanState()
         self.planner_name = planner_name
         self.ai_client = ai_client
+        self.told_use_at = 0.0
         self.artifact_dir = settings.data_dir / "artifacts" / run_id
         # Returns None while the run is still authorized, else the reason it is not (set by the API).
         self.authorize: Callable[[], str | None] | None = None
@@ -98,6 +100,7 @@ class RunContext:
     def checkpoint(self) -> None:
         """Between actions: stop, or wait while the run is paused or a person controls the browser."""
         self.check_cancel()
+        self.tell_use()
         if self.live.held():
             held, used = self.live.hold(self._person_input, self.check_cancel, self._no_time_left)
             self.meter.held_s += held
@@ -105,6 +108,14 @@ class RunContext:
             if used:
                 self.after_person()
             self.event("info", "Scan continued after a pause.", seconds=round(held, 1), person_used_browser=used)
+
+    def tell_use(self) -> None:
+        """What the scan uses right now, for whoever is watching."""
+        if (now := time.monotonic()) - self.told_use_at < 3:
+            return
+        self.told_use_at = now
+        self.live.publish("use", calls=self.usage["ai_calls"], tokens=self.usage["ai_input_tokens"] + self.usage["ai_output_tokens"], cost_usd=round(self.meter.ai_spent_usd, 6),
+                          memory_mb=held_by(self.worker.pid) if self.worker else None)
 
     def after_person(self) -> None:
         """A person used the browser: what was known about the open page may no longer be true."""

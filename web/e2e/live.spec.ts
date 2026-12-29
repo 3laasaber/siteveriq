@@ -280,6 +280,18 @@ test.describe("agent planner, scripted from the contract", () => {
     await page.getByTestId("goal-text").fill("One more");
     await page.getByTestId("goal-add").click();
     await expect(page.getByTestId("missions").getByRole("alert")).toHaveText("This scan takes no more goals.");
+    // What happens inside the page, and what the scan uses.
+    const traffic = page.getByTestId("live-traffic");
+    await expect(traffic).toContainText("No errors so far.");
+    await push({ type: "net", method: "GET", url: `${SHOP}/cart`, status: 200, kind: "document", ms: 12 });
+    await push({ type: "net", method: "POST", url: `${SHOP}/cart/add`, status: 500, kind: "fetch", ms: null });
+    await push({ type: "console", text: "TypeError: total is undefined" });
+    await push({ type: "use", calls: 4, tokens: 5120, cost_usd: 0, memory_mb: 640 });
+    await expect(traffic).toContainText("1 failed");
+    await expect(traffic.locator("li").first()).toContainText("POST/cart/add500");
+    await expect(traffic).toContainText("TypeError: total is undefined");
+    await expect(page.getByTestId("budget")).toContainText("4 answers, 5,120 tokens");
+    await expect(page.getByTestId("budget")).toContainText("640 MB");
     await axe(page, "agent live with goals");
     await push({ type: "mission", ...missions[0], status: "passed", result: "The order was confirmed", goal: { reached: true, steps: 5 } });
     await expect(page.getByTestId("missions")).toContainText("Reached by the AI in 5 steps");

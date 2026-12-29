@@ -8,7 +8,7 @@ import type { Conn, LiveState } from "@/lib/live";
 import { Icon } from "@/components/Icon";
 import { Stage, type StageHandle } from "./Stage";
 import { useControl, useLive } from "./useLive";
-import { ActionLog, Address, Budget, MissionList, NowCard, ProblemList, addressAt, problemsOf } from "./Panels";
+import { ActionLog, Address, Budget, MissionList, NowCard, ProblemList, Traffic, addressAt, problemsOf } from "./Panels";
 
 /** The one word that says what the picture is. "Live" only while events really arrive. */
 export function badgeOf(conn: Conn, s: LiveState, mine: boolean): string {
@@ -96,7 +96,7 @@ export function LiveCenter({ run, onGone, onStop, stopping }: {
     <div className="ops" ref={root} data-testid="live-center" data-conn={conn} data-state={badge} data-big={big || undefined}>
       <div className="visually-hidden" aria-live="polite" data-testid="live-announcer">{said}</div>
       <Budget steps={state.action?.step ?? run.steps.length} maxSteps={run.max_steps} seconds={seconds} maxSeconds={run.max_seconds}
-        cost={Number(run.usage.ai_cost_usd ?? 0)} maxCost={run.max_ai_cost_usd} />
+        cost={Number(run.usage.ai_cost_usd ?? 0)} maxCost={run.max_ai_cost_usd} use={state.use} />
 
       <section className="window" aria-label={t("ops.stage")}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -202,6 +202,7 @@ export function LiveCenter({ run, onGone, onStop, stopping }: {
       </div>
 
       <ActionLog state={state} start={run.started_at} />
+      <Traffic state={state} />
     </div>
   );
 }

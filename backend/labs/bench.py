@@ -40,19 +40,9 @@ class Memory(threading.Thread):
         self.done, self.peak_mb, self.least_free_mb = threading.Event(), 0, 0
 
     def run(self) -> None:
-        page = os.sysconf("SC_PAGE_SIZE")
+        from siteveriq.machine import held_by
         while not self.done.wait(2):
-            parent, rss = {}, {}
-            for d in Path("/proc").glob("[0-9]*"):
-                try:
-                    rest = (d / "stat").read_text().rsplit(")", 1)[1].split()
-                except OSError:  # it ended meanwhile
-                    continue
-                parent[int(d.name)], rss[int(d.name)] = int(rest[1]), int(rest[21]) * page
-            mine = {os.getpid()}
-            while more := {p for p, q in parent.items() if q in mine} - mine:
-                mine |= more
-            self.peak_mb = max(self.peak_mb, sum(rss.get(p, 0) for p in mine) // 2**20)
+            self.peak_mb = max(self.peak_mb, held_by(os.getpid()) or 0)
             free = int(re.search(r"MemAvailable:\s+(\d+)", Path("/proc/meminfo").read_text())[1]) // 1024
             self.least_free_mb = min(self.least_free_mb or free, free)
 
