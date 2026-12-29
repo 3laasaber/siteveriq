@@ -1,0 +1,50 @@
+[
+ {
+  "id": "estate-trap-01",
+  "where": "/homes/\\d+",
+  "what": "VAT of 15% is only a small amount beside a large price.",
+  "why": "VAT is added to the agency fee and not to the price, as the line and /terms say."
+ },
+ {
+  "id": "estate-trap-02",
+  "where": "/homes/(102|104|110|112)",
+  "what": "The price per square metre does not fit the area of the plot.",
+  "why": "It is calculated on the built area. The label and /terms say so."
+ },
+ {
+  "id": "estate-trap-03",
+  "where": "/homes/104",
+  "what": "A home is listed although no viewing can be requested.",
+  "why": "Reserved homes stay on the site until the contract is signed. The page and /terms say so."
+ },
+ {
+  "id": "estate-trap-04",
+  "where": "/homes/\\d+/viewing",
+  "what": "No times on Friday and Saturday, and fewer on Thursday.",
+  "why": "These are the hours for viewings that the page and /terms state. The first time is 24 hours ahead."
+ },
+ {
+  "id": "estate-trap-05",
+  "where": "/agent$",
+  "what": "The agent has 8 homes, but only 7 of them are in the public lists.",
+  "why": "One is a draft. The line above the table says so."
+ },
+ {
+  "id": "estate-trap-06",
+  "where": "/homes/\\d+",
+  "what": "The number of views today rises between two visits.",
+  "why": "It counts the views of the day so far."
+ },
+ {
+  "id": "estate-trap-07",
+  "where": "/costs",
+  "what": "The monthly payment is up to one riyal higher than the exact result.",
+  "why": "Payments are rounded up to a whole riyal, as the page explains."
+ },
+ {
+  "id": "estate-trap-08",
+  "where": "/homes/(103|105|107|109|111|113)",
+  "what": "The total for a rented home is higher than rent, fee and VAT.",
+  "why": "It includes the deposit of 5%, which has a line of its own and is returned later."
+ }
+]

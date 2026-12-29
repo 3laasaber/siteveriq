@@ -1,0 +1,50 @@
+[
+ {
+  "id": "helpdesk-trap-01",
+  "where": "^/desk/report",
+  "what": "67% satisfied customers with 4 good ratings and 10 tickets.",
+  "why": "Only rated tickets are counted: 4 of 6. The text below the numbers says so."
+ },
+ {
+  "id": "helpdesk-trap-02",
+  "where": "^/desk",
+  "what": "An answer for a ticket of Friday afternoon is due on Monday, and a target of 24 hours is three days.",
+  "why": "Only working hours are counted, Monday to Friday from 9:00 to 17:00, as /promise says."
+ },
+ {
+  "id": "helpdesk-trap-03",
+  "where": "^/desk",
+  "what": "Ticket 4805 has waited for more than a week and is not overdue.",
+  "why": "The clock is stopped while the team waits for the customer, as /promise says."
+ },
+ {
+  "id": "helpdesk-trap-04",
+  "where": "^/tickets",
+  "what": "The customer reads 'We are working on it' or 'Received' where the team reads 'Open' or 'New'.",
+  "why": "The same state in the words for each side."
+ },
+ {
+  "id": "helpdesk-trap-05",
+  "where": "/tickets/4806",
+  "what": "A ticket in the list of the customer cannot be answered, and the team does not see it in any queue.",
+  "why": "It was joined with ticket 4803. The page says so and has a link, as /promise explains."
+ },
+ {
+  "id": "helpdesk-trap-06",
+  "where": "^/tickets/4791",
+  "what": "A closed ticket has no field for an answer.",
+  "why": "Closed tickets stay closed. The page offers a new ticket, as /promise says."
+ },
+ {
+  "id": "helpdesk-trap-07",
+  "where": "/tickets",
+  "what": "The time beside a message changes from one visit to the next.",
+  "why": "It says how long ago the message was sent."
+ },
+ {
+  "id": "helpdesk-trap-08",
+  "where": "^/desk/tickets/\\d+",
+  "what": "A manager can give a credit of more than €50.00.",
+  "why": "The limit is for agents. /promise says that more needs a manager."
+ }
+]

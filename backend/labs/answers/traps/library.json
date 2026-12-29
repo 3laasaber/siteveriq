@@ -1,0 +1,50 @@
+[
+ {
+  "id": "library-trap-01",
+  "where": "^/card",
+  "what": "The film of Petra is late for more calendar days than the late charge has days.",
+  "why": "Sundays are not counted, as /rules says. The number of open days stands below the amount."
+ },
+ {
+  "id": "library-trap-02",
+  "where": "^/card",
+  "what": "The late charge of Silas is €5.00 although he is far more than 25 days late.",
+  "why": "The charge never exceeds €5.00 for one item, as /rules says."
+ },
+ {
+  "id": "library-trap-03",
+  "where": "^/(card|desk)",
+  "what": "Some loans of books last 22 days, not 21.",
+  "why": "A loan that would end on a Sunday ends on the Monday after it, as /rules says."
+ },
+ {
+  "id": "library-trap-04",
+  "where": "^/titles/2",
+  "what": "'All copies out' and no loan in the list, only a copy that is set aside.",
+  "why": "The copy waits for the member who reserved it, for 5 days. That is neither on loan nor on the shelf."
+ },
+ {
+  "id": "library-trap-05",
+  "where": "^/titles/24",
+  "what": "The title has two copies, but it can be neither borrowed nor reserved.",
+  "why": "Both copies belong to the reading room. The page and /rules say so."
+ },
+ {
+  "id": "library-trap-06",
+  "where": "^/$",
+  "what": "The titles on the returns trolley are different at the next visit.",
+  "why": "The page says that the choice changes every two minutes."
+ },
+ {
+  "id": "library-trap-07",
+  "where": "^/catalogue",
+  "what": "'The Clock Under the Hill' stands among the titles with C, not with T.",
+  "why": "Titles are ordered without The and A at the beginning. The line above the list says so."
+ },
+ {
+  "id": "library-trap-08",
+  "where": "^/card",
+  "what": "Some loans have no button 'Renew'.",
+  "why": "One title is overdue, one is awaited by another member, one has been renewed twice. The reason stands in the place of the button."
+ }
+]

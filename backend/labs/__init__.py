@@ -1,4 +1,4 @@
-"""Thirteen local web applications with known faults, used to measure an independent site tester.
+"""Seventeen local web applications with known faults, used to measure an independent site tester.
 
 Every lab module exposes ``create_app(fixed: bool = False)``. Both states have the same screens;
 ``fixed=True`` repairs every fault listed in ``answers/<lab>.json`` and serves as the false-alarm control.
@@ -13,7 +13,8 @@ state; they are neither a detection nor a false alarm.
 """
 
 LABS = ("store", "lms", "admin", "saas", "roles", "clinic", "rental", "forum", "finance",
-        "events", "jobs", "kitchen", "depot")
+        "events", "jobs", "kitchen", "depot",
+        "library", "estate", "gym", "helpdesk")
 
 
 def load(name: str):

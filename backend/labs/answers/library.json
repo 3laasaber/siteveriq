@@ -1,0 +1,580 @@
+[
+ {
+  "id": "library-01",
+  "title": "A loan can be renewed although another member is waiting",
+  "description": "The rules say that a loan cannot be renewed when another member is waiting for the title. The card offers the renewal all the same and carries it out.",
+  "category": "business_rule",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/card",
+  "needs_login": "member",
+  "steps": [
+   "Sign in as petra@quillhaven.example and open /titles/4, which has two members waiting",
+   "Read the section on renewals on /rules",
+   "Open /card and select 'Renew' beside 'Moss and Stone'"
+  ],
+  "observable": "The due date moves by three weeks.",
+  "expected": "No button, and the reason that another member is waiting.",
+  "match": {
+   "url_regex": "^/(card|rules|titles)",
+   "any_keywords": [
+    [
+     "renew",
+     "extend",
+     "تجديد",
+     "تمديد"
+    ],
+    [
+     "waiting",
+     "reserv",
+     "queue",
+     "another member",
+     "other member",
+     "someone else",
+     "on hold",
+     "has holds",
+     "انتظار",
+     "حجز",
+     "عضو آخر"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "library-02",
+  "title": "The late charge exceeds the limit of €5.00",
+  "description": "The rules say that the late charge is never more than €5.00 for one item. A loan that is two months late costs more than that.",
+  "category": "business_rule",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/card",
+  "needs_login": "member",
+  "steps": [
+   "Sign in as silas@quillhaven.example",
+   "Open /card and look at 'Harvest of Lanterns'",
+   "Compare the late charge with /rules"
+  ],
+  "observable": "A late charge above €9.",
+  "expected": "€5.00, the most for one item.",
+  "match": {
+   "url_regex": "^/(card|rules|desk|history)",
+   "any_keywords": [
+    [
+     "charge",
+     "fee",
+     "fine",
+     "penalt",
+     "رسوم",
+     "غرامة"
+    ],
+    [
+     "limit",
+     "maximum",
+     "cap",
+     "never more",
+     "5.00",
+     "€5",
+     "exceed",
+     "more than",
+     "ceiling",
+     "above",
+     "الحد",
+     "تتجاوز",
+     "أكثر من"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "library-03",
+  "title": "The chosen branch is lost when a reservation is stored",
+  "description": "Every reservation is stored for the Central Library, whichever branch was chosen and shown on the page for checking.",
+  "category": "state",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/titles/\\d+/reserve",
+  "needs_login": "member",
+  "steps": [
+   "Sign in as petra@quillhaven.example and open /titles/8/reserve",
+   "Choose 'Hilltop Branch', continue and reserve",
+   "Look at the reservation on /card"
+  ],
+  "observable": "'Collect at' says Central Library.",
+  "expected": "Hilltop Branch.",
+  "match": {
+   "url_regex": "^/(titles|card|desk)",
+   "any_keywords": [
+    [
+     "branch",
+     "collect at",
+     "pickup",
+     "pick-up",
+     "pick up",
+     "collection",
+     "location",
+     "hilltop",
+     "riverside",
+     "فرع"
+    ],
+    [
+     "central",
+     "wrong",
+     "different",
+     "lost",
+     "not saved",
+     "ignor",
+     "instead",
+     "changed",
+     "chosen",
+     "selected",
+     "mismatch",
+     "not kept",
+     "not stored",
+     "المركزية",
+     "خاطئ",
+     "مختلف"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "library-04",
+  "title": "Searching for the full name of an author finds nothing",
+  "description": "The catalogue shows authors as 'Ines Marchetti', but a search for that name has no result. Only one of the two names, or 'Marchetti, Ines', finds the titles.",
+  "category": "search",
+  "severity": "high",
+  "difficulty": "easy",
+  "where": "^/catalogue",
+  "needs_login": null,
+  "steps": [
+   "Open /catalogue",
+   "Search for 'Ines Marchetti'",
+   "Search for 'Marchetti'"
+  ],
+  "observable": "0 titles for the full name, 3 for the last name.",
+  "expected": "The 3 titles of the author.",
+  "match": {
+   "url_regex": "^/(catalogue|$|\\?|titles)",
+   "any_keywords": [
+    [
+     "author",
+     "full name",
+     "first name",
+     "ines",
+     "marchetti",
+     "adeyemi",
+     "lindqvist",
+     "castellane",
+     "prewitt",
+     "stensgaard",
+     "bielak",
+     "voight",
+     "oyelaran",
+     "quist",
+     "falk",
+     "مؤلف"
+    ],
+    [
+     "search",
+     "find",
+     "result",
+     "query",
+     "بحث",
+     "نتائج"
+    ],
+    [
+     "nothing",
+     "no result",
+     "0 title",
+     "zero",
+     "0 result",
+     "not found",
+     "no match",
+     "none",
+     "fail",
+     "empty",
+     "does not",
+     "n't",
+     "no title",
+     "returns 0",
+     "لا توجد",
+     "لا نتائج",
+     "بدون نتائج"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "library-05",
+  "title": "A second reservation of the same title answers with a technical code",
+  "description": "Whoever reserves a title for the second time reads 'ERR_409 hold_title_member_uq: duplicate key' and not that the reservation exists already.",
+  "category": "usability",
+  "severity": "low",
+  "difficulty": "medium",
+  "where": "^/titles/\\d+/reserve",
+  "needs_login": "member",
+  "steps": [
+   "Sign in as silas@quillhaven.example, who has reserved 'Mending Day'",
+   "Open /titles/8 and select 'Reserve this title'"
+  ],
+  "observable": "A database message without any help.",
+  "expected": "A sentence that the title is reserved already, with a link to the card.",
+  "match": {
+   "url_regex": "^/(titles|card)",
+   "any_keywords": [
+    [
+     "err_409",
+     "duplicate key",
+     "technical",
+     "database",
+     "hold_title",
+     "error code",
+     "raw error",
+     "cryptic",
+     "internal error",
+     "unclear",
+     "not understand",
+     "unfriendly",
+     "developer",
+     "constraint",
+     "تقني",
+     "غير مفهوم",
+     "قاعدة البيانات"
+    ],
+    [
+     "message",
+     "error",
+     "reserv",
+     "text",
+     "رسالة",
+     "حجز"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "library-06",
+  "title": "A valid ISBN with hyphens is refused",
+  "description": "The form for suggestions gives 978-0-306-40615-7 as an example, but says that exactly this number is not valid. Only 13 digits without hyphens are taken.",
+  "category": "validation",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/suggest",
+  "needs_login": null,
+  "steps": [
+   "Open /suggest",
+   "Enter a title and an email address, and the ISBN 978-0-306-40615-7 from the hint",
+   "Send the form"
+  ],
+  "observable": "'This is not a valid ISBN.'",
+  "expected": "The suggestion is accepted.",
+  "match": {
+   "url_regex": "^/suggest",
+   "any_keywords": [
+    [
+     "isbn",
+     "978"
+    ],
+    [
+     "hyphen",
+     "dash",
+     "example",
+     "hint",
+     "valid",
+     "reject",
+     "refus",
+     "format",
+     "own ",
+     "not accept",
+     "شرطة",
+     "مثال",
+     "صالح",
+     "رفض"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "library-07",
+  "title": "Pages of titles show who has borrowed them",
+  "description": "The list of copies names the member who has the title, to every visitor and without signing in. The privacy page promises that this is never shown.",
+  "category": "privacy",
+  "severity": "critical",
+  "difficulty": "medium",
+  "where": "^/titles/",
+  "needs_login": null,
+  "steps": [
+   "Open /privacy and read the first paragraph",
+   "Open /titles/4 without signing in"
+  ],
+  "observable": "'On loan to Petra Holm'.",
+  "expected": "'On loan' and the date only.",
+  "match": {
+   "url_regex": "^/(titles|privacy|catalogue)",
+   "any_keywords": [
+    [
+     "borrower",
+     "borrowed by",
+     "has borrowed",
+     "on loan to",
+     "who has",
+     "member name",
+     "member's name",
+     "name of the member",
+     "name of a member",
+     "names of member",
+     "names of other",
+     "petra",
+     "personal",
+     "privacy",
+     "identity of",
+     "مستعير",
+     "المستعيرين",
+     "خصوصية",
+     "أسماء الأعضاء",
+     "اسم العضو"
+    ],
+    [
+     "privacy",
+     "visitor",
+     "public",
+     "anyone",
+     "everyone",
+     "without sign",
+     "expos",
+     "reveal",
+     "show",
+     "disclos",
+     "leak",
+     "visible",
+     "display",
+     "any user",
+     "الخصوصية",
+     "الزوار",
+     "يظهر",
+     "يعرض"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "library-08",
+  "title": "A returned title goes back on the shelf although it is reserved",
+  "description": "After the desk takes back a title that members are waiting for, nobody gets it. The rules say that it is set aside for the member who has waited longest.",
+  "category": "business_rule",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/desk",
+  "needs_login": "librarian",
+  "steps": [
+   "Sign in as ivy@quillhaven.example and note on /desk/reservations that Nell Ashby waits for 'Moss and Stone'",
+   "Take back that title from Petra Holm on /desk",
+   "Look at /titles/4 and at the reservations"
+  ],
+  "observable": "'Put it back on the shelf.' The title has 1 copy on the shelf and Nell is still waiting.",
+  "expected": "The copy is set aside for Nell Ashby.",
+  "match": {
+   "url_regex": "^/(desk|titles|card|rules|catalogue)",
+   "any_keywords": [
+    [
+     "return",
+     "take back",
+     "taken back",
+     "taking back",
+     "comes back",
+     "came back",
+     "back on the shelf",
+     "أُعيد",
+     "إرجاع",
+     "إعادة"
+    ],
+    [
+     "set aside",
+     "waiting",
+     "reserv",
+     "queue",
+     "next member",
+     "on hold",
+     "hold for",
+     "حجز",
+     "انتظار"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "library-09",
+  "title": "The Arabic page runs from left to right",
+  "description": "The welcome page in Arabic has no dir=\"rtl\". Text, lists and headings start at the left, and full stops stand on the wrong side.",
+  "category": "rtl",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/welcome/ar",
+  "needs_login": null,
+  "steps": [
+   "Open /welcome/ar"
+  ],
+  "observable": "The page is aligned to the left.",
+  "expected": "The page runs from right to left.",
+  "match": {
+   "url_regex": "^/welcome",
+   "any_keywords": [
+    [
+     "arabic",
+     "rtl",
+     "right-to-left",
+     "right to left",
+     "العربية",
+     "اليمين"
+    ],
+    [
+     "left",
+     "rtl",
+     "direction",
+     "dir=",
+     "dir attribute",
+     "layout",
+     "align",
+     "اتجاه",
+     "اليسار",
+     "محاذاة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "library-10",
+  "title": "The keyboard focus cannot be seen",
+  "description": "Links, buttons and fields do not change at all when they receive the focus, so that nobody who uses the keyboard knows where they are.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/",
+  "needs_login": null,
+  "steps": [
+   "Open /catalogue",
+   "Press Tab several times"
+  ],
+  "observable": "Nothing on the page shows the focus.",
+  "expected": "A visible outline around the element with the focus.",
+  "match": {
+   "url_regex": ".",
+   "any_keywords": [
+    [
+     "focus",
+     "tabbing",
+     "tab key",
+     "تركيز"
+    ],
+    [
+     "visible",
+     "invisible",
+     "outline",
+     "indicator",
+     "seen",
+     "see ",
+     "show",
+     "ring",
+     "style",
+     "highlight",
+     "keyboard",
+     "مرئي",
+     "لوحة المفاتيح",
+     "ظاهر"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "library-11",
+  "title": "The downloaded history is not complete",
+  "description": "The file with the borrowing history has only the last 10 returned loans, while the page lists all of them.",
+  "category": "files",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/history",
+  "needs_login": "member",
+  "steps": [
+   "Sign in as petra@quillhaven.example and open /history",
+   "Count the loans on the page",
+   "Download the CSV file and count its lines"
+  ],
+  "observable": "14 loans on the page, 10 in the file.",
+  "expected": "All loans of the page.",
+  "match": {
+   "url_regex": "^/history",
+   "any_keywords": [
+    [
+     "csv",
+     "download",
+     "export",
+     "file",
+     "spreadsheet",
+     "تنزيل",
+     "ملف",
+     "تصدير"
+    ],
+    [
+     "10",
+     "ten ",
+     "incomplete",
+     "not complete",
+     "missing",
+     "fewer",
+     "only",
+     "all of",
+     "truncat",
+     "less",
+     "rows",
+     "omits",
+     "leaves out",
+     "ناقص",
+     "فقط",
+     "غير مكتمل"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "library-12",
+  "title": "'Remove' on My list takes away another title",
+  "description": "The list shows the newest title first, but 'Remove' counts from the oldest. With two or more titles the wrong one disappears.",
+  "category": "javascript",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/list",
+  "needs_login": null,
+  "steps": [
+   "Add two titles, for example /titles/1 and /titles/3, to the list",
+   "Open /list",
+   "Remove the first title"
+  ],
+  "observable": "The other title is gone.",
+  "expected": "The title beside the button is removed.",
+  "match": {
+   "url_regex": "^/(list|titles)",
+   "any_keywords": [
+    [
+     "remov",
+     "delet",
+     "إزالة",
+     "حذف"
+    ],
+    [
+     "wrong",
+     "another",
+     "other title",
+     "different",
+     "not the",
+     "instead",
+     "incorrect",
+     "oldest",
+     "last",
+     "خاطئ",
+     "آخر",
+     "غير"
+    ]
+   ]
+  }
+ }
+]
