@@ -80,6 +80,7 @@ class AgentOps:
             try:
                 self.page.bring_to_front()
                 self._cast()
+                self._show_now()
             except PlaywrightError:  # it closed at this moment
                 pass
 
@@ -122,13 +123,23 @@ class AgentOps:
                 self.cdp.detach()  # only the tab in front is shown
         except PlaywrightError:
             pass
-        self.cdp = self.context.new_cdp_session(self.page)
-        self.cdp.on("Page.screencastFrame", self._on_frame)
+        self._held = None  # a picture of the tab before
+        self.cdp = cdp = self.context.new_cdp_session(self.page)
+        cdp.on("Page.screencastFrame", lambda params: self._on_frame(cdp, params))
         self.cdp.send("Page.startScreencast", {"format": "jpeg", "quality": 55, "maxWidth": 1280, "maxHeight": 800})
 
-    def _on_frame(self, params: dict) -> None:
+    def _show_now(self) -> None:
+        """The first picture of a tab that came to the front. The screencast sends one only when the page is painted again, and on a page
+        that stands still a viewer would go on looking at the tab that is gone."""
+        if getattr(self, "live", False):
+            self._held, self._last_frame_at = self.cdp.send("Page.captureScreenshot", {"format": "jpeg", "quality": 55})["data"], 0.0
+            self.flush_frame()
+
+    def _on_frame(self, cdp, params: dict) -> None:
+        if cdp is not self.cdp:  # sent before its tab left the front
+            return
         try:
-            self.cdp.send("Page.screencastFrameAck", {"sessionId": params["sessionId"]})
+            cdp.send("Page.screencastFrameAck", {"sessionId": params["sessionId"]})
         except PlaywrightError:
             return
         self._held = params["data"]

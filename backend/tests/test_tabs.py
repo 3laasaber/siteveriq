@@ -67,8 +67,9 @@ def test_a_new_tab_is_used_and_back_returns_to_the_page_before(browser):
     assert next(e for e in look()["elements"] if e["name"] == "Note")["value"] == "half written"  # nobody reloaded it
     # The page closes its own tab, and pictures go on from the tab that is in front.
     call("act", op="click", selector="#terms")
+    before = len([e for e in told if e["event"] == "frame"])
     assert call("act", op="click", selector="#shut")["tab"] == "closed" and look()["title"] == "Offers"
-    call("act", op="scroll", value="50")
+    assert len([e for e in told if e["event"] == "frame"]) > before  # although nothing moves on that page
     assert [e for e in told if e["event"] == "frame"][-1]["url"].rstrip("/") == base
 
 
