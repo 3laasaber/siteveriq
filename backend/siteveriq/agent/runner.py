@@ -17,9 +17,9 @@ from urllib.parse import parse_qsl, urlsplit
 
 from .. import checks
 from ..orchestrator import RunContext
-from ..scope import normalize_url, same_origin
+from ..scope import looks_destructive, normalize_url, same_origin
 from ..worker_client import WorkerError, WorkerTimeout
-from . import brain, oracles, outcomes
+from . import brain, facts, oracles, outcomes
 from .actions import AGREE, CARD, COUPON, days_after, LOGIN_LINK, SEARCH, SIGN_OUT, SORT, fields_of, find, good_values, is_file, lettered, off_limits, options, page_key, parent, shape, submit_of, template, words
 from .memory import Memory
 from .model import BudgetSpent, ModelError, make_model
@@ -145,6 +145,9 @@ class AgentRun(RunContext):
         self.tried: dict[str, str] = {}  # test -> the visitor who had it first
         self.no_such: set[str] = set()  # kinds of entries asked for with a number that does not exist
         self.marked: dict[str, dict[str, dict]] = {}  # role -> the fields into which a tag was typed, each with its test
+        self.entries: dict[str, dict[str, tuple]] = {}  # role -> address of an entry -> (the list that names it, title, columns, state columns)
+        self.spread: dict[str, int] = {}  # role -> how often a change was followed to the list
+        self.differing: dict[str, set[str]] = {}  # kind of entry -> the columns in which its list and its page were already found to differ
         self.unseen: set[tuple] = set()  # (role, address) of pages that nobody opened for lack of time
         self.cut_by = "max_seconds"
         self.handed: list[dict] = []  # tests that the time of one visitor did not reach: the next one runs them on the same page
@@ -398,6 +401,7 @@ class AgentRun(RunContext):
         if self.meter.steps >= step_end:
             self.cut_by = "max_steps"
         self.check_files()
+        self.check_entries()
         self.check_stored()
 
     def guarded(self, what, of: Place | dict) -> None:
@@ -746,6 +750,11 @@ class AgentRun(RunContext):
                     self.unjudged.append({"t": t, "idx": idx, "before": out.before, "after": out.after, "facts": out.facts,
                                           "text": text})
         self.results.append(f"{t['label'][:80]}: {verdict}. {observed[:100]}")
+        changed = any(r["method"] not in ("GET", "HEAD", "OPTIONS") and (r["status"] or 500) < 400 for r in out.act.get("requests", []))
+        page = normalize_url(out.after["url"])
+        if changed and self.lab and page in self.entries.get(self.role, {}) and self.spread.get(self.role, 0) < 6:
+            self.spread[self.role] = self.spread.get(self.role, 0) + 1
+            self.compare_entry(page)  # what was changed here must also be changed in the list
         self.live.publish("action", step=idx, phase="done", test=True, kind=t["type"], label=t["label"], ok=verdict != "problem", observed=observed, mission=t["mission"])
         if mission and not mission["result"]:
             mission["result"] = observed
@@ -1454,6 +1463,40 @@ class AgentRun(RunContext):
                 self.report(suspect("agent_open_data", severity, {"path": path.split("?")[0], "fields": ", ".join(names[:5])}, "The answer holds only what the page needs.",
                                     f"Everybody can read these fields: {', '.join(names[:5])}."), {"place": Place(url), "type": "visit", "label": path}, idx, obs, "measured")
 
+    def check_entries(self) -> None:
+        """Every row of the lists seen, compared with the page it opens. Pages are only fetched, which costs almost no time."""
+        asked: dict[str, int] = {}
+        for url, (source, title, row, states) in list(self.entries.get(self.role, {}).items()) if self.lab else []:
+            kind = self.template(url)
+            if asked.get(kind, 0) >= 20 or self.meter.remaining_seconds <= 20 or looks_destructive(url):
+                continue
+            asked[kind] = asked.get(kind, 0) + 1
+            self.checkpoint()
+            got = self.call({"cmd": "fetch_as_user", "url": url})
+            if got.get("ok") and got["status"] == 200 and urlsplit(got["url"]).path == urlsplit(url).path and facts.differs(row, states, got["pairs"], self.differing.get(kind, set())):
+                self.compare_entry(url)
+
+    def compare_entry(self, url: str) -> bool:
+        """Read the list and then the page again, one after the other, so that a change between the two visits is not taken for a fault."""
+        kind, entry = self.template(url), self.entries.get(self.role, {}).get(normalize_url(url))
+        if not entry:
+            return False
+        source, title, *_ = entry
+        idx, began = self.meter.steps + 1, time.time()
+        listing, _ = self.go(Place(source))
+        now = next((r for r in facts.rows_of(listing) if normalize_url(r[0]) == normalize_url(url)), None)
+        if now is None:
+            return False
+        obs, act = self.go(Place(url))
+        found = facts.differs(now[2], now[3], obs.get("pairs", []), self.differing.get(kind, set()))
+        self.log_step(idx, "visit", f"compare {checks.path_of(url)} with its row in {checks.path_of(source)}", "the list and the page must say the same", obs, act, int(bool(found)), began)
+        if not found:
+            return False
+        self.differing.setdefault(kind, set()).add(fold(found[0]))
+        s = facts.differing(title, found)
+        return self.raise_suspect({**s, "again": (Place(url), lambda o: any(fold(label) == fold(found[0]) and fold(v) == fold(found[2]) for label, v in o.get("pairs", [])))},
+                                  {"type": "visit", "place": Place(url), "label": f"open {checks.path_of(url)}"}, idx)
+
     def check_stored(self) -> None:
         """Text typed on one page often appears on another, such as a public profile. Is the typed tag code there?"""
         if not self.marked.get(self.role) or not self.lab:
@@ -1482,7 +1525,9 @@ class AgentRun(RunContext):
 
     # ---------- proving ----------
     def numbers(self, obs: dict) -> list[dict]:
-        row = self.rows.get(normalize_url(obs["url"]))
+        row, entry = self.rows.get(normalize_url(obs["url"])), self.entries.get(self.role, {}).get(normalize_url(obs["url"]))
+        if entry and {fold(h) for h in entry[2]} & {fold(label) for label, _ in obs.get("pairs", [])}:
+            row = None  # compare_entry does this more exactly, column by column
         return [*outcomes.check_raw_code(obs), *outcomes.check_tab(obs), *outcomes.check_closed_form(obs), *outcomes.check_currency(obs, self.template(obs["url"]), self.priced),
                 *(oracles.check_lines(obs) or oracles.check_money(obs)), *oracles.check_percent(obs), *oracles.check_weekday(obs), *oracles.check_closed(obs, self.closed), *oracles.check_direction(obs), *oracles.check_badge(obs), *oracles.check_garbled(obs), *oracles.check_keyboard(obs), *oracles.check_promise(obs, self.promised),
                 *(oracles.check_detail(*row, obs) if row else [])]
@@ -1701,6 +1746,9 @@ class AgentRun(RunContext):
         self.closed |= oracles.closed_days(obs)
         if self.quiet:
             return
+        for url, title, row, states in facts.rows_of(obs):
+            if same_origin(url, self.target):
+                self.entries.setdefault(self.role, {})[normalize_url(url)] = (obs["url"], title, row, states)
         for amount in outcomes.priced(obs["text"]):
             self.priced.setdefault(amount, set()).add(self.template(obs["url"]))
         self.learn_hidden(obs)

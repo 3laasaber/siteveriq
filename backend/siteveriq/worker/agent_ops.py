@@ -14,6 +14,7 @@ from pathlib import Path
 from playwright.sync_api import Error as PlaywrightError
 
 AGENT_OBSERVE_JS = (Path(__file__).parent / "agent_observe.js").read_text(encoding="utf-8")
+PAIRS_JS = (Path(__file__).parent / "pairs.js").read_text(encoding="utf-8").split("\n", 1)[1]  # without its comment, so that it can stand in an expression
 FRAME_GAP_S = 0.1  # at most 10 pictures a second
 KEYS = {"Enter", "Escape", "Tab", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home",
         "End", "PageUp", "PageDown", "Space"}
@@ -118,6 +119,7 @@ class AgentOps:
         for attempt in range(3):
             try:
                 obs = self.page.evaluate(AGENT_OBSERVE_JS)
+                obs["pairs"] = self.page.evaluate(f"() => ({PAIRS_JS})(document)")
                 break
             except PlaywrightError as exc:  # a navigation can swap the page under us
                 if attempt == 2:
@@ -219,14 +221,14 @@ class AgentOps:
         """GET one address with the session's own cookies, as if its user had typed it. Nothing is changed."""
         if not self._in_scope(url):
             return {"ok": False, "error": "out_of_scope"}
-        return self.page.evaluate("""async (u) => {
+        return self.page.evaluate("async (u) => { const pairs = " + PAIRS_JS.strip() + ";" + """
             const c = new AbortController(); const t = setTimeout(() => c.abort(), 8000);
             try {
                 const r = await fetch(u, {credentials: 'same-origin', cache: 'no-store', redirect: 'follow', signal: c.signal});
                 const body = await r.text();
                 const doc = (r.headers.get('content-type') || '').includes('html') ? new DOMParser().parseFromString(body.replace(/</g, ' <'), 'text/html') : null;
                 if (doc) doc.querySelectorAll('script,style,nav,header,footer').forEach((e) => e.remove());
-                return {ok: true, status: r.status, url: r.url, type: r.headers.get('content-type') || '', title: doc ? doc.title : '',
+                return {ok: true, status: r.status, url: r.url, type: r.headers.get('content-type') || '', title: doc ? doc.title : '', pairs: doc ? pairs(doc) : [],
                         text: (doc ? doc.body.textContent : body).replace(/\\s+/g, ' ').trim().slice(0, 20000),
                         links: doc ? [...doc.querySelectorAll('a[href]')].slice(0, 400).map((a) => { try { return new URL(a.getAttribute('href'), r.url).href; } catch (e) { return ''; } }) : []};
             } catch (e) { return {ok: false, error: String(e).slice(0, 200)}; } finally { clearTimeout(t); }

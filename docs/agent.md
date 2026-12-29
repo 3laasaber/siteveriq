@@ -10,6 +10,7 @@ Start a scan with `planner: "agent"`. Code: `backend/siteveriq/agent/`.
 | The code (`runner.py`, `actions.py`) | What is allowed, every click and key press, the order when the model has not answered yet, all limits |
 | The oracles (`oracles.py`) | Whether a result is wrong, where it can be calculated: search, filters, sorting, pages, sums, discounts, saved data, chosen options |
 | The outcomes (`outcomes.py`) | Whether what the page shows afterwards keeps to the page's own rules: limits it names, periods already booked, a discount from a certain length, extras taken out again, a declined card, votes, hidden data, public answers with secret fields |
+| The facts (`facts.py`) | Whether two places agree: every row of a table is compared with the page it opens, column by column, also after something was changed. It knows nothing about the kind of site |
 
 An order is followed step by step: a page that a sent form leads to is tested before anything else, so the scan reaches the
 payment page. Tests that the time of one account did not reach are done by the next account on the same page.
