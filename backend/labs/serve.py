@@ -10,7 +10,7 @@ from labs import LABS, load
 def main() -> None:
     p = argparse.ArgumentParser(prog="labs.serve")
     p.add_argument("lab", choices=LABS)
-    p.add_argument("--port", type=int, default=None, help="default: 8201 for the first lab up to 8209")
+    p.add_argument("--port", type=int, default=None, help="default: 8201 for the first lab up to 8213")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--fixed", action="store_true", help="serve the repaired state")
     a = p.parse_args()

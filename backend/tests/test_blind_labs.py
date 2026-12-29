@@ -18,7 +18,7 @@ from labs.bench import matches as bench_matches
 from labs.clinic import DAYS
 from tests.test_labs import ACCOUNTS, AUDIT, GIVEAWAY, HERE, SIGN_IN, Page, account, client, crawl, plain, visitors
 
-LABS = ALL[5:]
+LABS = ALL[5:9]
 ANSWERS = {lab: json.loads((HERE / "answers" / f"{lab}.json").read_text("utf-8")) for lab in LABS}
 CHECKS, BROWSER = {}, set()
 

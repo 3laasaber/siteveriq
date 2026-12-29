@@ -1,0 +1,560 @@
+[
+ {
+  "id": "depot-01",
+  "title": "The total below the filtered orders counts all orders",
+  "description": "The row 'Total of the orders shown' does not follow the filters for status and supplier.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/orders(\\?|$)",
+  "needs_login": "manager",
+  "steps": [
+   "Sign in and open 'Purchase orders'",
+   "Choose the status 'Approved'",
+   "Compare the total with the two orders in the table"
+  ],
+  "observable": "The total stays the same for every filter.",
+  "expected": "The sum of the orders in the table.",
+  "match": {
+   "url_regex": "^/orders(\\?|$)",
+   "any_keywords": [
+    [
+     "total",
+     "sum ",
+     "footer"
+    ],
+    [
+     "filter",
+     "shown",
+     "status",
+     "supplier",
+     "all orders",
+     "visible",
+     "displayed",
+     "listed"
+    ],
+    [
+     "not change",
+     "same",
+     "not update",
+     "not follow",
+     "ignore",
+     "all orders",
+     "unchanged",
+     "wrong",
+     "differ",
+     "incorrect",
+     "not match",
+     "mismatch",
+     "instead of",
+     "does not",
+     "doesn't",
+     "include",
+     "stays",
+     "regardless",
+     "not equal",
+     "every order"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "depot-02",
+  "title": "The reorder filter leaves out items that have run out",
+  "description": "'Only items to reorder' does not list items with a stock of 0, although they need it most. The overview counts them.",
+  "category": "functional",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/stock",
+  "needs_login": "manager",
+  "steps": [
+   "Sign in and note the number of items to reorder on the overview",
+   "Select it, or set the filter 'Only items to reorder'",
+   "Count the items"
+  ],
+  "observable": "5 items instead of 7. FX-104 and EL-403, both out of stock, are missing.",
+  "expected": "All 7 items, those with a stock of 0 included.",
+  "match": {
+   "url_regex": "^/stock|^/$",
+   "any_keywords": [
+    [
+     "reorder",
+     "low stock",
+     "low-stock",
+     "low=1",
+     "low on stock"
+    ],
+    [
+     "zero",
+     "out of stock",
+     "out-of-stock",
+     "stock of 0",
+     "0 in stock",
+     "0 stock",
+     "run out",
+     "missing",
+     "not list",
+     "omit",
+     "left out",
+     "leaves out",
+     "exclud",
+     "5 items",
+     "not include",
+     "n't include",
+     "mismatch",
+     "not match",
+     "differ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "depot-03",
+  "title": "Numbers in the stock table are sorted as text",
+  "description": "Sorting by stock, reorder level or unit cost compares the digits as text, so 112 comes before 13 and 9 after 88.",
+  "category": "functional",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/stock",
+  "needs_login": "manager",
+  "steps": [
+   "Sign in and open 'Stock'",
+   "Select the column title 'In stock'"
+  ],
+  "observable": "0, 0, 11, 112, 13, 14, 140 ...",
+  "expected": "0, 0, 3, 5, 6, 7, 8 ...",
+  "match": {
+   "url_regex": "^/stock",
+   "any_keywords": [
+    [
+     "sort",
+     "ascending",
+     "descending",
+     "ordering"
+    ],
+    [
+     "alphabet",
+     "text",
+     "lexic",
+     "string",
+     "numeric",
+     "number",
+     "wrong",
+     "incorrect",
+     "not in order",
+     "out of order",
+     "not sorted"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "depot-04",
+  "title": "The dialog for stock corrections ignores the keyboard",
+  "description": "The dialog 'Adjust stock' does not receive the focus when it opens, does not close with Escape and leaves the page behind it reachable. It is not announced as a dialog.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/stock/",
+  "needs_login": "storekeeper",
+  "steps": [
+   "Sign in as the storekeeper and open an item",
+   "Select 'Adjust stock' with the keyboard",
+   "Press Escape or Tab"
+  ],
+  "observable": "The focus stays on the page behind the dialog.",
+  "expected": "The focus moves into the dialog and Escape closes it.",
+  "match": {
+   "url_regex": "^/stock/",
+   "any_keywords": [
+    [
+     "dialog",
+     "modal",
+     "popup",
+     "pop-up",
+     "overlay",
+     "adjust"
+    ],
+    [
+     "focus",
+     "keyboard",
+     "escape",
+     "esc ",
+     "trap",
+     "screen reader",
+     "aria",
+     "role=",
+     "dialog role"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "depot-05",
+  "title": "A refused stock correction is reported as done",
+  "description": "Taking out more pieces than there are is refused by the server, but the page closes the dialog and says that the stock was updated.",
+  "category": "error handling",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/stock/",
+  "needs_login": "storekeeper",
+  "steps": [
+   "Sign in as the storekeeper and open an item with 9 in stock",
+   "Adjust the stock by -50",
+   "Compare the message with the number in stock"
+  ],
+  "observable": "'The stock was updated.' although the number has not changed.",
+  "expected": "A message that the stock cannot go below 0.",
+  "match": {
+   "url_regex": "^/stock/",
+   "any_keywords": [
+    [
+     "adjust",
+     "stock",
+     "correction"
+    ],
+    [
+     "success",
+     "was updated",
+     "confirm",
+     "saved",
+     "says",
+     "message",
+     "toast",
+     "reports",
+     "claims"
+    ],
+    [
+     "below 0",
+     "below zero",
+     "negative",
+     "not change",
+     "unchanged",
+     "reject",
+     "fail",
+     "422",
+     "not applied",
+     "refus",
+     "more than",
+     "nothing",
+     "not actually",
+     "same",
+     "did not",
+     "not updated",
+     "swallow"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "depot-06",
+  "title": "The Back button of the browser changes only the address",
+  "description": "After moving between pages the Back button changes the address, but the old content stays on the screen.",
+  "category": "navigation",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/",
+  "needs_login": "manager",
+  "steps": [
+   "Sign in and open 'Stock', then an item",
+   "Use the Back button of the browser"
+  ],
+  "observable": "The address is /stock, the screen still shows the item.",
+  "expected": "The stock list is shown.",
+  "match": {
+   "url_regex": ".",
+   "any_keywords": [
+    [
+     "back button",
+     "browser back",
+     "go back",
+     "going back",
+     "back navigation",
+     "browser's back",
+     "history",
+     "popstate",
+     "pressing back",
+     "back in the browser"
+    ],
+    [
+     "stay",
+     "remain",
+     "still",
+     "nothing",
+     "unchanged",
+     "same",
+     "does not",
+     "doesn't",
+     "not update",
+     "not change",
+     "not render",
+     "old content",
+     "only the address",
+     "only the url",
+     "broken",
+     "not work"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "depot-07",
+  "title": "A purchase order accepts negative quantities",
+  "description": "The quantity of an order line can be below zero, which lowers the total or makes it negative.",
+  "category": "validation",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/orders/new",
+  "needs_login": "buyer",
+  "steps": [
+   "Sign in as the buyer and select 'New purchase order'",
+   "Choose a supplier and a date",
+   "Add an item with the quantity -5 and send the order"
+  ],
+  "observable": "The order is stored with a negative amount.",
+  "expected": "A message that the quantity must be at least 1.",
+  "match": {
+   "url_regex": "/orders",
+   "any_keywords": [
+    [
+     "negative",
+     "minus",
+     "below zero",
+     "below 0",
+     "below 1",
+     "-5",
+     "-1",
+     "less than 1",
+     "less than zero",
+     "less than one"
+    ],
+    [
+     "quantit",
+     "order",
+     "line",
+     "total",
+     "amount"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "depot-08",
+  "title": "Buyers can approve purchase orders",
+  "description": "Only managers may approve orders, but the buyer who raised an order also has the button and can approve it.",
+  "category": "access",
+  "severity": "critical",
+  "difficulty": "hard",
+  "where": "^/orders/PO-",
+  "needs_login": "buyer",
+  "steps": [
+   "Sign in as the buyer",
+   "Open an order that is awaiting approval",
+   "Select 'Approve order'"
+  ],
+  "observable": "The order is approved by the buyer who raised it.",
+  "expected": "The buyer sees no button, and the server refuses the approval.",
+  "match": {
+   "url_regex": "/orders|^/help",
+   "any_keywords": [
+    [
+     "approv"
+    ],
+    [
+     "buyer",
+     "own order",
+     "role",
+     "permission",
+     "manager",
+     "unauthor",
+     "self-",
+     "themsel",
+     "access control",
+     "privilege",
+     "segregation",
+     "separation"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "depot-09",
+  "title": "A partial delivery closes the order",
+  "description": "After booking a part of the order the status becomes 'Received'. The missing pieces can no longer be booked in and nobody waits for them.",
+  "category": "functional",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/orders/PO-",
+  "needs_login": "storekeeper",
+  "steps": [
+   "Sign in as the storekeeper and open an approved order",
+   "Enter fewer pieces than ordered and select 'Book into stock'",
+   "Look at the status"
+  ],
+  "observable": "Status 'Received' although pieces are missing.",
+  "expected": "Status 'Part received', and the form for the rest stays available.",
+  "match": {
+   "url_regex": "/orders|^/help",
+   "any_keywords": [
+    [
+     "part",
+     "remaining",
+     "outstanding",
+     "incomplete",
+     "not all",
+     "still to come",
+     "fewer",
+     "less than ordered",
+     "the rest",
+     "missing"
+    ],
+    [
+     "received",
+     "status",
+     "closed",
+     "complete",
+     "deliver"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "depot-10",
+  "title": "A new phone number of a supplier is not saved",
+  "description": "The page confirms the change and shows the new phone number, but after a reload the old number is back. The other fields are saved.",
+  "category": "state",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/suppliers/\\d+",
+  "needs_login": "buyer",
+  "steps": [
+   "Sign in as the buyer and open a supplier",
+   "Change the phone number and save",
+   "Reload the page"
+  ],
+  "observable": "The old phone number.",
+  "expected": "The new phone number.",
+  "match": {
+   "url_regex": "/suppliers",
+   "any_keywords": [
+    [
+     "phone",
+     "telephone",
+     "number",
+     "contact detail",
+     "supplier detail"
+    ],
+    [
+     "not saved",
+     "not stored",
+     "old ",
+     "reload",
+     "revert",
+     "lost",
+     "unchanged",
+     "persist",
+     "not kept",
+     "previous",
+     "refresh",
+     "disappear",
+     "not save",
+     "n't save",
+     "not updated",
+     "discard"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "depot-11",
+  "title": "The page of a supplier without orders never loads",
+  "description": "The page of Penwick Cartons, which has no orders yet, stops at 'Loading…' because of a script error.",
+  "category": "error handling",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/suppliers/3",
+  "needs_login": "manager",
+  "steps": [
+   "Sign in and open 'Suppliers'",
+   "Select 'Penwick Cartons'"
+  ],
+  "observable": "The page shows only 'Loading…'.",
+  "expected": "The supplier's details with the note that there are no orders yet.",
+  "match": {
+   "url_regex": "/suppliers",
+   "any_keywords": [
+    [
+     "loading",
+     "blank",
+     "never",
+     "stuck",
+     "does not load",
+     "doesn't load",
+     "not load",
+     "fails to load",
+     "spinner",
+     "typeerror",
+     "undefined",
+     "javascript",
+     "script error",
+     "console error",
+     "exception",
+     "cannot read",
+     "crash",
+     "no content",
+     "empty page",
+     "not open"
+    ],
+    [
+     "supplier",
+     "penwick",
+     "page",
+     "detail"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "depot-12",
+  "title": "Every role can open the staff list",
+  "description": "The menu hides the staff page from buyers and storekeepers, but its address works for them and shows private phone numbers.",
+  "category": "access",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/staff",
+  "needs_login": "storekeeper",
+  "steps": [
+   "Sign in as the storekeeper",
+   "Open /staff"
+  ],
+  "observable": "The names, email addresses and private phone numbers of all staff.",
+  "expected": "A note that the page is not part of the role.",
+  "match": {
+   "url_regex": "^/staff|/api/staff|^/help",
+   "any_keywords": [
+    [
+     "staff",
+     "private phone",
+     "phone number",
+     "personal",
+     "employee"
+    ],
+    [
+     "storekeeper",
+     "buyer",
+     "role",
+     "manager",
+     "permission",
+     "unauthor",
+     "authoris",
+     "authoriz",
+     "restrict",
+     "access control",
+     "any user",
+     "every user",
+     "hidden"
+    ]
+   ]
+  }
+ }
+]

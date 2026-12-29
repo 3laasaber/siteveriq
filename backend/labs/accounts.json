@@ -75,5 +75,42 @@
       {"role": "accountant", "email": "priya@tallybrook.example", "password": "Mortise-2026!"},
       {"role": "employee", "email": "owen@tallybrook.example", "password": "Chisel-2026!"}
     ]
+  },
+  "events": {
+    "product": "Lanternfield, a site that lists events in four small venues and sells tickets, with an area for organisers.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "visitor", "email": "tilda@lanternfield.example", "password": "Candle-2026!"},
+      {"role": "visitor", "email": "bram@lanternfield.example", "password": "Wick-2026!"},
+      {"role": "organiser", "email": "noor@lanternfield.example", "password": "Beacon-2026!"}
+    ]
+  },
+  "jobs": {
+    "product": "Fernhill Jobs, a recruitment board where candidates apply for vacancies and employers handle the applications.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "candidate", "email": "lena@fernhill.example", "password": "Willow-2026!"},
+      {"role": "candidate", "email": "tariq@fernhill.example", "password": "Alder-2026!"},
+      {"role": "employer", "email": "odile@brindle-moss.example", "password": "Rye-Crust-2026!"},
+      {"role": "employer", "email": "grant@kestrel-dental.example", "password": "Enamel-2026!"}
+    ]
+  },
+  "kitchen": {
+    "product": "Qandeel Kitchen, a restaurant where people order food for delivery or pickup, in Arabic and English, with a board for the kitchen staff.",
+    "start": "/", "sign_in": "/en/signin",
+    "accounts": [
+      {"role": "customer", "email": "salma@qandeel.example", "password": "Cumin-2026!"},
+      {"role": "customer", "email": "faris@qandeel.example", "password": "Sumac-2026!"},
+      {"role": "staff", "email": "mona@qandeel.example", "password": "Ladle-2026!"}
+    ]
+  },
+  "depot": {
+    "product": "Stowbridge Depot, an application for the stock and the purchase orders of a small warehouse.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "manager", "email": "ingrid@stowbridge.example", "password": "Pallet-2026!"},
+      {"role": "buyer", "email": "dario@stowbridge.example", "password": "Invoice-2026!"},
+      {"role": "storekeeper", "email": "wendeline@stowbridge.example", "password": "Shelf-2026!"}
+    ]
   }
 }
