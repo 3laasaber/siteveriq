@@ -76,6 +76,7 @@
       min: el.min || "", max: el.max || "", disabled: !!el.disabled || el.getAttribute("aria-disabled") === "true",
       expanded: el.getAttribute("aria-expanded"), current: [el.getAttribute("aria-current"), el.getAttribute("aria-selected")].find((v) => v && v !== "false") || null,
       nav: !!(el.closest("nav,header,footer,[role=navigation]") || (tag === "a" && el.closest("aside"))),
+      focusable: el.tabIndex >= 0,
       submit: type === "submit" || (tag === "button" && !el.getAttribute("type") && !!el.form),
       box: { x: r.left / vw, y: r.top / vh, w: r.width / vw, h: r.height / vh }, in_view: r.top < vh && r.bottom > 0 && r.left < vw && r.right > 0,
     });

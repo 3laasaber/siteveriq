@@ -1,6 +1,6 @@
 # IronEye: project status
 
-Last updated: 28 December 2026. Results were measured on the owner's computer unless a line says otherwise. This is a
+Last updated: 29 December 2026. Results were measured on the owner's computer unless a line says otherwise. This is a
 working local product under development. It is not deployed and has no customers.
 
 ## Implemented features
@@ -18,6 +18,9 @@ working local product under development. It is not deployed and has no customers
 | Command palette (Ctrl or ⌘ K) with every destination | Working, tested on the desktop layout |
 | Autonomous agent: missions, tests chosen per page, checks by calculation, proof in a new session | Working with the real local model on the synthetic store. Measured results are in "Agent benchmark" |
 | Learning: earlier answers reused for the same page, productive kinds of tests run first | Working, automated tests |
+| Authorized load test: growing groups of visitors, protective stop, stop button | Working against a local server, automated tests ([docs/load-test.md](docs/load-test.md)) |
+| Auto defense: approved protections through Cloudflare, checked from outside, with rollback | Working against a stand-in for Cloudflare. **Never tried on the real service** ([docs/auto-defense.md](docs/auto-defense.md)) |
+| Shared server: scans wait for free memory, a full disk refuses new scans, old pictures are deleted, operator page | Working, automated tests. The production image has not been built yet |
 | Live browser view, pause, resume, take control, stop, labelled recording | Working, tested with the real browser in Chromium |
 
 Guide to the agent: [docs/agent.md](docs/agent.md).
@@ -39,13 +42,44 @@ It covers function, accessibility, security configuration and speed in a real br
 defect is in [docs/testing-engine.md](docs/testing-engine.md). It does not test for injection, XSS or access control.
 **It submits forms with synthetic data**, so a contact form on a live site may send real messages.
 
+## Agent benchmark
+
+Five synthetic sites (`backend/labs`): a store, a learning site in Arabic and English, an order administration, a task board
+(single-page app) and a client portal with five kinds of accounts. Each has 12 known defects and a repaired version. The
+scan gets the address, one neutral sentence and the test accounts, never the list of defects.
+
+**These runs used no AI model.** They measure what coverage and calculation find alone. One run per state, on a container
+with 4 processor cores, three scans at a time, 29 December 2026.
+
+| Site | Before (keyword score) | Now (keyword score) | Now (read by a person) | Time, faulty site | False alarms, repaired site |
+|---|---|---|---|---|---|
+| Store | 7 of 12 | 7 of 12 | 11 of 12 | 501 s | 0 |
+| Learning | 2 of 12 | 7 of 12 | 8 of 12 | 259 s | 0 |
+| Administration | 3 of 12 | 8 of 12 | 10 of 12 | 283 s | 0 |
+| Task board | 1 of 12 | 8 of 12 | 8 of 12 | 587 s | 0 |
+| Client portal | 1 of 12 | 4 of 12 | 7 of 12 | 296 s | 0 |
+| **All** | **14 of 60** | **34 of 60** | **44 of 60 (73%)** | | **0** |
+
+How to read this:
+
+- **Only the "before" column is a blind result.** The missed defects were then read and general checks were written for their
+  kinds (sign-out, Back button, payments, exports and others). The new score shows that these checks work; it does not
+  show how much the agent finds on a site nobody has looked at. That needs new sites.
+- The keyword score is automatic and misses findings worded differently. The other column was judged by the developer.
+- "False alarms" counts problems reported on the repaired site that are not there. True general remarks, such as a
+  sign-in page without HTTPS on the local address, are not counted. The first run had 7 on the learning site and 13 on the
+  administration.
+- Missed: rules a person must understand (approving one's own document, a plan's limit, a discount for each seat) and
+  buttons the agent does not press because they look destructive (deactivate, archive).
+- The same benchmark with the local AI model has not been run on these five sites yet, so its added value is unknown.
+
 ## Incomplete or simulated
 
 | Part | Truth |
 |---|---|
 | Payments | Simulated in an internal sandbox. Stripe's servers were never contacted |
 | "AI Security Intelligence" | Five fixed rules, no AI |
-| "Auto Defense" | Recommendations only. Nothing is applied or blocked |
+| "Auto Defense" | Applies a protection only after approval and only through Cloudflare. Tested against a stand-in, never on a real account |
 | Email | Kept in a local inbox. Real sending was never tested |
 | Known-vulnerability lookup | Partly broken (see bugs) and never checked against the real service |
 | Demo shop and landing page demo | Synthetic, with faults put there on purpose |
@@ -77,6 +111,14 @@ Guides: [deploy/local/README.md](deploy/local/README.md) and [deploy/local/MOVE.
 ## Tests
 
 Which claims are proven, and where: [docs/release-gates.md](docs/release-gates.md).
+
+Autonomous agent branch, pull request 25 (29 December 2026, Linux development container):
+
+| Suite | Result |
+|---|---|
+| Backend, without a browser | 865 passed, 0 failed |
+| Backend, with a real browser | 48 passed, 0 failed |
+| Web interface in Chromium and WebKit | Reported by CI on pull request 25 |
 
 After the port of pull request 16 (28 December 2026, Linux development container):
 

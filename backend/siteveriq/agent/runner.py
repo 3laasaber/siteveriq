@@ -18,7 +18,7 @@ from .. import checks
 from ..orchestrator import RunContext
 from ..scope import normalize_url, same_origin
 from . import brain, oracles
-from .actions import COUPON, LOGIN_LINK, SEARCH, SORT, fields_of, find, good_values, is_file, lettered, off_limits, options, page_key, parent, shape, submit_of, template, words
+from .actions import CARD, COUPON, LOGIN_LINK, SEARCH, SIGN_OUT, SORT, fields_of, find, good_values, is_file, lettered, off_limits, options, page_key, parent, shape, submit_of, template, words
 from .memory import Memory
 from .model import BudgetSpent, ModelError, make_model
 from .oracles import fold, main_list, suspect
@@ -63,7 +63,8 @@ class Outcome:
     facts: list = field(default_factory=list)
 
 
-ONE_CAUSE = {"agent_percent_wrong", "agent_direction", "agent_count_stale"}  # proved once, they are not proved again on every page
+ADMIN = re.compile(r"/(admin\w*|manage(ment)?|staff|internal|back-?office|superuser)(/|$)", re.I)
+ONE_CAUSE = {"agent_garbled", "agent_percent_wrong", "agent_direction", "agent_count_stale"}  # proved once, they are not proved again on every page
 # These send something away; their fields are expected to start again.
 ADDS = re.compile(r"\badd\b.*\b(bag|cart|basket)\b|أضف.*(سله|سلة|عربه|عربة)|(اضافه|إضافة).*(سله|سلة)", re.I)
 BAG = re.compile(r"\b(bag|cart|basket|checkout)\b|السله|السلة|عربه التسوق|عربة التسوق|الدفع", re.I)
@@ -105,6 +106,7 @@ class AgentRun(RunContext):
         self.shapes: dict[str, dict[str, set[str]]] = {}
         self.failed_before: set[str] = set()  # script errors and addresses that failed, already reported
         self.buys: dict[str, dict] = {}  # kind of page -> its "add to bag" button
+        self.back_tried = self.signed_out = False
         self.limits_tried: set[str] = set()  # promises such as "free delivery over $100", tested at that amount
         self.accepted: set[str] = set()  # forms that took ordinary data
         self.offered: dict[str, set[str]] = {}  # page -> the tests it has offered so far
@@ -270,6 +272,8 @@ class AgentRun(RunContext):
                 self.explore(a, share=1 / (len(self.accounts) - i + (1 if len(self.accounts) > 1 else 0)))
             if self.accounts and self.lab:
                 self.check_access()
+            for a in self.accounts:
+                self.check_sign_out(a)
             reason = "tested_what_was_planned"
         except TimeUp:
             reason = self.meter.exhausted_reason() or "max_seconds"
@@ -493,6 +497,10 @@ class AgentRun(RunContext):
                 self.add_test({**o, "type": "markup", "label": o["label"] + " using text that looks like code"}, place, 52, by="coverage")
             for o in [o for o in opts if o["type"] == "form" and any(lettered(f) for f in fields_of(obs, o["group"]))][:2]:
                 self.add_test({**o, "type": "letters", "label": o["label"].replace("with good data", "with Arabic and accented letters")}, place, 48, by="coverage")
+        if not self.back_tried and (e := next((e for e in obs["elements"] if e["role"] == "link" and e["nav"] and e["in_view"] and (e["href"] or "").startswith("http")
+                                               and urlsplit(e["href"]).path != urlsplit(obs["url"]).path and not off_limits(e, self.target)), None)) and self.role in (*self.home, ""):
+            self.back_tried = bool(self.role) or not self.accounts
+            self.add_test({"id": "", "type": "back", "el": e, "label": f"open \"{e['name'][:60]}\" and go back"}, place, 47, by="coverage")
         self.tests.sort(key=lambda t: t["rank"])
         image = obs.get("_image") if self.agent.vision == "always" else None
         built = [self.role, key, [o["label"] for o in opts], [brain.control(i, {**e, "value": ""}) for i, e in brain.shown_controls(obs)]]
@@ -616,7 +624,7 @@ class AgentRun(RunContext):
         if not out.suspects:
             observed = next((f for f in out.facts if f), "") or " / ".join(oracles.added_lines(out.before, out.after, 2))[:160] or "nothing new on the page"
             invented = t["type"] == "form" and any(f["type"] == "password" for f in fields_of(out.before, t.get("group"))) and SENDS.search(t["el"]["name"])
-            if t["type"] not in ("markup", "pages", "tile") and not invented:  # an account that does not exist is rightly refused
+            if t["type"] not in ("markup", "pages", "tile", "back") and not invented:  # an account that does not exist is rightly refused
                 text = brain.result(t, out.before, out.after, out.act, out.facts)
                 if not self.recall("fine", self.role, _portless(text, self.target.origin)):
                     self.unjudged.append({"t": t, "idx": idx, "before": out.before, "after": out.after, "facts": out.facts,
@@ -655,9 +663,12 @@ class AgentRun(RunContext):
 
     def discover(self, t: dict, out: Outcome) -> None:
         a = out.after
+        if t["type"] == "back":
+            return
         if same_origin(a["url"], self.target) and (a["signals"].get("main_status") or 200) < 400:
             self.follow(a)  # a filled cart links to the checkout, an empty one does not
-        if self.page_key(a) == self.page_key(out.before) or (a["signals"].get("main_status") or 200) >= 400:
+        opened = t["type"] == "click" and t["el"]["role"] != "menuitem" and any(e["role"] == "menuitem" for e in a["elements"]) and not any(e["role"] == "menuitem" for e in out.before["elements"])
+        if (self.page_key(a) == self.page_key(out.before) and not opened) or (a["signals"].get("main_status") or 200) >= 400:
             return
         moved = a["url"] != out.before["url"]
         if moved and same_origin(a["url"], self.target):
@@ -679,6 +690,8 @@ class AgentRun(RunContext):
             return None
         self.remember(before)
         out = getattr(self, "_" + kind)(t, el, before)
+        if out and not out.suspects:
+            out.suspects = oracles.check_told(out.before, out.after, out.act)
         if out and any(r["method"] not in ("GET", "HEAD", "OPTIONS") and (r["status"] or 500) < 400 for r in out.act.get("requests", [])) \
                 and not self.quiet and t["type"] in ("form", "click", "bad") and len(self.changes[self.role]) < 8:
             self.changes[self.role].append({**t, "before": {"elements": before["elements"]}})
@@ -687,7 +700,24 @@ class AgentRun(RunContext):
     def _click(self, t: dict, el: dict, before: dict) -> Outcome:
         act = self.do("check", el, "false" if el["checked"] else "true") if el["role"] == "checkbox" else self.do("click", el)
         after = self.look()
-        return Outcome(before, after, act, oracles.check_dead(el, before, after, act))
+        found = oracles.check_dead(el, before, after, act) or oracles.check_menu(el, before, after, act)
+        if not found and after["url"] == before["url"] and oracles.order_of(after) != oracles.order_of(before) and oracles.check_undone(el["name"], before, after, before):
+            later, _ = self.go(Place(t["place"].url))
+            found = oracles.check_undone(el["name"], before, after, later)
+        return Outcome(before, after, act, found)
+
+    def _back(self, t: dict, el: dict, before: dict) -> Outcome:
+        """Pages that a script swaps must come back with the browser's Back button. A normal page load always does."""
+        act = self.do("click", el)
+        there = self.look()
+        if there["url"] == before["url"] or any(r.get("type") == "document" for r in act["requests"]) or fold(there["text"]) == fold(before["text"]):
+            return Outcome(before, there, act, [], ["The page was loaded in the normal way, so Back works."])
+        self.do("back", label="Back")
+        after = self.look()
+        stuck = after["url"] == before["url"] and fold(after["text"]) == fold(there["text"])
+        return Outcome(before, after, act, [suspect("agent_back_broken", "high", {"from": checks.path_of(there["url"]), "to": checks.path_of(before["url"])},
+                                                    "Back shows the page that was open before.", "The address changes back, but the page on the screen stays the same.", "")] if stuck else [],
+                       ["Back showed the earlier page again."])
 
     def _enter(self, el: dict, before: dict) -> dict:
         """Send a search or filter the way its page offers: its own button, else the Enter key."""
@@ -707,6 +737,8 @@ class AgentRun(RunContext):
         query = t["value"] or _word(corpus)
         t["value"] = query
         after, act = self._query(el, before, query)
+        if urlsplit(after["url"]).path != urlsplit(before["url"]).path:  # a search field in the header answers with another list than the one here
+            corpus = self.corpus.get(self.list_key(after), [])
         suspects, facts = oracles.check_search(query, before, after, corpus)
         found = (main_list(after) or {}).get("count", 0)
         if not suspects and found and any(fold(query) in fold(c) for c in corpus):
@@ -890,7 +922,7 @@ class AgentRun(RunContext):
     def _form(self, t: dict, el: dict, before: dict) -> Outcome:
         values = good_values(before, el["group"], t["value"], arabic=(before.get("lang") or "").startswith("ar"))
         edits = [(f["selector"], f["name"], next((o["text"] for o in f["options"] if o["value"] == v), v) if f["role"] == "select" else v)
-                 for f, v in values if f["type"] != "password" and f["role"] in ("field", "select")]
+                 for f, v in values if f["type"] != "password" and f["role"] in ("field", "select") and not CARD.search(words(f) + " " + f["autocomplete"])]
         if not any(f["value"] and f["role"] == "field" for f, _ in values):  # an empty form is for sending, a filled one for changing
             edits = []
         code = next(((c, p, w) for c, p, w in self.codes if not t["value"]), None)
@@ -1034,7 +1066,7 @@ class AgentRun(RunContext):
     # ---------- proving ----------
     def numbers(self, obs: dict) -> list[dict]:
         row = self.rows.get(normalize_url(obs["url"]))
-        return [*(oracles.check_lines(obs) or oracles.check_money(obs)), *oracles.check_percent(obs), *oracles.check_direction(obs), *oracles.check_promise(obs, self.promised),
+        return [*(oracles.check_lines(obs) or oracles.check_money(obs)), *oracles.check_percent(obs), *oracles.check_direction(obs), *oracles.check_badge(obs), *oracles.check_garbled(obs), *oracles.check_keyboard(obs), *oracles.check_promise(obs, self.promised),
                 *(oracles.check_detail(*row, obs) if row else [])]
 
     def claim(self, c: dict, t: dict, idx: int, *seen: dict) -> bool:
@@ -1053,7 +1085,12 @@ class AgentRun(RunContext):
         """Repeat the test in a new session. Only what happens again, and survives a second look, becomes a finding."""
         where = self.template(t["place"].url)
         p = s["params"]
-        ident = checks.fingerprint(s["kind"], where, fold(str(p.get("rule") or p.get("field") or p.get("control") or p.get("filter") or p.get("order") or p.get("label")
+        if s["kind"] in ("agent_no_keyboard", "agent_badge_wrong", "agent_undone", "agent_false_success"):  # one component used on many pages
+            ident = checks.fingerprint(s["kind"], fold(re.sub(r"\S*[@\d]\S*", "#", str(p.get("control") or p.get("label") or p.get("message")))).split()[:2])
+        elif s["kind"] == "agent_not_saved" and t.get("el"):
+            ident = checks.fingerprint(s["kind"], fold(t["el"]["name"]), fold(p["field"]))
+        else:
+            ident = checks.fingerprint(s["kind"], where, fold(str(p.get("rule") or p.get("field") or p.get("control") or p.get("filter") or p.get("order") or p.get("label")
                                                                    or (p.get("title") if s["kind"] == "agent_judged" else ""))))
         if any(x["ident"] == ident for x in self.suspects):
             return any(x["ident"] == ident and x["status"] == "confirmed" for x in self.suspects)
@@ -1276,6 +1313,49 @@ class AgentRun(RunContext):
         after = self.look()
         return None if any(e["type"] == "password" for e in after["elements"]) else after["url"]
 
+    def check_sign_out(self, a: Account) -> None:
+        """After signing out, the same browser must not open the account's pages any more."""
+        if a.role not in self.home or self.signed_out or self.meter.remaining_seconds < 20:
+            return
+        self.call({"cmd": "new_session", "name": CHECK})
+        landed = self.sign_in(a)
+        obs = self.look()
+        btn = next((e for e in obs["elements"] if SIGN_OUT.search(e["name"].strip())), None)
+        if landed is None or btn is None:
+            return
+        self.signed_out = True  # one rule for all accounts
+        idx, began = self.meter.steps + 1, time.time()
+        self.role = a.role
+        # `do` never signs anybody out; here it is the point, and only this extra session is meant.
+        act = {"requests": [], **self.call({"cmd": "act", "op": "click", "selector": btn["selector"], "value": None, "secret": False})}
+        left = self.look()
+        self.log_step(idx, "click", f"sign out as {a.role}", "after signing out, the account's pages must be closed", left, act, 0, began)
+        if not act.get("ok") or any(SIGN_OUT.search(e["name"].strip()) for e in left["elements"]):  # nothing on the page says that this was a sign-out
+            self.call({"cmd": "use_session", "name": a.role})
+            return
+        self.call({"cmd": "use_session", "name": ""})
+        self.do("goto", value=self.target.url, label="as a visitor")
+        gate = self.call({"cmd": "fetch_as_user", "url": landed})
+        shut = gate.get("ok") and (gate["status"] in (401, 403) or urlsplit(gate["url"]).path != urlsplit(landed).path)
+        self.call({"cmd": "use_session", "name": CHECK})
+        if shut:
+            idx, began = self.meter.steps + 1, time.time()
+            again, act = self.go(Place(landed))
+            if (act.get("status") or 200) < 400 and urlsplit(again["url"]).path == urlsplit(landed).path and _alike(fold(obs["text"]), fold(again["text"])) \
+                    and any(SIGN_OUT.search(e["name"].strip()) for e in again["elements"]):
+                path = checks.path_of(landed)
+                self.log_step(idx, "visit", landed, "after signing out", again, act, 1, began)
+                self.report(suspect("agent_logout", "high", {"path": path}, "The page asks to sign in again.", f"{path} still opens with the data of the account."),
+                            {"place": Place(landed), "type": "visit", "label": path}, idx, again, "reproduced")
+        self.save_usage()
+
+    def hidden_from(self, visitor: str, addr: str) -> dict | None:
+        """An administration page that this account is not offered anywhere, yet it opens by its address."""
+        if not visitor or ADMIN.search("/" + visitor) or not ADMIN.search(urlsplit(addr).path) or len(self.visited.get(visitor, {})) < 2:
+            return None
+        return {"decision": "must_be_blocked", "reason": f"صفحة إدارة لا تظهر في قوائم الحساب «{visitor}» لكنها تفتح بعنوانها." if self.lang == "ar"
+                else f"An administration page that the menus of the account '{visitor}' do not offer opens by its address."}
+
     def private_to(self, owner: str, visitor: str, addr: str, text: str) -> dict | None:
         """No opinion is needed when the page names the other account, the visitor's own pages of this kind name the
         visitor, and nothing the visitor was shown links to it."""
@@ -1363,7 +1443,7 @@ class AgentRun(RunContext):
                         if seen and not _alike(fold(seen), fold(got["text"])):
                             continue
                         asked.add((visitor, self.template(addr)))
-                        ans = self.private_to(owner, visitor, addr, got["text"]) or self.recall("access", owner, visitor, self.template(addr), text=got["text"])
+                        ans = self.private_to(owner, visitor, addr, got["text"]) or self.hidden_from(visitor, addr) or self.recall("access", owner, visitor, self.template(addr), text=got["text"])
                         if ans is None:
                             ans = self.think("review", brain.access(page["title"], addr, got["text"], owner, visitor or "a visitor who is not signed in"), brain.ACCESS, max_tokens=160)
                             if ans:
@@ -1400,7 +1480,7 @@ def _grouped(found: list[dict]) -> list[dict]:
             out.append({**f, "fingerprint": checks.fingerprint(f["kind"], f["severity"])})
         elif not f["kind"].startswith("a11y_"):
             out.append(f)
-        elif (k := (f["kind"], f"{f['params']['fg']} {f['params']['bg']}" if "fg" in f["params"] else re.sub(r"\d+", "#", f["detail"]))) in first:
+        elif (k := (f["kind"], "") if f["kind"] == "a11y_img_alt" else (f["kind"], f"{f['params']['fg']} {f['params']['bg']}" if "fg" in f["params"] else re.sub(r"\d+", "#", f["detail"]))) in first:
             first[k]["evidence"].setdefault("more", []).append(str(f["evidence"].get("selector") or f["detail"])[:160])
         else:
             first[k] = {**f, "evidence": dict(f["evidence"]), "fingerprint": checks.fingerprint(*k)}

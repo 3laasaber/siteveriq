@@ -21,7 +21,9 @@ AR_FOLD = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ة": "ه", "ى": "
 NEXT = re.compile(r"^(next|next page|older|more|load more|show more|›|»|→|>|التالي|المزيد|عرض المزيد|الصفحة التالية)\W*$", re.I)
 AMOUNT = re.compile(r"[-−–]?\s*(?:[$€£]|EGP|USD|EUR|SAR|AED|ج\.م|ر\.س)?\s*[-−–]?\d[\d,٬]*(?:[.٫]\d+)?\s*(?:[$€£]|EGP|USD|EUR|SAR|AED|جنيه|ريال|ج\.م|ر\.س)?", re.I)
 SUB = re.compile(r"sub-?\s?total|items? total|المجموع الفرعي", re.I)
-TOTAL = re.compile(r"\btotal\b|amount due|to pay|الإجمالي|الاجمالي|المجموع الكلي|المبلغ المستحق", re.I)
+DUE = re.compile(r"(balance|amount) (due|owed|owing)|still to pay|المبلغ المستحق|الرصيد المستحق", re.I)
+PAID = re.compile(r"payments? received|already paid|^paid\b|deposit paid|المدفوع|دفعة مستلمة", re.I)
+TOTAL = re.compile(r"\btotal\b|(?:balance|amount) (?:due|owed|owing)|to pay|الإجمالي|الاجمالي|المجموع الكلي|المبلغ المستحق|الرصيد المستحق", re.I)
 OFF = re.compile(r"discount|coupon|promo|saving|خصم|كوبون", re.I)
 EXTRA = re.compile(r"shipping|delivery|tax|vat|fee|service|الشحن|التوصيل|ضريبة|رسوم", re.I)
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
@@ -349,8 +351,11 @@ def check_money(obs: dict) -> list[dict]:
     tot = [r for r in rows if TOTAL.search(r[0]) and not SUB.search(r[0])]
     if len(sub) != 1 or len(tot) != 1:
         return []
-    off = [r for r in rows if OFF.search(r[0]) and not TOTAL.search(r[0])]
-    add = [r for r in rows if EXTRA.search(r[0]) and not TOTAL.search(r[0]) and r not in off]
+    # What was paid already lowers only an amount that is still due.
+    off = [r for r in rows if (OFF.search(r[0]) or (DUE.search(tot[0][0]) and PAID.search(r[0]))) and not TOTAL.search(r[0])]
+    # "VAT return, first quarter  1  $950  $950" is something that was sold, not a tax: a row with two amounts.
+    single = lambda r: sum(bool(re.search(r"[.٫]\d\d|[$€£]", m.group())) for m in AMOUNT.finditer(r[2].translate(ARABIC_DIGITS))) < 2  # noqa: E731
+    add = [r for r in rows if EXTRA.search(r[0]) and not TOTAL.search(r[0]) and r not in off and single(r)]
     s, t = sub[0][1], tot[0][1]
     out = []
     want = s - sum((abs(r[1]) for r in off), Decimal(0)) + sum((r[1] for r in add), Decimal(0))
@@ -446,7 +451,7 @@ def tile_number(name: str, lines: list[str]) -> int | None:
     """The one count a link shows ("Pending orders 8"). It must stand on its own: the 15 of "iPhone 15" is part of a name."""
     t = re.sub(rf"\b(?:{_NAMES}|q[1-4])\W*20\d\d\b", "", fold(name))
     found = re.findall(r"(?<![\w.,/$€£%-])\d{1,6}(?![\w.,/%-]*[\d%])", t)
-    if len(found) != 1 or re.search(r"\bof\b|\bpage\b|cart|bag|basket|سله|عربه|صفحه", t) or not re.search(r"[^\W\d_]{3}", t):
+    if len(found) != 1 or "<" in name or re.search(r"\bof\b|\bpage\b|cart|bag|basket|سله|عربه|صفحه", t) or not re.search(r"[^\W\d_]{3}", t):
         return None
     whole, seen = fold(name), [fold(x) for x in lines]
     alone = any(x == found[0] and any(y and y in whole for y in [*seen[max(0, i - 1):i], *seen[i + 1:i + 2]]) for i, x in enumerate(seen))
@@ -523,7 +528,93 @@ def check_dead(el: dict, before: dict, after: dict, act: dict) -> list[dict]:
                     "Nothing changed on the page, no request was sent and no message appeared.", el["name"][:80])]
 
 
-BAD = re.compile(r"error|invalid|required|must|please|cannot|can't|failed|not valid|too (short|long)|already|incorrect|wrong|"
+DONE = re.compile(r"\b(saved|sent|updated|created|added|moved|deleted|removed|archived|done|success(ful(ly)?)?|thank you)\b|^تم |تم (حفظ|إرسال|الحفظ|الإرسال|تحديث|إضافة|نقل)|بنجاح", re.I)
+
+
+def _claims(before: dict, after: dict) -> str:
+    """The message with which the page just said that something worked."""
+    old = {fold(x) for x in before.get("lines", [])}
+    new = [x for x in [*after.get("messages", []), *after.get("lines", [])] if fold(x) not in old]
+    if any(BAD.search(x) for x in new):
+        return ""
+    return next((x for x in new if len(x) < 140 and DONE.search(x)), "")
+
+
+def check_told(before: dict, after: dict, act: dict) -> list[dict]:
+    """The server refused or failed, and the page says that it worked."""
+    failed = next((r for r in act.get("requests", []) if r["method"] not in ("GET", "HEAD", "OPTIONS") and (r["status"] or 0) >= 400), None)
+    if not failed or any(r["method"] == failed["method"] and 200 <= (r["status"] or 0) < 400 for r in act["requests"]):
+        return []
+    said = _claims(before, after)
+    return [suspect("agent_false_success", "high", {"message": said[:120], "status": failed["status"]}, "The page says that it did not work, and why.",
+                    f"The server answered HTTP {failed['status']}, and the page says '{said[:120]}'.", said[:120])] if said else []
+
+
+def order_of(obs: dict) -> list[str]:
+    """The entries on the page, in the order in which a person sees them."""
+    return [fold(e["name"]) for e in obs.get("elements", []) if e["role"] == "link" and not e["nav"]] or [fold(t) for c in obs.get("collections", []) for t in c["titles"]]
+
+
+def check_undone(control: str, before: dict, after: dict, later: dict) -> list[dict]:
+    """The page moved or added something and said so; after a reload everything is where it was."""
+    said, was, now = _claims(before, after), order_of(before), order_of(after)
+    if not said or was == now or order_of(later) != was:
+        return []
+    return [suspect("agent_undone", "high", {"control": control[:80], "message": said[:120]}, "The change is still there after reloading the page.",
+                    f"The page said '{said[:120]}', but after reloading everything is as it was before.", said[:120])]
+
+
+def check_menu(el: dict, before: dict, after: dict, act: dict) -> list[dict]:
+    """An entry of an open menu that closes the menu and does nothing else."""
+    if el["role"] != "menuitem" or not act.get("ok") or QUIET.search(el["name"]) or act.get("requests") or act.get("dialogs") or after["url"] != before["url"] \
+            or after["signals"].get("page_errors") or added_lines(before, after) or order_of(after) != order_of(before):
+        return []
+    state = lambda o: {(e["selector"], str(e["value"]), str(e["checked"]), str(e["current"])) for e in o["elements"] if e["role"] != "menuitem"}  # noqa: E731
+    if not state(after) >= state(before) or len(state(after)) != len(state(before)) or any(e["selector"] == el["selector"] for e in after["elements"]):
+        return []
+    return [suspect("agent_dead_control", "medium", {"control": el["name"][:80]}, f"'{el['name'][:80]}' should do something.",
+                    "The menu closed. Nothing changed on the page, no request was sent and no message appeared.", "")]
+
+
+def check_badge(obs: dict) -> list[dict]:
+    """"To do 4" above three cards: a heading, a number of its own, then the entries it counts."""
+    if next_control(obs):
+        return []
+    lines = [fold(x.translate(ARABIC_DIGITS)) for x in obs.get("lines", [])]
+    found = []
+    for c in obs.get("collections", []):
+        first = fold(c["titles"][0]) if c["titles"] else ""
+        if c["kind"] != "list" or first not in lines or lines.count(first) != 1:
+            continue
+        i = lines.index(first)
+        if i >= 2 and re.fullmatch(r"\d{1,4}", lines[i - 1]) and not re.search(r"\d", lines[i - 2]) and len(lines[i - 2]) < 40:
+            found.append((lines[i - 2], int(lines[i - 1]), c["count"], obs["lines"][i - 2]))
+    # One group whose number fits shows that these numbers do count the entries.
+    if not any(n == count for _, n, count, _ in found):
+        return []
+    return [suspect("agent_badge_wrong", "medium", {"label": label, "shown": n, "count": count}, f"'{label}' has {count} entries.", f"The number beside it is {n}.", label)
+            for _, n, count, label in found if n != count][:1]
+
+
+GARBLED = re.compile(r"(?:[ØÙ][\u0080-\u00bf\u0152-\u0192\u02c6\u02dc\u2013-\u2122 ]\s?){3,}|Ã[\u0080-\u00bf]|�{2,}")
+
+
+def check_garbled(obs: dict) -> list[dict]:
+    """Arabic or accented text that was read with the wrong character set."""
+    line = next((x for x in obs.get("lines", []) if GARBLED.search(x)), None)
+    return [suspect("agent_garbled", "medium", {"text": line[:80]}, "Names are shown in their own letters.", f"The page shows '{line[:80]}'.", line[:80])] if line else []
+
+
+def check_keyboard(obs: dict) -> list[dict]:
+    """Something that looks and works like a button for the mouse only."""
+    for e in obs.get("elements", []):
+        if e["role"] == "clickable" and e["tag"] in ("div", "span", "p", "i") and e.get("focusable") is False and 2 <= len(e["name"]) <= 40 and not e["nav"]:
+            return [suspect("agent_no_keyboard", "medium", {"control": e["name"]}, "Every button can be reached with the Tab key.",
+                            f"'{e['name']}' is a plain <{e['tag']}>: it takes no focus and is not announced as a button.", e["name"])]
+    return []
+
+
+BAD = re.compile(r"error|\bnot (sent|saved|added|created|moved)|could ?n[o']t|invalid|required|must|please|cannot|can't|failed|not valid|too (short|long)|already|incorrect|wrong|"
                  r"خطأ|غير صالح|غير صحيح|مطلوب|يجب|يرجى|فشل|الرجاء|لا يمكن", re.I)
 
 

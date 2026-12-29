@@ -66,4 +66,6 @@ cost counts against the plan's AI budget.
 
 `python -m labs.bench store lms admin saas roles --out DIR` scans five synthetic sites with known defects. The agent is never
 told what they are. Scoring uses keywords, and findings that match no known defect are listed for a person to judge.
-The store lab was used to improve the agent, so its result is not a blind one. The other four were not looked at.
+Add `--without-ai` to measure what is found with no model. The first runs on the learning, administration, task board and
+client portal labs were blind. The agent was then improved from what it had missed there, so later results on these five
+sites are not blind. The numbers are in [PROJECT_STATUS.md](../PROJECT_STATUS.md), "Agent benchmark".

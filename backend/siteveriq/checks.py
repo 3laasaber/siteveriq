@@ -169,6 +169,8 @@ def analyze_page(obs: dict, step_idx: int, *, is_form_submit: bool) -> tuple[lis
         findings.append(_finding("console_error", "low", "console_error", {"message": err[:300]}, url, step_idx,
                                  {"error": err}, p, err[:200]))
     for r in sig.get("bad_responses", []):
+        if is_form_submit and r["status"] in (400, 401, 409, 422) and r.get("resource_type") in ("fetch", "xhr"):
+            continue  # the site refused what was typed, which is no broken resource
         sev = "medium" if r["status"] >= 500 or r.get("resource_type") in ("script", "stylesheet") else "low"
         findings.append(_finding("broken_resource", sev, "broken_resource",
                                  {"status": r["status"], "type": r.get("resource_type"), "resource": path_of(r["url"]),

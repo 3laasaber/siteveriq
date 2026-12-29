@@ -279,3 +279,71 @@ def test_a_search_answered_in_its_own_panel_did_not_ignore_the_query():
     assert kinds(_page(["Plan", "Invoices", "No tasks found"], ["Plan", "Invoices"])) == []
     assert kinds(_page(["Plan", "Invoices"], ["Plan", "Invoices"])) == ["agent_search_ignored"]
     assert kinds(_page(["Plan", "Invoices", "Results for zqxjv", "2 results"], ["Plan", "Invoices"])) == ["agent_search_ignored"]
+
+
+def _asked(status, method="POST"):
+    return {"ok": True, "requests": [{"method": method, "status": status, "type": "fetch"}]}
+
+
+def test_a_success_message_after_a_refusal_is_a_fault():
+    before, sent, no = _page(["Invite"]), _page(["Invite", "Invitation sent"]), _page(["Invite", "Not sent: enter a valid address"])
+    assert o.check_told(before, sent, _asked(422))[0]["kind"] == "agent_false_success"
+    assert o.check_told(before, sent, _asked(200)) == o.check_told(before, no, _asked(422)) == o.check_told(before, sent, _asked(404, "GET")) == []
+
+
+def _signals(obs):
+    return {**obs, "signals": {"page_errors": []}, "state": str(obs["lines"])}
+
+
+def test_a_menu_entry_that_only_closes_the_menu_is_dead():
+    entry = {"name": "Duplicate", "role": "menuitem", "selector": "#dup", "value": None, "checked": None, "current": None, "nav": False}
+    card = {**entry, "name": "Card one", "role": "link", "selector": "#card"}
+    opened, closed = _signals(_page(["Card one", "Duplicate"], elements=[card, entry])), _signals(_page(["Card one"], elements=[card]))
+    act = {"ok": True, "requests": []}
+    assert o.check_menu(entry, opened, closed, act)[0]["kind"] == "agent_dead_control"
+    two = _signals(_page(["Card one", "Card one"], elements=[card, {**card, "selector": "#card2"}]))
+    assert o.check_menu(entry, opened, two, act) == [] and o.check_menu(entry, opened, closed, _asked(200)) == []
+
+
+def test_a_move_that_is_back_after_reloading():
+    def board(*names, lines=()):
+        return _page(lines, elements=[{"name": n, "role": "link", "nav": False} for n in names])
+    was, now = board("a", "b", "c"), board("b", "a", "c", lines=["Moved to Done"])
+    assert o.check_undone("Move to Done", was, now, board("a", "b", "c"))[0]["params"]["message"] == "Moved to Done"
+    assert o.check_undone("Move to Done", was, now, board("b", "a", "c")) == o.check_undone("Sort", was, board("b", "a", "c"), was) == []
+
+
+def test_the_number_beside_a_column():
+    def board(first):
+        page = _page(["To do", str(first), "one", "two", "Done", "1", "three"])
+        cards = lambda *t: {"kind": "list", "selector": t[0], "headers": [], "count": len(t), "items": list(t), "titles": list(t), "links": []}  # noqa: E731
+        return {**page, "collections": [cards("one", "two"), cards("three")]}
+    assert o.check_badge(board(3))[0]["params"] == {"label": "To do", "shown": 3, "count": 2}
+    assert o.check_badge(board(2)) == []
+    page = _page(["Followers", "350", "one", "two"], ["one", "two"])  # nothing shows that this number counts the list
+    assert o.check_badge(page) == []
+
+
+def test_garbled_text():
+    broken = "نخيل للتجارة".encode().decode("cp1252", "replace")
+    assert o.check_garbled(_page([broken])) and o.check_garbled(_page(["JosÃ© Garcia"]))
+    for fine in ("نخيل للتجارة", "São Paulo, José, Øresund, Ørsted ÅÄÖ", "25 °C – 30 °C", "Ù"):
+        assert o.check_garbled(_page([fine])) == [], fine
+
+
+def test_a_payment_lowers_only_what_is_still_due():
+    lines = ["Subtotal", "AED 4,240.00", "VAT 5%", "AED 212.00", "Payment received, 9 July 2026", "-AED 1,500.00", "Balance due"]
+    assert o.check_money(_page([*lines, "AED 4,452.00"]))[0]["params"]["expected"] == "2952.00"
+    assert o.check_money(_page([*lines, "AED 2,952.00"])) == []
+    assert o.check_money(_page(["Subtotal", "$100.00", "Paid", "$100.00", "Total", "$100.00"])) == []
+
+
+def test_a_box_that_only_the_mouse_can_press():
+    box = {"name": "New task", "role": "clickable", "tag": "div", "focusable": False, "nav": False}
+    assert o.check_keyboard(_page(elements=[box]))
+    assert o.check_keyboard(_page(elements=[{**box, "focusable": True}, {**box, "role": "button"}, {**box, "tag": "tr"}])) == []
+
+
+def test_a_sold_service_named_after_a_tax_is_not_a_tax():
+    lines = ["VAT return, first quarter 1 $950.00 $950.00", "Subtotal", "$2,750.00", "VAT 5%", "$137.50", "Total", "$2,887.50"]
+    assert o.check_money(_page(lines)) == []

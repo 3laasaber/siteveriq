@@ -1,6 +1,6 @@
 """Texts of the problems found by the agent's tests: (title, detail) and (why it matters, how to fix it)."""
 
-SECURITY = {"agent_access", "agent_file_open", "agent_idor", "agent_markup"}
+SECURITY = {"agent_access", "agent_logout", "agent_file_open", "agent_idor", "agent_markup"}
 
 MESSAGES = {
     "agent_search_miss": {
@@ -10,6 +10,34 @@ MESSAGES = {
     "agent_search_variant": {
         "en": ("Search depends on how the word is typed", "'{query}' finds {found} entries, but '{variant}' finds {count}."),
         "ar": ("نتيجة البحث تتغير حسب طريقة كتابة الكلمة", "'{query}' يعرض {found} عنصرًا، لكن '{variant}' يعرض {count}."),
+    },
+    "agent_undone": {
+        "en": ("A change is gone after reloading", "'{control}' answered '{message}', but after reloading the page everything is as it was before."),
+        "ar": ("تغيير يختفي بعد إعادة التحميل", "بعد استخدام '{control}' ظهرت الرسالة '{message}'، لكن بعد إعادة تحميل الصفحة عاد كل شيء كما كان."),
+    },
+    "agent_false_success": {
+        "en": ("The page says it worked although it failed", "The server answered HTTP {status}, and the page shows '{message}'."),
+        "ar": ("الصفحة تقول إن العملية نجحت وهي فشلت", "رد الخادم بالرمز HTTP {status}، والصفحة تعرض '{message}'."),
+    },
+    "agent_badge_wrong": {
+        "en": ("The number beside a list is wrong", "'{label}' shows {shown}, but {count} entries are listed."),
+        "ar": ("الرقم المكتوب بجانب القائمة غير صحيح", "يظهر بجانب '{label}' الرقم {shown} بينما المعروض {count}."),
+    },
+    "agent_garbled": {
+        "en": ("Text is shown as meaningless symbols", "The page shows '{text}'."),
+        "ar": ("نص يظهر كرموز غير مفهومة", "تعرض الصفحة '{text}'."),
+    },
+    "agent_no_keyboard": {
+        "en": ("A button cannot be used with the keyboard", "WCAG 2.1.1: '{control}' reacts to the mouse only; the Tab key never reaches it."),
+        "ar": ("زر لا يمكن استخدامه بلوحة المفاتيح", "WCAG 2.1.1: الزر '{control}' يستجيب للفأرة فقط ولا يصل إليه مفتاح Tab."),
+    },
+    "agent_back_broken": {
+        "en": ("The browser's Back button does not work", "Going back from {from} to {to} changes the address, but the page on the screen stays the same."),
+        "ar": ("زر الرجوع في المتصفح لا يعمل", "عند الرجوع من {from} إلى {to} يتغير العنوان وتبقى الصفحة المعروضة كما هي."),
+    },
+    "agent_logout": {
+        "en": ("Signing out does not end the session", "After signing out, {path} still opens in the same browser with the data of the account."),
+        "ar": ("تسجيل الخروج لا ينهي الجلسة", "بعد تسجيل الخروج ما زالت {path} تفتح في المتصفح نفسه وتعرض بيانات الحساب."),
     },
     "agent_search_ignored": {
         "en": ("Search does not filter anything", "No entry contains '{query}', yet the same {count} entries are shown."),
@@ -223,6 +251,34 @@ FIXES = {
         "en": ("Decisions are taken on a wrong number.", "Use one query for the number and for the list it opens."),
         "ar": ("تُتخذ قرارات بناءً على رقم خاطئ.", "استخدم استعلامًا واحدًا للرقم وللقائمة التي يفتحها."),
     },
+    "agent_undone": {
+        "en": ("People believe their work is saved and lose it.", "Send the change to the server and show the message only after it answered with success."),
+        "ar": ("يظن الناس أن عملهم محفوظ ثم يفقدونه.", "أرسل التغيير إلى الخادم ولا تعرض الرسالة إلا بعد رد ناجح."),
+    },
+    "agent_false_success": {
+        "en": ("Nobody learns that nothing happened.", "Check the status of the answer, and show the server's reason when it is not 2xx."),
+        "ar": ("لا يعرف أحد أن شيئا لم يحدث.", "افحص رمز الرد، واعرض سبب الرفض عندما لا يكون 2xx."),
+    },
+    "agent_badge_wrong": {
+        "en": ("People look for entries that are not there.", "Count the same rows that the list shows, with the same conditions."),
+        "ar": ("يبحث الناس عن عناصر غير موجودة.", "احسب العدد من الصفوف نفسها التي تعرضها القائمة وبالشروط نفسها."),
+    },
+    "agent_garbled": {
+        "en": ("Names in Arabic or with accents cannot be read.", "Send and read UTF-8 everywhere: the Content-Type header, <meta charset>, the database connection and files."),
+        "ar": ("لا يمكن قراءة الأسماء العربية.", "استخدم UTF-8 في كل مكان: ترويسة Content-Type و<meta charset> واتصال قاعدة البيانات والملفات."),
+    },
+    "agent_no_keyboard": {
+        "en": ("People who do not use a mouse cannot do this at all.", "Use a real <button>; it takes focus and answers Enter and Space by itself."),
+        "ar": ("من لا يستخدم الفأرة لا يستطيع تنفيذ هذا إطلاقا.", "استخدم عنصر <button> حقيقيا؛ فهو يستقبل التركيز ويستجيب لمفتاحي Enter والمسافة."),
+    },
+    "agent_back_broken": {
+        "en": ("People lose their way and leave.", "Draw the page again when the browser reports popstate, or let the router library do it."),
+        "ar": ("يضيع الناس داخل الموقع ويغادرون.", "أعد رسم الصفحة عند حدث popstate، أو اترك ذلك لمكتبة التنقل."),
+    },
+    "agent_logout": {
+        "en": ("On a shared computer the next person can open the account.", "Delete the session on the server when signing out, and clear its cookie."),
+        "ar": ("على جهاز مشترك يستطيع الشخص التالي فتح الحساب.", "احذف الجلسة من الخادم عند الخروج وامسح ملف تعريف الارتباط الخاص بها."),
+    },
     "agent_direction": {
         "en": ("Lines start on the wrong side and punctuation jumps.", "Set dir on <html> together with lang whenever the language changes."),
         "ar": ("تبدأ السطور من الجهة الخطأ وتتحرك علامات الترقيم.", "غيّر dir على <html> مع lang عند كل تغيير للغة."),
@@ -279,6 +335,13 @@ CODE = {
     "agent_file_broken": [("bash", "bash", "curl -I https://example.com/files/summary.pdf   # must answer 200")],
     "agent_table_file": [("python", "python", "import csv\nout = csv.writer(response)          # quotes \"Hotels, Ltd\" by itself\nout.writerow([order.id, order.customer, order.amount])"),
                          ("javascript", "javascript", "const cell = (v) => /[\",\\n]/.test(v) ? `\"${v.replaceAll('\"', '\"\"')}\"` : v;\nconst line = row.map(String).map(cell).join(',');")],
+    "agent_undone": [("javascript", "javascript", "const r = await fetch(`/api/tasks/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ column }) });\nif (!r.ok) throw new Error(await r.text());\nshowMessage('Moved');   // only now")],
+    "agent_false_success": [("javascript", "javascript", "const r = await fetch(url, options);\nif (!r.ok) return showError((await r.json()).message);   // fetch does not throw on 4xx or 5xx\nshowMessage('Sent');")],
+    "agent_badge_wrong": [("javascript", "javascript", "const shown = tasks.filter((t) => t.column === column && !t.archived);\nbadge.textContent = shown.length;   // the same rows that are drawn below")],
+    "agent_garbled": [("html", "html", "<meta charset=\"utf-8\">"), ("python", "python", "text = data.decode(\"utf-8\")   # not latin-1 or cp1252")],
+    "agent_no_keyboard": [("html", "html", "<button type=\"button\" onclick=\"openForm()\">New task</button>   <!-- not a <div> -->")],
+    "agent_back_broken": [("javascript", "javascript", "window.addEventListener('popstate', () => render(location.pathname));")],
+    "agent_logout": [("python", "python", "@app.post(\"/sign-out\")\ndef sign_out(request, response):\n    sessions.delete(request.cookies.get(\"session\"))   # on the server, not only in the browser\n    response.delete_cookie(\"session\")")],
     "agent_access": _ACCESS, "agent_file_open": _ACCESS,
     "agent_idor": [("sql", "sql", "SELECT * FROM orders WHERE id = :id AND customer_id = :signed_in_customer;   -- no row: answer 404")],
     "agent_markup": [("javascript", "javascript", "title.textContent = userText;      // shown as text\n// not: title.innerHTML = userText"),

@@ -14,6 +14,8 @@ from .oracles import NEXT, fold, main_list, next_control, price_of, tile_number
 SEARCH = re.compile(r"search|find|بحث|ابحث|^q$", re.I)
 SORT = re.compile(r"sort|order by|arrange|ترتيب|رتب", re.I)
 DIRECTION = re.compile(r"low|high|newest|oldest|latest|a ?[-–] ?z|z ?[-–] ?a|asc|desc|الاقل|الأقل|الاعلى|الأعلى|الاحدث|الأحدث|الاقدم|الأقدم", re.I)
+SAVES = re.compile(r"^(save|update|create|apply changes)\b|^(حفظ|تحديث|إنشاء)", re.I)
+SIGN_OUT = re.compile(r"^(sign|log) ?(out|off)$|^(تسجيل الخروج|خروج)$", re.I)
 LOGIN_LINK = re.compile(r"^(sign ?in|log ?in|my account|account|دخول|تسجيل الدخول|حسابي)$", re.I)
 SKIP_FILE = re.compile(r"\.(pdf|csv|xlsx?|zip|docx?|png|jpe?g|svg|xml|json|txt)$", re.I)
 COUPON = re.compile(r"coupon|promo|discount|voucher|gift code|كوبون|كود الخصم|قسيمة", re.I)
@@ -104,11 +106,13 @@ def options(obs: dict, target: Target, lab: bool) -> list[dict]:
     for e in els:
         if e["role"] == "field" and (e["type"] == "search" or SEARCH.search(words(e))) and len(fields_of(obs, e["group"])) <= 4:
             add("search", e, f"search with the field \"{e['name']}\"")
+    big = {e["group"] for e in els if e["type"] in ("password", "email", "tel", "date") or e["tag"] == "textarea"
+           or (e["role"] in ("button", "clickable") and SAVES.search(e["name"]))}  # a form to fill in, not the filters of a list
+    big -= {e["group"] for e in els if e["type"] == "search"}
     for e in els:
         opts = [o["text"] for o in e.get("options") or []]
-        if e["role"] == "select" and (SORT.search(words(e)) or sum(bool(DIRECTION.search(o)) for o in opts) >= 2):
+        if e["role"] == "select" and e["group"] not in big and (SORT.search(words(e)) or sum(bool(DIRECTION.search(o)) for o in opts) >= 2):
             add("sort", e, f"sort with \"{e['name']}\" ({', '.join(opts[:6])})", options=e["options"])
-    big = {e["group"] for e in els if e["type"] in ("password", "email", "tel") or e["tag"] == "textarea"}
     for e in els:
         if e["role"] == "select" and e["selector"] not in used and e["group"] not in big and lst and len(e["options"]) > 1:
             add("filter", e, f"filter the list with \"{e['name']}\" ({', '.join(o['text'] for o in e['options'][:8])})", options=e["options"])
@@ -154,6 +158,8 @@ def options(obs: dict, target: Target, lab: bool) -> list[dict]:
         if e["role"] in ("button", "clickable", "tab", "switch", "menuitem", "checkbox") and e["selector"] not in used and e["name"] \
                 and not e.get("current") and not NEXT.match(e["name"]):
             shape = fold(re.sub(r"\d+", "#", e["name"]))
+            if re.match(r"(actions|options|menu|more|edit|open|خيارات|إجراءات)\b.{8,}", shape):
+                shape = " ".join(shape.split()[:2])  # the same menu beside every entry
             if shape in seen or (e["role"] == "checkbox" and e["group"] is not None and e["group"] in big):
                 continue
             seen.add(shape)
@@ -164,7 +170,7 @@ def options(obs: dict, target: Target, lab: bool) -> list[dict]:
 def lettered(f: dict) -> bool:
     """A field for a person's own words, where Arabic or accented letters are normal. Not a user name or a code."""
     return f["role"] == "field" and f["type"] in ("text", "textarea", "") and not f["value"] and not re.search(r"user.?name|login|code|zip|post|كود|رمز|مستخدم", words(f), re.I) \
-        and bool(f["tag"] == "textarea" or re.search(r"name|city|address|street|message|note|comment|subject|اسم|المدينه|المدينة|عنوان|رسال|ملاحظ", words(f), re.I))
+        and bool(f["tag"] == "textarea" or re.search(r"name|title|city|address|street|message|note|comment|subject|اسم|المدينه|المدينة|عنوان|رسال|ملاحظ", words(f), re.I))
 
 
 def wrong_inputs(f: dict) -> list[tuple[str, str]]:
