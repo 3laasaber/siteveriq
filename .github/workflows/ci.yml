@@ -165,7 +165,7 @@ jobs:
   # phone layouts. WebKit on Linux is not Safari on a real iPhone; docs/release-gates.md says what it covers.
   webkit:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -176,6 +176,16 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: web/package-lock.json
+      # WebKit needs 117 MB of system packages. From a slow mirror they once took 17 of the 30 minutes, so they are kept between runs.
+      - uses: actions/cache@v4
+        with:
+          path: ~/apt-archives
+          key: webkit-apt-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+          restore-keys: webkit-apt-${{ runner.os }}-
+      - name: Keep the system packages that are downloaded
+        run: |
+          mkdir -p ~/apt-archives/partial
+          printf 'Dir::Cache::archives "%s";\nAPT::Keep-Downloaded-Packages "true";\nAPT::Sandbox::User "root";\n' "$HOME/apt-archives" | sudo tee /etc/apt/apt.conf.d/99keep
       - name: Install backend (its worker drives Chromium against the fixture)
         working-directory: backend
         run: |
@@ -187,6 +197,7 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps webkit
+          sudo chown -R "$USER" ~/apt-archives
       - name: Build
         working-directory: web
         run: npm run build
