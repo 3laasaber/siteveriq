@@ -1,12 +1,14 @@
 """Tests for professional PDF report generation."""
 
-from siteveriq.report_pdf import generate_report_html
+from siteveriq import areas
+from siteveriq.report_pdf import generate_report_html as with_report
 
 
-MOCK_RUN = {"id": "test-run", "target_url": "https://example.com", "status": "done"}
+MOCK_RUN = {"id": "test-run", "target_url": "https://example.com", "origin": "https://example.com", "planner": "heuristic", "status": "completed"}
 
 MOCK_FINDINGS = [
     {
+        "fingerprint": "a1", "kind": "missing_hsts", "standing": "confirmed",
         "severity": "high",
         "title": "Missing HSTS header",
         "detail": "HTTP Strict Transport Security not set.",
@@ -18,6 +20,7 @@ MOCK_FINDINGS = [
         "evidence": {"engine": "security"},
     },
     {
+        "fingerprint": "b2", "kind": "slow_lcp", "standing": "confirmed",
         "severity": "medium",
         "title": "Slow LCP",
         "detail": "LCP is 4200ms.",
@@ -28,6 +31,10 @@ MOCK_FINDINGS = [
         "evidence": {"engine": "performance"},
     },
 ]
+
+
+def generate_report_html(run, findings, **more):
+    return with_report(run, findings, areas.evaluate(run, findings, [], [], []), **more)
 
 
 class TestGenerateReportHtml:
@@ -47,7 +54,7 @@ class TestGenerateReportHtml:
 
     def test_contains_scores(self):
         html = generate_report_html(MOCK_RUN, MOCK_FINDINGS)
-        assert "Overall Score" in html or "الدرجة الإجمالية" in html
+        assert "No overall score" in html and "How the score is made" in html  # nothing is known about what this scan examined
 
     def test_arabic_report(self):
         html = generate_report_html(MOCK_RUN, MOCK_FINDINGS, lang="ar")
@@ -70,7 +77,7 @@ class TestGenerateReportHtml:
 
     def test_empty_findings(self):
         html = generate_report_html(MOCK_RUN, [])
-        assert "No findings detected" in html
+        assert "found nothing to repair" in html
 
     def test_escapes_html(self):
         run = {**MOCK_RUN, "target_url": "https://example.com/<script>alert(1)</script>"}

@@ -206,9 +206,12 @@ def answer_comparison(question: str, comparison_data: dict, lang: str = "en") ->
             f"**Got worse:** {summary.get('regressed_issues', 0)}",
             f"**Improved:** {summary.get('improved_issues', 0)}",
         ]
-        overall = score.get("overall", {})
-        delta = overall.get("delta", 0)
-        if delta > 0:
+        delta = score["overall"]["delta"] if "overall" in score else None
+        if summary.get("not_checked_issues"):
+            lines.append(f"**Not looked at again:** {summary['not_checked_issues']}")
+        if delta is None:
+            pass  # the headline says why
+        elif delta > 0:
             lines.append(f"\nOverall score improved by **{delta}** points.")
         elif delta < 0:
             lines.append(f"\nOverall score dropped by **{abs(delta)}** points.")
@@ -224,9 +227,12 @@ def answer_comparison(question: str, comparison_data: dict, lang: str = "en") ->
             f"**أسوأ:** {summary.get('regressed_issues', 0)}",
             f"**تحسنت:** {summary.get('improved_issues', 0)}",
         ]
-        overall = score.get("overall", {})
-        delta = overall.get("delta", 0)
-        if delta > 0:
+        delta = score["overall"]["delta"] if "overall" in score else None
+        if summary.get("not_checked_issues"):
+            lines.append(f"**لم تُفحص مرة أخرى:** {summary['not_checked_issues']}")
+        if delta is None:
+            pass  # the headline says why
+        elif delta > 0:
             lines.append(f"\nالنتيجة الإجمالية تحسنت بـ **{delta}** نقطة.")
         elif delta < 0:
             lines.append(f"\nالنتيجة الإجمالية انخفضت بـ **{abs(delta)}** نقطة.")

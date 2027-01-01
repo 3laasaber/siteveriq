@@ -250,6 +250,48 @@ FIXES: dict[str, dict[str, tuple[str, str]]] = {
         "ar": ("يختار محرك البحث بنفسه جملة لعرضها تحت رابطك.",
                'أضف <meta name="description" content="…"> بجملة أو جملتين عن الصفحة.'),
     },
+    "seo_title_duplicate": {
+        "en": ('In search results and browser tabs, visitors cannot tell these pages apart.',
+               'Give every page a <title> that names what only this page holds.'),
+        "ar": ('لا يستطيع الزائر التمييز بين هذه الصفحات في نتائج البحث وفي ألسنة المتصفح.',
+               'اكتب لكل صفحة <title> يذكر ما تنفرد به.'),
+    },
+    "seo_description_duplicate": {
+        "en": ('The text under the link in search results does not say what is special about the page.',
+               'Write one or two sentences for each page, or leave the description out where you have none.'),
+        "ar": ('النص الظاهر تحت الرابط في نتائج البحث لا يوضح ما يميز الصفحة.',
+               'اكتب جملة أو جملتين لكل صفحة، أو احذف الوصف حيث لا يوجد نص خاص.'),
+    },
+    "seo_data_broken": {
+        "en": ('Search engines ignore the whole block, so prices, ratings or events do not appear in results.',
+               'Correct the JSON (often a missing comma or a quote that is not escaped) and produce it with a JSON library.'),
+        "ar": ('تتجاهل محركات البحث الكتلة كلها، فلا تظهر الأسعار أو التقييمات أو الفعاليات في النتائج.',
+               'صحّح صيغة JSON (غالبًا فاصلة ناقصة أو علامة اقتباس غير مهربة)، وأنشئها بمكتبة JSON.'),
+    },
+    "seo_canonical_wrong": {
+        "en": ('Search engines may leave this page out, because it calls itself a copy of another one.',
+               'Let <link rel="canonical"> hold the page\'s own full address, once per page.'),
+        "ar": ('قد تستبعد محركات البحث هذه الصفحة لأنها تصف نفسها بأنها نسخة من غيرها.',
+               'اجعل <link rel="canonical"> يحمل عنوان الصفحة الكامل نفسها، مرة واحدة في كل صفحة.'),
+    },
+    "seo_language_link": {
+        "en": ('Visitors may get the wrong language from search results.',
+               'Every version lists all versions, itself included, with valid codes such as ar or en-US and addresses that open.'),
+        "ar": ('قد تعرض نتائج البحث للزائر اللغة الخطأ.',
+               'تذكر كل نسخة جميع النسخ ومنها نفسها، برموز صحيحة مثل ar أو en-US وعناوين تعمل.'),
+    },
+    "seo_sitemap_missing": {
+        "en": ('Search engines find new pages later, above all those with few links.',
+               'Publish /sitemap.xml with your public pages and name it in robots.txt with a line Sitemap: https://…'),
+        "ar": ('تكتشف محركات البحث الصفحات الجديدة متأخرًا، خاصة قليلة الروابط.',
+               'انشر /sitemap.xml بصفحاتك العامة، واذكره في robots.txt بسطر Sitemap: https://…'),
+    },
+    "content_language": {
+        "en": ('Screen readers pronounce the text wrongly, and browsers offer a useless translation.',
+               'Translate the page, or set lang (and dir) of <html> to the language that the page is really in.'),
+        "ar": ('تنطق قارئات الشاشة النص بشكل خاطئ، ويعرض المتصفح ترجمة لا فائدة منها.',
+               'ترجم الصفحة، أو اجعل lang (وdir) في <html> لغة الصفحة الفعلية.'),
+    },
     "seo_h1": {
         "en": ("Readers and search engines do not find the page's main heading.", "Put the page's main title in a single <h1>."),
         "ar": ("لا يجد القارئ ومحرك البحث العنوان الرئيسي للصفحة.", "ضع عنوان الصفحة الرئيسي في <h1> واحد."),

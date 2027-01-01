@@ -15,7 +15,7 @@ from datetime import date, timedelta
 from urllib.parse import parse_qsl, urlsplit
 
 from .. import checks
-from ..orchestrator import RunContext, tidy
+from ..orchestrator import RunContext, seen_on, tidy
 from ..scope import looks_destructive, normalize_url, same_origin
 from ..worker_client import WorkerError, WorkerTimeout
 from . import brain, facts, flows, house, inputs, oracles, outcomes
@@ -2274,6 +2274,7 @@ class AgentRun(Journeys, Trials, RunContext):
         self.last_obs = full
         found, self.passed = checks.analyze_page(full, idx, is_form_submit=submitted and (obs["signals"].get("main_status") or 0) < 500)
         if full and "observe_error" not in full:
+            self.did(full, "page", **seen_on(full))
             audited, speed = self.audit_page(full, idx)
             found += audited + self.audit_security(full, idx) + self.audit_performance(full, idx)
             self.locate(found)

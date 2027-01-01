@@ -32,7 +32,7 @@ from fastapi.responses import FileResponse
 from . import billing as bl
 from . import monitoring as mon
 from .demo_snapshot import match
-from .score import run_score
+from .score import scored
 
 ARTIFACT_NAME = re.compile(r"^step-\d{3}\.jpg$")
 HEX32 = re.compile(r"^[0-9a-f]{32}$")
@@ -132,7 +132,7 @@ def register_showcase_routes(app: FastAPI, db, settings, billing) -> None:
                 "planner": run["planner"], "created_at": run["created_at"], "finished_at": run["finished_at"],
                 "target": "synthetic demo shop with seeded defects (no real site was tested)",
             },
-            "score": run_score(run, (f["severity"] for f in raw_findings)),
+            "score": scored(db, run)["value"],
             "run": {"status": run["status"], "stop_reason": run["stop_reason"], "max_steps": run["max_steps"],
                     "max_seconds": run["max_seconds"], "usage": usage},
             "cost": {"run_usd": bl.run_cost(usage, billing.rates), "ai_usd": usage.get("ai_cost_usd", 0.0)},

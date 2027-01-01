@@ -216,6 +216,48 @@ MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
         "en": ("No description for search engines", "First seen on {path}. The number of occurrences is the number of pages."),
         "ar": ("لا يوجد وصف لمحركات البحث", "ظهر أولًا في {path}، وعدد مرات التكرار هو عدد الصفحات."),
     },
+    "seo_title_duplicate": {
+        "en": ('Different pages share one title',
+               '{count} pages are called "{text}": {paths}.'),
+        "ar": ('صفحات مختلفة لها العنوان نفسه',
+               '{count} صفحات عنوانها «{text}»: {paths}.'),
+    },
+    "seo_description_duplicate": {
+        "en": ('Different pages share one search description',
+               '{count} pages use "{text}": {paths}.'),
+        "ar": ('صفحات مختلفة لها وصف البحث نفسه',
+               '{count} صفحات تستخدم «{text}»: {paths}.'),
+    },
+    "seo_data_broken": {
+        "en": ('Structured data that search engines cannot read',
+               'The JSON-LD on {path} is not valid JSON: {error}'),
+        "ar": ('بيانات منظمة لا تستطيع محركات البحث قراءتها',
+               'بيانات JSON-LD في {path} ليست JSON صالحًا: {error}'),
+    },
+    "seo_canonical_wrong": {
+        "en": ('The page names the wrong address as its original',
+               '{path} says that its original is {target}.'),
+        "ar": ('الصفحة تشير إلى عنوان أصلي خاطئ',
+               'تقول {path} إن أصلها هو {target}.'),
+    },
+    "seo_language_link": {
+        "en": ('The link to another language version does not work for search engines',
+               'On {path}, the version "{code}" points to {target}.'),
+        "ar": ('رابط نسخة اللغة الأخرى لا يعمل لمحركات البحث',
+               'في {path}، تشير النسخة «{code}» إلى {target}.'),
+    },
+    "seo_sitemap_missing": {
+        "en": ('No sitemap',
+               'robots.txt names none and /sitemap.xml does not exist.'),
+        "ar": ('لا توجد خريطة للموقع',
+               'ملف robots.txt لا يذكر خريطة، والعنوان /sitemap.xml غير موجود.'),
+    },
+    "content_language": {
+        "en": ('The page is not in the language it declares',
+               '{path} declares "{lang}", but only {percent}% of its letters belong to that language.'),
+        "ar": ('الصفحة ليست باللغة التي تعلنها',
+               'تعلن {path} اللغة «{lang}»، لكن {percent}% فقط من حروفها بتلك اللغة.'),
+    },
     "seo_h1": {
         "en": ("No main heading", "First seen on {path}. The number of occurrences is the number of pages."),
         "ar": ("لا يوجد عنوان رئيسي", "ظهر أولًا في {path}، وعدد مرات التكرار هو عدد الصفحات."),

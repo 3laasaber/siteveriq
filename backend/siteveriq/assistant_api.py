@@ -24,7 +24,7 @@ from .ai_provider import AssistantSettings, Choices, Unavailable, make_provider
 from .assistant import answer_comparison, answer_question, answer_with_history
 from .comparison import compare_runs, generate_comparison_text
 from .rate_limit import RateLimiter
-from .score import run_score
+from .score import change, scored
 
 SYSTEM = """You are the assistant of IronEye, a website testing tool. You explain the results of one scan to the site's owner and say how to fix them.
 Rules:
@@ -105,17 +105,16 @@ def pick_findings(findings: list[dict], question: str) -> list[dict]:
 
 
 def scan_data(run: dict, findings: list[dict], lang: str, question: str, focus: dict | None,
-              comparison: dict | None) -> str:
+              comparison: dict | None, score: int | None = None) -> str:
     counts = {s: sum(f["severity"] == s for f in findings) for s in SEVERITY_RANK}
-    score = run_score(run, (f["severity"] for f in findings))
     lines = [f"Site: {clean(run.get('target_url'), 120)}",
              f"Scan status: {run['status']}. Score: {score if score is not None else 'none'} of 100.",
              "Problems found: " + ", ".join(f"{n} {s}" for s, n in counts.items() if n) if findings
              else "Problems found: none by the checks that ran."]
     if comparison:
-        s, o = comparison["summary"], comparison["score_change"]["overall"]
-        lines.append(f"Compared with the previous scan: score {o['old']} to {o['new']}, {s['resolved_issues']} fixed, "
-                     f"{s['new_issues']} new, {s['persisted_issues']} still there.")
+        s, o = comparison["summary"], comparison["score_change"].get("overall")
+        lines.append(f"Compared with the previous scan: {f'score {o["old"]} to {o["new"]}' if o else 'the scores cannot be compared'}, {s['resolved_issues']} fixed, "
+                     f"{s['new_issues']} new, {s['persisted_issues']} still there, {s['not_checked_issues']} not looked at again.")
         if comparison["resolved"]:
             lines.append("Fixed since then: " + "; ".join(_title(f, lang) for f in comparison["resolved"][:5]))
     for i, f in enumerate([focus] if focus else pick_findings(findings, question), 1):
@@ -196,7 +195,7 @@ def register_assistant_routes(app: FastAPI, d: AssistantDeps) -> None:
             raise HTTPException(404, "That finding is not part of this scan.")
         comparison = None
         if old := previous_run(d.db, p.org_id, run):
-            comparison = compare_runs(d.db.findings(old["id"]), findings, old, run)
+            comparison = compare_runs(d.db.findings(old["id"]), findings, change(d.db, old, run))
         ctx = {"findings": findings, "run": run} | ({"finding": focus} if focus else {})
         if any(w in req.question.lower() for w in COMPARE_WORDS) and not focus:
             if comparison:
@@ -210,7 +209,7 @@ def register_assistant_routes(app: FastAPI, d: AssistantDeps) -> None:
             builtin = answer_with_history(req.question, past, ctx, req.lang)
         details = {"solution": solutions.for_kind(focus["kind"]) if focus else [],
                    "finding": {"fingerprint": focus["fingerprint"], "title": _title(focus, req.lang)} if focus else None}
-        return builtin, details, scan_data(run, findings, req.lang, req.question, focus, comparison)
+        return builtin, details, scan_data(run, findings, req.lang, req.question, focus, comparison, scored(d.db, run)["value"])
 
     def answer(req: ChatRequest, p) -> Iterator[dict]:
         builtin, details, data = prepare(req, p)

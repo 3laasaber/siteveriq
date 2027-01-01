@@ -214,7 +214,7 @@ class Job:
             raise ScopeError("This address was opened as a local site and is now a public one. It is not tested.")
         if t.origin != self.job["origin"] or t.private_allowed != self.job["local"]:
             raise ScopeError("This address is not open for tests on this computer. Open it there with: allow")
-        return t
+        return replace(t, private_allowed=False) if self.job.get("read_only") else t
 
     def prepare(self) -> RunContext:
         j, t = self.job, self.target()

@@ -5,9 +5,10 @@ They are not essential, so a failure never stops the scan, but it is always reco
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
-from . import security_checks
+from . import search_checks, security_checks
 from .not_run import record
 from .scope import same_origin
 
@@ -30,7 +31,9 @@ def _refused(status: int | None) -> bool:
 
 def check_tls(ctx: RunContext) -> list[dict]:
     try:
-        return security_checks.analyze_tls(ctx.target, ctx.remaining(10.0))
+        found = security_checks.analyze_tls(ctx.target, ctx.remaining(10.0))
+        ctx.site_ran.add("tls")
+        return found
     except Exception as exc:
         record(ctx, "tls", "failed", [ctx.target.origin], _error(exc))
         return []
@@ -91,6 +94,8 @@ def probe_paths(ctx: RunContext, origin: str) -> list[dict]:
         record(ctx, "paths", "failed", failed, error)
     if late:
         record(ctx, "paths", "time", late)
+    if not failed and not late:
+        ctx.site_ran.add("paths")
     return security_checks.analyze_exposed_paths(accessible)
 
 
@@ -115,7 +120,21 @@ def read_robots(ctx: RunContext, origin: str) -> list[dict]:
     body = fetch("robots", origin + "/robots.txt")
     if body is None:
         return []
+    ctx.site_ran.add("robots")
     findings, sitemaps = security_checks.analyze_robots_txt(body, origin)
+    if not sitemaps and ctx.meter.remaining_seconds > MIN_SECONDS:  # none is named: it may stand at the usual address
+        url = origin + "/sitemap.xml"
+        try:
+            res = ctx.call({"cmd": "fetch_text", "url": url})
+        except Exception as exc:
+            res = {"error": _error(exc)}
+        if res.get("ok") and "<" in (res.get("body") or "")[:200] and re.search(r"<(?:urlset|sitemapindex)\b", res["body"]):
+            sitemaps = [url]
+        elif res.get("ok") or res.get("status") in (404, 410):
+            ctx.site_ran.add("sitemap")
+            findings.append(search_checks.no_sitemap(origin))
+        else:
+            record(ctx, "sitemap", "failed", [url], res.get("error") or f"HTTP {res.get('status')}")
     inside = [u for u in sitemaps if same_origin(u, ctx.target)]
     outside = [u for u in sitemaps if u not in inside]
     if outside:
@@ -123,5 +142,8 @@ def read_robots(ctx: RunContext, origin: str) -> list[dict]:
     if inside[MAX_SITEMAPS:]:
         record(ctx, "sitemap", "limit", inside[MAX_SITEMAPS:][:20])
     for url in inside[:MAX_SITEMAPS]:
-        findings += security_checks.analyze_sitemap(fetch("sitemap", url) or "", url, origin)
+        text = fetch("sitemap", url)
+        if text is not None:
+            ctx.site_ran.add("sitemap")
+        findings += security_checks.analyze_sitemap(text or "", url, origin)
     return findings
