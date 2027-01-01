@@ -176,6 +176,12 @@ MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
         "ar": ("نصان مكتوبان فوق بعضهما",
                "«{text}» و«{other}» يغطي كل منهما الآخر في نافذة عرضها {width} بكسل. ظهر ذلك في {widths} من 3 مقاسات جُرّبت."),
     },
+    "control_cut": {
+        "en": ("A button is cut off by the edge of the window",
+               "{px} of the {of} pixels of “{text}” are outside a window {width} pixels wide, and the page cannot be scrolled there. Seen at {widths} of 3 widths tried."),
+        "ar": ("زر مقطوع عند حافة الشاشة",
+               "{px} من {of} بكسل من «{text}» خارج نافذة عرضها {width} بكسل، ولا يمكن التمرير إليها. ظهر ذلك في {widths} من 3 مقاسات جُرّبت."),
+    },
     "text_cut": {
         "en": ("A text is cut off", "{px} pixels of “{text}” are hidden in a window {width} pixels wide. Seen at {widths} of 3 widths tried."),
         "ar": ("نص مقطوع", "{px} بكسل من «{text}» مخفية في نافذة عرضها {width} بكسل. ظهر ذلك في {widths} من 3 مقاسات جُرّبت."),

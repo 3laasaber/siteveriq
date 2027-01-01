@@ -572,7 +572,7 @@ class Worker(AgentOps):
         return {**out, **self._screenshot("mobile")} if out.get("widest") else out
 
     def _unreadable(self, got: dict, device: str, layout: list[dict]) -> None:
-        for kind in ("overlaps", "cut"):
+        for kind in ("overlaps", "cut", "edges"):
             for x in got.pop(kind, []):
                 old = next((y for y in layout if y["kind"] == kind and (y["text"], y.get("other_text")) == (x["text"], x.get("other_text"))), None)
                 if old:

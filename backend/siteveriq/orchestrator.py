@@ -268,11 +268,14 @@ class RunContext:
         # Analyze response headers captured during navigation
         resp_headers = (obs.get("signals") or {}).get("response_headers") or {}
         if resp_headers:  # none are known when a script changed the page without a new navigation
+            if not resp_headers.get("content-security-policy") and (in_page := security_checks.policy_in_page((obs.get("signals") or {}).get("html", ""))):
+                resp_headers = {**resp_headers, "content-security-policy": in_page}
             findings += security_checks.analyze_security_headers(resp_headers, obs.get("url", ""))
         # CSP directive-level analysis
         csp_value = resp_headers.get("content-security-policy", resp_headers.get("Content-Security-Policy", ""))
         if csp_value:
-            findings += security_checks.analyze_csp_directives(csp_value, obs.get("url", ""))
+            findings += [f for f in security_checks.analyze_csp_directives(csp_value, obs.get("url", ""))
+                         if f["kind"] != "csp_no_frame_ancestors" or not resp_headers.get("x-frame-options")]  # either of them keeps other sites from framing it
         # CORS misconfiguration analysis
         findings += security_checks.analyze_cors(resp_headers, obs.get("url", ""))
         # Cookie analysis

@@ -28,6 +28,8 @@ CLEAN = {
     "scroller": "<div style='overflow-x:auto;width:200px'><div style='width:900px'>A wide table in a box that scrolls on its own, so nothing is lost</div></div>",
     "moving": "<style>@keyframes m{to{transform:translateX(-50%)}}</style><div style='width:150px;overflow:hidden'><p style='white-space:nowrap;animation:m 9s infinite'>Free delivery this week for all orders</p></div>",
     "outline": "<h1 class=rel>Sale<span class=abs style='left:2px;color:#888'>Sale</span></h1>",
+    "slider": "<div style='overflow:hidden;width:100%'><div style='display:flex;width:2000px'><a href=#1 style='flex:0 0 260px'>First offer</a><a href=#2 style='flex:0 0 260px'>Second offer</a><a href=#3 style='flex:0 0 260px'>Third offer</a><a href=#4 style='flex:0 0 260px'>Fourth offer</a></div></div>",
+    "drawer": "<div style='position:fixed;left:-240px;top:0;width:240px'><a href=#a style='display:block'>Orders list</a></div>",
     "reader-only": "<button><span style='position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)'>Remove the lamp from the basket</span>x</button>",
 }
 FAULTY = {
@@ -36,6 +38,8 @@ FAULTY = {
     "over-phone": "<style>@media(max-width:500px){.p{margin-top:-19px}}</style><p>Garden spade with a long handle</p><p class=p>Price 45.00 a piece</p>",
     "cut-side": "<button style='width:90px;overflow:hidden;white-space:nowrap;text-align:left'>Continue to payment</button>",
     "cut-below": "<h2 style='width:200px;height:24px;overflow:hidden;font-size:20px'>Opening hours during the summer holidays</h2>",
+    "edge": "<style>body{overflow-x:hidden}.bar{position:fixed;top:0;left:0;display:flex;gap:12px}.bar>*{flex:none}</style><div class=bar><b style='width:340px'>Garden shop</b><button aria-label='Open the menu' style='width:44px;height:40px'>=</button></div>",
+    "edge-rtl": "<style>body{overflow-x:hidden}</style><div dir=rtl style='position:fixed;top:0;right:0;display:flex'><b style='flex:none;width:350px'>أدوات الحديقة</b><button style='flex:none;width:80px;height:40px'>القائمة</button></div>",
     "tablet": "<style>.w{width:300px}@media(min-width:600px) and (max-width:1000px){.w{width:1100px}}</style><div class=w style='background:#eee'>Wide only on a tablet</div>",
     "wide": "<div style='width:1000px;background:#eee'>Too wide for both</div>",
 }
@@ -94,3 +98,11 @@ def test_one_header_on_many_pages_is_one_fault():
     x = {"kind": "cut", "text": "Order 1042 details", "px": 20, "way": "side", "selector": "h1", "devices": ["phone"], "width": 390}
     a, b = (analyze_mobile({"layout": [{**x, "text": t}]}, OBS | {"url": u}, 1)[0] for t, u in ((x["text"], "https://shop.example/1"), ("Order 7 details", "https://shop.example/2")))
     assert a["fingerprint"] == b["fingerprint"] and "spot" not in a["evidence"]
+
+
+@pytest.mark.browser
+def test_a_button_cut_by_the_edge_of_a_phone_is_found(look):
+    for name, text in (("edge", "Open the menu"), ("edge-rtl", "القائمة")):
+        found, raw = look(name)
+        assert [(f["kind"], f["params"]["text"], f["params"]["widths"]) for f in found] == [("control_cut", text, 1)], raw
+        assert found[0]["evidence"]["spot"]["device"] == "phone" and found[0]["params"]["px"] >= 6

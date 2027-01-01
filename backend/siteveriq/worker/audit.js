@@ -114,6 +114,18 @@ async ({ mobile }) => {
         break;
       }
     }
+    // A button or link that the edge of the window cuts through, where nobody can scroll to the rest. Slides and boxes that
+    // hide what stands outside them do so on purpose.
+    const edges = [];
+    if (locked || overflow <= 2) for (const el of document.querySelectorAll("a[href],button,input:not([type=hidden]),select,textarea,[role=button]")) {
+      if (edges.length >= 5) break;
+      const r = el.getBoundingClientRect(), px = Math.round(Math.max(r.right - vw, -r.left));
+      if (r.width < 16 || r.height < 12 || px < 6 || px > r.width - 6 || !shown(el) || inScroller(el) || el.closest("[aria-hidden=true],[inert]")) continue;
+      const moves = (e) => e && e !== document.body && ((e.getAnimations && e.getAnimations().some((a) => a.playState === "running")) || moves(e.parentElement));
+      if (moves(el)) continue;
+      const name = say(el.getAttribute("aria-label") || el.innerText || el.getAttribute("title") || el.getAttribute("placeholder") || el.getAttribute("name") || "");
+      edges.push({ selector: cssPath(el), text: (name || el.tagName.toLowerCase()).slice(0, 80), px, of: Math.round(r.width) });
+    }
     const overlaps = [];
     texts.sort((a, b) => a.top - b.top);
     for (let i = 0; i < texts.length && overlaps.length < 5; i++) {
@@ -131,7 +143,7 @@ async ({ mobile }) => {
       }
     }
     return {
-      cut, overlaps: overlaps.map(({ a, b, ...o }) => o),
+      cut, edges, overlaps: overlaps.map(({ a, b, ...o }) => o),
       width: vw,
       overflow: locked ? 0 : Math.max(0, overflow),
       widest: widest && { selector: cssPath(widest.el), tag: widest.el.tagName.toLowerCase(), width: Math.round(widest.r.width), box: fracBox(widest.r) },

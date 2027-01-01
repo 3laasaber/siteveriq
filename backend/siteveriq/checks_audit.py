@@ -142,8 +142,10 @@ def analyze_mobile(mobile: dict, obs: dict, step_idx: int) -> list[dict]:
             ev["spot"] = {"shot": x["shot"], "sha256": x["sha256"], "device": x["device"], **x["box"]}
         if x["kind"] == "overlaps":
             kind, params["other"], ev["other"] = "text_overlap", x["other_text"], x["other"]
+        elif x["kind"] == "edges":
+            kind, params["px"], params["of"] = "control_cut", x["px"], x["of"]
         else:
             kind, params["px"], ev["way"] = "text_cut", x["px"], x["way"]
         words = [re.sub(r"\d+", "#", params[k]) for k in ("text", "other") if k in params]
-        out.append(_finding(kind, "medium" if kind == "text_overlap" else "low", kind, params, url, step_idx, ev, *words))  # one header on ten pages: one fault
+        out.append(_finding(kind, "low" if kind == "text_cut" else "medium", kind, params, url, step_idx, ev, *words))  # one header on ten pages: one fault
     return out

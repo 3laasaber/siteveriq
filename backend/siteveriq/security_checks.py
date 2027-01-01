@@ -11,6 +11,7 @@ import re
 import ssl
 import socket
 from datetime import datetime, timezone
+from html import unescape
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -66,7 +67,7 @@ SECURITY_HEADERS = {
     },
 }
 
-HSTS_MIN_AGE = 15_768_000  # 6 months
+HSTS_MIN_AGE = 180 * 86_400  # the "6 months" that hosting panels offer
 LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 
@@ -129,7 +130,9 @@ def analyze_security_headers(headers: dict[str, str], url: str) -> list[dict]:
     # CSP quality checks
     csp = lower_headers.get("content-security-policy", "")
     if csp:
-        if "'unsafe-inline'" in csp and "script-src" in csp.split("'unsafe-inline'")[0].rsplit(";", 1)[-1]:
+        rules = {d.split()[0].lower(): d.lower() for d in csp.split(";") if d.strip()}
+        scripts = rules.get("script-src", rules.get("default-src", ""))
+        if "'unsafe-inline'" in scripts and not re.search(r"'(nonce|sha\d+)-", scripts):  # browsers ignore it beside a nonce or a hash
             findings.append({
                 "engine": "security",
                 "category": "headers",
@@ -721,6 +724,15 @@ def analyze_form_security(forms: list[dict], page_url: str, cookies: list[dict] 
 # ---------------------------------------------------------------------------
 
 CSP_DANGEROUS_SOURCES = {"*", "data:", "blob:", "http:", "https:"}
+
+def policy_in_page(html: str) -> str:
+    """The Content-Security-Policy that a page gives in a <meta> element: browsers obey it like the header."""
+    for tag in re.findall(r"<meta\b[^>]*>", html or "", re.I):
+        attrs = {k.lower(): unescape(a or b) for k, a, b in re.findall(r"""([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""", tag)}
+        if attrs.get("http-equiv", "").lower() == "content-security-policy":
+            return attrs.get("content", "")
+    return ""
+
 
 def analyze_csp_directives(csp_value: str, url: str) -> list[dict]:
     """Deep analysis of CSP directives beyond presence/absence."""

@@ -163,6 +163,7 @@ CODE: dict[str, list[tuple[str, str, str]]] = {
     "mobile_overflow": [("css", "css", "img, video, iframe { max-width: 100%; height: auto; }\n.row { display: flex; flex-wrap: wrap; gap: 12px; }\n.table-box { overflow-x: auto; }")],
     "tablet_overflow": [("css", "css", ".row { display: flex; flex-wrap: wrap; gap: 12px; }\n@media (max-width: 1000px) {\n  .sidebar-layout { grid-template-columns: 1fr; }\n}")],
     "text_overlap": [("css", "css", ".card { min-height: 80px; height: auto; }   /* not: height: 80px */\n.card .price { position: static; margin-top: 8px; }")],
+    "control_cut": [("css", "css", ".header .logo { min-width: 0; }\n.header .menu-button { flex: none; }\n@media (max-width: 480px) { .header .tagline { display: none; } }")],
     "text_cut": [("css", "css", ".button { height: auto; min-height: 44px; width: auto; max-width: 100%; white-space: normal; }")],
     "content_leak": [("javascript", "javascript", "const total = cart?.total ?? 0;\nel.textContent = formatMoney(total);")],
     "content_placeholder": [("bash", "bash", "# Find the remaining placeholder text in the project\ngrep -rniE 'lorem ipsum|your text here' src/")],

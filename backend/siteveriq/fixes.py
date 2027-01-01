@@ -172,6 +172,12 @@ FIXES: dict[str, dict[str, tuple[str, str]]] = {
         "ar": ("لا يمكن قراءة أي من النصين في موضع التقائهما.",
                "لا تحدد للصندوق ارتفاعًا ثابتًا ولا هامشًا سالبًا، وضع النصوص في التدفق العادي بدل المواضع المطلقة."),
     },
+    "control_cut": {
+        "en": ("Visitors on a phone see half a button and can miss it.",
+               "Make room in that row: hide or shorten what matters least at small widths, let the long part shrink (min-width: 0), and keep the button from shrinking away."),
+        "ar": ("يرى زائر الموبايل نصف الزر وقد لا ينتبه إليه.",
+               "وفّر مساحة في هذا الصف: أخفِ أو اختصر الأقل أهمية في المقاسات الصغيرة، ودع الجزء الطويل ينكمش (min-width: 0)، وثبّت حجم الزر."),
+    },
     "text_cut": {
         "en": ("Visitors do not see the whole text, and nothing tells them that something is missing.",
                "Let the box grow with its text (min-height instead of height, no fixed width), or allow it to wrap. Test it with the longest text in each language."),
