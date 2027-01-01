@@ -26,6 +26,7 @@ export default function NewRunPage() {
   const [needsBilling, setNeedsBilling] = useState(false);
   const [busy, setBusy] = useState(false);
   const [goal, setGoal] = useState("");
+  const [readOnly, setReadOnly] = useState(false);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [mode, setMode] = useState<AgentMode["id"] | null>(null);
   const [computers, setComputers] = useState<Computer[]>([]);
@@ -78,6 +79,7 @@ export default function NewRunPage() {
         ...(agent && {
           lang,
           ...(chosen && { mode: chosen.id }),
+          ...(readOnly && { read_only: true }),
           ...(goal.trim() && thinks && { goal: goal.trim() }),
           ...(accounts.length > 0 && { accounts: accounts.map(({ login_url, ...a }) => (login_url ? { ...a, login_url } : a)) }),
         }),
@@ -210,6 +212,10 @@ export default function NewRunPage() {
                 onChange={(e) => setGoal(e.target.value)} aria-describedby="goal_help" />
               <p id="goal_help" className="help">{t("go.goalHelp")}</p>
             </div>}
+            <div className="field">
+              <label className="check"><input type="checkbox" checked={readOnly} onChange={(e) => setReadOnly(e.target.checked)} aria-describedby="ro_help" data-testid="read-only" /> {t("go.readOnly")}</label>
+              <p id="ro_help" className="help">{t("go.readOnlyHelp")}</p>
+            </div>
             <fieldset className="accounts" data-testid="accounts">
               <legend>{t("go.accounts")} <span className="help">({t("go.optional")})</span></legend>
               <p className="help">{t("go.accountsLead")}</p>

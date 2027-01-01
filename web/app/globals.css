@@ -409,7 +409,7 @@ select.home-site { inline-size: auto; max-inline-size: 100%; min-block-size: 40p
 
 /* ---------- controls ---------- */
 input, select, button, textarea { font: inherit; color: inherit; }
-input:where(:not([type]), [type="url"], [type="number"], [type="text"], [type="email"], [type="password"], [type="search"]), select, textarea {
+input:where(:not([type]), [type="url"], [type="datetime-local"], [type="number"], [type="text"], [type="email"], [type="password"], [type="search"]), select, textarea {
   background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; min-height: 44px; width: 100%;
 }
 textarea { resize: vertical; }

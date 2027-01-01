@@ -152,6 +152,7 @@ AREAS: tuple[Area, ...] = (
     Area("defender", 0, "Auto Defender", "الحماية التلقائية", group="watch"),
 )
 BY_ID = {a.id: a for a in AREAS}
+NAMES = {a.id: {"en": a.en, "ar": a.ar} for a in AREAS}
 CHECKS = {c.id + "@" + a.id: (a, c) for a in AREAS for c in a.checks}
 IGNORED = {"egress_blocked"}  # our own limit, no fault of the site
 
@@ -253,8 +254,9 @@ def _ran(c: Check, x: dict, steps_done: dict, roles: set[str]) -> tuple[int, int
         n = x["links"]
         return n["answered"], n["answered"] + n["silent"], "some_silent" if n["silent"] else ""
     fit = [p for p in pages if c.needs is None or c.needs(_facts(p))]
-    ran = sum(group in p["ran"] for p in fit)
-    return ran, len(fit), "" if ran == len(fit) else "missed_pages" if ran else "not_reached"
+    # Counted as in the scope of the report: /list?page=2 and the same page for another role are one page.
+    ran, all_ = (len({urlsplit(p["url"]).path for p in some}) for some in ([p for p in fit if group in p["ran"]], fit))
+    return ran, all_, "" if ran == all_ else "missed_pages" if ran else "not_reached"
 
 
 def _facts(p: dict) -> dict:

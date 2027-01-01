@@ -1119,7 +1119,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         report = area_report(run, p.org_id, findings)
         change = before_and_after(run, p.org_id, report, findings)
         small = lambda f: {k: f.get(k) for k in ("fingerprint", "kind", "severity", "standing", "title", "text", "url")}  # noqa: E731
-        return hide({**report, "findings": {f["fingerprint"]: small(f) for f in findings},
+        return hide({**report, "why": {c["why"]: dict(zip(("en", "ar"), areas.WHY[c["why"]])) for a in report["areas"] for c in a["checks"] if c["why"]},
+                     "findings": {f["fingerprint"]: small(f) for f in findings},
                      "change": change and {k: [small(f) for f in v] if k in ("fixed", "still", "new", "not_checked") else v for k, v in change.items()}})
 
     def client_report(run: dict, org_id: str, lang: str, embed: bool) -> str:
@@ -1176,6 +1177,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             "new_run": {"id": run_id, "target": run_new["target_url"], "created_at": run_new.get("created_at")},
             "summary": result["summary"],
             "score_change": result["score_change"],
+            "names": {a: areas.NAMES[a] for a in result["score_change"] if a in areas.NAMES},
             "text": text,
             "new_issues": len(result["new"]),
             "resolved_issues": len(result["resolved"]),
@@ -1235,7 +1237,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
                 "target": target, "run_id": history[-1]["id"], "scanned_at": history[-1]["created_at"],
                 "previous_run_id": history[-2]["id"] if len(history) > 1 else None,
                 "score": scores[-1], "previous_score": scores[-2] if len(scores) > 1 else None,
-                "areas": kept[-1]["areas"], "open": sum(f["severity"] != "info" for f in found[-1]), "resolved": resolved,
+                "areas": [{"id": a, "name": areas.NAMES[a], "score": v} for a, v in kept[-1]["areas"].items()], "open": sum(f["severity"] != "info" for f in found[-1]), "resolved": resolved,
                 "urgent": [{"title": f["title"], "text": f["text"], "severity": f["severity"], "engine": f["engine"],
                             "fingerprint": f["fingerprint"], "kind": f["kind"]}
                            for f in found[-1] if f["severity"] in ("critical", "high")][:3],

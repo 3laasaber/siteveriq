@@ -1,10 +1,12 @@
 import { BRAND } from "./brand";
 import { defenseAr, defenseEn } from "./i18n-defense";
+import { areasAr, areasEn } from "./i18n-areas";
 import { liveAr, liveEn } from "./i18n-live";
 
 export type Lang = "en" | "ar";
 
 const en = {
+  ...areasEn,
   ...liveEn,
   ...defenseEn,
   overview: "Home",
@@ -271,7 +273,6 @@ const en = {
   palette: "Palette",
   "palette.owl": "Owl (warm)",
   score: "score",
-  scoreNote: "100 minus {high} points for each high, {medium} for each medium and {low} for each low problem in this scan. It sums up this scan only; it is not a certification.",
   whyItMatters: "Why it matters:",
   howToFix: "How to fix it:",
   agreeTo: "By creating an account you accept:",
@@ -787,6 +788,7 @@ const en = {
 export type Key = keyof typeof en;
 
 const ar: Record<Key, string> = {
+  ...areasAr,
   ...liveAr,
   ...defenseAr,
   overview: "الرئيسية",
@@ -1053,7 +1055,6 @@ const ar: Record<Key, string> = {
   palette: "لوحة الألوان",
   "palette.owl": "البومة (دافئ)",
   score: "الدرجة",
-  scoreNote: "١٠٠ ناقص {high} نقطة لكل مشكلة عالية و{medium} لكل متوسطة و{low} لكل منخفضة في هذا الفحص. تلخّص هذا الفحص فقط وليست شهادة اعتماد.",
   whyItMatters: "لماذا يهم:",
   howToFix: "طريقة الإصلاح:",
   agreeTo: "بإنشاء الحساب فأنت توافق على:",

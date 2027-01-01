@@ -247,3 +247,9 @@ def test_people_and_keys_are_hidden():
     assert "•••@example.com" in got["detail"][0] and "page=2" in got["detail"][0] and got["fingerprint"] == "12345678901234"
     for stays in ("42.5 kB, 1,250.00", "2027-01-01 22:38", "#1f5c45", "HTTP 404 after 1234 ms", "https://shop.example/product/1234567890123"):
         assert hide(stays) == stays
+
+
+def test_one_page_under_two_addresses_is_one_page():
+    out, _ = made(events=[examined([page(p) for p in ("/", "/list?page=1", "/list?page=2")], known=2)])
+    assert out["scope"]["pages"] == 2
+    assert max(c["of"] for a in out["areas"] if a["group"] == "browse" for c in a["checks"] if c["id"] != "links") == 2
