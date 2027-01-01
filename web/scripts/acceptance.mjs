@@ -65,6 +65,31 @@ const press = async (name, live, test) => {
   return e.got - from;
 };
 
+/** A person takes the browser, moves and scrolls in it, and gives it back. The agent does nothing meanwhile, and goes on afterwards. */
+async function byHand(id, live) {
+  const out = { take_ack_ms: await press("take-control", live, (e) => e.type === "state" && e.state === "user_control") };
+  await owner.page.getByTestId("person-tools").waitFor();
+  const at = live.events.length, box = await owner.page.getByTestId("stage-canvas").boundingBox();
+  await owner.page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await owner.page.mouse.click(box.x + box.width * 0.98, box.y + box.height * 0.6); // the empty edge of the page
+  const down = await live.until((e) => e.type === "cursor" && e.kind === "down" && live.events.indexOf(e) >= at);
+  out.click_seen_in_the_browser_at = [down.x, down.y];
+  await owner.page.getByTestId("person-tools").getByRole("button").last().scrollIntoViewIfNeeded();
+  await owner.page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.5);
+  await owner.page.mouse.wheel(0, 400);
+  await new Promise((r) => setTimeout(r, 4000));
+  await shoot("by-hand");
+  const mine = live.events.slice(at);
+  out.pictures = mine.filter((e) => e.type === "frame").length;
+  out.agent_actions_meanwhile = mine.filter((e) => e.type === "action" && e.phase === "start").length;
+  out.stranger_input = (await stranger.rq.post(`/api/runs/${id}/input`, { headers: CSRF, data: { kind: "scroll", x: 0.5, y: 0.5, dy: 100 } })).status();
+  const back = live.events.length;
+  out.give_back_ack_ms = await press("give-back", live, (e) => e.type === "state" && e.state === "running");
+  const next = await live.until((e) => e.type === "action" && e.phase === "start" && live.events.indexOf(e) >= back, 600_000);
+  out.agent_goes_on_with = next.label;
+  return out;
+}
+
 async function watched(fixed) {
   await fetch(`${SHOP}__fixture/repair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fixed }) });
   const id = await start(), began = Date.now(), name = fixed ? "repaired" : "faulty";
@@ -84,6 +109,8 @@ async function watched(fixed) {
     out.stranger = Object.fromEntries(await Promise.all(["", "/live", "/recording"].map(async (p) => [`GET ${p || "/"}`, (await stranger.rq.get(`/api/runs/${id}${p}`)).status()])));
     out.stranger["POST /control"] = (await stranger.rq.post(`/api/runs/${id}/control`, { headers: CSRF, data: { action: "resume" } })).status();
     out.resume_ack_ms = await press("resume", live, (e) => e.type === "state" && e.state === "running");
+    await live.until((e) => e.type === "action" && e.phase === "start" && live.events.indexOf(e) > at, 600_000);
+    out.by_hand = await byHand(id, live);
   }
   await live.done;
   const run = await detail(id), end = live.events.find((e) => e.type === "end");

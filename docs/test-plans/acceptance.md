@@ -9,9 +9,10 @@ worker browser and model, and reports what it measured. It asserts nothing: read
 2. Starts a scan of the shop with its faults, and follows the live feed as the dashboard does.
 3. Checks that a picture arrives while the scan is running, then pauses, waits 5 seconds and counts actions, and resumes.
 4. During the pause, asks for the same scan as a member of the other organization.
-5. Collects findings about a wrong total: what was expected, what was seen, how it was repeated, and the screenshot.
-6. Repairs the shop, scans again, and collects the totals that were calculated and are right.
-7. Starts a third scan and stops it.
+5. Takes the browser over, clicks and scrolls in it, gives it back, and waits for the agent's next action.
+6. Collects findings about a wrong total: what was expected, what was seen, how it was repeated, and the screenshot.
+7. Repairs the shop, scans again, and collects the totals that were calculated and are right.
+8. Starts a third scan and stops it.
 
 ## Run it
 
@@ -51,6 +52,7 @@ node scripts/acceptance.mjs /tmp/acceptance
 | `faulty_shop.actions_in_5_s_of_pause`, `steps_added_in_pause` | 0, or 1 when an action was already under way |
 | `faulty_shop.stranger` | 404 for every route |
 | `faulty_shop.wrong_totals` | At least one, with `expected`, `observed` and `proof` |
+| `faulty_shop.by_hand` | `agent_actions_meanwhile` 0, `stranger_input` 404, and a name in `agent_goes_on_with` |
 | `repaired_shop.wrong_totals`, `right_totals` | None, and at least one calculation |
 | `*.replay_badge`, `live_badge_after_the_end` | The recording is labelled as one, and 0 |
 | `stopped_scan.status`, `actions_after_the_end` | `cancelled`, 0 |
