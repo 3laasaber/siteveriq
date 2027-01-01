@@ -1,0 +1,16 @@
+{
+  "name": "laffa-fe-masr",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test/world.test.mjs && node test/play.test.cjs"
+  },
+  "devDependencies": {
+    "@fontsource/cairo": "6.0.0",
+    "@fontsource/lalezar": "6.0.2",
+    "esbuild": "0.28.2",
+    "three": "0.180.0"
+  }
+}

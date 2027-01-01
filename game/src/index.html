@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<title>لفّة في مصر</title>
+<meta name="claude:search" content="A relaxed 3D open-world driving game in Arabic across a compressed map of Egypt: Cairo, Alexandria, the Delta, Sinai, the Red Sea, Luxor, Aswan and the western desert. The player drives, collects 30 landmarks in an album, gives rides, races through traffic, upgrades cars and takes photos. Works offline. Also called: car game, driving simulator.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="theme-color" content="#0c3540">
+<style>/*FONTS*/
+/*CSS*/</style></head><body>
+<canvas id="c"></canvas><div id="vig"></div>
+<section id="menu" class="busy"><div class="in"><h1>لفّة في مصر</h1><p id="tag">من بحر إسكندرية لحد أبو سمبل، سوق على مهلك.</p>
+<div id="load"><i id="bar"></i><span id="lt">بنجهز الخريطة</span></div>
+<div id="go"><button id="bFree" class="main">ابدأ اللفّة</button><button id="bRide">مشاوير</button><button id="bRace">تحدي الطريق</button><button id="bCar">الجراج</button><button id="bMap0">الخريطة</button><button id="bSet0">الإعدادات</button></div>
+<p id="keys">الأسهم أو WASD للسواقة · Space فرامل يد · Shift نيترو · G السواق الرايق · C كاميرا · M خريطة · P صورة · H كلاكس · R أغاني · T الوقت</p></div></section>
+<div id="hud" hidden>
+<div id="place"><b id="pn"></b><span id="ck"></span></div><div id="cash"><b id="mn"></b><span id="ab"></span></div>
+<div id="task" hidden><b id="tt"></b><span id="td"></span></div>
+<canvas id="mini" width="300" height="300"></canvas><div id="spd"><b id="sv">0</b><span>كم/س</span><i><em id="nb"></em></i></div>
+<nav id="tools"><button id="tMenu">القايمة</button><button id="tMap">الخريطة</button><button id="tAuto">السواق الرايق</button><button id="tCam">الكاميرا</button><button id="tPic">صورة</button><button id="tRad">الأغاني</button><button id="tHorn">كلاكس</button></nav>
+<div id="touch"><div class="l"><button data-k="left" aria-label="شمال">‹</button><button data-k="right" aria-label="يمين">›</button></div><div class="r"><button data-k="nitro">نيترو</button><button data-k="hand">يد</button><button data-k="down">فرامل</button><button data-k="up" class="gas">بنزين</button></div></div></div>
+<div id="toast" role="status"></div>
+<div id="find" hidden><img id="fi" alt=""><div><small>معلم جديد في الألبوم</small><b id="fn"></b><p id="ff"></p></div></div>
+<div id="offer" hidden><b id="on"></b><p id="ot"></p><div><button id="oy" class="main">موافق</button><button id="om">زوّدني شوية</button><button id="ox">غيره</button></div></div>
+<div id="pic" hidden><label>الوقت <input id="pt" type="range" min="0" max="24" step=".1"></label><button id="ps" class="main">صوّر</button><button id="px">رجوع</button></div>
+<section id="panel" hidden><header><b id="ph"></b><button id="pc" aria-label="قفل">×</button></header><div id="pb"></div></section>
+<script id="map" type="text/plain">/*MAP*/</script>
+<script>/*JS*/</script></body></html>
