@@ -136,12 +136,25 @@ class AgentOps:
             self._held, self._last_frame_at = self.cdp.send("Page.captureScreenshot", {"format": "jpeg", "quality": 55})["data"], 0.0
             self.flush_frame()
 
-    def show_page(self) -> None:
-        """After close-ups: nothing may be painted again, so the page is sent once more."""
+    @contextmanager
+    def closeups(self):
+        """A check photographs parts of the page. Chromium enlarges them for that, and the screencast would show a viewer the part in place
+        of the page, sometimes well after it was taken. So the screencast rests, and what this yields sends the whole page instead."""
+        live = getattr(self, "live", False)
+        if live:
+            self._resting = True
+            self.cdp.send("Page.stopScreencast")
         try:
-            self._show_now()
-        except PlaywrightError:
-            pass
+            yield self._show_now
+        finally:
+            if live:
+                try:
+                    self.page.evaluate("() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
+                    self._cast()  # a new session: late pictures of the old one are not shown
+                    self._show_now()
+                except PlaywrightError:
+                    pass  # the browser is gone, and the next command says so
+                self._resting = False
 
     def _on_frame(self, cdp, params: dict) -> None:
         if cdp is not self.cdp:  # sent before its tab left the front
@@ -150,20 +163,10 @@ class AgentOps:
             cdp.send("Page.screencastFrameAck", {"sessionId": params["sessionId"]})
         except PlaywrightError:
             return
-        taken = params.get("metadata", {}).get("timestamp") or time.time()
-        if any(a <= taken <= b for a, b in getattr(self, "_closeups", ())):
+        if getattr(self, "_resting", False):
             return
         self._held = params["data"]
         self.flush_frame()
-
-    @contextmanager
-    def closeup(self):
-        """While a check photographs a part of the page, Chromium enlarges that part, and the screencast would show it in place of the page."""
-        begin = time.time()
-        try:
-            yield
-        finally:
-            self._closeups = [*getattr(self, "_closeups", [])[-7:], (begin, time.time() + 0.05)]
 
     def flush_frame(self) -> None:
         now = time.monotonic()
