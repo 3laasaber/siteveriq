@@ -67,9 +67,6 @@ def main() -> int:
         "SITEVERIQ_DEV_OUTBOX_DOMAINS": "demo.siteveriq.app",
         "SITEVERIQ_AI_PROVIDER": "none",
     })
-    if os.name == "nt":
-        # Private dev machine only: the worker runs without Linux rlimits (see worker_client.py).
-        env["SITEVERIQ_DEV_WINDOWS_WORKER"] = "1"
     procs: list[subprocess.Popen] = []
 
     def spawn(cmd, cwd, extra=None):

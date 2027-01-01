@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from . import goals, house
 from .oracles import added_lines, main_list
 
 SYSTEM = """You are a senior software tester. You lead the test of one website through a real browser and decide what to test, with which data, and what should happen.
@@ -45,6 +46,12 @@ JUDGE_ONE = obj(problems=arr(obj(result=INT, title=s(60), quote=s(70), expected=
 REVIEW = obj(reason=s(160), decision=s(0, ["real_problem", "not_a_problem", "not_sure"]))
 NEXT = obj(reason=s(120), order=arr(s(5), 12))
 FORM = obj(values=arr(obj(field=INT, value=s(300)), 8))
+# One step towards a goal. `seen` comes first: a small model decides better after it has said what is in front of it.
+STEP_CONTROLS = 30
+STEP = obj(seen=s(120), missing=s(70), action=s(0, ["click", "type", "choose", "tick", "send_form", "go_back", "done", "stuck", "problem"]), control=INT, value=s(80), expect=s(90),
+           check=s(0, ["words_appear", "words_gone", "new_page", "list_shorter", "list_longer", "refused", "nothing_to_check"]), words=s(60))
+ARRIVED = obj(shows=s(120), decision=s(0, ["done", "not_done", "not_sure"]), words=s(60))
+RULES = obj(rules=arr(obj(quote=s(200), kind=s(0, house.KINDS), number=s(12), about=s(40)), 6))
 ACCESS = obj(reason=s(160), decision=s(0, ["must_be_blocked", "may_be_allowed", "not_sure"]))
 
 
@@ -69,7 +76,9 @@ def describe(obs: dict, elements: bool = True, text: int = 1500) -> str:
 
 def shown_controls(obs: dict, limit: int = 40) -> list[tuple[int, dict]]:
     """Numbered controls, the page's own before the menus."""
-    all_ = list(enumerate(obs["elements"], 1))
+    seen: set[tuple] = set()  # a picture and its caption often are two links to the same page: one is enough
+    all_ = [(i, e) for i, e in enumerate(obs["elements"], 1)
+            if not (e["role"] == "link" and e.get("href") and ((k := (e["name"], e["href"])) in seen or seen.add(k)))]
     return sorted(sorted(all_, key=lambda x: (x[1]["nav"], x[0]))[:limit], key=lambda x: x[0])
 
 
@@ -91,7 +100,9 @@ def understand(obs: dict, goal: str, roles: list[str]) -> str:
         f"The owner says: {goal}" if goal else "",
         f"Test accounts are available for: {', '.join(roles)}. Signing in is done for you." if roles else "",
         f"<page>\n{describe(obs)}\n</page>",
-        "type: the kind of site. purpose: what people do here. missions: 4 to 6 things worth testing on THIS site, most important first."])
+        "type: the kind of site. purpose: what people do here. missions: 4 to 6 tasks that people come to THIS site to do, most important first. "
+        "title: one task that can be finished and then seen on the page, beginning with a verb and naming things from this page "
+        "(like \"Search for a blue lamp and open it\"), never a topic like \"Search\". why: what must be right at the end."])
 
 
 def page_plan(obs: dict, site: dict, missions: list[dict], options: list[dict], came: str, role: str, notes: list[str]) -> str:
@@ -168,3 +179,35 @@ def access(page_title: str, url: str, excerpt: str, owner: str, visitor: str) ->
         f"The page \"{page_title}\" at {url} was seen while signed in as \"{owner}\". It does not appear in the menus of \"{visitor}\".",
         f"\"{visitor}\" then opened its address directly and the site showed:", f"<page>\n{excerpt[:1200]}\n</page>",
         f"Should a site let \"{visitor}\" see this? must_be_blocked: private, administrative or another person's data."])
+
+
+def arrived(goal: str, history: list[str], obs: dict) -> str:
+    """A question of its own: asked inside the question for the next step, a small model says yes to everything or never stops."""
+    return "\n".join([
+        "Somebody uses a website to reach a goal. Look at the page that is open now and decide whether the goal is done.",
+        "shows: what this page shows about the goal. decision: done when the goal as it is written has been carried out, even if one could go on from here; "
+        "not_done when a part of it has not happened yet. words: the exact words of the page that prove it.",
+        f"Goal: {goal}", f"It is reached when {goals.needs(goal)}.", "Steps so far:\n" + lines_of([f"{i}. {h}" for i, h in enumerate(history, 1)][-9:]),
+        "<page>", describe(obs, elements=False, text=450), "</page>"])
+
+
+def step(goal: str, site: dict, history: list[str], obs: dict, role: str, lab: bool, news: list[str], told: list[str] = ()) -> str:
+    """The next step towards a goal. What never changes comes first, so that a local model reads it only once."""
+    shown = shown_controls(obs, STEP_CONTROLS)
+    return "\n".join([x for x in [
+        "You are at the browser. Reach the goal the way a real user would, one step at a time.",
+        "action: click a link or button; type (value: the text); choose an entry of a list (value: its text); tick a box; send_form: control is a form's button, "
+        "every empty field gets good data and the button is pressed (to search: value is the word, control the search button); go_back; done as soon as this page shows that the goal is reached; stuck when it cannot be reached here; problem when the site itself is clearly wrong.",
+        "seen: the words on this page that matter for the goal. missing: what the goal asks for and this page does not show yet, or: nothing. "
+        "control: the number in brackets. expect: what should happen. check: how the page shows it. words: the exact words that must appear or go. "
+        "For done, words copies the text on the page that proves it. For problem, seen says what is wrong and words copies it from the page.",
+        "" if lab else "This is a live website: only look, search and navigate.",
+        f"Site: {site.get('type')} - {site.get('purpose')}", f"You are {'signed in as ' + role if role else 'a visitor who is not signed in'}.",
+        f"Goal: {goal}", f"It is reached when {goals.needs(goal)}.",
+        "Read elsewhere on this site: " + " / ".join(x[:140] for x in told) if told else "",
+        "Steps so far:\n" + lines_of([f"{i}. {h}" for i, h in enumerate(history, 1)][-9:]),
+        "<page>", "New since the last step: " + " / ".join(x[:90] for x in news) if news else "", describe(obs, elements=False, text=450),
+        "Controls of this page:\n" + lines_of([control(i, e) for i, e in shown if not e["nav"]]),
+        "Menus, the same on every page:\n" + lines_of([control(i, e) for i, e in shown if e["nav"]]), "</page>",
+        "Do not repeat a step that did not work: try another way. If something is empty or missing, first do what fills it (open an entry, add it). "
+        "One step now."] if x])

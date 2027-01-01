@@ -29,13 +29,24 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 from playwright.sync_api import sync_playwright
 
-from siteveriq.worker.agent_ops import AgentOps
+from siteveriq.worker import keyboard
+from siteveriq.worker.agent_ops import MAX_TABS, AgentOps
 
 OBSERVE_JS = (Path(__file__).parent / "observe.js").read_text(encoding="utf-8")
+AXE_JS = Path(__file__).parent / "axe.min.js"  # axe-core, MPL 2.0, unchanged
 AUDIT_JS = (Path(__file__).parent / "audit.js").read_text(encoding="utf-8")
+AXE_RUN = """Promise.race([
+  axe.run(document, {runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], resultTypes: ["violations"], iframes: false}).then((r) => ({
+    version: axe.version,
+    violations: r.violations.slice(0, 40).map((v) => ({rule: v.id, impact: v.impact, count: v.nodes.length,
+      nodes: v.nodes.slice(0, 5).map((n) => ({selector: String([].concat(n.target[0]).pop()).slice(0, 300), html: n.html.slice(0, 200), why: (n.failureSummary || "").slice(0, 300)}))}))})),
+  new Promise((_, no) => setTimeout(() => no(new Error("axe took longer than 7 s")), 7000)),
+])"""
 SECURITY_OBSERVE_JS = (Path(__file__).parent / "security_observe.js").read_text(encoding="utf-8")
 PERFORMANCE_OBSERVE_JS = (Path(__file__).parent / "performance_observe.js").read_text(encoding="utf-8")
 PHONE = {"width": 390, "height": 844}
+TABLET = {"width": 820, "height": 1180}
+MAX_LAYOUT_SHOTS = 3  # per page; texts over each other or cut off, at any of the three widths
 MAX_FOCUS_SHOTS_PER_STEP = 4
 MAX_FOCUS_SHOTS = 120
 
@@ -115,6 +126,7 @@ class Worker(AgentOps):
         self.nav_timeout = int(cfg.get("nav_timeout_ms", 15000))
         self.shot_seq = int(cfg.get("first_shot", 0))
         self.extra_seq = {"focus": 0, "mobile": 0}
+        self.layout_shown: set[tuple] = set()
         self._reset_signals()
         self.pw = sync_playwright().start()
         args = CHROMIUM_ARGS + [f"--host-resolver-rules={cfg['host_resolver_rules']}"]
@@ -135,20 +147,23 @@ class Worker(AgentOps):
         self.context.route("**/*", self._route)
         self.context.route_web_socket(lambda u: True, self._route_ws)
         self.page = self.context.new_page()
-        self.page.set_default_timeout(self.nav_timeout)
-        self.page.on("console", self._on_console)
-        self.page.on("pageerror", lambda err: self.signals["page_errors"].append(str(err)[:500]))
-        self.page.on("response", self._on_response)
-        self.page.on("requestfailed", self._on_failed)
-        self.page._iye_under_way = under_way = set()
-        page = self.page
+        self.tabs = [self.page]
+        self._wire(self.page)
+
+    def _wire(self, page) -> None:
+        page.set_default_timeout(self.nav_timeout)
+        page.on("console", self._on_console)
+        page.on("pageerror", self._on_page_error)
+        page.on("response", self._on_response)
+        page.on("requestfailed", self._on_failed)
+        page._iye_under_way = under_way = set()
         # Requests of the page before it may never report an end.
         page.on("framenavigated", lambda f: under_way.clear() if f == page.main_frame else None)
         page.on("request", lambda r: under_way.add(r) if r.resource_type != "eventsource" and not r.is_navigation_request() else None)
         for end in ("requestfinished", "requestfailed"):
-            self.page.on(end, lambda r: under_way.discard(r))
-        self.page.on("dialog", self._on_dialog)
-        self.page.on("popup", self._on_popup)
+            page.on(end, lambda r: under_way.discard(r))
+        page.on("dialog", self._on_dialog)
+        page.on("popup", self._on_popup)
 
     # signals
     refused = 0  # requests stopped because this site may only be read
@@ -170,14 +185,11 @@ class Worker(AgentOps):
         d.dismiss()  # "cancel" for a confirmation: nothing is deleted by accident
 
     def _on_popup(self, popup) -> None:
-        """One tab only. The agent follows a link that opens a new tab in the tab it is using."""
-        url = popup.url
-        popup.close()
-        if self.cfg.get("agent") and self._in_scope(url):
-            try:
-                self.page.goto(url, wait_until="commit", timeout=5000)
-            except PlaywrightError:
-                pass
+        """The agent goes on in the new tab, like a visitor. The fixed checks stay on their page, and no tab leaves the site."""
+        if self.cfg.get("agent") and self._in_scope(popup.url) and len(self.tabs) < MAX_TABS:
+            self.add_tab(popup)
+        else:
+            popup.close()
 
     def _in_scope(self, url: str) -> bool:
         return _origin_tuple(url) == self.origin
@@ -217,6 +229,10 @@ class Worker(AgentOps):
             self.signals["blocked_requests"].append({"url": ws.url[:500], "resource_type": "websocket", "layer": "route"})
             ws.close()
 
+    def _on_page_error(self, err) -> None:
+        self.signals["page_errors"].append(str(err)[:500])
+        self.tell({"event": "console", "text": str(err)[:300]})
+
     def _on_console(self, msg) -> None:
         if msg.type == "error" and len(self.signals["console_errors"]) < 50:
             text = msg.text[:500]
@@ -224,9 +240,22 @@ class Worker(AgentOps):
             if "ERR_BLOCKED_BY_CLIENT" in text or "ERR_NAME_NOT_RESOLVED" in text:
                 return
             self.signals["console_errors"].append(text)
+            self.tell({"event": "console", "text": text[:300]})
+
+    def tell(self, e: dict) -> None:
+        """What a viewer sees of the page's own work. An address is shown without its values, which can be private."""
+        now = time.monotonic()
+        self._told = [t for t in getattr(self, "_told", []) if now - t < 1]
+        if getattr(self, "live", False) and len(self._told) < 20:
+            self._told.append(now)
+            self.emit(e)
 
     def _on_response(self, resp) -> None:
         req = resp.request
+        if req.resource_type in ("document", "xhr", "fetch") or resp.status >= 400:
+            ms = req.timing.get("responseStart", -1)
+            self.tell({"event": "net", "method": req.method, "url": resp.url.split("?")[0].split("#")[0][:200], "status": resp.status, "kind": req.resource_type,
+                       "ms": round(ms) if ms >= 0 else None})
         if req.resource_type in ("document", "xhr", "fetch") and len(self.signals["requests"]) < 40:
             self.signals["requests"].append({"method": req.method, "url": resp.url[:500], "status": resp.status,
                                              "type": req.resource_type})
@@ -307,6 +336,7 @@ class Worker(AgentOps):
         error = None
         if not self._in_scope(url):
             return {"ok": False, "error": "out_of_scope", "observation": None}
+        self.one_tab()
         try:
             resp = self.page.goto(url, wait_until="load", timeout=self.nav_timeout)
             if resp is not None:
@@ -463,7 +493,30 @@ class Worker(AgentOps):
                 return bad;
             }""", [x["src"] for x in out["brokenImages"]]))
             out["brokenImages"] = [x for x in out["brokenImages"] if x["src"] in bad]
+        out["axe"] = self.axe()
         return {"ok": True, "audit": out}
+
+    def axe(self) -> dict:
+        """axe-core on the page as it is now, in a world of its own: the page's scripts cannot see or change it, and its rules
+        for scripts (CSP) do not stop it. Frames are left out: the scan tests one website."""
+        cdp = None
+        try:
+            cdp = self.page.context.new_cdp_session(self.page)
+            frame = cdp.send("Page.getFrameTree")["frameTree"]["frame"]["id"]
+            world = cdp.send("Page.createIsolatedWorld", {"frameId": frame, "worldName": "ironeye-axe"})["executionContextId"]
+            cdp.send("Runtime.evaluate", {"contextId": world, "expression": AXE_JS.read_text(encoding="utf-8")})
+            got = cdp.send("Runtime.evaluate", {"contextId": world, "awaitPromise": True, "returnByValue": True, "timeout": 8000, "expression": AXE_RUN})
+            if "exceptionDetails" in got:
+                return {"error": str(got["exceptionDetails"].get("text"))[:200]}
+            return got["result"]["value"]
+        except PlaywrightError as exc:
+            return {"error": str(exc)[:200]}
+        finally:
+            try:
+                if cdp:
+                    cdp.detach()
+            except PlaywrightError:
+                pass
 
     def security_scan(self) -> dict:
         """Collect security-relevant observations from the current page."""
@@ -489,24 +542,54 @@ class Worker(AgentOps):
         return {"ok": True, "performance": perf}
 
     def mobile(self) -> dict:
-        """Lay the same page out at phone width, then put the desktop size and scroll position back."""
+        """Lay the same page out at three widths, then put the desktop size and scroll position back. The phone's facts are on top,
+        the tablet's under `tablet`, and `layout` has what is unreadable at any width, each with a picture of its own."""
         desktop = self.page.viewport_size
         scroll = self.page.evaluate("() => [scrollX, scrollY]")
+        layout: list[dict] = []
+        out, tablet = {}, {}
         try:
-            self.page.set_viewport_size(PHONE)
-            self.page.evaluate("() => new Promise((r) => { scrollTo(0, 0); setTimeout(r, 120); })")
-            out = self.page.evaluate(AUDIT_JS, {"mobile": True})
-            # Bring the widest element into view so that the picture shows it.
-            if out.get("widest") and not 0.05 < out["widest"]["box"]["y"] + out["widest"]["box"]["h"] / 2 < 0.95:
-                self.page.locator(out["widest"]["selector"]).first.evaluate(
-                    "e => { e.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'}); scrollTo({left: 0, behavior: 'instant'}); }")
-                out = self.page.evaluate(AUDIT_JS, {"mobile": True})
-            if out.get("widest"):
-                out.update(self._screenshot("mobile"))
+            for device, size in (("desktop", None), ("tablet", TABLET), ("phone", PHONE)):
+                if size:
+                    self.page.set_viewport_size(size)
+                    self.page.evaluate("() => new Promise((r) => { scrollTo(0, 0); setTimeout(r, 120); })")
+                got = self.page.evaluate(AUDIT_JS, {"mobile": True})
+                self._unreadable(got, device, layout)
+                if device == "phone" or device == "tablet" and got.get("widest"):
+                    got = self._widest(got) if got.get("widest") else got
+                out, tablet = (got, tablet) if device == "phone" else (out, got if device == "tablet" else tablet)
         finally:
             self.page.set_viewport_size(desktop)
             self.page.evaluate("([x, y]) => scrollTo({left: x, top: y, behavior: 'instant'})", scroll)
-        return {"ok": True, "mobile": out}
+        return {"ok": True, "mobile": {**out, "tablet": tablet, "layout": layout}}
+
+    def _widest(self, out: dict) -> dict:
+        """Bring the widest element into view so that the picture shows it."""
+        if not 0.05 < out["widest"]["box"]["y"] + out["widest"]["box"]["h"] / 2 < 0.95:
+            self.page.locator(out["widest"]["selector"]).first.evaluate(
+                "e => { e.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'}); scrollTo({left: 0, behavior: 'instant'}); }")
+            out = self.page.evaluate(AUDIT_JS, {"mobile": True})
+        return {**out, **self._screenshot("mobile")} if out.get("widest") else out
+
+    def _unreadable(self, got: dict, device: str, layout: list[dict]) -> None:
+        for kind in ("overlaps", "cut", "edges"):
+            for x in got.pop(kind, []):
+                old = next((y for y in layout if y["kind"] == kind and (y["text"], y.get("other_text")) == (x["text"], x.get("other_text"))), None)
+                if old:
+                    if device not in old["devices"]:
+                        old["devices"].append(device)
+                    continue
+                item = {**x, "kind": kind, "devices": [device], "width": got["width"]}
+                key = (kind, x["text"], x.get("other_text"))  # the same header on every page: one picture is enough
+                if key not in self.layout_shown and sum("shot" in y for y in layout) < MAX_LAYOUT_SHOTS:
+                    self.layout_shown.add(key)
+                    self.page.locator(x["selector"]).first.evaluate("e => e.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'})")
+                    where = self.page.evaluate(LOCATE_JS, [{"selector": x["selector"]}])[0]
+                    pic = self._screenshot("mobile") if where else {}
+                    if pic.get("screenshot"):
+                        item |= {"shot": pic["screenshot"], "sha256": pic["screenshot_sha256"], "device": device, "box": where["box"]}
+                    self.page.evaluate("() => scrollTo({left: 0, top: 0, behavior: 'instant'})")
+                layout.append(item)
 
     def locate(self, targets: list[dict], shot: str | None, best: bool = False) -> dict:
         """Find where each target (a selector, the address of a file, or words) is on a screenshot. Targets outside the
@@ -587,7 +670,7 @@ def main() -> int:
         try:
             if cmd == "init":
                 worker = Worker(msg["config"])
-                send({"ok": True, "pid": os.getpid()})
+                send({"ok": True, "pid": os.getpid(), "browser": f"Chromium {worker.browser.version}", "viewport": worker.page.viewport_size, "phone": PHONE})
             elif worker is None:
                 send({"ok": False, "error": "not_initialized"})
             elif cmd == "goto":
@@ -600,6 +683,8 @@ def main() -> int:
                 send(worker.check_links(msg.get("urls", [])))
             elif cmd == "audit":
                 send(worker.audit())
+            elif cmd == "keyboard":
+                send(keyboard.walk(worker.page))
             elif cmd == "mobile":
                 send(worker.mobile())
             elif cmd == "security_scan":

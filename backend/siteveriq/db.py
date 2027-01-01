@@ -297,6 +297,28 @@ CREATE TABLE IF NOT EXISTS assessments (
   ended_at REAL
 );
 CREATE INDEX IF NOT EXISTS assessments_org ON assessments(org_id, created_at);
+CREATE TABLE IF NOT EXISTS finding_marks (
+  org_id TEXT NOT NULL,
+  origin TEXT NOT NULL,
+  fingerprint TEXT NOT NULL,
+  note TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  at REAL NOT NULL,
+  PRIMARY KEY (org_id, origin, fingerprint)
+);
+CREATE TABLE IF NOT EXISTS report_shares (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL,
+  run_id TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  lang TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at REAL NOT NULL,
+  expires_at REAL NOT NULL,
+  opened INTEGER NOT NULL DEFAULT 0,
+  last_opened_at REAL
+);
+CREATE INDEX IF NOT EXISTS report_shares_run ON report_shares(org_id, run_id);
 CREATE TABLE IF NOT EXISTS agent_memory (
   org_id TEXT NOT NULL,
   origin TEXT NOT NULL,
@@ -438,10 +460,10 @@ class Database:
 
     # runs
     def create_run(self, *, org_id: str, created_by: str, target_url: str, origin: str, planner: str,
-                   limits, recheck: tuple[str, str] | None = None) -> str:
+                   limits, recheck: tuple[str, str] | None = None, run_id: str | None = None) -> str:
         if not org_id:
             raise ValueError("A run must belong to an organization.")
-        run_id = uuid.uuid4().hex
+        run_id = run_id or uuid.uuid4().hex
         self._exec(
             "INSERT INTO runs (id,org_id,created_by,target_url,origin,planner,status,max_steps,max_seconds,"
             "max_ai_cost_usd,created_at,recheck_of,recheck_finding) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -463,6 +485,25 @@ class Database:
                                          "verdict": (got.get("verdict") if r["status"] == "completed" else None) or "unclear" if done else None,
                                          "reason": (got.get("reason") if r["status"] == "completed" else None) or "stopped" if done else None}
         return out
+
+    def marks(self, org_id: str, origin: str) -> dict[str, dict]:
+        """What people of this organization called no problem on this website. It holds for later scans too."""
+        rows = self._exec("SELECT fingerprint,note,at FROM finding_marks WHERE org_id=? AND origin=?", (org_id, origin)).fetchall()
+        return {r["fingerprint"]: {"note": r["note"], "at": r["at"]} for r in rows}
+
+    def set_mark(self, org_id: str, origin: str, fingerprint: str, note: str | None, user_id: str) -> None:
+        """`note` None takes the mark away."""
+        if note is None:
+            self._exec("DELETE FROM finding_marks WHERE org_id=? AND origin=? AND fingerprint=?", (org_id, origin, fingerprint))
+        else:
+            self._exec("INSERT OR REPLACE INTO finding_marks (org_id,origin,fingerprint,note,user_id,at) VALUES (?,?,?,?,?,?)",
+                       (org_id, origin, fingerprint, note, user_id, time.time()))
+
+    def runs_before(self, org_id: str, run: dict, limit: int) -> list[dict]:
+        """The completed scans of the same address by the same kind of planner before this one, newest first."""
+        rows = self._exec("SELECT id FROM runs WHERE org_id=? AND target_url=? AND planner=? AND status='completed' AND recheck_of IS NULL AND created_at<?"
+                          " ORDER BY created_at DESC LIMIT ?", (org_id, run["target_url"], run["planner"], run["created_at"], limit)).fetchall()
+        return [dict(r) for r in rows]
 
     def rechecks_since(self, org_id: str, since: float) -> int:
         return self._exec("SELECT COUNT(*) FROM runs WHERE org_id=? AND recheck_of IS NOT NULL AND created_at>=?", (org_id, since)).fetchone()[0]
@@ -949,8 +990,9 @@ class Database:
         host = self._exec("SELECT hostname FROM domains WHERE id=? AND org_id=?", (domain_id, org_id)).fetchone()
         if host:  # what the agent learned about this website goes with it
             for scheme in ("http", "https"):
-                self._exec("DELETE FROM agent_memory WHERE org_id=? AND (origin=? OR origin LIKE ?)",
-                           (org_id, f"{scheme}://{host[0]}", f"{scheme}://{host[0]}:%"))
+                for table in ("agent_memory", "finding_marks"):
+                    self._exec(f"DELETE FROM {table} WHERE org_id=? AND (origin=? OR origin LIKE ?)",
+                               (org_id, f"{scheme}://{host[0]}", f"{scheme}://{host[0]}:%"))
         return self._exec("DELETE FROM domains WHERE id=? AND org_id=?", (domain_id, org_id)).rowcount > 0
 
     # monitoring (always scoped by org_id)

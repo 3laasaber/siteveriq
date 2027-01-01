@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { ApiError, api, type ApiConfig } from "@/lib/api";
+import { ApiError, api, type AgentMode, type ApiConfig, type Computer, type ModelTrial } from "@/lib/api";
 import { fill } from "@/lib/i18n-live";
 import { usePrefs } from "@/lib/prefs";
 import { formatNumber } from "@/app/ui";
@@ -27,6 +27,10 @@ export default function NewRunPage() {
   const [busy, setBusy] = useState(false);
   const [goal, setGoal] = useState("");
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [mode, setMode] = useState<AgentMode["id"] | null>(null);
+  const [computers, setComputers] = useState<Computer[]>([]);
+  const [device, setDevice] = useState("");
+  const [trial, setTrial] = useState<{ busy: boolean; got?: ModelTrial[]; error?: string }>({ busy: false });
   const [form, setForm] = useState({
     target_url: "",
     planner: "heuristic" as Planner,
@@ -48,6 +52,7 @@ export default function NewRunPage() {
   useEffect(() => {
     const url = new URLSearchParams(window.location.search).get("url");
     if (url && /^https?:\/\//.test(url)) setForm((f) => ({ ...f, target_url: url }));
+    api.computers().then((d) => setComputers(d.devices), () => undefined); // without them the scan runs on the server
     api
       .config()
       .then((c) => {
@@ -68,10 +73,12 @@ export default function NewRunPage() {
     try {
       const run = await api.create({
         ...form,
-        max_ai_cost_usd: form.planner === "ai" || (agent && !config?.agent?.local) ? form.max_ai_cost_usd : 0,
+        max_ai_cost_usd: costs ? form.max_ai_cost_usd : 0,
+        ...(device && { device }),
         ...(agent && {
           lang,
-          ...(goal.trim() && { goal: goal.trim() }),
+          ...(chosen && { mode: chosen.id }),
+          ...(goal.trim() && thinks && { goal: goal.trim() }),
           ...(accounts.length > 0 && { accounts: accounts.map(({ login_url, ...a }) => (login_url ? { ...a, login_url } : a)) }),
         }),
       });
@@ -84,11 +91,30 @@ export default function NewRunPage() {
     }
   }
 
-  const agent = config?.agent;
-  const aiReady = config?.ai.configured ?? false;
-  const costs = form.planner === "ai" || (form.planner === "agent" && !agent?.local);
+  // On a computer of the customer, that computer says what it has.
+  const pc = computers.find((c) => c.id === device);
+  const there = (id: "local" | "none"): AgentMode => {
+    const ready = pc?.info.modes.includes(id) ?? false;
+    return { id, available: ready, model: id === "none" ? null : pc?.info.model ?? null, local: true, reason: ready ? null : pc?.info.problem || "no_model" };
+  };
+  const agent = pc ? { ...config?.agent, ...there("local"), modes: [there("local"), there("none")] } : config?.agent;
+  const aiReady = !pc && (config?.ai.configured ?? false);
+  const modes: AgentMode[] = agent?.modes ?? [];
+  // Without a choice: the server's own model, or no AI when it has none that works.
+  const chosen = modes.find((m) => m.id === mode && m.available) ?? modes.find((m) => m.available && m.id !== "none" && m.model === agent?.model) ?? modes.find((m) => m.available);
+  const thinks = chosen?.id !== "none";
+  const costs = form.planner === "ai" || (form.planner === "agent" && !(chosen ? chosen.local : agent?.local));
   const maxSeconds = (form.planner === "agent" ? agent?.max_seconds : undefined) ?? config?.limits.max_seconds ?? 600;
-  const reason = t(agent?.reason === "not_running" || agent?.reason === "model_missing" ? `go.reason.${agent.reason}` : "go.reason.no_model");
+  const why = (code?: string | null) => t(code && ["not_running", "model_missing", "no_key", "no_price", "not_encrypted"].includes(code) ? `go.reason.${code}` : "go.reason.no_model");
+
+  async function tryModel(id: AgentMode["id"]) {
+    setTrial({ busy: true });
+    try {
+      setTrial({ busy: false, got: (await api.checkAgent(id)).models });
+    } catch (err) {
+      setTrial({ busy: false, error: err instanceof ApiError ? err.message : t("apiDown") });
+    }
+  }
   const edit = (i: number, patch: Partial<Account>) => setAccounts((all) => all.map((a, j) => (j === i ? { ...a, ...patch } : a)));
 
   const option = (planner: Planner, icon: string, title: string, lead: string, enabled: boolean, status: ReactNode) => (
@@ -114,12 +140,27 @@ export default function NewRunPage() {
           <p id="target_help" className="help">{t("targetHelp")}</p>
         </div>
 
+        {computers.length > 0 && (
+          <div className="field">
+            <label htmlFor="device">{t("go.where")}</label>
+            <select id="device" value={device} aria-describedby="device_help" onChange={(e) => {
+              setDevice(e.target.value);
+              setTrial({ busy: false });
+              if (e.target.value && form.planner === "ai") choose("heuristic", config);
+            }}>
+              <option value="">{t("go.whereServer")}</option>
+              {computers.map((c) => <option key={c.id} value={c.id} disabled={!c.online}>{c.name}{c.online ? "" : ` (${t("go.offline")})`}</option>)}
+            </select>
+            <p id="device_help" className="help">{t("go.whereHelp")}</p>
+          </div>
+        )}
+
         <fieldset className="ways">
           <legend>{t("go.how")}</legend>
-          {option("agent", "sparkle", t("go.agent"), t("go.agentLead"), agent?.available ?? false, config && (
+          {option("agent", "sparkle", t("go.agent"), t("go.agentLead"), modes.some((m) => m.available) || (agent?.available ?? false), config && (
             <span className="way-status" data-testid="agent-status" data-available={agent?.available ?? false}>
               {agent?.available ? <>{fill(t("go.agentReady"), { model: "" })}<bdi>{agent.model}</bdi>{agent.local && <>. {t("go.agentLocal")}</>}</>
-                : <>{t("go.agentOff")} {reason}</>}
+                : <>{t(modes.some((m) => m.available) ? "go.agentNoAi" : "go.agentOff")} {why(agent?.reason)}</>}
             </span>
           ))}
           {option("heuristic", "steps", t("go.fixed"), t("go.fixedLead"), true, null)}
@@ -132,12 +173,43 @@ export default function NewRunPage() {
 
         {form.planner === "agent" && (
           <>
-            <div className="field">
+            {modes.length > 0 && (
+              <fieldset className="modes" data-testid="agent-modes">
+                <legend>{t("go.mode")}</legend>
+                {modes.map((m) => (
+                  <label className="mode" key={m.id} data-off={!m.available || undefined}>
+                    <input type="radio" name="mode" value={m.id} checked={chosen?.id === m.id} disabled={!m.available} aria-describedby={`mode-${m.id}`}
+                      onChange={() => { setMode(m.id); setTrial({ busy: false }); }} />
+                    <span>
+                      <b>{t(`go.mode.${m.id}`)}</b>
+                      <span id={`mode-${m.id}`} className="help">{t(pc && m.id === "local" ? "go.mode.deviceLead" : `go.mode.${m.id}Lead`)}{" "}
+                        {m.available ? m.id !== "none" && <bdi>{m.model}</bdi> : <>{t("go.agentOff")} {why(m.reason)}</>}</span>
+                    </span>
+                  </label>
+                ))}
+                {chosen && thinks && !pc && (
+                  <div className="trial">
+                    <button type="button" className="button secondary small" disabled={trial.busy} onClick={() => tryModel(chosen.id)} data-testid="try-model">
+                      {trial.busy ? t("go.trying") : t("go.try")}
+                    </button>
+                    <div role="status" data-testid="trial">
+                      {trial.error}
+                      {trial.got?.map((m) => (
+                        <p key={m.model} data-ok={m.answers}><bdi>{m.model}</bdi>: {m.answers
+                          ? <>{fill(t("go.answered"), { n: formatNumber(m.seconds ?? 0, lang) })} {t(m.reads_pictures ? "go.sees" : "go.blind")}</>
+                          : <>{t("go.silent")} {why(m.reason)}</>}</p>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </fieldset>
+            )}
+            {thinks && <div className="field">
               <label htmlFor="goal">{t("go.goal")} <span className="help">({t("go.optional")})</span></label>
               <input id="goal" type="text" maxLength={300} dir="auto" placeholder={t("go.goalPlaceholder")} value={goal}
                 onChange={(e) => setGoal(e.target.value)} aria-describedby="goal_help" />
               <p id="goal_help" className="help">{t("go.goalHelp")}</p>
-            </div>
+            </div>}
             <fieldset className="accounts" data-testid="accounts">
               <legend>{t("go.accounts")} <span className="help">({t("go.optional")})</span></legend>
               <p className="help">{t("go.accountsLead")}</p>

@@ -77,3 +77,11 @@ class TestGenerateReportHtml:
         html = generate_report_html(run, [])
         assert "<script>" not in html
         assert "&lt;script&gt;" in html
+
+    def test_says_how_a_problem_was_found(self):
+        f = {**MOCK_FINDINGS[0], "evidence": {"proof": "reproduced", "expected": "a <total>", "actual": "nothing", "steps": ["open http://x/", 'press "Buy"'],
+                                              "objective": "Buy a lamp", "found": {"at": 1767000000, "browser": "Chromium 140.0", "viewport": [1280, 800]}}}
+        html = generate_report_html(MOCK_RUN, [f])
+        for part in ("Buy a lamp", "<li>press &quot;Buy&quot;</li>", "a &lt;total&gt;", "UTC, Chromium 140.0, 1280×800"):
+            assert part in html, part
+        assert "شوهدت" in generate_report_html(MOCK_RUN, [f], lang="ar")

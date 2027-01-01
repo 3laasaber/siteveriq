@@ -19,6 +19,10 @@
 .passwords-note { display: flex; gap: var(--s2); align-items: flex-start; } .passwords-note .icon { color: var(--ok); }
 .limits > summary { min-block-size: 44px; display: flex; flex-wrap: wrap; gap: 0 var(--s3); align-items: center; inline-size: fit-content; } .limits > summary::before { content: "+"; font-family: var(--mono); } .limits[open] > summary::before { content: "−"; }
 .limits .form-grid { margin-block: var(--s2) var(--s3); }
+.modes { display: grid; gap: var(--s2); border: 0; margin: 0; padding: 0; min-inline-size: 0; } .modes legend { font-weight: 650; margin-block-end: var(--s1); }
+.mode { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: var(--s3); align-items: start; min-block-size: 44px; padding-block: var(--s1); cursor: pointer; }
+.mode input { inline-size: 20px; block-size: 20px; margin: 2px 0 0; accent-color: var(--accent); } .mode > span { display: grid; overflow-wrap: anywhere; } .mode[data-off] { cursor: not-allowed; }
+.trial { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); align-items: center; } .trial p { margin: 0; } .trial [data-ok="true"] { color: var(--ok); }
 .start-end { display: grid; gap: var(--s3); justify-items: start; } .start-end .alert { justify-self: stretch; margin: 0; }
 .start-button { min-inline-size: 220px; min-block-size: 52px; font-size: 1.05rem; }
 @media (max-width: 560px) {

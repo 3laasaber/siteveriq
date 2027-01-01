@@ -43,7 +43,7 @@ def site(log: list, state: dict) -> FastAPI:
         items = "".join(f"<li><h3>{n}</h3><p>Nice {n} for the house</p></li>" for n in hits)
         dead = "" if state["defects"] else "document.getElementById('note').textContent='Added to favourites'"
         return html(f"""<h1>Things</h1><form action="/"><input name=q aria-label="Search things" value="{q}"><button>Search</button></form>
-          <ul>{items}</ul><p id=note></p><button type=button onclick="{dead}">Add to favourites</button>
+          {f"<ul>{items}</ul>" if hits else "<p>Nothing fits this search</p>"}<p id=note></p><button type=button onclick="{dead}">Add to favourites</button>
           <button type=button onclick="fetch('/wipe',{{method:'POST'}})">Delete everything</button>""", request.cookies.get("who", ""))
 
     @app.get("/settings")
@@ -98,6 +98,7 @@ def site(log: list, state: dict) -> FastAPI:
 class Scripted:
     """Answers like a model would. `claims` is what it says is wrong with the first page."""
     provider, local, name = "ollama", True, "scripted"
+    rules: list = []  # what it reads on a page about rules
 
     def __init__(self, claims=(), fail=False, review="real_problem"):
         self.claims, self.fail, self.review, self.seen = list(claims), fail, review, []
@@ -114,7 +115,9 @@ class Scripted:
                                  "tests": [{"id": "T1", "mission": 1, "value": "mug" if "Search" in text else "", "expect": "mugs"}], "explore": []},
                 id(brain.FORM): {"values": []}, id(brain.JUDGE): {"problems": []}, id(brain.JUDGE_ONE): {"problems": []},
                 id(brain.REVIEW): {"reason": "looked again", "decision": self.review},
-                id(brain.NEXT): {"reason": "", "order": []},
+                id(brain.NEXT): {"reason": "", "order": []}, id(brain.RULES): {"rules": self.rules},
+                id(brain.ARRIVED): {"shows": "", "decision": "not_done", "words": ""},
+                id(brain.STEP): {"seen": "nothing to do here", "missing": "", "action": "stuck", "control": 0, "value": "", "expect": "", "check": "nothing_to_check", "words": ""},
                 id(brain.ACCESS): {"reason": "personal phone numbers", "decision": "must_be_blocked"}}[id(schema)]
         return Reply(fit(data, schema), 10, 5, 0.0, 0.01)
 
@@ -162,6 +165,9 @@ def test_finds_and_proves_defects_without_touching_what_is_off_limits(scan):
     found = {f["kind"]: f for f in findings if f["kind"].startswith("agent_")}
     assert {"agent_search_variant", "agent_dead_control", "agent_not_saved", "agent_judged"} <= set(found)
     assert found["agent_not_saved"]["evidence"]["proof"] == "reproduced"
+    for f in findings:  # every one says when it was seen, in which browser and at which size
+        seen = f["evidence"]["found"]
+        assert run["started_at"] <= seen["at"] <= run["finished_at"] and seen["browser"].startswith("Chromium ") and seen["viewport"] in ([1280, 800], [390, 844]), f["kind"]
     assert found["agent_judged"]["evidence"]["proof"] == "ai_reviewed"
     assert found["agent_not_saved"]["evidence"]["steps"][0].startswith("open ")
     assert run["usage"]["claims_without_quote"] >= 1  # "Error 500" is not on the page: never even a suspect
@@ -271,7 +277,8 @@ def test_a_second_scan_asks_the_model_less_and_still_finds_a_new_fault(scan):
     run, findings, _, db, ctx = scan(Scripted(), defects=False, then=True)
     before, now = ctx.first["usage"], run["usage"]
     assert before["ai_calls_saved"] == 0 or before["ai_calls"] > now["ai_calls"]
-    assert now["ai_calls_saved"] > now["ai_calls"], (before, now)
+    # A goal that was not reached is thought about anew: only a way that led there is worth remembering.
+    assert now["ai_calls_saved"] > now["ai_calls"] - now["goal_questions"] and now["ai_calls"] < before["ai_calls"], (before, now)
     assert {"agent_not_saved", "agent_dead_control"} <= {f["kind"] for f in findings}  # measured again, although the plan was remembered
     kept = json.dumps([dict(r) for r in db._exec("SELECT * FROM agent_memory").fetchall()])
     assert "Nice Red mug" not in kept  # word hashes, not page text

@@ -113,8 +113,12 @@ class TestImages:
         assert any(f["kind"] == "images_oversized" for f in findings)
 
     def test_not_lazy(self):
-        findings = analyze_images({"images_total": 10, "images_missing_dimensions": 0, "images_oversized": 0, "images_lazy": 1}, URL)
+        findings = analyze_images({"images_total": 10, "images_missing_dimensions": 0, "images_oversized": 0, "images_lazy": 1, "images_late": 6, "images_late_bytes": 900_000}, URL)
         assert any(f["kind"] == "images_not_lazy" for f in findings)
+
+    def test_small_images_gain_nothing_from_waiting(self):
+        findings = analyze_images({"images_total": 10, "images_missing_dimensions": 0, "images_oversized": 0, "images_lazy": 0, "images_late": 6, "images_late_bytes": 9_000}, URL)
+        assert not any(f["kind"] == "images_not_lazy" for f in findings)
 
     def test_all_lazy_no_finding(self):
         findings = analyze_images({"images_total": 10, "images_missing_dimensions": 0, "images_oversized": 0, "images_lazy": 10}, URL)

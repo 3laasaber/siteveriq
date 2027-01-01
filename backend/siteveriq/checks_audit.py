@@ -11,6 +11,7 @@ import ipaddress
 import re
 from urllib.parse import urlsplit
 
+from .a11y_rules import OWN, RULES
 from .checks import _finding, path_of
 
 LCP_POOR_MS = 4000
@@ -40,6 +41,15 @@ def analyze_audit(audit: dict, obs: dict, step_idx: int) -> list[dict]:
         add("a11y_contrast", "medium" if c["ratio"] < 3 else "low",
             {"text": c["text"], "ratio": c["ratio"], "need": c["need"], "fg": c["fg"], "bg": c["bg"], "count": c["count"]},
             c, c["fg"], c["bg"])  # one finding per colour pair: the same style repeats on every page
+    for v in (audit.get("axe") or {}).get("violations", []):
+        if v["rule"] in OWN or v["rule"] not in RULES or not v["nodes"]:
+            continue
+        wcag, en, ar = RULES[v["rule"]]
+        first = v["nodes"][0]
+        add("a11y_rule", "medium" if v["impact"] in ("critical", "serious") else "low",
+            {"rule": v["rule"], "wcag": wcag, "name": {"en": en, "ar": ar}, "count": v["count"], "selector": first["selector"]},
+            {"selector": first["selector"], "html": first["html"], "why": first["why"], "tool": f"axe-core {audit['axe']['version']}",
+             "more": [n["selector"] for n in v["nodes"][1:]]}, v["rule"])  # one finding for a rule: the same template repeats it
     for x in audit.get("leaks", []):
         add("content_leak", "medium", {"text": x["text"]}, x, p, x["selector"])
     for x in audit.get("placeholders", []):
@@ -85,6 +95,23 @@ def analyze_audit(audit: dict, obs: dict, step_idx: int) -> list[dict]:
     return out
 
 
+def analyze_keyboard(k: dict, obs: dict, step_idx: int) -> list[dict]:
+    url, p, out = obs.get("url", ""), path_of(obs.get("url", "")), []
+    template = re.sub(r"\d+", "#", p)
+
+    def add(kind, severity, params, first, more, *fp):
+        out.append(_finding(kind, severity, kind, {"name": first["name"] or first["selector"], **params}, url, step_idx,
+                            {"selector": first["selector"], "more": [x["selector"] for x in more[:10]], "screenshot": obs.get("screenshot")}, *fp))
+
+    if hidden := k["hidden"]:
+        add("a11y_focus_hidden", "medium", {"count": len(hidden), "checked": k["checked"]}, hidden[0], hidden[1:], "focus")
+    if trap := k["trap"]:
+        add("a11y_keyboard_trap", "high", {"left": trap["left"], "next": trap["next"]}, trap, [], template)
+    if mouse := k["mouse_only"]:
+        add("a11y_mouse_only", "medium", {"count": len(mouse)}, mouse[0], mouse[1:], template)
+    return out
+
+
 def _zoom_blocked(viewport: str) -> bool:
     v = viewport.lower().replace(" ", "")
     if re.search(r"user-scalable=(no|0)(?![\d.])", v):
@@ -97,12 +124,28 @@ def _zoom_blocked(viewport: str) -> bool:
 
 
 def analyze_mobile(mobile: dict, obs: dict, step_idx: int) -> list[dict]:
-    w = mobile.get("widest")
-    if not w or mobile.get("overflow", 0) <= 2 or not mobile.get("screenshot"):
-        return []
-    url = obs.get("url", "")
-    spot = {"shot": mobile["screenshot"], "sha256": mobile["screenshot_sha256"], "device": "phone", **w["box"]}
-    return [_finding("mobile_overflow", "medium", "mobile_overflow",
-                     {"px": mobile["overflow"], "width": mobile["width"], "tag": w["tag"]}, url, step_idx,
-                     {"selector": w["selector"], "element_width": w["width"], "viewport": mobile["width"],
-                      "screenshot": obs.get("screenshot"), "spot": spot}, path_of(url))]
+    """The page at phone and tablet width, and what cannot be read at any width. Without a picture that shows it, nothing is said."""
+    url, out = obs.get("url", ""), []
+    wide = [("phone", "mobile_overflow", mobile), ("tablet", "tablet_overflow", mobile.get("tablet") or {})]
+    for device, kind, m in wide:
+        w = m.get("widest")
+        if not w or m.get("overflow", 0) <= 2 or not m.get("screenshot"):
+            continue
+        out.append(_finding(kind, "medium", kind, {"px": m["overflow"], "width": m["width"], "tag": w["tag"]}, url, step_idx,
+                            {"selector": w["selector"], "element_width": w["width"], "viewport": m["width"], "screenshot": obs.get("screenshot"),
+                             "spot": {"shot": m["screenshot"], "sha256": m["screenshot_sha256"], "device": device, **w["box"]}}, path_of(url)))
+        break  # too wide for both: one fault
+    for x in mobile.get("layout", []):
+        params = {"text": x["text"], "widths": len(x["devices"]), "width": x["width"]}
+        ev = {"selector": x["selector"], "devices": x["devices"], "viewport": x["width"], "screenshot": obs.get("screenshot")}
+        if x.get("shot"):
+            ev["spot"] = {"shot": x["shot"], "sha256": x["sha256"], "device": x["device"], **x["box"]}
+        if x["kind"] == "overlaps":
+            kind, params["other"], ev["other"] = "text_overlap", x["other_text"], x["other"]
+        elif x["kind"] == "edges":
+            kind, params["px"], params["of"] = "control_cut", x["px"], x["of"]
+        else:
+            kind, params["px"], ev["way"] = "text_cut", x["px"], x["way"]
+        words = [re.sub(r"\d+", "#", params[k]) for k in ("text", "other") if k in params]
+        out.append(_finding(kind, "low" if kind == "text_cut" else "medium", kind, params, url, step_idx, ev, *words))  # one header on ten pages: one fault
+    return out

@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { findingEngine, type Engine, type Finding, type Recheck, type RunDetail } from "@/lib/api";
+import { api, findingEngine, type Engine, type Finding, type Recheck, type RunDetail, type Standing } from "@/lib/api";
 import { pathOf } from "@/lib/live";
 import { usePrefs } from "@/lib/prefs";
 import { fill } from "@/lib/i18n-live";
-import { SeverityBadge, formatNumber } from "@/app/ui";
+import { SeverityBadge, formatNumber, formatTime } from "@/app/ui";
 import { Icon } from "@/components/Icon";
 import { FixPrompt, Solutions } from "@/components/RichText";
 import { HowFound } from "./HowFound";
@@ -73,6 +73,7 @@ export function Problems({ run, open, onWatch }: { run: RunDetail; open: OpenReq
             {doubts.map((s) => (
               <li key={s.id}>
                 <h3 dir="auto">{s.title}</h3>
+                {s.standing && <p className="help" data-testid="doubt-standing" data-standing={s.standing}>{t(`standing.${s.standing}`)}</p>}
                 <dl className="kv">
                   {s.expected && <><dt>{t("expected")}</dt><dd dir="auto">{s.expected}</dd></>}
                   {s.observed && <><dt>{t("actual")}</dt><dd dir="auto">{s.observed}</dd></>}
@@ -95,7 +96,13 @@ function FindingCard({ f, runId, first, look, recheck, open, onWatch }: {
   const text = f.text?.[lang];
   const ev = f.evidence;
   const engine = findingEngine(f);
+  const found = ev.found as { at: number; browser: string | null; viewport?: [number, number] } | undefined;
   const proof = typeof ev.proof === "string" && PROOFS.has(ev.proof) ? ev.proof : null;
+  // What a person just did here counts before what the server said when the page was opened.
+  const [marked, setMarked] = useState<{ standing: Standing; mark: Finding["mark"] | null } | null>(null);
+  const mark = marked ? marked.mark : f.mark ?? null;
+  const base = marked?.standing ?? f.standing;
+  const standing: Standing | undefined = base === "false_positive" ? base : look?.verdict === "closed" ? "fixed" : base === "fixed" ? "confirmed" : base;
   const id = `finding-${f.fingerprint}`;
   useEffect(() => {
     if (open?.fingerprint !== f.fingerprint) return;
@@ -117,7 +124,7 @@ function FindingCard({ f, runId, first, look, recheck, open, onWatch }: {
               <span>{t(`engine.${engine}`)}</span>
               {f.url && <bdi className="path" dir="ltr">{pathOf(f.url)}</bdi>}
               {proof && <span className="proof" data-testid="proof" data-proof={proof}><Icon name="check" size={13} /> {t(`proof.${proof}`)}</span>}
-              {look?.verdict === "closed" && <span className="proof" data-testid="fixed"><Icon name="check" size={13} /> {t("recheck.badge")}</span>}
+              {standing && <span className={`standing ${standing}`} data-testid={standing === "fixed" ? "fixed" : "standing"} data-standing={standing}>{t(`standing.${standing}`)}</span>}
               {f.occurrences > 1 && <span>×{formatNumber(f.occurrences, lang)} {t("occurrences")}</span>}
             </span>
           </div>
@@ -130,11 +137,20 @@ function FindingCard({ f, runId, first, look, recheck, open, onWatch }: {
             <Solutions items={f.code} />
             <FixPrompt runId={runId} finding={f.fingerprint} />
             <RecheckButton f={f} look={look} start={recheck} />
-            {proof && <p className="help">{t(`proofWhy.${proof}`)}</p>}
+            {f.standing && <MarkButton f={f} runId={runId} mark={mark} onMarked={setMarked} />}
+            {proof && <p className="help">{t(`proofWhy.${proof}`)}{standing === "regression" && ` ${t("standingWhy.regression")}`}</p>}
             <dl className="kv">
               {f.url && <><dt>URL</dt><dd className="mono" dir="ltr">{f.url}</dd></>}
               {typeof ev.selector === "string" && <><dt>{t("how.element")}</dt><dd className="mono" dir="ltr">{ev.selector}</dd></>}
               {f.step_idx && <><dt>{t("step")}</dt><dd>{formatNumber(f.step_idx, lang)}</dd></>}
+              {typeof ev.objective === "string" && <><dt>{t("f.objective")}</dt><dd dir="auto">{ev.objective}</dd></>}
+              {found && (
+                <><dt>{t("f.found")}</dt><dd data-testid="found-with">
+                  <bdi>{formatTime(found.at, lang)}</bdi>
+                  {found.browser && <>{lang === "ar" ? "، " : ", "}<bdi>{found.browser}</bdi></>}
+                  {found.viewport?.[0] && <>{lang === "ar" ? "، " : ", "}<bdi dir="ltr">{found.viewport.join(" × ")}</bdi></>}
+                </dd></>
+              )}
               {"expected" in ev && (
                 <>
                   <dt>{t("expected")}</dt><dd className="mono" dir="auto">{String(ev.expected)}</dd>
@@ -157,5 +173,53 @@ function FindingCard({ f, runId, first, look, recheck, open, onWatch }: {
         </div>
       </details>
     </li>
+  );
+}
+
+/** A person can say that a finding is no problem here, with a reason, and can take that back. */
+function MarkButton({ f, runId, mark, onMarked }: {
+  f: Finding; runId: string; mark: Finding["mark"] | null; onMarked: (r: { standing: Standing; mark: Finding["mark"] | null }) => void;
+}) {
+  const { t } = usePrefs();
+  const [asking, setAsking] = useState(false);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const send = async (no: boolean) => {
+    if (busy) return;
+    setBusy(true);
+    setFailed(false);
+    try {
+      onMarked(await api.markFinding(runId, f.fingerprint, no, note));
+      setAsking(false);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const field = `mark-${f.fingerprint}`;
+  return (
+    <div className="mark" data-testid="mark">
+      {mark ? (
+        <>
+          <p><b>{t("mark.said")}</b> <bdi>{mark.note}</bdi></p>
+          <button type="button" className="button secondary small" aria-disabled={busy} onClick={() => send(false)}>{t("mark.undo")}</button>
+        </>
+      ) : asking ? (
+        <form onSubmit={(e) => { e.preventDefault(); void send(true); }}>
+          <label htmlFor={field}>{t("mark.note")}</label>
+          <input id={field} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} required autoFocus dir="auto" aria-describedby={`${field}-help`} />
+          <p className="help" id={`${field}-help`}>{t("mark.help")}</p>
+          <p className="finding-actions">
+            <button type="submit" className="button small" aria-disabled={busy}>{t("mark.save")}</button>
+            <button type="button" className="button secondary small" onClick={() => setAsking(false)}>{t("mark.cancel")}</button>
+          </p>
+        </form>
+      ) : (
+        <button type="button" className="button secondary small" onClick={() => setAsking(true)}>{t("mark.do")}</button>
+      )}
+      {failed && <p role="alert">{t("mark.error")}</p>}
+    </div>
   );
 }

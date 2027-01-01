@@ -3,8 +3,9 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { usePrefs } from "@/lib/prefs";
 import { fill } from "@/lib/i18n-live";
-import type { Mission } from "@/lib/api";
-import { addressAt, describeAction, pathOf, type LiveAction, type LiveState, type Thinking } from "@/lib/live";
+import type { LiveInput, Mission } from "@/lib/api";
+import type { Key } from "@/lib/i18n";
+import { addressAt, describeAction, pathOf, type LiveAction, type LiveState, type Thinking, type Use } from "@/lib/live";
 import { SeverityBadge, formatNumber, formatUsd } from "@/app/ui";
 import { Icon } from "@/components/Icon";
 
@@ -42,8 +43,8 @@ export function Elapsed({ since, now }: { since: number; now: () => number }) {
 }
 
 /** What the browser is doing, why, and what should happen; or that the model is thinking, and for how long. */
-export function NowCard({ action, goal, thinking, now, idle, title }: {
-  action: LiveAction | null; goal?: LiveAction | null; thinking: Thinking | null; now: () => number; idle: string; title?: string;
+export function NowCard({ action, goal, thinking, now, idle, title, onSkip }: {
+  action: LiveAction | null; goal?: LiveAction | null; thinking: Thinking | null; now: () => number; idle: string; title?: string; onSkip?: () => void;
 }) {
   const { t, lang } = usePrefs();
   const main = goal ?? action;
@@ -63,6 +64,9 @@ export function NowCard({ action, goal, thinking, now, idle, title }: {
           {action?.value && <div><dt>{t("now.value")}</dt><dd><bdi className="mono">{action.value}</bdi></dd></div>}
           {action?.observed && <div><dt>{t("now.saw")}</dt><dd dir="auto">{action.observed}</dd></div>}
         </dl>
+      )}
+      {onSkip && goal && !goal.goal && (
+        <button type="button" className="button small secondary" onClick={onSkip} data-testid="skip-test">{t("ctl.skip")}</button>
       )}
       {thinking && (
         <div className="thinking" data-testid="thinking">
@@ -128,8 +132,15 @@ export function ProblemList({ state }: { state: LiveState }) {
 
 const MARK: Record<Mission["status"], string> = { pending: "", running: "", passed: "check", problem: "alert", blocked: "minus", skipped: "minus" };
 
-export function MissionList({ missions, site }: { missions: Mission[]; site?: { type?: string; purpose?: string } | null }) {
+export function MissionList({ missions, site, onSkip, onAdd }: {
+  missions: Mission[]; site?: { type?: string; purpose?: string } | null;
+  onSkip?: () => void; onAdd?: (goal: string) => Promise<string | null>;
+}) {
   const { t, lang } = usePrefs();
+  const [text, setText] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const says = (m: Mission) => m.goal?.reached ? fill(t("plan.reached"), { n: formatNumber(m.goal.steps, lang) })
+    : m.status === "running" && m.goal?.steps ? fill(t("plan.trying"), { n: formatNumber(m.goal.steps, lang) }) : null;
   const done = missions.filter((m) => m.status !== "pending" && m.status !== "running").length;
   return (
     <section className="panel" aria-labelledby="plan-h" data-testid="missions">
@@ -145,12 +156,50 @@ export function MissionList({ missions, site }: { missions: Mission[]; site?: { 
               <i className="ms-mark" aria-hidden="true">{MARK[m.status] && <Icon name={MARK[m.status]} size={14} />}</i>
               <div>
                 <p className="ms-title" dir="auto">{m.title}</p>
-                <p className="help"><b>{t(`ms.${m.status}`)}</b> <bdi>{m.result ?? (m.status === "running" || m.status === "pending" ? m.why : "")}</bdi></p>
+                <p className="help">
+                  <b>{t(`ms.${m.status}`)}</b>{m.by === "person" && <> <span className="ms-yours">{t("plan.yours")}</span></>}{" "}
+                  {says(m) && <span>{says(m)} </span>}
+                  <bdi>{m.result || (m.status === "running" || m.status === "pending" ? m.why : "")}</bdi>
+                </p>
+                {!!m.goal?.checks?.length && (
+                  <ul className="ms-checks" aria-label={t("plan.checks")}>
+                    {m.goal.checks.map((c) => {
+                      const how = c.ok === null ? "open" : c.ok ? "yes" : "no";
+                      const key = `goal.${c.name}.${how}` as Key;
+                      return (
+                        <li key={c.name} data-ok={how}>
+                          <Icon name={how === "yes" ? "check" : how === "no" ? "alert" : "minus"} size={12} />
+                          <span className="visually-hidden">{t(`goal.${how}`)}: </span>
+                          <span>{fill(t(key), c.params)}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {onSkip && m.status === "running" && m.goal && !m.goal.reached && (
+                  <button type="button" className="button small secondary" onClick={onSkip} data-testid="skip-goal">{t("ctl.skipGoal")}</button>
+                )}
               </div>
             </li>
           ))}
         </ol>
       </div>
+      {onAdd && (
+        <form className="ms-add" onSubmit={async (e) => {
+          e.preventDefault();
+          if (!text.trim()) return;
+          const wrong = await onAdd(text.trim());
+          setProblem(wrong);
+          if (!wrong) setText("");
+        }}>
+          <label htmlFor="ms-add">{t("plan.add")}</label>
+          <div>
+            <input id="ms-add" value={text} onChange={(e) => setText(e.target.value)} maxLength={160} dir="auto" autoComplete="off" placeholder={t("plan.addHint")} data-testid="goal-text" />
+            <button type="submit" className="button small" disabled={!text.trim()} data-testid="goal-add">{t("plan.addButton")}</button>
+          </div>
+          {problem && <p className="help" role="alert">{problem}</p>}
+        </form>
+      )}
     </section>
   );
 }
@@ -188,8 +237,41 @@ export function ActionLog({ state, start }: { state: LiveState; start: number | 
   );
 }
 
-export function Budget({ steps, maxSteps, seconds, maxSeconds, cost, maxCost }: {
-  steps: number; maxSteps: number; seconds: number; maxSeconds: number; cost: number; maxCost: number;
+/** What the page asks its server for, and what goes wrong inside it. */
+export function Traffic({ state }: { state: LiveState }) {
+  const { t, lang } = usePrefs();
+  const bad = state.net.filter((n) => n.status >= 400).length;
+  const count = (key: string, n: number) => <>{t(key)} <span className="muted">{formatNumber(n, lang)}</span></>;
+  return (
+    <section className="traffic" aria-label={t("net.group")} data-testid="live-traffic">
+      <div className="panel">
+        <h2 className="panel-h"><span>{count("net.title", state.net.length)}</span>{bad > 0 && <span className="bad">{fill(t("net.bad"), { n: formatNumber(bad, lang) })}</span>}</h2>
+        {state.net.length === 0 ? <p className="help panel-empty">{t("net.none")}</p> : (
+          <ol className="panel-scroll" tabIndex={0} aria-label={t("net.title")} reversed>
+            {[...state.net].reverse().map((n, i) => (
+              <li key={`${n.at}-${n.url}-${state.net.length - i}`} data-bad={n.status >= 400 || undefined}>
+                <bdi className="mono">{n.method}</bdi><bdi className="path">{pathOf(n.url)}</bdi>
+                <span className="mono">{formatNumber(n.status, lang)}</span>
+                <span className="help">{n.ms !== null && fill(t("net.ms"), { n: formatNumber(n.ms, lang) })}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+      <div className="panel">
+        <h2 className="panel-h"><span>{count("net.errors", state.errors.length)}</span></h2>
+        {state.errors.length === 0 ? <p className="help panel-empty">{t("net.noErrors")}</p> : (
+          <ol className="panel-scroll errors" tabIndex={0} aria-label={t("net.errors")} reversed>
+            {[...state.errors].reverse().map((e, i) => <li key={`${e.at}-${state.errors.length - i}`}><bdi className="mono">{e.text}</bdi></li>)}
+          </ol>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export function Budget({ steps, maxSteps, seconds, maxSeconds, cost, maxCost, use }: {
+  steps: number; maxSteps: number; seconds: number; maxSeconds: number; cost: number; maxCost: number; use: Use | null;
 }) {
   const { t, lang } = usePrefs();
   const row = (key: string, value: number, max: number, show: (n: number) => string) => (
@@ -205,7 +287,9 @@ export function Budget({ steps, maxSteps, seconds, maxSeconds, cost, maxCost }: 
     <dl className="budget" data-testid="budget">
       {row("steps", Math.min(steps, maxSteps), maxSteps, (n) => formatNumber(n, lang))}
       {row("time", Math.min(seconds, maxSeconds), maxSeconds, (n) => clock(n, lang))}
-      {maxCost > 0 && row("cost", cost, maxCost, (n) => formatUsd(n, lang))}
+      {maxCost > 0 && row("cost", use?.cost_usd ?? cost, maxCost, (n) => formatUsd(n, lang))}
+      {use && use.calls > 0 && <div className="budget-item"><dt>{t("budget.asked")}</dt><dd><bdi>{fill(t("budget.tokens"), { n: formatNumber(use.calls, lang), k: formatNumber(use.tokens, lang) })}</bdi></dd></div>}
+      {use?.memory_mb && <div className="budget-item"><dt>{t("budget.memory")}</dt><dd><bdi>{fill(t("budget.mb"), { n: formatNumber(use.memory_mb, lang) })}</bdi></dd></div>}
     </dl>
   );
 }
@@ -221,6 +305,29 @@ export function Address({ url, label }: { url: string; label: string }) {
       <span className="visually-hidden">{label}: </span>
       <b>{host}</b>{rest}
     </p>
+  );
+}
+/** Shown as soon as the site has opened a second tab. `use`: this person controls the browser. */
+export function Tabs({ tabs, use }: { tabs: LiveState["tabs"]; use?: ((e: LiveInput) => void) | null }) {
+  const { t, lang } = usePrefs();
+  if (tabs.list.length < 2) return null;
+  return (
+    <ul className="browser-tabs" dir="ltr" aria-label={t("ops.tabs")} data-testid="live-tabs">
+      {tabs.list.map((tab, i) => {
+        const name = <bdi>{tab.title || pathOf(tab.url)}</bdi>;
+        const here = i === tabs.active ? "true" as const : undefined;
+        return (
+          <li key={i} aria-current={use ? undefined : here} data-active={here}>
+            {use ? <button type="button" aria-current={here} onClick={() => use({ kind: "tab", tab: i })}>{name}</button> : <span>{name}</span>}
+            {use && i > 0 && (
+              <button type="button" className="browser-tab-close" onClick={() => use({ kind: "close_tab", tab: i })}>
+                <Icon name="close" size={14} label={fill(t("ops.tabClose"), { n: formatNumber(i + 1, lang) })} />
+              </button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 export { addressAt };

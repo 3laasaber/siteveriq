@@ -133,7 +133,7 @@ export function HowFound({ f, runId, recorded }: { f: Finding; runId: string; re
 
   const showing = mode === "play" || mode === "pause";
   const current = plan ? plan.lines.findLastIndex((l) => l.at <= now.t + 0.01) : -1;
-  const phone = spot?.device === "phone";
+  const phone = ["phone", "tablet"].includes(spot?.device ?? "") ? spot?.device : undefined; // an upright picture
   return (
     <figure className="how" data-testid="how-found" data-mode={mode}>
       <div className="window">
@@ -145,10 +145,10 @@ export function HowFound({ f, runId, recorded }: { f: Finding; runId: string; re
           {clip && <Stage ref={stage} label={`${t("rec.tag")}: ${titleOf(f, lang)}`} />}
           {!showing && (
             <div className="how-place" dir="ltr">
-              <a href={api.artifactUrl(runId, shot)} target="_blank" rel="noopener noreferrer" data-phone={phone || undefined}
+              <a href={api.artifactUrl(runId, shot)} target="_blank" rel="noopener noreferrer" data-phone={phone}
                 style={spot ? { ["--near" as string]: near(spot), transformOrigin: `${(spot.x + spot.w / 2) * 100}% ${(spot.y + spot.h / 2) * 100}%` } : undefined}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={api.artifactUrl(runId, shot)} alt={`${t("how.place")}: ${titleOf(f, lang)}`} width={phone ? 390 : 1280} height={phone ? 844 : 800} />
+                <img src={api.artifactUrl(runId, shot)} alt={`${t("how.place")}: ${titleOf(f, lang)}`} width={phone === "tablet" ? 820 : phone ? 390 : 1280} height={phone === "tablet" ? 1180 : phone ? 844 : 800} />
                 {spot && <i className="patrol-mark" data-sev={f.severity} data-testid="how-mark" aria-hidden="true"
                   style={{ left: `${spot.x * 100}%`, top: `${spot.y * 100}%`, width: `${spot.w * 100}%`, height: `${spot.h * 100}%` }} />}
               </a>

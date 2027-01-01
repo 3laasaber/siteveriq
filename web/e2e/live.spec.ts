@@ -259,7 +259,71 @@ test.describe("agent planner, scripted from the contract", () => {
     await axe(page, "agent live");
     await push({ type: "suspect", ...suspect, status: "rejected", reason: "The second mug was removed" });
     await expect(problem).toHaveAttribute("data-status", "rejected");
-    await push({ type: "mission", ...missions[0], status: "passed", result: "The order was confirmed" });
+    // A link opened a second tab. Only a person in control can change or close tabs.
+    const tabs = page.getByTestId("live-tabs");
+    await push({ type: "tabs", tabs: [{ title: "Little Shop", url: "http://127.0.0.1/" }], active: 0 });
+    await expect(tabs).toHaveCount(0);
+    await push({ type: "tabs", tabs: [{ title: "Little Shop", url: "http://127.0.0.1/" }, { title: "", url: "http://127.0.0.1/terms" }], active: 1 });
+    await expect(tabs.locator("[data-active]")).toHaveText("/terms");
+    await expect(tabs.getByRole("button")).toHaveCount(0);
+    await axe(page, "two tabs");
+    const inputs: { kind: string; tab?: number }[] = [];
+    await page.route(`**/api/runs/${id}/control`, (r) => r.fulfill({ json: { wanted: "user_control", state: "user_control", mine: true } }));
+    await page.route(`**/api/runs/${id}/input`, (r) => { inputs.push(r.request().postDataJSON()); return r.fulfill({ status: 202, json: { ok: true } }); });
+    await page.getByTestId("take-control").click();
+    await push({ type: "wanted", state: "user_control" });
+    await push({ type: "state", state: "user_control" });
+    await tabs.getByRole("button", { name: "Little Shop" }).click();
+    await tabs.getByRole("button", { name: "Close tab 2" }).click();
+    await expect.poll(() => inputs.filter((e) => e.tab !== undefined)).toEqual([{ kind: "tab", tab: 0 }, { kind: "close_tab", tab: 1 }]);
+    await axe(page, "two tabs in control");
+    await push({ type: "tabs", tabs: [{ title: "Little Shop", url: "http://127.0.0.1/" }], active: 0 });
+    await page.route(`**/api/runs/${id}/control`, (r) => r.fulfill({ json: { wanted: "running", state: "running", mine: false } }));
+    await page.getByTestId("give-back").click();
+    await push({ type: "wanted", state: "running" });
+    await push({ type: "state", state: "running" });
+    await expect(tabs).toHaveCount(0);
+    // A step towards a goal, the way out of it, and a goal of one's own.
+    const wishes: object[] = [];
+    await page.route(`**/api/runs/${id}/guide`, (r) => {
+      wishes.push(r.request().postDataJSON());
+      return r.fulfill({ status: wishes.length > 2 ? 429 : 202, json: wishes.length > 2 ? { detail: "At most 5 goals can be added to one scan." } : { ok: true } });
+    });
+    await push({ type: "mission", ...missions[0], goal: { reached: false, steps: 2 } });
+    await push({ type: "action", step: 2, phase: "start", test: true, goal: true, kind: "type", label: 'type "2" into "Quantity"', reason: "Two mugs", mission: "m1" });
+    await expect(page.getByTestId("now")).toContainText("Type in “Quantity”");
+    await expect(page.getByTestId("skip-test")).toHaveCount(0); // the goal itself has the button
+    await expect(page.getByTestId("missions")).toContainText("The AI is on its way, 2 steps so far");
+    await page.getByTestId("skip-goal").click();
+    await page.getByTestId("goal-text").fill("  Buy two mugs with the code SAVE10 ");
+    await page.getByTestId("goal-add").click();
+    await expect(page.getByTestId("goal-text")).toHaveValue("");
+    expect(wishes).toEqual([{ skip: "goal" }, { goal: "Buy two mugs with the code SAVE10" }]);
+    await push({ type: "mission", id: "m3", title: "Buy two mugs with the code SAVE10", why: "", status: "pending", result: "", by: "person" });
+    await expect(page.getByTestId("missions").locator("li").last()).toContainText("Your goal");
+    // What code found on the page when the model said that the goal was reached: the state, not only words.
+    const checked = page.getByRole("list", { name: "Checked on the page" });
+    await push({ type: "mission", ...missions[0], status: "blocked", goal: { reached: false, steps: 3, checks: [
+      { name: "bag", ok: true, params: { count: "1" } }, { name: "quantity", ok: false, params: { wanted: "3", shown: "1" } }] } });
+    await expect(checked.getByRole("listitem")).toHaveText(["Right: Something is in the bag", "Wrong: 3 wanted, 1 in the bag"]);
+    await page.getByTestId("goal-text").fill("One more");
+    await page.getByTestId("goal-add").click();
+    await expect(page.getByTestId("missions").getByRole("alert")).toHaveText("This scan takes no more goals.");
+    // What happens inside the page, and what the scan uses.
+    const traffic = page.getByTestId("live-traffic");
+    await expect(traffic).toContainText("No errors so far.");
+    await push({ type: "net", method: "GET", url: `${SHOP}/cart`, status: 200, kind: "document", ms: 12 });
+    await push({ type: "net", method: "POST", url: `${SHOP}/cart/add`, status: 500, kind: "fetch", ms: null });
+    await push({ type: "console", text: "TypeError: total is undefined" });
+    await push({ type: "use", calls: 4, tokens: 5120, cost_usd: 0, memory_mb: 640 });
+    await expect(traffic).toContainText("1 failed");
+    await expect(traffic.locator("li").first()).toContainText("POST/cart/add500");
+    await expect(traffic).toContainText("TypeError: total is undefined");
+    await expect(page.getByTestId("budget")).toContainText("4 answers, 5,120 tokens");
+    await expect(page.getByTestId("budget")).toContainText("640 MB");
+    await axe(page, "agent live with goals");
+    await push({ type: "mission", ...missions[0], status: "passed", result: "The order was confirmed", goal: { reached: true, steps: 5 } });
+    await expect(page.getByTestId("missions")).toContainText("Reached by the AI in 5 steps");
     await expect(page.getByTestId("missions").locator('[data-status="passed"]')).toContainText("The order was confirmed");
 
     // Nothing at all, ping included, for six seconds: the page stops saying live.
@@ -312,7 +376,10 @@ test.describe("agent planner, scripted from the contract", () => {
 
   test("the start form offers the agent first and sends goal and accounts once", async ({ page }) => {
     const config = await (await page.request.get("/api/config")).json();
-    await page.route("**/api/config", (r) => r.fulfill({ json: { ...config, agent: { available: true, provider: "test", model: "test-model", local: true, reason: null, max_seconds: 900 } } }));
+    await page.route("**/api/config", (r) => r.fulfill({ json: { ...config, agent: { available: true, provider: "test", model: "test-model", local: true, reason: null, max_seconds: 900, modes: [
+      { id: "local", available: true, model: "test-model", local: true, reason: null }, { id: "cloud", available: false, model: "big", local: false, reason: "no_key" },
+      { id: "none", available: true, model: "without AI", local: true, reason: null }] } } }));
+    await page.route("**/api/agent/check", (r) => r.fulfill({ json: { models: [{ model: "test-model", answers: true, reads_pictures: false, reason: null, seconds: 2, cost_usd: 0 }] } }));
     let sent: Record<string, unknown> | null = null;
     await page.route("**/api/runs", (r) => {
       if (r.request().method() !== "POST") return r.continue();
@@ -329,10 +396,20 @@ test.describe("agent planner, scripted from the contract", () => {
     await page.locator("#acc-pass-0").fill("not-a-real-password");
     await expect(page.locator("#passwords-note")).toBeVisible();
     await axe(page, "agent form");
+    // The person chooses which AI leads the scan. Without AI there is no goal to give; what cannot be used says why.
+    const modes = page.getByTestId("agent-modes");
+    await expect(modes.getByRole("radio", { name: /^On this computer/ })).toBeChecked();
+    await expect(modes.getByRole("radio", { name: /^In the cloud/ })).toBeDisabled();
+    await expect(modes).toContainText("no valid key");
+    await modes.getByRole("radio", { name: /^No AI/ }).check();
+    await expect(page.locator("#goal")).toHaveCount(0);
+    await modes.getByRole("radio", { name: /^On this computer/ }).check();
+    await page.getByTestId("try-model").click();
+    await expect(page.getByTestId("trial")).toContainText("answered after 2 s. It cannot read pictures.");
     await page.getByLabel("I own this website or am authorized to test it.").check();
     await page.getByRole("button", { name: "Start scan" }).click();
     await expect(page.getByTestId("submit-error")).toContainText("stopped by the test");
-    expect(sent).toMatchObject({ planner: "agent", lang: "en", goal: "Checkout must work", accounts: [{ role: "Customer", username: "buyer@example.test", password: "not-a-real-password" }] });
+    expect(sent).toMatchObject({ planner: "agent", mode: "local", lang: "en", goal: "Checkout must work", accounts: [{ role: "Customer", username: "buyer@example.test", password: "not-a-real-password" }] });
     expect(sent!.accounts).toEqual([{ role: "Customer", username: "buyer@example.test", password: "not-a-real-password" }]);
     // The password stays out of anything the browser keeps.
     expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain("not-a-real-password");

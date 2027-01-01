@@ -112,3 +112,44 @@ def test_a_short_last_step_stays_in_the_list():
         state = page.evaluate(AGENT_OBSERVE_JS)
         browser.close()
     assert "مكتمل" in steps["collections"][0]["items"] and o.finished(steps) is None and o.finished(state) == "مكتمل"
+
+
+# ---------- the third unseen set ----------
+@pytest.mark.parametrize("line,no", [("Enter a price of at least 1,000 riyals.", True), ("اكتب سعرًا من 1,000 ريال على الأقل.", True), ("The price was saved.", False), ("Riverside villa", False)])
+def test_a_refusal_that_only_says_what_to_enter(line, no):
+    before, after = page(text="Price"), page(text=f"Price\n{line}")
+    assert o.refused(before | {"url": "http://x/edit"}, after | {"url": "http://x/edit"}, {"requests": []}) is no
+
+
+def test_an_instruction_beside_a_confirmation_or_on_another_page_is_no_refusal():
+    before = page(text="Price") | {"url": "http://x/edit"}
+    assert not o.refused(before, page(text="Price\nThe price was saved.\nEnter another price here") | {"url": "http://x/edit"}, {"requests": []})
+    assert not o.refused(before, page(text="Choose a time for the visit") | {"url": "http://x/next"}, {"requests": []})
+
+
+def test_titles_are_filed_without_their_article():
+    by = lambda *titles: kinds(o.check_sort("By title", page(titles))[0])  # noqa: E731
+    assert by("A Bridge of Salt", "The Clock Under the Hill", "Counting the Tides") == [] and by("The Alder", "The Birch", "The Cedar") == []
+    assert by("The Clock", "Bridge", "Tides") == ["agent_sort_wrong"]
+
+
+def test_a_search_covers_only_what_its_label_names():
+    lst = table([["4813", "Loud noise", "Samira", "Mixer M1"], ["4814", "Leak", "Jory", "Kettle"]], heads=("Number", "Subject", "Customer", "Product"))
+    assert o.not_searched("Number, subject or customer", "Mixer", lst) and not o.not_searched("Number, subject or customer", "noise", lst)
+    both = table([["4810", "Recipe book", "Nadja Crewe, Oven O7"], ["4811", "Oven door", "Osman, Oven O7"]], heads=("Number", "Subject", "Customer"))
+    found = {**both, "titles": both["titles"][1:]}
+    assert o.not_searched("Number, subject or customer", "Oven", both, found) and not o.not_searched("Number, subject or customer", "Nadja", both, {**both, "titles": []})
+    assert not o.not_searched("Search", "Mixer", lst) and not o.not_searched("Number, subject or product", "Mixer", lst)
+
+
+def test_two_dates_that_mean_different_things():
+    differs = lambda row, text: kinds(o.check_detail(row, "Mending Day", page(text=text)))  # noqa: E731
+    assert differs("Mending Day | 21 December 2026 | Waiting", "Mending Day\nOn loan, due back 14 January 2027") == []
+    assert differs("Mending Day | due 21 December 2026", "Mending Day\nDue back 14 January 2027") == ["agent_detail_differs"]
+    assert differs("Mending Day | 21 December 2026", "Mending Day\nReserved on 14 January 2027") == ["agent_detail_differs"]
+
+
+def test_a_price_is_changed_a_little_and_not_replaced():
+    from siteveriq.agent.actions import good_values
+    price = f("Price in riyals", "text", value="865000", role="field", group=1, nav=False, disabled=False)
+    assert [v for _, v in good_values(page(elements=[price]), 1)] == ["865001"]

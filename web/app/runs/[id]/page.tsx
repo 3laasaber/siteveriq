@@ -11,6 +11,7 @@ import { LiveCenter } from "@/components/live/LiveCenter";
 import type { Moment } from "@/components/live/Player";
 import { EvidenceTabs } from "@/components/run/Evidence";
 import { Problems, type OpenRequest } from "@/components/run/Problems";
+import { ShareReport } from "@/components/run/Share";
 import { Technical } from "@/components/run/Technical";
 import { Verdict } from "@/components/run/Verdict";
 import "./run.css";
@@ -142,6 +143,7 @@ export default function RunPage() {
       ) : (
         <>
           <Verdict run={run} comparison={comparison} onOpen={(fingerprint) => setOpen((o) => ({ fingerprint, n: (o?.n ?? 0) + 1 }))} />
+          <ShareReport run={run} />
           <Problems run={run} open={open} onWatch={run.recording ? watch : null} />
           <EvidenceTabs run={run} moment={moment} />
           {historyRuns.length > 0 && (

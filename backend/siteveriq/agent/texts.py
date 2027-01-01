@@ -1,8 +1,92 @@
 """Texts of the problems found by the agent's tests: (title, detail) and (why it matters, how to fix it)."""
 
-SECURITY = {"agent_access", "agent_logout", "agent_file_open", "agent_file_role", "agent_idor", "agent_markup", "agent_open_data", "agent_private_shown"}
+SECURITY = {"agent_access", "agent_logout", "agent_file_open", "agent_file_role", "agent_idor", "agent_markup", "agent_open_data", "agent_private_shown", "agent_secret_shown"}
 
 MESSAGES = {
+    "agent_house_rule": {
+        "en": ("The site breaks a rule that it states itself", "The site says '{rule}', and the page shows {shown}."),
+        "ar": ("الموقع يخالف قاعدة كتبها بنفسه", "الموقع يقول '{rule}'، بينما تعرض الصفحة {shown}."),
+    },
+    "agent_secret_shown": {
+        "en": ("Something the site calls confidential is shown", "The site says '{rule}', yet the page shows '{label}'."),
+        "ar": ("بيانات يصفها الموقع بأنها سرية تظهر للناس", "الموقع يقول '{rule}'، ومع ذلك تعرض الصفحة '{label}'."),
+    },
+    "agent_empty_silent": {
+        "en": ("When nothing fits, the page stays empty without a word", "A search or filter without a result takes away the list of {count} entries and says nothing."),
+        "ar": ("عند عدم وجود نتائج تبقى الصفحة فارغة بلا أي كلام", "بحث أو تصفية بلا نتائج تُخفي قائمة من {count} عنصرًا دون أي رسالة."),
+    },
+    "agent_digits_ignored": {
+        "en": ("Arabic digits are ignored", "'{field}' takes {plain}, but {value} changes nothing: the whole list is shown."),
+        "ar": ("الأرقام العربية تُتجاهل", "الحقل '{field}' يعمل مع {plain}، لكن {value} لا يغير شيئًا وتظهر القائمة كاملة."),
+    },
+    "agent_silent_error": {
+        "en": ("Something is refused, and the page does not say so", "'{control}' was not accepted, and no text on the page says that it failed or why."),
+        "ar": ("الموقع يرفض الطلب ولا يخبر المستخدم", "لم يُقبل '{control}'، ولا يوجد نص في الصفحة يقول إنه فشل أو لماذا."),
+    },
+    "agent_field_ignored": {
+        "en": ("A calculator ignores one of its fields", "With {values} in '{field}' the result stays the same, while it changes with '{other}'."),
+        "ar": ("حاسبة تتجاهل أحد حقولها", "عند اختيار {values} في '{field}' تبقى النتيجة كما هي، بينما تتغير مع '{other}'."),
+    },
+    "agent_sent_twice": {
+        "en": ("A double click does it twice", "After pressing '{control}' twice quickly, {path} names '{entry}' {more} times more than before."),
+        "ar": ("الضغط المزدوج ينفذ العملية مرتين", "بعد ضغط '{control}' مرتين بسرعة، تعرض {path} '{entry}' {more} مرة إضافية."),
+    },
+    "agent_text_replaced": {
+        "en": ("A button deletes what was already written", "'{control}' replaces the text in '{field}' instead of adding to it."),
+        "ar": ("زر يمسح ما كُتب من قبل", "الزر '{control}' يستبدل نص '{field}' بدل أن يضيف إليه."),
+    },
+    "agent_list_stale": {
+        "en": ("The list keeps the old value after a change", "After '{field}' of '{entry}' was changed from {old} to {new}, {path} still says {old}."),
+        "ar": ("القائمة تحتفظ بالقيمة القديمة بعد التعديل", "بعد تغيير '{field}' للعنصر '{entry}' من {old} إلى {new}، ما زالت {path} تعرض {old}."),
+    },
+    "agent_marks_lost": {
+        "en": ("Saving again removes the earlier ticks", "After '{added}' was ticked and saved, {count} ticks that had been saved earlier are gone: {lost}."),
+        "ar": ("الحفظ مرة أخرى يزيل العلامات السابقة", "بعد تحديد '{added}' والحفظ، اختفت {count} من العلامات المحفوظة سابقًا: {lost}."),
+    },
+    "agent_state_differs": {
+        "en": ("Two states are mixed up in the translation", "{record} is '{here}' in one language and '{there}' in the other. For {other} it is the other way round."),
+        "ar": ("حالتان مختلطتان في الترجمة", "حالة {record} هي '{here}' في لغة و'{there}' في الأخرى، والعكس مع {other}."),
+    },
+    "agent_time_wrong": {
+        "en": ("A time is wrong in the other way of writing it", "'{one}' becomes '{other}' when the clock is switched between 12 and 24 hours."),
+        "ar": ("الوقت يصبح خاطئًا عند تغيير نظام الساعة", "'{one}' يتحول إلى '{other}' عند التبديل بين نظام 12 و24 ساعة."),
+    },
+    "agent_person_shown": {
+        "en": ("Everybody can read what a customer did", "Without signing in, {path} shows the full name of a customer beside what that person borrowed, booked or bought."),
+        "ar": ("أي زائر يعرف ما فعله عميل بالاسم", "بدون تسجيل دخول تعرض {path} الاسم الكامل لعميل بجوار ما استعاره أو حجزه أو اشتراه."),
+    },
+    "agent_removed_other": {
+        "en": ("Removing one entry takes away another", "'{control}' beside '{entry}' removed '{gone}'."),
+        "ar": ("حذف عنصر يزيل عنصرًا آخر", "استخدام '{control}' بجوار '{entry}' أزال '{gone}'."),
+    },
+    "agent_file_empty": {
+        "en": ("A file is empty", "The link '{label}' gives {path}, a file of 0 bytes."),
+        "ar": ("ملف فارغ", "الرابط '{label}' يعطي الملف {path} وحجمه 0 بايت."),
+    },
+    "agent_file_incomplete": {
+        "en": ("The downloaded file leaves entries out", "The page lists {count} entries, and the file {path} has {rows}."),
+        "ar": ("الملف الذي يتم تنزيله ناقص", "تعرض الصفحة {count} عنصرًا بينما يحتوي الملف {path} على {rows}."),
+    },
+    "agent_file_other": {
+        "en": ("The file beside an entry belongs to another one", "The row '{label}' should give {want}, but its file has {found}."),
+        "ar": ("الملف بجوار العنصر يخص عنصرًا آخر", "الصف '{label}' يجب أن يعطي {want}، لكن ملفه يحتوي على {found}."),
+    },
+    "agent_example_refused": {
+        "en": ("The form refuses its own example", "'{field}' gives {example} as an example and answers '{message}' when it is entered."),
+        "ar": ("النموذج يرفض المثال الذي يعرضه", "الحقل '{field}' يعرض {example} كمثال، ثم يرد '{message}' عند إدخاله."),
+    },
+    "agent_tech_text": {
+        "en": ("A message for programmers is shown to users", "The page shows '{text}'."),
+        "ar": ("رسالة تقنية تظهر للمستخدم", "تعرض الصفحة '{text}'."),
+    },
+    "agent_number_reversed": {
+        "en": ("A telephone number is shown in the wrong order", "{number} appears on the page as {seen}."),
+        "ar": ("رقم هاتف يظهر بترتيب معكوس", "الرقم {number} يظهر في الصفحة هكذا: {seen}."),
+    },
+    "agent_period_differs": {
+        "en": ("The two languages give the same amount for different times", "One language says '{there}', the other '{here}'."),
+        "ar": ("اللغتان تعرضان نفس المبلغ لمدتين مختلفتين", "لغة تقول '{there}' والأخرى تقول '{here}'."),
+    },
     "agent_raw_code": {
         "en": ("Signs in the text appear as code", "The page shows '{text}'."),
         "ar": ("رموز في النص تظهر ككود", "تعرض الصفحة '{text}'."),
@@ -291,6 +375,90 @@ MESSAGES = {
 }
 
 FIXES = {
+    "agent_house_rule": {
+        "en": ("People are charged or treated in another way than they were told, and complain with good reason.", "Keep the limit in one place, apply it where the value is calculated, and let the text read the same setting."),
+        "ar": ("يُحاسَب الناس أو يُعامَلون بخلاف ما قيل لهم، وشكواهم في محلها.", "احفظ الحد في مكان واحد وطبّقه وقت الحساب، واجعل النص يقرأ نفس الإعداد."),
+    },
+    "agent_secret_shown": {
+        "en": ("People see what was promised to stay hidden from them.", "Leave the value out on the server for everybody who may not see it. Hiding it in the page is not enough."),
+        "ar": ("يرى الناس ما وُعد بألا يروه.", "احذف القيمة على الخادم لكل من لا يحق له رؤيتها. إخفاؤها في الصفحة لا يكفي."),
+    },
+    "agent_empty_silent": {
+        "en": ("People think that the page is broken and leave.", "Say that nothing fits, name the filters in use, and offer a link to the whole list."),
+        "ar": ("يظن الزائر أن الصفحة معطلة ويغادر.", "اكتب أنه لا توجد نتائج، واذكر المرشحات المستخدمة، وضع رابطًا للقائمة كاملة."),
+    },
+    "agent_digits_ignored": {
+        "en": ("People who type on an Arabic keyboard get results that do not fit and are not told.", "Turn Arabic digits into 0-9 on the server before the value is read."),
+        "ar": ("من يكتب بلوحة مفاتيح عربية يحصل على نتائج خاطئة دون تنبيه.", "حوّل الأرقام العربية إلى 0-9 على الخادم قبل قراءة القيمة."),
+    },
+    "agent_silent_error": {
+        "en": ("People press again and again, or believe that it worked. A colour alone is not seen by everybody.", "Show the reason that the server gives, in words, beside the field or button and with role=\"alert\"."),
+        "ar": ("يضغط المستخدم مرارًا أو يظن أن الطلب تم. واللون وحده لا يراه الجميع.", "اعرض سبب الرفض بالكلام بجوار الحقل أو الزر مع role=\"alert\"."),
+    },
+    "agent_field_ignored": {
+        "en": ("People decide with a wrong number.", "Read this field in the calculation, and calculate again when it changes."),
+        "ar": ("يبني الناس قرارهم على رقم خاطئ.", "استخدم هذا الحقل في الحساب، وأعد الحساب عند تغييره."),
+    },
+    "agent_sent_twice": {
+        "en": ("People pay or book twice without noticing.", "Refuse the second request on the server with a key for each attempt, and switch the button off while the first one runs."),
+        "ar": ("يدفع الناس أو يحجزون مرتين دون أن ينتبهوا.", "ارفض الطلب الثاني على الخادم بمفتاح لكل محاولة، وعطّل الزر أثناء تنفيذ الأول."),
+    },
+    "agent_text_replaced": {
+        "en": ("Work is lost without a warning.", "Insert the text where the cursor is, and keep the rest."),
+        "ar": ("يضيع العمل دون تحذير.", "أدرج النص في مكان المؤشر واترك الباقي كما هو."),
+    },
+    "agent_list_stale": {
+        "en": ("People choose by a value that is no longer true.", "Read the list from the same stored value as the page, or clear the cached list when the entry is saved."),
+        "ar": ("يختار الناس بناءً على قيمة لم تعد صحيحة.", "اقرأ القائمة من نفس القيمة المخزنة، أو امسح النسخة المؤقتة للقائمة عند حفظ العنصر."),
+    },
+    "agent_marks_lost": {
+        "en": ("Work that was saved earlier is wiped without a word.", "Send and store all ticked boxes, not only the ones that changed since the page was opened."),
+        "ar": ("عمل محفوظ من قبل يُمسح دون أي تنبيه.", "أرسل كل المربعات المحددة واحفظها، وليس فقط ما تغيّر منذ فتح الصفحة."),
+    },
+    "agent_state_differs": {
+        "en": ("Readers of one language act on the wrong state.", "Correct the two translations, and keep each state with one key for all languages."),
+        "ar": ("يتصرف قرّاء إحدى اللغتين بناءً على حالة خاطئة.", "صحّح الترجمتين، واستخدم مفتاحًا واحدًا لكل حالة في جميع اللغات."),
+    },
+    "agent_time_wrong": {
+        "en": ("People come at the wrong time, often by half a day.", "Noon is 12:00 PM and midnight 12:00 AM: let the language's own date functions write the time."),
+        "ar": ("يحضر الناس في وقت خاطئ، غالبًا بفارق نصف يوم.", "الظهر هو 12:00 PM ومنتصف الليل 12:00 AM: استخدم دوال التاريخ الجاهزة لكتابة الوقت."),
+    },
+    "agent_person_shown": {
+        "en": ("This is personal data that nobody agreed to publish.", "Leave the name out of public pages on the server, and show it only to the staff who need it."),
+        "ar": ("هذه بيانات شخصية لم يوافق أحد على نشرها.", "احذف الاسم من الصفحات العامة على الخادم، واعرضه فقط للموظفين الذين يحتاجونه."),
+    },
+    "agent_removed_other": {
+        "en": ("People lose things that they wanted to keep.", "Remove by the entry's own number, never by its place in the list."),
+        "ar": ("يفقد الناس ما أرادوا الاحتفاظ به.", "احذف باستخدام رقم العنصر نفسه، وليس بترتيبه في القائمة."),
+    },
+    "agent_file_empty": {
+        "en": ("People download something that they cannot use.", "Create the file again, and check the size of files when they are written."),
+        "ar": ("ينزّل الناس ملفًا لا فائدة منه.", "أنشئ الملف من جديد، وافحص حجم الملفات عند كتابتها."),
+    },
+    "agent_file_incomplete": {
+        "en": ("People rely on a file that is not complete.", "Use the same query for the page and for the file, without a limit."),
+        "ar": ("يعتمد الناس على ملف غير كامل.", "استخدم نفس الاستعلام للصفحة وللملف دون حد للعدد."),
+    },
+    "agent_file_other": {
+        "en": ("People hand in a wrong receipt, or see data of another entry.", "Look the file up by the number in its address, and check that it belongs to this account."),
+        "ar": ("يقدم الناس إيصالًا خاطئًا أو يرون بيانات عنصر آخر.", "ابحث عن الملف بالرقم الموجود في عنوانه، وتأكد أنه يخص هذا الحساب."),
+    },
+    "agent_example_refused": {
+        "en": ("People who do exactly what the page says cannot go on.", "Clean the value (spaces, hyphens) before it is checked, or change the example."),
+        "ar": ("من يتبع كلام الصفحة حرفيًا لا يستطيع المتابعة.", "نظّف القيمة (المسافات والشرطات) قبل فحصها، أو غيّر المثال."),
+    },
+    "agent_tech_text": {
+        "en": ("People do not know what happened or what to do, and attackers learn about the system.", "Write the technical text to the log and show a sentence in ordinary words."),
+        "ar": ("لا يعرف المستخدم ماذا حدث وماذا يفعل، ويعرف المهاجم تفاصيل عن النظام.", "اكتب النص التقني في السجل واعرض جملة بكلام عادي."),
+    },
+    "agent_number_reversed": {
+        "en": ("People call a wrong number.", "Give the number a direction of its own."),
+        "ar": ("يتصل الناس برقم خاطئ.", "أعطِ الرقم اتجاهًا خاصًا به."),
+    },
+    "agent_period_differs": {
+        "en": ("People expect to pay many times more or less than the real amount.", "Keep the period with the amount, and translate it from there."),
+        "ar": ("يتوقع الناس مبلغًا أكبر أو أقل بكثير من الحقيقي.", "احفظ المدة مع المبلغ وترجمها من هناك."),
+    },
     "agent_raw_code": {
         "en": ("The text looks broken, and titles are hard to read.", "Escape text once, where it is written into the page, not also when it is stored."),
         "ar": ("النص يبدو معطوبًا والعناوين صعبة القراءة.", "حوّل الرموز مرة واحدة عند كتابة النص في الصفحة، وليس عند التخزين أيضًا."),
@@ -592,6 +760,27 @@ _ACCESS = [("python", "python", "@app.get(\"/admin/people\")\ndef people(user=De
            ("node", "javascript", "app.use('/admin', (req, res, next) => req.user?.role === 'admin' ? next() : res.sendStatus(403));")]
 
 CODE = {
+    "agent_house_rule": [("python", "python", "charge = min(days * RATE, LATE_CAP)   # the page with the rules shows LATE_CAP too")],
+    "agent_secret_shown": [("python", "python", "if user.role != \"agent\":\n    home.pop(\"lowest_price\")   # before the page is written")],
+    "agent_empty_silent": [("html", "html", "{% if not rows %}<p role=\"status\">Nothing matches these filters. <a href=\"/homes\">Show all</a></p>{% endif %}")],
+    "agent_digits_ignored": [("python", "python", "value = value.translate(str.maketrans(\"٠١٢٣٤٥٦٧٨٩\", \"0123456789\"))")],
+    "agent_silent_error": [("javascript", "javascript", "const r = await fetch(url, options);\nif (!r.ok) alertBox.textContent = (await r.json()).message;   // <p role=\"alert\">")],
+    "agent_field_ignored": [("javascript", "javascript", "for (const f of form.elements) f.addEventListener('input', calculate);   // and calculate() reads every field")],
+    "agent_sent_twice": [("sql", "sql", "CREATE UNIQUE INDEX one_booking ON bookings (class_id, member_id) WHERE state <> 'cancelled';")],
+    "agent_text_replaced": [("javascript", "javascript", "box.setRangeText(template, box.selectionStart, box.selectionEnd, 'end');   // not box.value = template")],
+    "agent_list_stale": [("sql", "sql", "SELECT h.id, h.title, h.price FROM homes h;   -- not a price copied into the list table")],
+    "agent_marks_lost": [("sql", "sql", "INSERT INTO present (class_id, person_id) VALUES (:class, :person) ON CONFLICT DO NOTHING;\n-- or send every ticked box, not only the ones that changed")],
+    "agent_state_differs": [("python", "python", "assert set(STATES_EN) == set(STATES_AR)   # then look at each pair with somebody who reads both")],
+    "agent_time_wrong": [("javascript", "javascript", "new Intl.DateTimeFormat(\"en\", { hour: \"numeric\", minute: \"2-digit\", hour12: true }).format(date)")],
+    "agent_person_shown": [("html", "html", "<!-- for everybody -->\n<li>On loan, due back on 4 May</li>")],
+    "agent_removed_other": [("javascript", "javascript", "list = list.filter((x) => x.id !== button.dataset.id);   // not list.splice(index, 1)")],
+    "agent_file_empty": [("bash", "bash", "find public/files -size 0   # must print nothing")],
+    "agent_file_incomplete": [("sql", "sql", "SELECT * FROM loans WHERE member_id = :id ORDER BY returned_at DESC;   -- no LIMIT in the export")],
+    "agent_file_other": [("sql", "sql", "SELECT * FROM payments WHERE id = :id AND member_id = :me;   -- not ORDER BY paid_at DESC LIMIT 1")],
+    "agent_example_refused": [("python", "python", "isbn = re.sub(r\"[\\s-]\", \"\", form.isbn)   # then check it")],
+    "agent_tech_text": [("python", "python", "except UniqueViolation:\n    log.info(\"second reservation\")\n    return error(\"You have already reserved this title.\")")],
+    "agent_number_reversed": [("html", "html", "<bdi dir=\"ltr\">0555 018 200</bdi>")],
+    "agent_period_differs": [("python", "python", "t(f\"per_{home.rent_period}\")   # \"a year\", \"سنويًا\"")],
     "agent_raw_code": [("python", "python", "title = form.title                # stored as typed\nreturn templates.TemplateResponse(request, \"search.html\", {\"title\": title})   # the template escapes it once")],
     "agent_tab_wrong": [("sql", "sql", "SELECT * FROM threads t WHERE NOT EXISTS (SELECT 1 FROM replies r WHERE r.thread_id = t.id);")],
     "agent_closed_form": [("python", "python", "if thread.locked:\n    raise HTTPException(409, \"New replies are closed\")   # the template hides the form with the same field")],

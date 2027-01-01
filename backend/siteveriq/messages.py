@@ -102,6 +102,28 @@ MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
         "en": ("Broken link (HTTP {status})", "Link to {path} returns HTTP {status}."),
         "ar": ("رابط معطّل (HTTP {status})", "الرابط إلى {path} يعيد HTTP {status}."),
     },
+    "a11y_rule": {
+        "en": ("{name}", "WCAG {wcag}, axe rule {rule}: {selector}. {count} place(s) on this page."),
+        "ar": ("{name}", "WCAG {wcag}، قاعدة axe ‏{rule}: ‏{selector}. عدد المواضع في الصفحة: {count}."),
+    },
+    "a11y_focus_hidden": {
+        "en": ("The keyboard focus cannot be seen",
+               "WCAG 2.4.7: “{name}” looks exactly the same with and without the focus. {count} of {checked} controls tried on this page."),
+        "ar": ("لا يظهر مكان التركيز عند استخدام لوحة المفاتيح",
+               "WCAG 2.4.7: شكل «{name}» لا يتغير إطلاقًا عند وصول التركيز إليه. عدد العناصر المصابة {count} من {checked} جُرّبت في هذه الصفحة."),
+    },
+    "a11y_keyboard_trap": {
+        "en": ("The Tab key gets stuck",
+               "WCAG 2.1.2: from “{name}” neither Tab nor Escape goes on. {left} control(s) after it cannot be reached, the next is “{next}”."),
+        "ar": ("مفتاح Tab يعلق في مكانه",
+               "WCAG 2.1.2: من «{name}» لا يمكن المتابعة بمفتاح Tab ولا Escape. عدد العناصر التي لا يمكن الوصول إليها بعده {left}، وأولها «{next}»."),
+    },
+    "a11y_mouse_only": {
+        "en": ("Something works only with a mouse",
+               "WCAG 2.1.1: “{name}” answers a click, but the keyboard cannot reach it. {count} such element(s) on this page."),
+        "ar": ("عنصر لا يعمل إلا بالفأرة",
+               "WCAG 2.1.1: «{name}» يستجيب للضغط لكن لوحة المفاتيح لا تصل إليه. عدد هذه العناصر في الصفحة: {count}."),
+    },
     "a11y_contrast": {
         "en": ("Text is too faint to read comfortably",
                "WCAG 1.4.3: “{text}” is {fg} on {bg}: contrast {ratio}:1, at least {need}:1 is needed. {count} place(s) on this page."),
@@ -141,6 +163,28 @@ MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
                "At {width} pixels wide, the page runs {px} pixels past the edge. The marked <{tag}> reaches furthest."),
         "ar": ("الصفحة أعرض من شاشة الموبايل",
                "بعرض {width} بكسل، تتجاوز الصفحة الحافة بمقدار {px} بكسل. العنصر المحدد <{tag}> هو الأبعد."),
+    },
+    "tablet_overflow": {
+        "en": ("Page is wider than a tablet screen",
+               "At {width} pixels wide, the page runs {px} pixels past the edge, but on a phone it fits. The marked <{tag}> reaches furthest."),
+        "ar": ("الصفحة أعرض من شاشة التابلت",
+               "بعرض {width} بكسل، تتجاوز الصفحة الحافة بمقدار {px} بكسل، مع أنها تناسب الموبايل. العنصر المحدد <{tag}> هو الأبعد."),
+    },
+    "text_overlap": {
+        "en": ("Two texts are printed over each other",
+               "“{text}” and “{other}” cover each other in a window {width} pixels wide. Seen at {widths} of 3 widths tried."),
+        "ar": ("نصان مكتوبان فوق بعضهما",
+               "«{text}» و«{other}» يغطي كل منهما الآخر في نافذة عرضها {width} بكسل. ظهر ذلك في {widths} من 3 مقاسات جُرّبت."),
+    },
+    "control_cut": {
+        "en": ("A button is cut off by the edge of the window",
+               "{px} of the {of} pixels of “{text}” are outside a window {width} pixels wide, and the page cannot be scrolled there. Seen at {widths} of 3 widths tried."),
+        "ar": ("زر مقطوع عند حافة الشاشة",
+               "{px} من {of} بكسل من «{text}» خارج نافذة عرضها {width} بكسل، ولا يمكن التمرير إليها. ظهر ذلك في {widths} من 3 مقاسات جُرّبت."),
+    },
+    "text_cut": {
+        "en": ("A text is cut off", "{px} pixels of “{text}” are hidden in a window {width} pixels wide. Seen at {widths} of 3 widths tried."),
+        "ar": ("نص مقطوع", "{px} بكسل من «{text}» مخفية في نافذة عرضها {width} بكسل. ظهر ذلك في {widths} من 3 مقاسات جُرّبت."),
     },
     "insecure_form": {
         "en": ("Form sends data without encryption", "The form on this secure page sends to {action}."),
@@ -349,8 +393,8 @@ MESSAGES: dict[str, dict[str, tuple[str, str]]] = {
         "ar": ("صور كبيرة الحجم", "{count} صورة أكبر بمرتين+ من حجم العرض."),
     },
     "images_not_lazy": {
-        "en": ("Images not lazy-loaded", "Only {lazy} of {total} images use lazy loading."),
-        "ar": ("صور بدون تحميل كسول", "فقط {lazy} من {total} صورة تستخدم التحميل الكسول."),
+        "en": ("Images far below are loaded at once", "{late} images far below the first screen are loaded together with the page."),
+        "ar": ("صور بعيدة أسفل الصفحة تُحمَّل فورًا", "{late} صورة بعيدة أسفل الشاشة الأولى تُحمَّل مع الصفحة مباشرة."),
     },
     "cert_expiring": {
         "en": ("SSL certificate expires in {days} days", "Renew it before {not_after}."),
@@ -456,6 +500,7 @@ class _Safe(dict):
 
 def render(msg: str, params: dict, lang: str) -> tuple[str, str]:
     title, detail = MESSAGES[msg][lang]
+    params = {k: v.get(lang) if isinstance(v, dict) else v for k, v in params.items()}  # a word that differs by language
     values = _Safe({k: ("" if v is None else str(v)) for k, v in params.items()})
     return title.format_map(values), detail.format_map(values)
 

@@ -66,6 +66,23 @@ def first_value(f: dict) -> str | None:
     return None
 
 
+PHONE = re.compile(r"phone|mobile|telephone|هاتف|جوال|محمول|موبايل")
+STARTS = re.compile(r"(?:starts?|starting|begins?|beginning) with (?:a |the )?\+?(\d{1,4})|(?:يبدا|تبدا) (?:ب|بال|بـ)?\s*(\d{1,4}|صفر)")
+
+
+def is_phone(f: dict) -> bool:
+    return f["role"] == "field" and (f["type"] == "tel" or (f["type"] in ("text", "") and bool(PHONE.search(label(f)))))
+
+
+def nobodys_number(line: str) -> str | None:
+    """A telephone number as the page describes it, "10 digits that start with 0", that belongs to nobody: 0555000000."""
+    if not (m := DIGITS.search(line)) or not 6 <= (n := int(m[1])) <= 15:
+        return None
+    s = STARTS.search(line)
+    first = (s[1] or s[2] or "").replace("صفر", "0") if s else ""
+    return (first + "555" + "0" * n)[:n] if n - len(first) >= 5 else None
+
+
 def messages(before: dict, after: dict) -> list[str]:
     """What the page says now and did not say before, line by line, and what the browser itself objects to."""
     said = [x for x in added_lines(before, after, 24) if len(x) > 5]
@@ -120,6 +137,10 @@ def repair(values: list[tuple[dict, str]], lines: list[str]) -> dict[str, str]:
     """{selector: another value} for the fields that the page complains about, as far as its words say what it wants."""
     out: dict[str, str] = {}
     free = [(f, v) for f, v in values if f["role"] == "field" and f["type"] not in ("password", "email", "tel", "url")]
+    if tel := next(((f, v) for f, v in values if is_phone(f)), None):
+        want = next((n for raw in lines if (PHONE.search(fold(raw)) or len(values) == 1) and (n := nobodys_number(fold(raw)))), None)
+        if want and want != tel[1]:
+            out[tel[0]["selector"]] = want
     for raw in lines:
         named = [(f, v) for f, v in free if _about(f, fold(raw))]
         # A line under its field does not repeat the label: then it is for the only field whose kind it fits.

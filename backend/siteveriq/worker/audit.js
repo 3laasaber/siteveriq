@@ -1,5 +1,5 @@
 // Page-quality facts for checks_audit.py. Reports what the browser computed; it decides nothing.
-// arg: {mobile: boolean}. In the mobile pass only layout facts are collected.
+// arg: {mobile: boolean}. In the mobile pass (any width) only layout facts are collected.
 async ({ mobile }) => {
   const esc = (s) => (window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/[^a-zA-Z0-9_-]/g, "\\$&"));
   const unique = (sel) => {
@@ -35,6 +35,7 @@ async ({ mobile }) => {
     return { x: x0 / vw, y: y0 / vh, w: Math.max(0, x1 - x0) / vw, h: Math.max(0, y1 - y0) / vh };
   };
 
+  const rgbaZero = (c) => /^rgba\(.*, 0\)$/.test(c) || c === "transparent";
   if (mobile) {
     const root = document.documentElement;
     const overflow = Math.round(root.scrollWidth - vw);
@@ -56,7 +57,93 @@ async ({ mobile }) => {
         if (out > 2 && (!widest || out >= widest.out)) widest = { out, el, r };
       }
     }
+    // Texts printed over each other, and one-line texts cut in the middle. Only what no design does on purpose is reported: a layer
+    // with its own background (menu, tooltip), moving parts, "…" and folded paragraphs are left alone.
+    const say = (t) => t.replace(/\s+/g, " ").trim();
+    const layer = (el) => {
+      for (let e = el; e && e !== document.body; e = e.parentElement) {
+        if (["fixed", "sticky"].includes(getComputedStyle(e).position) || e.matches("dialog,[role=dialog],[role=menu],[role=tooltip],[role=listbox],[aria-hidden=true],svg,marquee")) return true;
+        if (e.getAnimations && e.getAnimations().some((a) => a.playState === "running")) return true;
+      }
+      return false;
+    };
+    const solid = (el, stop) => {
+      for (let e = el; e && e !== stop; e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        if (cs.backgroundImage !== "none" || !/^rgba\(.*, 0\)$|^transparent$/.test(cs.backgroundColor)) return true;
+      }
+      return false;
+    };
+    // What an ancestor hides of a box: null when nothing is left.
+    const clipped = (el, r) => {
+      let b = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+      for (let e = el; e && e !== document.body && e !== root; e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
+        const q = e.getBoundingClientRect();
+        b = { left: Math.max(b.left, q.left), top: Math.max(b.top, q.top), right: Math.min(b.right, q.right), bottom: Math.min(b.bottom, q.bottom) };
+        if (b.right - b.left < 4 || b.bottom - b.top < 4) return null;
+      }
+      return b;
+    };
+    const texts = [], cut = [], walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT), range = document.createRange();
+    for (let n = 0, node; n < 3000 && texts.length < 600 && (node = walk.nextNode()); n++) {
+      const el = node.parentElement, text = say(node.nodeValue);
+      if (text.length < 2 || !/[\p{L}\p{N}]/u.test(text) || !el || el.closest("script,style,noscript,template,textarea,select,option") || !shown(el) || layer(el)) continue;
+      const cs = getComputedStyle(el), size = parseFloat(cs.fontSize);
+      if (size < 6 || cs.writingMode !== "horizontal-tb" || cs.visibility !== "visible" || rgbaZero(cs.color)) continue;
+      range.selectNodeContents(node);
+      const lines = [...range.getClientRects()].filter((r) => r.width > 3 && r.height > 3);
+      for (const r of lines.slice(0, 12)) {
+        // The middle band of the letters: fonts reserve much more height than the letters need, most of all Arabic ones.
+        const mid = (r.top + r.bottom) / 2, seen = clipped(el, { left: r.left, right: r.right, top: mid - size * 0.35, bottom: mid + size * 0.35 });
+        if (seen) texts.push({ el, text, ...seen });
+      }
+      // Cut: one line, in a box of its own that hides the rest.
+      const box = el.closest("button,a,label,h1,h2,h3,h4,h5,th,td,li,p,span,div");
+      if (!lines.length || cut.length >= 5 || !box) continue;
+      for (let e = el, i = 0; e && e !== document.body && i < 3 && say(e.textContent) === text; e = e.parentElement, i++) {
+        const c = getComputedStyle(e), q = e.getBoundingClientRect(), tops = new Set(lines.map((r) => Math.round(r.top)));
+        const hides = (v) => v === "hidden" || v === "clip";
+        if (!hides(c.overflowX) && !hides(c.overflowY)) continue;
+        if (c.webkitLineClamp !== "none" || q.width < 12 || q.height < 6) break;
+        const right = Math.max(...lines.map((r) => r.right)) - q.right, left = q.left - Math.min(...lines.map((r) => r.left));
+        const side = Math.max(right, left), low = Math.max(...lines.map((r) => (r.top + r.bottom) / 2)) + size * 0.35 - q.bottom;
+        if (tops.size === 1 && hides(c.overflowX) && c.textOverflow === "clip" && side > size * 0.6) cut.push({ selector: cssPath(e), text: text.slice(0, 80), px: Math.round(side), way: "side" });
+        else if (hides(c.overflowY) && low > size * 0.3 && (tops.size === 1 || e.matches("button,a,h1,h2,h3,h4,h5,label,th") || e.parentElement.matches("button,a"))) cut.push({ selector: cssPath(e), text: text.slice(0, 80), px: Math.round(low), way: "below" });
+        break;
+      }
+    }
+    // A button or link that the edge of the window cuts through, where nobody can scroll to the rest. Slides and boxes that
+    // hide what stands outside them do so on purpose.
+    const edges = [];
+    if (locked || overflow <= 2) for (const el of document.querySelectorAll("a[href],button,input:not([type=hidden]),select,textarea,[role=button]")) {
+      if (edges.length >= 5) break;
+      const r = el.getBoundingClientRect(), px = Math.round(Math.max(r.right - vw, -r.left));
+      if (r.width < 16 || r.height < 12 || px < 6 || px > r.width - 6 || !shown(el) || inScroller(el) || el.closest("[aria-hidden=true],[inert]")) continue;
+      const moves = (e) => e && e !== document.body && ((e.getAnimations && e.getAnimations().some((a) => a.playState === "running")) || moves(e.parentElement));
+      if (moves(el)) continue;
+      const name = say(el.getAttribute("aria-label") || el.innerText || el.getAttribute("title") || el.getAttribute("placeholder") || el.getAttribute("name") || "");
+      edges.push({ selector: cssPath(el), text: (name || el.tagName.toLowerCase()).slice(0, 80), px, of: Math.round(r.width) });
+    }
+    const overlaps = [];
+    texts.sort((a, b) => a.top - b.top);
+    for (let i = 0; i < texts.length && overlaps.length < 5; i++) {
+      for (let j = i + 1; j < texts.length && texts[j].top < texts[i].bottom; j++) {
+        const a = texts[i], b = texts[j];
+        if (a.el.contains(b.el) || b.el.contains(a.el) || a.text === b.text) continue; // twice the same text: a drawn shadow or outline
+        const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+        if (w < 6 || w < 0.15 * Math.min(a.right - a.left, b.right - b.left) || h < 0.4 * Math.min(a.bottom - a.top, b.bottom - b.top)) continue;
+        let both = a.el;
+        while (both && !both.contains(b.el)) both = both.parentElement;
+        if (solid(a.el, both) || solid(b.el, both)) continue; // one of them has its own ground: a layer over the other, and only one is read
+        if (overlaps.some((o) => o.a === a.el || o.b === b.el)) continue;
+        overlaps.push({ a: a.el, b: b.el, selector: cssPath(a.el), other: cssPath(b.el), text: a.text.slice(0, 80), other_text: b.text.slice(0, 80) });
+        break;
+      }
+    }
     return {
+      cut, edges, overlaps: overlaps.map(({ a, b, ...o }) => o),
       width: vw,
       overflow: locked ? 0 : Math.max(0, overflow),
       widest: widest && { selector: cssPath(widest.el), tag: widest.el.tagName.toLowerCase(), width: Math.round(widest.r.width), box: fracBox(widest.r) },
@@ -166,6 +253,12 @@ async ({ mobile }) => {
     } catch (e) { done([]); }
   });
   const [lcp, shifts] = await Promise.all([last("largest-contentful-paint"), last("layout-shift")]);
+  // The usual measure: the worst group of shifts that follow each other within a second, at most five seconds long.
+  let cls = 0, group = 0, first = 0, before = -1e9;
+  for (const e of shifts.filter((x) => !x.hadRecentInput)) {
+    if (e.startTime - before > 1000 || e.startTime - first > 5000) { group = 0; first = e.startTime; }
+    group += e.value; before = e.startTime; cls = Math.max(cls, group);
+  }
   const nav = performance.getEntriesByType("navigation")[0];
   const resources = performance.getEntriesByType("resource");
 
@@ -183,7 +276,7 @@ async ({ mobile }) => {
       ttfb_ms: nav ? Math.round(nav.responseStart) : null,
       load_ms: nav && nav.loadEventEnd ? Math.round(nav.loadEventEnd) : null,
       lcp_ms: lcp.length ? Math.round(lcp[lcp.length - 1].startTime) : null,
-      cls: Math.round(shifts.filter((e) => !e.hadRecentInput).reduce((s, e) => s + e.value, 0) * 1000) / 1000,
+      cls: Math.round(cls * 1000) / 1000,
       requests: resources.length + 1,
       bytes: resources.reduce((s, e) => s + (e.encodedBodySize || 0), nav ? nav.encodedBodySize || 0 : 0),
     },

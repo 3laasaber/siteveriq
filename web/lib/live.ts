@@ -11,6 +11,8 @@ export type LiveAction = {
   step: number; kind: string; label: string; reason?: string; expect?: string; value?: string;
   /** A whole test, made of the clicks and typing that follow it. */
   test?: boolean;
+  /** Chosen by the model on the way to a goal. */
+  goal?: boolean;
   mission?: string | null; at: number; done: boolean; ok?: boolean; observed?: string;
   /** The test ran, but says nothing about the site, for good or bad. */
   undecided?: boolean;
@@ -18,6 +20,9 @@ export type LiveAction = {
 export type LiveFinding = Pick<Finding, "fingerprint" | "severity" | "kind" | "text"> & { step: number | null; at: number };
 export type LiveSuspect = Suspect & { at: number };
 export type Thinking = { about: string; model: string | null; at: number };
+/** One request of the page to a server. The address comes without its values. */
+export type NetCall = { method: string; url: string; status: number; kind: string; ms: number | null; at: number };
+export type Use = { calls: number; tokens: number; cost_usd: number; memory_mb: number | null };
 export type BrowserState = "running" | "paused" | "user_control";
 
 export type LiveState = {
@@ -33,14 +38,20 @@ export type LiveState = {
   suspects: LiveSuspect[];
   findings: LiveFinding[];
   notes: string[];
+  net: NetCall[];
+  /** Errors the page itself reported. */
+  errors: { text: string; at: number }[];
+  use: Use | null;
   /** The page in the latest picture. */
   address: string | null;
+  /** The browser's open tabs; `active` is the one in the picture. */
+  tabs: { list: { title: string; url: string }[]; active: number };
   end: string | null;
 };
 
 export const EMPTY: LiveState = {
   browser: "running", wanted: "running", action: null, goal: null, actions: [], thinking: null, site: null, missions: [],
-  suspects: [], findings: [], notes: [], address: null, end: null,
+  suspects: [], findings: [], notes: [], net: [], errors: [], use: null, address: null, tabs: { list: [], active: 0 }, end: null,
 };
 const MAX_ACTIONS = 400;
 
@@ -69,7 +80,7 @@ export function reduce(s: LiveState, e: Raw): LiveState {
       const done = e.phase === "done";
       const a: LiveAction = {
         step: Number(e.step), kind: String(e.kind ?? ""), label: String(e.label ?? ""), at: e.at, done,
-        ...(e.test ? { test: true } : {}), ...pick(e, ["reason", "expect", "value", "observed", "mission"]), ...(typeof e.ok === "boolean" ? { ok: e.ok } : {}), ...(e.undecided ? { undecided: true } : {}),
+        ...(e.test ? { test: true } : {}), ...(e.goal ? { goal: true } : {}), ...pick(e, ["reason", "expect", "value", "observed", "mission"]), ...(typeof e.ok === "boolean" ? { ok: e.ok } : {}), ...(e.undecided ? { undecided: true } : {}),
       };
       const from = done ? s.actions.findLastIndex((x) => x.step === a.step && x.kind === a.kind && !!x.test === !!a.test) : -1;
       if (from >= 0) {
@@ -86,7 +97,7 @@ export function reduce(s: LiveState, e: Raw): LiveState {
     case "plan":
       return { ...s, site: (e.site as SiteInfo) ?? null, missions: (e.missions as Mission[]) ?? [] };
     case "mission":
-      return { ...s, missions: upsert(s.missions, pick(e, ["id", "title", "why", "status", "result", "page"]) as Mission) };
+      return { ...s, missions: upsert(s.missions, pick(e, ["id", "title", "why", "status", "result", "page", "goal", "by"]) as Mission) };
     case "suspect":
       return { ...s, suspects: upsert(s.suspects, { ...(pick(e, ["id", "title", "expected", "observed", "status", "severity", "reason"]) as Suspect), at: e.at }) };
     case "finding": {
@@ -96,6 +107,14 @@ export function reduce(s: LiveState, e: Raw): LiveState {
     }
     case "note":
       return { ...s, notes: [...s.notes, String(e.text)].slice(-20) };
+    case "net":
+      return { ...s, net: [...s.net, { ...(pick(e, ["method", "url", "status", "kind"]) as Omit<NetCall, "ms" | "at">), ms: (e.ms as number) ?? null, at: e.at }].slice(-80) };
+    case "console":
+      return { ...s, errors: [...s.errors, { text: String(e.text), at: e.at }].slice(-40) };
+    case "use":
+      return { ...s, use: { calls: Number(e.calls), tokens: Number(e.tokens), cost_usd: Number(e.cost_usd), memory_mb: (e.memory_mb as number) ?? null } };
+    case "tabs":
+      return { ...s, tabs: { list: (e.tabs as LiveState["tabs"]["list"]) ?? [], active: Number(e.active) || 0 } };
     case "frame":
       return typeof e.url === "string" && e.url !== s.address ? { ...s, address: e.url } : s;
     case "end":
@@ -353,12 +372,17 @@ export function pathOf(url: string): string {
 
 const FORM = /^form_\w+:\w+ (\S+) \[[^\]]*\](?::(.*))?$/;
 
+/** A step towards a goal, chosen by the model. Its label names the control last. */
+const GOAL_STEP: Record<string, string> = { type: "do.type", choose: "do.select", tick: "do.check", send_form: "do.t_form", go_back: "do.goback" };
 const AGENT_TESTS = ["search", "sort", "filter", "range", "column", "pages", "markup", "letters", "limit", "form", "bad", "click", "tile", "back"];
 /** Steps that code adds at the end; their label is an address, an account or both. */
 const AGENT_CHECKS: [string, RegExp][] = [["access", /^open (\S+) as (.+)$/], ["click", /^(sign out) as (.+)$/], ["file", /^(\S+)$/]];
 
 /** What a step does and why, in the reader's language. */
 export function describeAction(a: Pick<LiveAction, "kind" | "label" | "reason" | "step" | "test">, t: (k: string) => string): { what: string; path?: string; field?: string; why?: string } {
+  const did = a.test ? GOAL_STEP[a.kind] : undefined;
+  const on = did && /"([^"]*)"(?=[^"]*$)/.exec(a.label)?.[1];
+  if (did && (on || a.kind === "go_back")) return { what: t(did), field: on, why: a.reason };
   if (a.kind === "goto") return { what: t("do.visit"), path: pathOf(a.label) };
   if (a.test && AGENT_TESTS.includes(a.kind)) {
     const names = [...a.label.matchAll(/"([^"]+)"/g)].map((m) => m[1]); // the control, then the field given a wrong value

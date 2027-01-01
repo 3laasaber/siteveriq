@@ -23,6 +23,7 @@ RESOURCE_COUNT_WARN = 80
 DOM_ELEMENTS_WARN = 1500
 DOM_DEPTH_WARN = 32
 RENDER_BLOCKING_WARN = 3
+LATE_IMAGE_BYTES = 200_000
 IMAGE_OVERSIZED_WARN = 3
 LOAD_TIME_WARN = 5000           # ms
 
@@ -275,19 +276,18 @@ def analyze_images(metrics: dict, url: str) -> list[dict]:
             "confidence": "verified",
         })
 
-    lazy = metrics.get("images_lazy", 0)
-    not_lazy = total_images - lazy
-    if total_images > 5 and not_lazy > total_images * 0.8:
+    late, late_bytes = metrics.get("images_late", 0), metrics.get("images_late_bytes", 0)
+    if late >= 3 and late_bytes >= LATE_IMAGE_BYTES:
         findings.append({
             "engine": "performance",
             "category": "images",
             "kind": "images_not_lazy",
             "severity": "low",
-            "title": "Most images not lazy-loaded",
-            "detail": f"Only {lazy} of {total_images} images use lazy loading.",
+            "title": "Images far below are loaded at once",
+            "detail": f"{late} images far below the first screen ({late_bytes // 1000} KB) are loaded together with the page.",
             "fix": 'Add loading="lazy" to below-the-fold images.',
             "url": url,
-            "evidence": {"lazy": lazy, "total": total_images},
+            "evidence": {"late": late, "bytes": late_bytes, "total": total_images},
             "confidence": "verified",
         })
 

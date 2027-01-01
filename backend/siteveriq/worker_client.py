@@ -64,17 +64,8 @@ class WorkerProcess:
         # browser cache (~/.cache/ms-playwright) must be resolved from ours.
         env["PLAYWRIGHT_BROWSERS_PATH"] = browsers_path()
         if IS_WINDOWS:
-            # Local development hosts only. Windows has no setsid/rlimits, so the
-            # worker gets its own process group and is tree-killed by taskkill.
-            # Memory/file-size rlimits are NOT enforced here, so this path is
-            # fail-closed behind an explicit opt-in; production and CI run on
-            # Linux, where the POSIX branch below applies unchanged.
-            if os.environ.get("SITEVERIQ_DEV_WINDOWS_WORKER") != "1":
-                self._home.cleanup()
-                raise WorkerError(
-                    "the isolated browser worker needs Linux resource limits; set "
-                    "SITEVERIQ_DEV_WINDOWS_WORKER=1 to run it without them on a private Windows dev machine"
-                )
+            # Customers' own computers (companion.py). Windows has no setsid/rlimits: a job object holds the whole
+            # browser tree, limits its memory and ends it together with this program (winjob.py).
             env["SYSTEMROOT"] = os.environ.get("SYSTEMROOT", r"C:\Windows")
             env["LOCALAPPDATA"] = os.environ.get("LOCALAPPDATA", "")
             spawn = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
@@ -92,6 +83,15 @@ class WorkerProcess:
             encoding="utf-8",
             bufsize=1,
         )
+        self.job = None
+        if IS_WINDOWS:
+            from .winjob import Job
+            try:
+                self.job = Job(self.proc.pid, memory_mb)
+            except OSError as exc:
+                self.proc.kill()
+                self._safe_cleanup()
+                raise WorkerError(f"the browser worker could not be limited: {exc}") from exc
         self._out: queue.Queue = queue.Queue()
         self.on_event = None  # called with live-view events (pictures, pointer), which are not replies
         self._stderr_tail: list[str] = []
@@ -161,6 +161,8 @@ class WorkerProcess:
             except subprocess.TimeoutExpired:
                 pass
         if IS_WINDOWS:
+            if self.job:
+                self.job.close()
             self._safe_cleanup()
         else:
             self._home.cleanup()

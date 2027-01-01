@@ -94,6 +94,30 @@ FIXES: dict[str, dict[str, tuple[str, str]]] = {
         "ar": ("مستخدم قارئ الشاشة يسمع «زر» أو «رابط» فقط ولا يعرف وظيفته.",
                'ضع نصًا داخل العنصر، أو أضف aria-label="…" إن كان يحتوي على أيقونة فقط.'),
     },
+    "a11y_rule": {
+        "en": ("People who use a screen reader or only the keyboard get wrong information here, or cannot go on.",
+               "The technical evidence says what the rule expects on this element. Change it there, then check again."),
+        "ar": ("من يستخدم قارئ الشاشة أو لوحة المفاتيح وحدها تصله هنا معلومة خاطئة أو لا يستطيع المتابعة.",
+               "الدليل التقني يوضح ما تتوقعه القاعدة من هذا العنصر. صحّحه هناك ثم أعد الفحص."),
+    },
+    "a11y_focus_hidden": {
+        "en": ("People who use the keyboard do not know where they are and press the wrong thing.",
+               "Remove outline: none, or draw your own frame with :focus-visible."),
+        "ar": ("من يستخدم لوحة المفاتيح لا يعرف أين هو فيضغط على الشيء الخطأ.",
+               "احذف outline: none، أو ارسم إطارًا خاصًا بك باستخدام :focus-visible."),
+    },
+    "a11y_keyboard_trap": {
+        "en": ("People who use the keyboard cannot get any further and have to leave the page.",
+               "Do not stop the Tab key in your script. If a window must hold the focus, let Escape close it."),
+        "ar": ("من يستخدم لوحة المفاتيح لا يستطيع المتابعة ويضطر إلى ترك الصفحة.",
+               "لا توقف مفتاح Tab في السكربت. وإن كان على النافذة أن تحتفظ بالتركيز فاجعل Escape يغلقها."),
+    },
+    "a11y_mouse_only": {
+        "en": ("Whoever cannot use a mouse cannot use this at all.",
+               "Use a real <button> or <a href>. They take the focus and answer Enter by themselves."),
+        "ar": ("من لا يستطيع استخدام الفأرة لا يستطيع استخدام هذا العنصر أبدًا.",
+               "استخدم <button> أو <a href> حقيقيًا، فكلاهما يستقبل التركيز ويستجيب لمفتاح Enter تلقائيًا."),
+    },
     "a11y_contrast": {
         "en": ("The text is hard to read, above all on a phone in daylight.",
                "Darken the text or lighten the background until the ratio reaches the required value."),
@@ -135,6 +159,30 @@ FIXES: dict[str, dict[str, tuple[str, str]]] = {
                "Let the marked element shrink: max-width: 100% for pictures, wrapping for rows, and a scrolling box around wide tables."),
         "ar": ("على الموبايل تنزلق الصفحة أفقيًا ويُقطع جزء منها.",
                "اجعل العنصر المحدد يصغر: max-width: 100% للصور، والتفاف للصفوف، وصندوق قابل للتمرير حول الجداول العريضة."),
+    },
+    "tablet_overflow": {
+        "en": ("On a tablet the page slides sideways and part of it is cut off.",
+               "The layout changes to the phone version too late. Let the marked element shrink or wrap between 600 and 1000 pixels."),
+        "ar": ("على التابلت تنزلق الصفحة أفقيًا ويُقطع جزء منها.",
+               "التصميم يتحول إلى نسخة الموبايل متأخرًا. اجعل العنصر المحدد يصغر أو يلتف بين 600 و1000 بكسل."),
+    },
+    "text_overlap": {
+        "en": ("Neither text can be read where they meet.",
+               "Give the box no fixed height and no negative margin, and place texts in the normal flow instead of at absolute positions."),
+        "ar": ("لا يمكن قراءة أي من النصين في موضع التقائهما.",
+               "لا تحدد للصندوق ارتفاعًا ثابتًا ولا هامشًا سالبًا، وضع النصوص في التدفق العادي بدل المواضع المطلقة."),
+    },
+    "control_cut": {
+        "en": ("Visitors on a phone see half a button and can miss it.",
+               "Make room in that row: hide or shorten what matters least at small widths, let the long part shrink (min-width: 0), and keep the button from shrinking away."),
+        "ar": ("يرى زائر الموبايل نصف الزر وقد لا ينتبه إليه.",
+               "وفّر مساحة في هذا الصف: أخفِ أو اختصر الأقل أهمية في المقاسات الصغيرة، ودع الجزء الطويل ينكمش (min-width: 0)، وثبّت حجم الزر."),
+    },
+    "text_cut": {
+        "en": ("Visitors do not see the whole text, and nothing tells them that something is missing.",
+               "Let the box grow with its text (min-height instead of height, no fixed width), or allow it to wrap. Test it with the longest text in each language."),
+        "ar": ("لا يرى الزائر النص كاملًا ولا شيء ينبهه إلى أن جزءًا ناقصًا.",
+               "اجعل الصندوق يكبر مع النص (min-height بدل height، ودون عرض ثابت) أو اسمح بالتفاف النص. جرّبه بأطول نص في كل لغة."),
     },
     "content_leak": {
         "en": ("Visitors see raw code instead of your content.",

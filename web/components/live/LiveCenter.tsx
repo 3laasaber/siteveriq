@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { RunDetail } from "@/lib/api";
+import { api, ApiError, type RunDetail } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { fill } from "@/lib/i18n-live";
 import type { Conn, LiveState } from "@/lib/live";
 import { Icon } from "@/components/Icon";
 import { Stage, type StageHandle } from "./Stage";
 import { useControl, useLive } from "./useLive";
-import { ActionLog, Address, Budget, MissionList, NowCard, ProblemList, addressAt, problemsOf } from "./Panels";
+import { ActionLog, Address, Budget, MissionList, NowCard, ProblemList, Tabs, Traffic, addressAt, problemsOf } from "./Panels";
 
 /** The one word that says what the picture is. "Live" only while events really arrive. */
 export function badgeOf(conn: Conn, s: LiveState, mine: boolean): string {
@@ -48,6 +48,16 @@ export function LiveCenter({ run, onGone, onStop, stopping }: {
   const [text, setText] = useState("");
   const badge = badgeOf(conn, state, control.mine);
   const you = control.active;
+  const guided = run.planner === "agent" && conn === "live" && run.status === "running";
+  const skip = (what: "test" | "goal") => () => void api.guide(run.id, { skip: what }).catch(() => {});
+  const addGoal = async (goal: string) => {
+    try {
+      await api.guide(run.id, { goal });
+      return null;
+    } catch (e) {
+      return e instanceof ApiError && e.status === 429 ? t("plan.addLimit") : `${t("ctl.failed")} ${e instanceof Error ? e.message : String(e)}`;
+    }
+  };
   const seconds = useScanSeconds(run, conn === "live" && state.browser === "running" && run.status === "running");
   const give = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -86,7 +96,7 @@ export function LiveCenter({ run, onGone, onStop, stopping }: {
     <div className="ops" ref={root} data-testid="live-center" data-conn={conn} data-state={badge} data-big={big || undefined}>
       <div className="visually-hidden" aria-live="polite" data-testid="live-announcer">{said}</div>
       <Budget steps={state.action?.step ?? run.steps.length} maxSteps={run.max_steps} seconds={seconds} maxSeconds={run.max_seconds}
-        cost={Number(run.usage.ai_cost_usd ?? 0)} maxCost={run.max_ai_cost_usd} />
+        cost={Number(run.usage.ai_cost_usd ?? 0)} maxCost={run.max_ai_cost_usd} use={state.use} />
 
       <section className="window" aria-label={t("ops.stage")}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -98,6 +108,7 @@ export function LiveCenter({ run, onGone, onStop, stopping }: {
             <Icon name={big ? "shrink" : "expand"} size={18} label={t(big ? "ops.shrink" : "ops.expand")} />
           </button>
         </header>
+        <Tabs tabs={state.tabs} use={you ? send : null} />
 
         {(note || control.problem) && (
           <div className={`banner banner-${badge}`} data-testid="stage-banner">
@@ -183,13 +194,16 @@ export function LiveCenter({ run, onGone, onStop, stopping }: {
 
       <div className="ops-side">
         <div className="ops-side-in">
-          <NowCard action={state.action} goal={state.goal} thinking={state.thinking} now={now} idle={run.status === "queued" ? t("ops.queued") : conn === "ended" ? t("ops.finishing") : t("now.start")} />
+          <NowCard action={state.action} goal={state.goal} thinking={state.thinking} now={now} idle={run.status === "queued" ? t("ops.queued") : conn === "ended" ? t("ops.finishing") : t("now.start")} onSkip={guided ? skip("test") : undefined} />
           <ProblemList state={state} />
-          {state.missions.length > 0 && <MissionList missions={state.missions} site={state.site} />}
+          {(state.missions.length > 0 || guided) && (
+            <MissionList missions={state.missions} site={state.site} onSkip={guided ? skip("goal") : undefined} onAdd={guided ? addGoal : undefined} />
+          )}
         </div>
       </div>
 
       <ActionLog state={state} start={run.started_at} />
+      <Traffic state={state} />
     </div>
   );
 }

@@ -19,12 +19,14 @@ from .budget import BudgetLimits, BudgetMeter
 from .config import Settings
 from .db import Database
 from .live import LiveRun, PauseTooLong
+from .machine import held_by
 from .messages import localized
 from .planner import AnthropicPlanner, HeuristicPlanner, PlanState, build_candidates
 from .scope import Target, looks_destructive, normalize_url, same_origin
 from .worker_client import WorkerError, WorkerProcess, WorkerTimeout
 
 INIT_TIMEOUT_S = 60.0
+KEYBOARD_PAGES = 8
 
 
 def tidy(spot: dict) -> dict:
@@ -40,6 +42,7 @@ class Cancelled(Exception):
 
 
 class RunContext:
+    seen_with: dict = {}  # the browser and its window, as the worker reports them
     def __init__(self, run_id: str, target: Target, limits: BudgetLimits, planner_name: str,
                  settings: Settings, db: Database, ai_client=None):
         self.run_id = run_id
@@ -50,6 +53,7 @@ class RunContext:
         self.state = PlanState()
         self.planner_name = planner_name
         self.ai_client = ai_client
+        self.told_use_at = 0.0
         self.artifact_dir = settings.data_dir / "artifacts" / run_id
         # Returns None while the run is still authorized, else the reason it is not (set by the API).
         self.authorize: Callable[[], str | None] | None = None
@@ -98,11 +102,34 @@ class RunContext:
     def checkpoint(self) -> None:
         """Between actions: stop, or wait while the run is paused or a person controls the browser."""
         self.check_cancel()
+        self.tell_use()
         if self.live.held():
             held, used = self.live.hold(self._person_input, self.check_cancel, self._no_time_left)
             self.meter.held_s += held
-            self.person_used_browser |= used
             self.event("info", "Scan continued after a pause.", seconds=round(held, 1), person_used_browser=used)
+            if used:
+                self.after_person()
+
+    def tell_use(self) -> None:
+        """What the scan uses right now, for whoever is watching."""
+        if (now := time.monotonic()) - self.told_use_at < 3:
+            return
+        self.told_use_at = now
+        self.live.publish("use", calls=self.usage["ai_calls"], tokens=self.usage["ai_input_tokens"] + self.usage["ai_output_tokens"], cost_usd=round(self.meter.ai_spent_usd, 6),
+                          memory_mb=held_by(self.worker.pid) if self.worker else None)
+
+    def after_person(self) -> None:
+        """A person used the browser: what was known about the open page may no longer be true."""
+        self.person_used_browser = True
+
+    def back_to_work(self) -> tuple[dict, dict]:
+        """The step after a person used the browser: open the page again that the scan was on. Its forms wait there."""
+        self.person_used_browser = False
+        self.state.state_version += 1  # they may have filled the cart or sent a form
+        url = normalize_url((self.last_obs or {}).get("url") or self.target.url)
+        self.state.visits[url] = self.state.visits.get(url, 1) - 1  # the same visit, continued
+        return ({"type": "goto", "url": url},
+                {"planner": "heuristic", "rationale": "A person used the browser. Back to the page that was open before.", "candidate_id": f"return:{url}", "kind": "visit"})
 
     def skip_unsent(self, blocked: list[dict]) -> None:
         for b in blocked:
@@ -126,9 +153,14 @@ class RunContext:
         return self.worker.call(msg, self.remaining(cap or self.settings.command_timeout_s))
 
     def record_findings(self, items: list[dict]) -> int:
+        """Every finding says when it was seen, in which browser, and at which window size."""
         new = 0
         for f in items:
-            if self.db.upsert_finding(self.run_id, checks.with_fingerprint(f)):
+            f = checks.with_fingerprint(f)
+            phone = (f["evidence"].get("spot") or {}).get("device") == "phone"
+            size = self.seen_with.get("phone" if phone else "viewport") or {}
+            f["evidence"]["found"] = {"at": round(time.time(), 3), "browser": self.seen_with.get("browser"), "viewport": [size.get("width"), size.get("height")]}
+            if self.db.upsert_finding(self.run_id, f):
                 new += 1
                 self.live.publish("finding", fingerprint=f["fingerprint"], severity=f["severity"], kind=f["kind"],
                                   text=localized(f) or {"en": {"title": f["title"], "detail": f["detail"]}},
@@ -201,7 +233,20 @@ class RunContext:
             self.event("warning", "Page quality checks did not run on this page.", url=obs.get("url"), error=res.get("error"))
             return [], None
         self.usage["pages_audited"] += 1
-        return checks_audit.analyze_audit(res["audit"], obs, idx), res["audit"].get("speed")
+        if error := (res["audit"].get("axe") or {}).get("error"):
+            self.event("warning", "The accessibility rules of axe-core did not run on this page.", check="axe_page", url=obs.get("url"), error=error)
+        found = checks_audit.analyze_audit(res["audit"], obs, idx)
+        return found + self.audit_keyboard(obs, idx), res["audit"].get("speed")
+
+    def audit_keyboard(self, obs: dict, idx: int) -> list[dict]:
+        """The first pages without a mouse. More of them would show the same menu and the same style again."""
+        if self.usage["pages_audited"] > KEYBOARD_PAGES or self.meter.remaining_seconds < 20:
+            return []
+        res = self.call({"cmd": "keyboard"})
+        if not res.get("ok"):
+            self.event("warning", "The keyboard check did not run on this page.", check="keyboard_page", url=obs.get("url"), error=res.get("error"))
+            return []
+        return checks_audit.analyze_keyboard(res["keyboard"], obs, idx)
 
     def audit_security(self, obs: dict, idx: int) -> list[dict]:
         """Security checks, once per unique path."""
@@ -223,11 +268,14 @@ class RunContext:
         # Analyze response headers captured during navigation
         resp_headers = (obs.get("signals") or {}).get("response_headers") or {}
         if resp_headers:  # none are known when a script changed the page without a new navigation
+            if not resp_headers.get("content-security-policy") and (in_page := security_checks.policy_in_page((obs.get("signals") or {}).get("html", ""))):
+                resp_headers = {**resp_headers, "content-security-policy": in_page}
             findings += security_checks.analyze_security_headers(resp_headers, obs.get("url", ""))
         # CSP directive-level analysis
         csp_value = resp_headers.get("content-security-policy", resp_headers.get("Content-Security-Policy", ""))
         if csp_value:
-            findings += security_checks.analyze_csp_directives(csp_value, obs.get("url", ""))
+            findings += [f for f in security_checks.analyze_csp_directives(csp_value, obs.get("url", ""))
+                         if f["kind"] != "csp_no_frame_ancestors" or not resp_headers.get("x-frame-options")]  # either of them keeps other sites from framing it
         # CORS misconfiguration analysis
         findings += security_checks.analyze_cors(resp_headers, obs.get("url", ""))
         # Cookie analysis
@@ -381,6 +429,7 @@ class RunContext:
         }}, INIT_TIMEOUT_S)
         if not init.get("ok"):
             raise WorkerError(f"worker init failed: {init.get('error')}")
+        self.seen_with = {k: init.get(k) for k in ("browser", "viewport", "phone")}
         self.call({"cmd": "live_start"})
 
     def prepare(self) -> None:
@@ -401,6 +450,10 @@ class RunContext:
             self.checkpoint()
             if reason := self.meter.exhausted_reason():
                 return reason
+            if self.person_used_browser and action["type"] != "goto":
+                self.state.done.discard(meta["candidate_id"])  # chosen for a page that is no longer open, and not tried
+                action, meta = self.back_to_work()
+            self.person_used_browser = False  # opening an address does not depend on the page before it
             self.live.publish("action", step=self.meter.steps + 1, phase="start", kind=meta["kind"],
                               label=action.get("url") or meta["candidate_id"], reason=meta["rationale"])
             self.execute_step(action, meta)
@@ -408,6 +461,9 @@ class RunContext:
             self.checkpoint()
             if reason := self.meter.exhausted_reason():
                 return reason
+            if self.person_used_browser:
+                action, meta = self.back_to_work()
+                continue
             # Plan the next step from what was actually observed.
             last_obs = self.last_obs or {}
             cands = build_candidates(last_obs, self.target, self.state, self.candidate_links())

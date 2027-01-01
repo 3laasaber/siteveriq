@@ -32,13 +32,14 @@ def fingerprint(*parts: object) -> str:
 
 # Settings of the whole site: the same problem on every page is one finding with many occurrences.
 SITE_WIDE = {"headers", "csp", "cors", "cookies", "tls", "exposure", "sri"}
+ONE_TEMPLATE = {"too_many_requests", "large_dom", "deep_dom", "images_oversized", "images_not_lazy", "images_missing_dimensions"}  # the same on every page
 
 
 def with_fingerprint(f: dict) -> dict:
     """Identify a security/performance finding. Numbers in titles (days, counts) change between runs, so they are left out."""
     if "fingerprint" not in f:
         # The query is left out: /?lang=ar and /?lang=en are the same template with the same fault.
-        page = "" if f.get("category") in SITE_WIDE else urlsplit(f.get("url") or "").path
+        page = "" if f.get("category") in SITE_WIDE or f["kind"] in ONE_TEMPLATE else urlsplit(f.get("url") or "").path
         page = (f.get("evidence") or {}).get("form_action") or page  # one "add to cart" form stands on every product page
         f["fingerprint"] = fingerprint(f["kind"], re.sub(r"\b\d+\b", "#", f["title"]), page,
                                        (f.get("evidence") or {}).get("resource_url", ""))
@@ -171,7 +172,7 @@ def analyze_page(obs: dict, step_idx: int, *, is_form_submit: bool) -> tuple[lis
         if "Failed to load resource" in err or ours(err):
             continue  # covered by broken_resource with the exact URL
         findings.append(_finding("console_error", "low", "console_error", {"message": err[:300]}, url, step_idx,
-                                 {"error": err}, p, err[:200]))
+                                 {"error": err}, re.sub(r"\d+", "#", err[:200])))  # one script of the template: one error
     for r in sig.get("bad_responses", []):
         if r.get("resource_type") in ("fetch", "xhr") and (r["status"] == 401 or r["status"] in (400, 409, 422) and (is_form_submit or urlsplit(url).query)):
             continue  # the site refused what was typed or put in the address, or asks to sign in: no broken resource

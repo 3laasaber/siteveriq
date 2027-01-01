@@ -25,6 +25,8 @@ export type Run = {
 /** A scan in a list: its result without its steps. */
 export type RunSummary = Run & { findings: SeverityCounts; score: number | null };
 
+export type Standing = "confirmed" | "suspected" | "unverified" | "false_positive" | "fixed" | "regression";
+
 export type Finding = {
   fingerprint: string;
   kind: string;
@@ -35,6 +37,10 @@ export type Finding = {
   step_idx: number | null;
   evidence: Record<string, unknown>;
   occurrences: number;
+  /** Where the problem stands. Absent in the public demo and while a scan is running from an older server. */
+  standing?: Standing;
+  /** A person called it no problem. */
+  mark?: { note: string; at: number };
   /** False when only a new scan can show whether it is gone. */
   can_recheck?: boolean;
   /** Reviewed fix code for this kind of problem. */
@@ -149,13 +155,19 @@ export function findingEngine(f: Finding): Engine {
 }
 
 export type SiteInfo = { type?: string; purpose?: string };
+/** What code read from the page when the model said that the goal is reached. `ok` null: the page gives nothing to judge by. */
+export type GoalCheck = { name: string; ok: boolean | null; params: Record<string, string> };
 export type Mission = {
   id: string; title: string; why?: string; status: "pending" | "running" | "passed" | "problem" | "blocked" | "skipped";
   result?: string | null; page?: string | null;
+  /** Set once the model has tried to reach it by itself, step by step. */
+  goal?: { reached: boolean; steps: number; by?: string; result?: string; checks?: GoalCheck[] } | null;
+  /** "person": somebody typed it while the scan was running. */
+  by?: string;
 };
 export type Suspect = {
   id: string; title: string; expected?: string; observed?: string;
-  status: "suspected" | "checking" | "confirmed" | "rejected"; severity?: Finding["severity"]; reason?: string | null;
+  status: "suspected" | "checking" | "confirmed" | "rejected"; severity?: Finding["severity"]; reason?: string | null; standing?: Standing;
 };
 export type MapNode = { id: string; url: string; title: string; shot: string | null; visits: number; tests: number; problems: number };
 export type MapEdge = { from: string; to: string; label?: string | null };
@@ -164,7 +176,7 @@ export type AgentResult = {
   map?: { nodes: MapNode[]; edges: MapEdge[] } | null; suspects?: Suspect[];
 };
 export type LiveControl = { wanted: "running" | "paused" | "user_control"; state: string; mine: boolean };
-export type LiveInput = { kind: "click" | "move" | "text" | "key" | "scroll" | "back"; x?: number; y?: number; text?: string; key?: string; dy?: number };
+export type LiveInput = { kind: "click" | "move" | "text" | "key" | "scroll" | "back" | "tab" | "close_tab"; x?: number; y?: number; text?: string; key?: string; dy?: number; tab?: number };
 
 /** A second look at one problem. `verdict` is null while it runs. */
 export type Recheck = { id: string; status: Run["status"]; at: number; verdict: "closed" | "still" | "unclear" | null; reason: string | null };
@@ -191,10 +203,20 @@ export type PublicPlan = {
   max_steps: number; max_seconds: number; agent_max_seconds: number; monitoring_domains: number; ai_budget_usd: number;
 };
 
+/** Which AI leads an autonomous scan. Listed only when the server has it. */
+export type AgentMode = { id: "local" | "cloud" | "hybrid" | "none"; available: boolean; model: string | null; local: boolean; reason: string | null };
+/** One of the organization's own computers, with the local runner on it. */
+export type Computer = {
+  id: string; name: string; created_at: number; last_seen_at: number | null; version: string; online: boolean; busy: boolean;
+  info: { system: string; cpus: number; memory_mb: number; memory_free_mb: number; disk_free_mb: number; allow: string[]; modes: ("local" | "none")[]; model: string; problem: string };
+};
+/** What a model really did when it was asked. */
+export type ModelTrial = { model: string; answers: boolean; reads_pictures: boolean; reason: string | null; seconds: number | null; cost_usd: number };
+
 export type ApiConfig = {
   ai: { provider: string; model: string; configured: boolean; missing: string[] };
   /** Absent when the server has no agent. */
-  agent?: { available: boolean; provider?: string | null; model?: string | null; local?: boolean; reason?: string | null; max_seconds?: number; max_steps?: number };
+  agent?: { available: boolean; provider?: string | null; model?: string | null; local?: boolean; reason?: string | null; max_seconds?: number; max_steps?: number; modes?: AgentMode[] };
   limits: { max_steps: number; max_seconds: number; max_ai_cost_usd: number; max_active_runs_per_org?: number };
   dev_outbox?: boolean;
 };
@@ -469,6 +491,9 @@ export type AssessmentList = { assessments: Assessment[]; hosts: string[]; max_r
 
 const edgePath = (host: string) => `/api/edge/${encodeURIComponent(host)}`;
 
+/** A link that opens one report without an account. */
+export type ShareLink = { id: string; lang: "en" | "ar"; created_at: number; expires_at: number; opened: number; last_opened_at: number | null };
+
 export const api = {
   machine: () => request<MachineView>("/api/machine"),
   assessments: () => request<AssessmentList>("/api/assessments"),
@@ -577,6 +602,18 @@ export const api = {
   run: (id: string) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}`),
   create: (body: Record<string, unknown>) => request<Run>("/api/runs", { method: "POST", body: JSON.stringify(body) }),
   cancel: (id: string) => request<Run>(`/api/runs/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
+  shares: (id: string) => request<{ shares: ShareLink[] }>(`/api/runs/${encodeURIComponent(id)}/shares`),
+  share: (id: string, days: number, lang: "en" | "ar") =>
+    request<{ share: ShareLink; path: string }>(`/api/runs/${encodeURIComponent(id)}/shares`, { method: "POST", body: JSON.stringify({ days, lang }) }),
+  stopShare: (id: string, share: string) =>
+    request<{ ok: boolean }>(`/api/runs/${encodeURIComponent(id)}/shares/${encodeURIComponent(share)}`, { method: "DELETE" }),
+  computers: () => request<{ devices: Computer[]; max: number }>("/api/devices"),
+  pairCode: () => request<{ code: string; expires_at: number }>("/api/devices/codes", { method: "POST" }),
+  removeComputer: (id: string) => request<{ ok: boolean }>(`/api/devices/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  checkAgent: (mode: AgentMode["id"]) => request<{ models: ModelTrial[] }>("/api/agent/check", { method: "POST", body: JSON.stringify({ mode }) }),
+  /** A further goal for the agent, or what it should leave out. */
+  guide: (id: string, wish: { goal: string } | { skip: "test" | "goal" }) =>
+    request<{ ok: boolean }>(`/api/runs/${id}/guide`, { method: "POST", body: JSON.stringify(wish) }),
   control: (id: string, action: "pause" | "resume" | "takeover" | "release") =>
     request<LiveControl>(`/api/runs/${encodeURIComponent(id)}/control`, { method: "POST", body: JSON.stringify({ action }) }),
   input: (id: string, event: LiveInput) =>
@@ -586,6 +623,9 @@ export const api = {
     request<{ prompt: string; count: number; left_out: number }>(`/api/runs/${encodeURIComponent(id)}/fix-prompt?${new URLSearchParams({ lang, ...of })}`),
   recheck: (id: string, fingerprint: string) =>
     request<Recheck>(`/api/runs/${encodeURIComponent(id)}/findings/${encodeURIComponent(fingerprint)}/recheck`, { method: "POST" }),
+  markFinding: (id: string, fingerprint: string, false_positive: boolean, note = "") =>
+    request<{ standing: Standing; mark: Finding["mark"] | null }>(`/api/runs/${encodeURIComponent(id)}/findings/${encodeURIComponent(fingerprint)}/mark`,
+      { method: "PUT", body: JSON.stringify({ false_positive, note }) }),
   rechecks: (id: string) => request<{ rechecks: Record<string, Recheck> }>(`/api/runs/${encodeURIComponent(id)}/rechecks`),
   reportUrl: (id: string) => `/api/runs/${encodeURIComponent(id)}/report.json`,
   defense: (id: string) => request<{ recommendations: DefenseRec[]; count: number }>(`/api/runs/${encodeURIComponent(id)}/defense`),

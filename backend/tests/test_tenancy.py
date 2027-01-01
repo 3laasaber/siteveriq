@@ -48,7 +48,8 @@ def run_routes(app):
     out = []
     for r in app.routes:
         path = getattr(r, "path", "")
-        if "{run_id}" in path:
+        # A paired computer signs in with a token, not as a person: test_devices.py checks who may use these two.
+        if "{run_id}" in path and not path.startswith("/api/runner/"):
             for m in r.methods - {"HEAD", "OPTIONS"}:
                 out.append((m, path))
     assert len(out) >= 5, out  # get, cancel, report.json, report.html, artifacts
@@ -59,7 +60,7 @@ def fill(path: str, rid: str) -> str:
     return path.replace("{run_id}", rid).replace("{other_id}", rid).replace("{name}", "step-001.jpg").replace("{fingerprint}", "fp-secret")
 
 
-BODIES = {"control": {"action": "pause"}, "input": {"kind": "back"}}
+BODIES = {"mark": {"false_positive": True, "note": "x"}, "control": {"action": "pause"}, "input": {"kind": "back"}, "guide": {"goal": "Buy a mug"}}
 
 
 def test_every_run_route_hides_other_tenants_runs(app, two_tenants):
@@ -77,7 +78,8 @@ def test_every_run_route_hides_other_tenants_runs(app, two_tenants):
         last = path.rsplit("/", 1)[-1]
         body = {"question": "What is wrong?"} if last == "assistant" else BODIES.get(last)
         # The PDF and a second look at a finding wait for the scan to end. This seeded run has no browser: nothing to watch, control or play back.
-        expected = {"report.pdf": 409, "recheck": 409, "live": 409, "control": 409, "input": 409, "recording": 404, "{fingerprint}": 404}.get(last, 200)
+        expected = {"report.pdf": 409, "recheck": 409, "live": 409, "control": 409, "input": 409, "guide": 409, "recording": 404, "{fingerprint}": 404,
+                    "shares": 409 if method == "POST" else 200, "{share_id}": 404}.get(last, 200)
         assert a.request(method, fill(path, rid), json=body).status_code == expected, (method, path)
     assert a.post(f"/api/runs/{rid}/cancel").status_code == 200
 

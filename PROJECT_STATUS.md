@@ -19,6 +19,7 @@ working local product under development. It is not deployed and has no customers
 | Autonomous agent: missions, tests chosen per page, checks by calculation, proof in a new session | Working with the real local model on the synthetic store. Measured results are in "Agent benchmark" |
 | Learning: earlier answers reused for the same page, productive kinds of tests run first | Working, automated tests |
 | Authorized security assessment: eight harmless tests, request limits, stop button, only on an approved local copy with proven ownership | Working against a local site with every fault and the same site repaired, automated tests ([docs/security-assessment.md](docs/security-assessment.md)). Refused on live sites |
+| Scans on the customer's own computer | Working on Linux, and in CI on Windows and on an Intel Mac (`7dd8e4b`). A Mac with an ARM processor was never tried. A scan led by the real local model on a paired computer stayed within 8 GB (6,480 MB at its peak, one run). No installer and no signed updates yet ([docs/local-runner.md](docs/local-runner.md)) |
 | Authorized load test: growing groups of visitors, protective stop, stop button | Working against a local server, automated tests ([docs/load-test.md](docs/load-test.md)) |
 | Auto defense: approved protections through Cloudflare, checked from outside, with rollback | Working against a stand-in for Cloudflare. **Never tried on the real service** ([docs/auto-defense.md](docs/auto-defense.md)) |
 | Shared server: scans wait for free memory, a full disk refuses new scans, old pictures are deleted, operator page | Working, automated tests. The production image was built and run once in a test container, table below |
@@ -33,7 +34,8 @@ Guide to the agent: [docs/agent.md](docs/agent.md).
 |---|---|
 | Ollama, `gemma3:4b` | **Integrated and used for real**, on the processor only |
 | Anthropic | Code exists and is tested against a stand-in. **Never called with a real key** |
-| OpenAI and Google | **Not supported**, although older documents said so |
+| OpenAI and services that speak its protocol | Code exists and is tested against a stand-in. **Never called for real** |
+| Google | **Not supported**, although older documents said so |
 | Ollama, `qwen3-vl:4b-instruct` | **Used for real by the agent**, on the processor only. An answer takes from 5 seconds to 2 minutes |
 | What the model does | Leads autonomous scans, and words the assistant's answers. Fixed checks still grade what can be calculated |
 | Optional AI planner for scans | Anthropic only, off, never run for real |
@@ -48,7 +50,7 @@ the page or a person in control. The browser stops everything else (`test_read_o
 ## Agent benchmark
 
 All blind results with recall, precision, memory, time and raw files: [docs/benchmarks.md](docs/benchmarks.md). Best blind result: 15 of 48 faults, 55%
-of the claims right. The release target is 90% and 95%, so the release is blocked.
+of the claims right. Latest, on four more unseen sites: **4 of 48 and 32%, and the local model added nothing** (same faults with and without it). The release target is 90% and 95%, so the release is blocked.
 
 Five synthetic sites (`backend/labs`): a store, a learning site in Arabic and English, an order administration, a task board
 (single-page app) and a client portal with five kinds of accounts. Each has 12 known defects and a repaired version. The
@@ -141,7 +143,7 @@ The next version, `e2fee40`, measured and judged in the same way: **15 of 48 pro
 on the repaired ones, 5 of 18 keyword hits for a wrong reason, 8 of 8 scans valid, $0. The rules added after reading the finance site
 raised that site to 10 of 12 and these unseen sites by one fault. **They did not generalize.** The causes of the false claims are repaired in
 later commits; whether that holds is measured on four more unseen sites (library, estate agent, gym, help desk), which also
-contain correct behaviour that looks suspicious. No result exists for them yet.
+contain correct behaviour that looks suspicious. **It did not hold**: 4 of 48 proven, 6 of 19 claims right, with and without the local model.
 
 **The same four sites again, after their faults were read. This is not blind and says nothing about sites that nobody has seen.** Without a
 model, 8 of 8 scans valid, $0, 1.8 to 2.4 GB of memory, keyword score:
@@ -251,7 +253,9 @@ vulnerability lookup has still never reached the real service.
 
 All are draft pull requests; none is merged. Pull request 23 (`claude/m9-port16`) ports PR 16 onto the owl version of pull
 request 17: [docs/reconciliation-matrix.md](docs/reconciliation-matrix.md). Pull request 24 (`claude/m9-fixes`) fixes issues 18
-to 22. Pull request 25 (`claude/m9-autonomous-agent`) contains both and everything on this page.
+to 22. Pull request 25 (`claude/m9-autonomous-agent`) contains both. Pull request 26 (`claude/m10-autonomous-platform`) builds on 25: goals pursued
+step by step, scans on the customer's own computer, the choice of the AI and one status word for each problem.
+[docs/platform-audit.md](docs/platform-audit.md) compares it with what the platform needs.
 
 ## Local setup
 

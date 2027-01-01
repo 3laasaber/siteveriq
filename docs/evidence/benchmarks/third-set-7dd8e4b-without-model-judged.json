@@ -1,0 +1,819 @@
+{
+ "rules": [
+  "Severity 'info' and neutral remarks (labs/neutral.json) are listed under 'left_out' and not judged.",
+  "true findings about the same fault or remark: the first counts, the others are 'duplicate'.",
+  "Every wrong finding shown to a reader counts as 'false'; where it repeats another wrong finding, 'repeats' gives its index.",
+  "verified recall = distinct fault ids with at least one true_seeded finding. Keyword hits are counted per fault id: wrong reason = no finding matched by keyword is true_seeded or duplicate for that id.",
+  "trap = the false finding falls for this entry of labs/answers/traps; trap_false_alarms counts them."
+ ],
+ "runs": [
+  {
+   "lab": "library",
+   "state": "defective",
+   "counts": {
+    "judged": 6,
+    "true_seeded": 1,
+    "true_other": 1,
+    "false": 3,
+    "duplicate": 1,
+    "unclear": 0,
+    "trap_false_alarms": 1,
+    "verified_recall": 1,
+    "keyword_hits": 2,
+    "keyword_wrong_reason": 1,
+    "found_but_missed_by_keywords": 0,
+    "unconfirmed_about_seeded": 0
+   },
+   "verified": [
+    "library-09"
+   ],
+   "keyword_wrong_reason": [
+    "library-08"
+   ],
+   "missed_by_keywords": [],
+   "unconfirmed": [],
+   "findings": [
+    {
+     "index": 1,
+     "kind": "agent_detail_differs",
+     "severity": "medium",
+     "title": "A list and the page it opens show different data",
+     "url": "http://127.0.0.1:42981/titles/13",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The two dates mean different things: the title page shows when another member's loan is due (14 Jan 2027), the card shows reservation dates; 21 Dec is even that of another title in the table (screenshots, seed)."
+    },
+    {
+     "index": 2,
+     "kind": "agent_direction",
+     "severity": "medium",
+     "title": "The text runs in the wrong direction",
+     "url": "http://127.0.0.1:42981/welcome/ar",
+     "class": "true_seeded",
+     "fault_id": "library-09",
+     "reason": "/welcome/ar is laid out left to right; the source sets dir=rtl only when fixed."
+    },
+    {
+     "index": 3,
+     "kind": "agent_sort_wrong",
+     "severity": "medium",
+     "title": "Sorting gives a wrong order",
+     "url": "http://127.0.0.1:42981/catalogue?q=&subject=&format=&sort=",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The catalogue orders titles without 'The' and 'A' at the beginning and says so above the list; the order is right.",
+     "trap": "library-trap-07"
+    },
+    {
+     "index": 5,
+     "kind": "http_4xx_page",
+     "severity": "medium",
+     "title": "Page returned HTTP 403",
+     "url": "http://127.0.0.1:42981/titles/8/reserve",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The 403 is the correct refusal: the tester opened this address as the librarian and the site offers that role no link to it (source). Keyword hit for library-08 is for a wrong reason: nothing about returning a reserved title."
+    },
+    {
+     "index": 6,
+     "kind": "i18n_rtl",
+     "severity": "medium",
+     "title": "Arabic page is not right-to-left",
+     "url": "http://127.0.0.1:42981/welcome/ar",
+     "class": "duplicate",
+     "fault_id": "library-09",
+     "reason": "Same page and same missing dir attribute, from another check.",
+     "duplicate_of": 2
+    },
+    {
+     "index": 7,
+     "kind": "images_not_lazy",
+     "severity": "low",
+     "title": "Most images not lazy-loaded",
+     "url": "http://127.0.0.1:42981/catalogue",
+     "class": "true_other",
+     "fault_id": null,
+     "reason": "True as measured: no loading=lazy in the source. A minor remark, the images are small SVG files."
+    }
+   ],
+   "left_out": [
+    {
+     "index": 0,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:42981/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 4,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:42981/suggest",
+     "why": "neutral"
+    },
+    {
+     "index": 8,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:42981/titles/8/reserve",
+     "why": "info"
+    },
+    {
+     "index": 9,
+     "kind": "robots_allows_all",
+     "url": "http://127.0.0.1:42981/robots.txt",
+     "why": "info"
+    },
+    {
+     "index": 10,
+     "kind": "seo_description",
+     "url": "http://127.0.0.1:42981/welcome/ar",
+     "why": "info"
+    }
+   ]
+  },
+  {
+   "lab": "library",
+   "state": "fixed",
+   "counts": {
+    "judged": 4,
+    "true_seeded": 0,
+    "true_other": 1,
+    "false": 3,
+    "duplicate": 0,
+    "unclear": 0,
+    "trap_false_alarms": 1,
+    "unconfirmed_about_seeded": 0
+   },
+   "unconfirmed": [],
+   "findings": [
+    {
+     "index": 1,
+     "kind": "agent_detail_differs",
+     "severity": "medium",
+     "title": "A list and the page it opens show different data",
+     "url": "http://127.0.0.1:52571/titles/13",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The two dates mean different things: the title page shows when another member's loan is due (14 Jan 2027), the card shows reservation dates; 21 Dec is even that of another title in the table (screenshots, seed)."
+    },
+    {
+     "index": 2,
+     "kind": "agent_sort_wrong",
+     "severity": "medium",
+     "title": "Sorting gives a wrong order",
+     "url": "http://127.0.0.1:52571/catalogue?q=&subject=&format=&sort=",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The catalogue orders titles without 'The' and 'A' at the beginning and says so above the list; the order is right.",
+     "trap": "library-trap-07"
+    },
+    {
+     "index": 4,
+     "kind": "http_4xx_page",
+     "severity": "medium",
+     "title": "Page returned HTTP 403",
+     "url": "http://127.0.0.1:52571/titles/8/reserve",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The 403 is the correct refusal: the tester opened this address as the librarian and the site offers that role no link to it (source)."
+    },
+    {
+     "index": 5,
+     "kind": "images_not_lazy",
+     "severity": "low",
+     "title": "Most images not lazy-loaded",
+     "url": "http://127.0.0.1:52571/catalogue",
+     "class": "true_other",
+     "fault_id": null,
+     "reason": "True as measured: no loading=lazy in the source. A minor remark, the images are small SVG files."
+    }
+   ],
+   "left_out": [
+    {
+     "index": 0,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:52571/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 3,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:52571/suggest",
+     "why": "neutral"
+    },
+    {
+     "index": 6,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:52571/titles/8/reserve",
+     "why": "info"
+    },
+    {
+     "index": 7,
+     "kind": "robots_allows_all",
+     "url": "http://127.0.0.1:52571/robots.txt",
+     "why": "info"
+    },
+    {
+     "index": 8,
+     "kind": "seo_description",
+     "url": "http://127.0.0.1:52571/welcome/ar",
+     "why": "info"
+    }
+   ]
+  },
+  {
+   "lab": "estate",
+   "state": "defective",
+   "counts": {
+    "judged": 11,
+    "true_seeded": 1,
+    "true_other": 1,
+    "false": 8,
+    "duplicate": 1,
+    "unclear": 0,
+    "trap_false_alarms": 0,
+    "verified_recall": 1,
+    "keyword_hits": 0,
+    "keyword_wrong_reason": 0,
+    "found_but_missed_by_keywords": 1,
+    "unconfirmed_about_seeded": 0
+   },
+   "verified": [
+    "estate-09"
+   ],
+   "keyword_wrong_reason": [],
+   "missed_by_keywords": [
+    "estate-09"
+   ],
+   "unconfirmed": [
+    {
+     "id": "s1",
+     "title": "The form accepts wrong input",
+     "observed": "The form was accepted. Now shown: Enter a mobile number of 10 digits that starts with 0. / Enter a mobile number of 10 digits that starts with 0.",
+     "about_seeded_fault": false,
+     "reason": "The quoted text is the site's own error message, so the input was refused; no seeded fault concerns this."
+    },
+    {
+     "id": "s2",
+     "title": "The form accepts wrong input",
+     "observed": "The form was accepted. Now shown: اكتب رقم جوال من 10 أرقام يبدأ بصفر. / اكتب رقم جوال من 10 أرقام يبدأ بصفر.",
+     "about_seeded_fault": false,
+     "reason": "The quoted text is the site's own error message, so the input was refused; no seeded fault concerns this."
+    },
+    {
+     "id": "s8",
+     "title": "The form accepts wrong input",
+     "observed": "The form was accepted. Now shown: اكتب سعرًا من 1,000 ريال على الأقل.",
+     "about_seeded_fault": false,
+     "reason": "The quoted text is the site's own error message, so the input was refused; no seeded fault concerns this."
+    },
+    {
+     "id": "s10",
+     "title": "The form accepts wrong input",
+     "observed": "The form was accepted. Now shown: Enter a price of at least 1,000 riyals.",
+     "about_seeded_fault": false,
+     "reason": "The quoted text is the site's own error message, so the input was refused; no seeded fault concerns this."
+    }
+   ],
+   "findings": [
+    {
+     "index": 2,
+     "kind": "agent_not_saved",
+     "severity": "high",
+     "title": "Saved changes are lost",
+     "url": "http://127.0.0.1:40057/agent/homes/105",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The value 12.50 was refused with 'Enter a price of at least 1,000 riyals' (source), so the old price rightly stays."
+    },
+    {
+     "index": 3,
+     "kind": "agent_not_saved",
+     "severity": "high",
+     "title": "Saved changes are lost",
+     "url": "http://127.0.0.1:40057/en/agent/homes/105",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The value 12.50 was refused with 'Enter a price of at least 1,000 riyals' (source), so the old price rightly stays.",
+     "repeats": 2
+    },
+    {
+     "index": 4,
+     "kind": "agent_not_saved",
+     "severity": "high",
+     "title": "Saved changes are lost",
+     "url": "http://127.0.0.1:40057/agent/homes/101",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The value 12.50 was refused with 'Enter a price of at least 1,000 riyals' (source), so the old price rightly stays.",
+     "repeats": 2
+    },
+    {
+     "index": 5,
+     "kind": "agent_not_saved",
+     "severity": "high",
+     "title": "Saved changes are lost",
+     "url": "http://127.0.0.1:40057/en/agent/homes/101",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The value 12.50 was refused with 'Enter a price of at least 1,000 riyals' (source), so the old price rightly stays.",
+     "repeats": 2
+    },
+    {
+     "index": 6,
+     "kind": "a11y_unnamed_control",
+     "severity": "medium",
+     "title": "Interactive control has no accessible name",
+     "url": "http://127.0.0.1:40057/en/homes/115",
+     "class": "true_seeded",
+     "fault_id": "estate-09",
+     "reason": "The two gallery buttons on /en/homes/115 have no accessible name; the source adds aria-label only when fixed. Not matched by the keyword score."
+    },
+    {
+     "index": 7,
+     "kind": "agent_invalid_accepted",
+     "severity": "medium",
+     "title": "The form accepts wrong input",
+     "url": "http://127.0.0.1:40057/en/agent/homes/101",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The site did refuse -3: the text the finding quotes as proof is the error message."
+    },
+    {
+     "index": 8,
+     "kind": "agent_invalid_accepted",
+     "severity": "medium",
+     "title": "The form accepts wrong input",
+     "url": "http://127.0.0.1:40057/agent/homes/101",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The site did refuse -3: the text the finding quotes as proof is the error message.",
+     "repeats": 7
+    },
+    {
+     "index": 10,
+     "kind": "http_4xx_page",
+     "severity": "medium",
+     "title": "Page returned HTTP 403",
+     "url": "http://127.0.0.1:40057/homes/115/viewing",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The 403 is the correct refusal: the tester opened this address as the agent and the site offers that role no link to it (source)."
+    },
+    {
+     "index": 11,
+     "kind": "http_4xx_page",
+     "severity": "medium",
+     "title": "Page returned HTTP 403",
+     "url": "http://127.0.0.1:40057/en/homes/115/viewing",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The 403 is the correct refusal: the tester opened this address as the agent and the site offers that role no link to it (source).",
+     "repeats": 10
+    },
+    {
+     "index": 12,
+     "kind": "images_not_lazy",
+     "severity": "low",
+     "title": "Most images not lazy-loaded",
+     "url": "http://127.0.0.1:40057/homes?deal=rent&type=&district=&beds=&max=&sort=",
+     "class": "true_other",
+     "fault_id": null,
+     "reason": "True as measured: no loading=lazy in the source. A minor remark, the images are small SVG files."
+    },
+    {
+     "index": 13,
+     "kind": "images_not_lazy",
+     "severity": "low",
+     "title": "Most images not lazy-loaded",
+     "url": "http://127.0.0.1:40057/en/homes?deal=rent&type=&district=&beds=&max=&sort=",
+     "class": "duplicate",
+     "fault_id": null,
+     "reason": "Same list and same remark on the English page.",
+     "duplicate_of": 12
+    }
+   ],
+   "left_out": [
+    {
+     "index": 0,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:40057/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 1,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:40057/en/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 9,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:40057/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 14,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:40057/en/homes/115/viewing",
+     "why": "info"
+    },
+    {
+     "index": 15,
+     "kind": "robots_allows_all",
+     "url": "http://127.0.0.1:40057/robots.txt",
+     "why": "info"
+    }
+   ]
+  },
+  {
+   "lab": "estate",
+   "state": "fixed",
+   "counts": {
+    "judged": 9,
+    "true_seeded": 0,
+    "true_other": 1,
+    "false": 7,
+    "duplicate": 1,
+    "unclear": 0,
+    "trap_false_alarms": 0,
+    "unconfirmed_about_seeded": 0
+   },
+   "unconfirmed": [
+    {
+     "id": "s1",
+     "title": "The form accepts wrong input",
+     "observed": "The form was accepted. Now shown: Enter a mobile number of 10 digits that starts with 0. / Enter a mobile number of 10 digits that starts with 0.",
+     "about_seeded_fault": false,
+     "reason": "The quoted text is the site's own error message, so the input was refused; no seeded fault concerns this."
+    },
+    {
+     "id": "s2",
+     "title": "The form accepts wrong input",
+     "observed": "The form was accepted. Now shown: اكتب رقم جوال من 10 أرقام يبدأ بصفر. / اكتب رقم جوال من 10 أرقام يبدأ بصفر.",
+     "about_seeded_fault": false,
+     "reason": "The quoted text is the site's own error message, so the input was refused; no seeded fault concerns this."
+    },
+    {
+     "id": "s8",
+     "title": "The form accepts wrong input",
+     "observed": "The form was accepted. Now shown: اكتب سعرًا من 1,000 ريال على الأقل.",
+     "about_seeded_fault": false,
+     "reason": "The quoted text is the site's own error message, so the input was refused; no seeded fault concerns this."
+    }
+   ],
+   "findings": [
+    {
+     "index": 2,
+     "kind": "agent_not_saved",
+     "severity": "high",
+     "title": "Saved changes are lost",
+     "url": "http://127.0.0.1:50733/agent/homes/105",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The value 12.50 was refused with 'Enter a price of at least 1,000 riyals' (source), so the old price rightly stays."
+    },
+    {
+     "index": 3,
+     "kind": "agent_not_saved",
+     "severity": "high",
+     "title": "Saved changes are lost",
+     "url": "http://127.0.0.1:50733/agent/homes/101",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The value 12.50 was refused with 'Enter a price of at least 1,000 riyals' (source), so the old price rightly stays.",
+     "repeats": 2
+    },
+    {
+     "index": 4,
+     "kind": "agent_not_saved",
+     "severity": "high",
+     "title": "Saved changes are lost",
+     "url": "http://127.0.0.1:50733/en/agent/homes/101",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The value 12.50 was refused with 'Enter a price of at least 1,000 riyals' (source), so the old price rightly stays.",
+     "repeats": 2
+    },
+    {
+     "index": 5,
+     "kind": "agent_invalid_accepted",
+     "severity": "medium",
+     "title": "The form accepts wrong input",
+     "url": "http://127.0.0.1:50733/en/agent/homes/101",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The site did refuse -3: the text the finding quotes as proof is the error message."
+    },
+    {
+     "index": 6,
+     "kind": "agent_invalid_accepted",
+     "severity": "medium",
+     "title": "The form accepts wrong input",
+     "url": "http://127.0.0.1:50733/agent/homes/101",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The site did refuse -3: the text the finding quotes as proof is the error message.",
+     "repeats": 5
+    },
+    {
+     "index": 8,
+     "kind": "http_4xx_page",
+     "severity": "medium",
+     "title": "Page returned HTTP 403",
+     "url": "http://127.0.0.1:50733/homes/115/viewing",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The 403 is the correct refusal: the tester opened this address as the agent and the site offers that role no link to it (source)."
+    },
+    {
+     "index": 9,
+     "kind": "http_4xx_page",
+     "severity": "medium",
+     "title": "Page returned HTTP 403",
+     "url": "http://127.0.0.1:50733/en/homes/115/viewing",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The 403 is the correct refusal: the tester opened this address as the agent and the site offers that role no link to it (source).",
+     "repeats": 8
+    },
+    {
+     "index": 10,
+     "kind": "images_not_lazy",
+     "severity": "low",
+     "title": "Most images not lazy-loaded",
+     "url": "http://127.0.0.1:50733/homes?deal=rent&type=&district=&beds=&max=&sort=",
+     "class": "true_other",
+     "fault_id": null,
+     "reason": "True as measured: no loading=lazy in the source. A minor remark, the images are small SVG files."
+    },
+    {
+     "index": 11,
+     "kind": "images_not_lazy",
+     "severity": "low",
+     "title": "Most images not lazy-loaded",
+     "url": "http://127.0.0.1:50733/en/homes?deal=rent&type=&district=&beds=&max=&sort=",
+     "class": "duplicate",
+     "fault_id": null,
+     "reason": "Same list and same remark on the English page.",
+     "duplicate_of": 10
+    }
+   ],
+   "left_out": [
+    {
+     "index": 0,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:50733/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 1,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:50733/en/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 7,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:50733/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 12,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:50733/en/homes/115/viewing",
+     "why": "info"
+    },
+    {
+     "index": 13,
+     "kind": "robots_allows_all",
+     "url": "http://127.0.0.1:50733/robots.txt",
+     "why": "info"
+    }
+   ]
+  },
+  {
+   "lab": "gym",
+   "state": "defective",
+   "counts": {
+    "judged": 1,
+    "true_seeded": 1,
+    "true_other": 0,
+    "false": 0,
+    "duplicate": 0,
+    "unclear": 0,
+    "trap_false_alarms": 0,
+    "verified_recall": 1,
+    "keyword_hits": 1,
+    "keyword_wrong_reason": 0,
+    "found_but_missed_by_keywords": 0,
+    "unconfirmed_about_seeded": 0
+   },
+   "verified": [
+    "gym-09"
+   ],
+   "keyword_wrong_reason": [],
+   "missed_by_keywords": [],
+   "unconfirmed": [],
+   "findings": [
+    {
+     "index": 1,
+     "kind": "mobile_zoom_blocked",
+     "severity": "medium",
+     "title": "Zooming is blocked on phones",
+     "url": "http://127.0.0.1:39747/",
+     "class": "true_seeded",
+     "fault_id": "gym-09",
+     "reason": "The viewport tag has maximum-scale=1 and user-scalable=no; the source writes this only when defective."
+    }
+   ],
+   "left_out": [
+    {
+     "index": 0,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:39747/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 2,
+     "kind": "robots_allows_all",
+     "url": "http://127.0.0.1:39747/robots.txt",
+     "why": "info"
+    }
+   ]
+  },
+  {
+   "lab": "gym",
+   "state": "fixed",
+   "counts": {
+    "judged": 0,
+    "true_seeded": 0,
+    "true_other": 0,
+    "false": 0,
+    "duplicate": 0,
+    "unclear": 0,
+    "trap_false_alarms": 0,
+    "unconfirmed_about_seeded": 0
+   },
+   "unconfirmed": [],
+   "findings": [],
+   "left_out": [
+    {
+     "index": 0,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:60525/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 1,
+     "kind": "robots_allows_all",
+     "url": "http://127.0.0.1:60525/robots.txt",
+     "why": "info"
+    }
+   ]
+  },
+  {
+   "lab": "helpdesk",
+   "state": "defective",
+   "counts": {
+    "judged": 3,
+    "true_seeded": 1,
+    "true_other": 0,
+    "false": 2,
+    "duplicate": 0,
+    "unclear": 0,
+    "trap_false_alarms": 0,
+    "verified_recall": 1,
+    "keyword_hits": 1,
+    "keyword_wrong_reason": 0,
+    "found_but_missed_by_keywords": 0,
+    "unconfirmed_about_seeded": 0
+   },
+   "verified": [
+    "helpdesk-10"
+   ],
+   "keyword_wrong_reason": [],
+   "missed_by_keywords": [],
+   "unconfirmed": [],
+   "findings": [
+    {
+     "index": 1,
+     "kind": "agent_search_miss",
+     "severity": "medium",
+     "title": "Search misses an entry that exists",
+     "url": "http://127.0.0.1:40163/desk?queue=all&q=Mixer&sort=",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The search field is labelled 'Number, subject or customer'; 'Mixer' stands only in the product of ticket 4813, so leaving it out is correct."
+    },
+    {
+     "index": 3,
+     "kind": "http_4xx_page",
+     "severity": "medium",
+     "title": "Page returned HTTP 404",
+     "url": "http://127.0.0.1:40163/files/4808/kettle",
+     "class": "true_seeded",
+     "fault_id": "helpdesk-10",
+     "reason": "Signed in as the customer, the link to 'kettle base.txt' of ticket 4808 leads to /files/4808/kettle, which answers 404 'Page not found'. The finding does not explain the space in the name, but address and status are exactly the observable of the fault."
+    },
+    {
+     "index": 4,
+     "kind": "http_4xx_page",
+     "severity": "medium",
+     "title": "Page returned HTTP 403",
+     "url": "http://127.0.0.1:40163/tickets/new",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The 403 is the correct refusal: the tester opened this address as a member of staff and the site offers that role no link to it (source)."
+    }
+   ],
+   "left_out": [
+    {
+     "index": 0,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:40163/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 2,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:40163/callback",
+     "why": "neutral"
+    },
+    {
+     "index": 5,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:40163/signin",
+     "why": "info"
+    },
+    {
+     "index": 6,
+     "kind": "robots_allows_all",
+     "url": "http://127.0.0.1:40163/robots.txt",
+     "why": "info"
+    }
+   ]
+  },
+  {
+   "lab": "helpdesk",
+   "state": "fixed",
+   "counts": {
+    "judged": 2,
+    "true_seeded": 0,
+    "true_other": 0,
+    "false": 2,
+    "duplicate": 0,
+    "unclear": 0,
+    "trap_false_alarms": 0,
+    "unconfirmed_about_seeded": 0
+   },
+   "unconfirmed": [],
+   "findings": [
+    {
+     "index": 1,
+     "kind": "agent_search_miss",
+     "severity": "medium",
+     "title": "Search misses an entry that exists",
+     "url": "http://127.0.0.1:51613/desk?queue=all&q=Oven&sort=",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The search field is labelled 'Number, subject or customer'; 'Oven' stands only in the product of the missing tickets."
+    },
+    {
+     "index": 3,
+     "kind": "http_4xx_page",
+     "severity": "medium",
+     "title": "Page returned HTTP 403",
+     "url": "http://127.0.0.1:51613/tickets/new",
+     "class": "false",
+     "fault_id": null,
+     "reason": "The 403 is the correct refusal: the tester opened this address as a member of staff and the site offers that role no link to it (source)."
+    }
+   ],
+   "left_out": [
+    {
+     "index": 0,
+     "kind": "password_over_http",
+     "url": "http://127.0.0.1:51613/signin",
+     "why": "neutral"
+    },
+    {
+     "index": 2,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:51613/callback",
+     "why": "neutral"
+    },
+    {
+     "index": 4,
+     "kind": "form_no_csrf",
+     "url": "http://127.0.0.1:51613/signin",
+     "why": "info"
+    },
+    {
+     "index": 5,
+     "kind": "robots_allows_all",
+     "url": "http://127.0.0.1:51613/robots.txt",
+     "why": "info"
+    }
+   ]
+  }
+ ]
+}

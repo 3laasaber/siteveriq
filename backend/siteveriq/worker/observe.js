@@ -71,7 +71,7 @@
           max: e.max || "",
           maxlength: e.maxLength > 0 ? e.maxLength : null,
           options: e.tagName === "SELECT" ? [...e.options].map((o) => o.value).slice(0, 20) : [],
-          visible: visible(e),
+          visible: visible(e) && !(e.tabIndex < 0 && e.closest("[aria-hidden=true]")), // a trap for robots, which no visitor meets
         })),
       submit: submit ? { selector: cssPath(submit), text: text(submit) || submit.value || "" } : null,
     };

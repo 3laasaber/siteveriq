@@ -71,6 +71,24 @@ def has_more_pages(obs: dict) -> bool:
 
 
 # ---------- search ----------
+def not_searched(label: str, query: str, lst: dict | None, after: dict | None = None) -> bool:
+    """The field says what it searches ("Number, subject or customer"), and in the entries that are not found the word stands only in
+    another column ("Product"), or behind the customer's name: "Samira Khalaf, Mixer M1"."""
+    parts = [x for x in re.split(r"\s*(?:[,،/]|\bor\b|\band\b|\bو(?=\w)|\bاو\b)\s*", fold(re.sub(r"\([^)]*\)", "", label))) if x]
+    if len(parts) < 2 or not lst:
+        return False
+    if lst.get("kind") != "table" or not lst.get("headers"):
+        return False
+    heads = [fold(h) for h in lst["headers"]]
+    named = [any(p in h or h in p for p in parts) if h else False for h in heads]
+    if not any(named):
+        return False
+    q = fold(query)
+    shown = {fold(t) for t in (after or {}).get("titles", [])}
+    rows = [r for t, r in zip(lst["titles"], lst["cells"]) if fold(t) not in shown and any(q in fold(c) for c in r)]
+    return bool(rows) and not any(named[i] and q in fold(re.split(r"[,،]", c)[0]) for r in rows for i, c in enumerate(r) if i < len(heads))
+
+
 def check_search(query: str, before: dict | None, after: dict, corpus: list[str]) -> tuple[list[dict], list[str]]:
     """`corpus`: names of entries seen before on this list, in the same language and with the same filters."""
     now = main_list(after)
@@ -197,6 +215,20 @@ def price_of(item: str) -> Decimal | None:
     return parse_money(next(x for x in found[-1] if x)) if found else None
 
 
+def name_in(lst: dict | None) -> tuple[str, str] | None:
+    """(a name of two words as an entry shows it, the title of that entry): "Ines Marchetti" below a book."""
+    if not lst:
+        return None
+    rows = lst["cells"] if lst["kind"] == "table" else lst.get("parts") or []
+    for title, row in zip(lst["titles"], rows):
+        for part in row:
+            words_ = part.strip().split()
+            if len(words_) == 2 and all(re.fullmatch(r"[A-ZÀ-Ý][a-zà-ÿ]{2,}|[\u0621-\u064a]{3,}", w) for w in words_) and fold(part) not in fold(title) and not any(c.isdigit() for c in part) \
+                    and sum(fold(part) in [fold(x) for x in r] for r in rows) < len(rows):  # the same in every row: a state or a label
+                return part.strip(), title
+    return None
+
+
 # ---------- sort ----------
 def _key(text: str):
     t = text.translate(ARABIC_DIGITS).strip()
@@ -216,6 +248,28 @@ def ordered(values: list, down: bool | None) -> bool:
     return up_ok or down_ok if down is None else down_ok if down else up_ok
 
 
+ARTICLE = re.compile(r"^(?:(?:the|an?|der|die|das|el|la|los|las|le|les)\s+|l['’]|ال(?=\w{3}))")
+
+
+# States with an order of their own. Sorted by the alphabet, "Urgent" comes last.
+SCALES = [{w: n for n, ws in enumerate(level) for w in ws.split("|")} for level in (
+    ("low|minor|منخفض|منخفضه", "normal|medium|moderate|عادي|عاديه|متوسط|متوسطه", "high|major|عالي|عاليه|مرتفع|مرتفعه|مهم|مهمه", "urgent|critical|highest|blocker|عاجل|عاجله|حرج|حرجه"),)]
+SCALE_NAME = re.compile(r"\burgen|\bpriorit|\bseverit|\bimportan|\bcritical|اولويه|عاجل|استعجال|الاهم|خطوره")
+
+
+def on_scale(lst: dict) -> list[int] | None:
+    """The place of every entry on such a scale, as far as the entries name one."""
+    if lst["kind"] == "table":
+        rows = [[fold(c) for c in r] for r in lst["cells"]]
+    else:
+        rows = [[fold(p) for p in parts] for parts in lst.get("parts") or []]
+    for scale in SCALES:
+        found = [next((scale[c] for c in r if c in scale), None) for r in rows]
+        if len(found) >= 3 and None not in found and len(set(found)) >= 2:
+            return found
+    return None
+
+
 def check_sort(label: str, after: dict, column: str | None = None) -> tuple[list[dict], list[str]]:
     """`label` names the order asked for, e.g. "Price: low to high"; `column` a table header that was clicked."""
     a = main_list(after)
@@ -225,6 +279,12 @@ def check_sort(label: str, after: dict, column: str | None = None) -> tuple[list
     down = True if re.search(r"high to low|highest|desc|newest|latest|z ?[-–to]+ ?a|من الاعلي|الاحدث|تنازلي", f) else \
         False if re.search(r"low to high|lowest|asc|oldest|a ?[-–to]+ ?z|من الاقل|الاقدم|تصاعدي", f) else None
     values: list | None = None
+    if SCALE_NAME.search(f) and (places := on_scale(a)):
+        if ordered(places, True if re.search(r"\bmost\b|highest|urgent first|الاكثر|الاعلي|عاجله? اولا|الاهم", f) else down if not column else None):
+            return [], []
+        i = next(i for i, (x, y) in enumerate(zip(places, places[1:])) if x < y)
+        return [suspect("agent_sort_wrong", "medium", {"order": label, "first": a["titles"][i][:60], "second": a["titles"][i + 1][:60]}, f"The entries should be in the order '{label}'.",
+                        f"A more urgent entry ('{a['titles'][i + 1][:60]}') comes after a less urgent one.", a["items"][i][:120])], []
     if column and a["kind"] == "table":
         heads = [fold(re.sub(r"[▲▼↑↓⇅↕]", "", h)) for h in a["headers"]]
         want = fold(re.sub(r"[▲▼↑↓⇅↕]", "", column))
@@ -238,6 +298,8 @@ def check_sort(label: str, after: dict, column: str | None = None) -> tuple[list
         values = prices if all(p is not None for p in prices) else None
     elif re.search(r"name|title|alphabet|a ?[-–] ?z|الاسم|ابجدي", f):
         values = [fold(t) for t in a["titles"]]
+        if ordered([ARTICLE.sub("", v) for v in values], down):  # libraries and shops file "The Clock" under C
+            return [], []
     if values is None or len(values) < 3 or ordered(values, down):
         return [], [f"After sorting by '{label}' the first entries are: {'; '.join(a['titles'][:5])}."] if values is None else []
     i = next(i for i, (x, y) in enumerate(zip(values, values[1:])) if (x < y if down else x > y))
@@ -265,6 +327,14 @@ def dates(text: str) -> set[tuple[int, int, int]]:
         elif int(b) > 12:
             out.add((int(y), int(a), int(b)))
     return out
+
+
+def days_of(text: str) -> set[tuple[int, int]]:
+    """(day, month) of every date that is written out, with or without its year."""
+    t = fold(text)
+    out = {(d, m) for _, m, d in dates(text)}
+    out |= {(int(d), MONTHS[m]) for d, m in re.findall(rf"\b(\d{{1,2}})\s+({_NAMES})\b", t)}
+    return out | {(int(d), MONTHS[m]) for m, d in re.findall(rf"\b({_NAMES})\.?\s+(\d{{1,2}})(?!\d|:)", t)}
 
 
 DAYS = {n: i for i, names in enumerate((
@@ -385,13 +455,23 @@ def prices(text: str) -> set[Decimal]:
 SURCHARGE = re.compile(r"\+\s*(?:(?:[$€£]|egp|usd|eur|sar|aed|جنيه|ريال)\s*\d|\d[\d,٬]*(?:[.٫]\d+)?\s*(?:[$€£]|egp|usd|eur|sar|aed|جنيه|درهم|ريال))")
 
 
+WHAT_DAY = [re.compile(x) for x in (r"\b(?:due|back|return(?:ed)?|until|expires?|ends?)\b|تنتهي|الاعاده|حتي", r"\b(?:updated|modified|changed|edited)\b|تحديث|تعديل",
+                                    r"\b(?:joined|member since|registered)\b|انضم", r"\b(?:posted|published|added|created)\b|نشر|اضيف")]
+
+
+def says_same_day(row: str, text: str) -> bool:
+    """A word that explains the date stands in the list and on the page."""
+    near = lambda t: {w for line in t.splitlines() if dates(line) for w in re.findall(r"[^\W\d_]{4,}", re.sub(_NAMES, " ", fold(line)))}  # noqa: E731
+    return bool(near(row) & near(text))
+
+
 def check_detail(row: str, title: str, detail: dict) -> list[dict]:
     """An entry in a list and the page it opens must show the same dates and amounts."""
     if any(fold(row) == fold(i) for c in detail.get("collections", []) for i in c["items"]):
         return []  # still the list, or a page that repeats it: not what the entry's own page says
     if not re.search(r"[^\W\d_]", title) and prices(title):  # a tile such as "£6,362.20": a figure, not an entry
         return []
-    text = detail.get("text", "")
+    text = "\n".join(detail.get("lines") or [detail.get("text", "")])  # line by line: which words explain a date
     choices = SURCHARGE.search(fold(text))  # "Garlic sauce +AED 4.00": the price of a line depends on what was chosen for it
     for what, read, show in (("date", dates, lambda v: "-".join(f"{x:02d}" for x in v)), ("amount", prices, str)):
         a, b = read(row), read(text)
@@ -400,6 +480,8 @@ def check_detail(row: str, title: str, detail: dict) -> list[dict]:
         if what == "amount":  # the amounts of a list on that page are those of other things
             inner = {p for c in detail.get("collections", []) if c["count"] >= 2 for i in c["items"] for p in prices(i)}
             b = b if a & b else b - inner
+        if what == "date" and (word := next((w for w in WHAT_DAY if w.search(fold(text)) and not w.search(fold(row))), None)) and not says_same_day(row, text):
+            b = {d for line in text.splitlines() if not word.search(fold(line)) for d in read(line)}  # "On loan, due 14 January" is not the day of the reservation
         if a and b and not a & b:
             in_list, in_page = show(sorted(a)[0]), ", ".join(show(v) for v in sorted(b)[:3])
             return [suspect("agent_detail_differs", "medium", {"entry": title, "list": in_list, "page": in_page},
@@ -579,6 +661,42 @@ def check_money(obs: dict, right: list | None = None) -> list[dict]:
             out.append(suspect("agent_sum_wrong", "high", {"label": r[0], "shown": str(abs(r[1])), "expected": str(right), "parts": f"{s} × {pct.group(1)}%"},
                                f"{pct.group(1)}% of {s} is {right}.", f"The page takes off {abs(r[1])}.", r[2]))
     return out
+
+
+NOT_ADDED = re.compile(r"incl|of which|refund|return|optional|later|separate|monthly|per month|a month|شامل|منها|يسترد|اختياري|لاحقا|شهري")
+
+
+def check_left_out(obs: dict) -> list[dict]:
+    """A cost box without a subtotal: the total is the sum of all lines but one, and that one is a tax that the page adds on top.
+    A tax that is part of the prices is also missing from such a sum, so it must be p% of a line, and not the p/(100+p) that is inside one."""
+    def value(v: str) -> Decimal | None:  # one amount and at most the name of a currency: "2,450,000 riyals"
+        m = re.fullmatch(r"[^\d\-−–]{0,8}(\d[\d,٬]*(?:[.٫]\d+)?)[^\d]{0,12}", v.strip().translate(ARABIC_DIGITS))
+        return parse_money(m[1]) if m else None
+    pairs = [(label, value(v)) for label, v in obs.get("pairs", [])]
+    ends = [i for i, (label, n) in enumerate(pairs) if n is not None and re.match(r"(?:grand )?total\b|المجموع|الاجمالي", fold(label)) and not SUB.search(label)]
+    if len(ends) != 1:
+        return []
+    rows, i = [], ends[0] - 1
+    unit = lambda k: re.sub(r"[\d\s.,٫٬]", "", obs["pairs"][k][1].translate(ARABIC_DIGITS))  # noqa: E731
+    while i >= 0 and pairs[i][1] is not None and pairs[i][1] > 0 and unit(i) == unit(ends[0]):  # "Bedrooms 3" above it is no cost
+        rows.insert(0, pairs[i])
+        i -= 1
+    total = pairs[ends[0]][1]
+    if len(rows) < 3 or any(OFF.search(label) or PAID.search(label) for label, _ in rows):
+        return []
+    want = sum(n for _, n in rows)
+    for label, n in rows:
+        pct = re.search(r"(\d{1,2}(?:\.\d+)?)\s*[%٪]", label.translate(ARABIC_DIGITS))
+        if abs(want - n - total) > TOL or not TAX.match(label) or not pct or NOT_ADDED.search(fold(label)):
+            continue
+        base = [x for other, x in rows if other != label]
+        p, tol = Decimal(pct[1]), Decimal("0.02") if any(x % 1 for _, x in rows) else Decimal("0.51")
+        inside = any(abs(x * p / (100 + p) - n) <= tol for x in [*base, sum(base)])
+        if not inside and any(abs(x * p / 100 - n) <= tol for x in [*base, sum(base)]):
+            parts = " + ".join(f"{a} {b:,f}" for a, b in rows)
+            return [suspect("agent_sum_wrong", "high", {"rule": "total", "label": pairs[ends[0]][0], "shown": f"{total:,f}", "expected": f"{want:,f}", "parts": parts},
+                            f"{parts} gives {want:,f}.", f"The page shows {total:,f}: '{label}' is left out.", label)]
+    return []
 
 
 def check_lines(obs: dict, right: list | None = None) -> list[dict]:
@@ -828,6 +946,12 @@ def _claims(before: dict, after: dict) -> str:
     return next((x for x in new if len(x) < 140 and DONE.search(x)), "")
 
 
+def confirmed(before: dict, after: dict) -> str:
+    """Words that are new on the page and say that it was taken: "Your tour was booked"."""
+    new = [x for x in [*after.get("messages", []), *added_lines(before, after)] if len(x) < 200]
+    return _claims(before, after) or ("" if any(BAD.search(x) for x in new) else next((x for x in new if CONFIRMS.search(fold(x))), ""))
+
+
 def check_told(before: dict, after: dict, act: dict) -> list[dict]:
     """The server refused or failed, and the page says that it worked."""
     failed = next((r for r in act.get("requests", []) if r["method"] not in ("GET", "HEAD", "OPTIONS") and (r["status"] or 0) >= 400), None)
@@ -903,8 +1027,10 @@ def check_keyboard(obs: dict) -> list[dict]:
 
 
 _DONE_WORDS = re.compile(r"\b(saved|sent|updated|created|booked|confirmed|received|thank)\b|تم |شكرا")
-BAD = re.compile(r"error|\bnot (sent|saved|added|created|moved)|could ?n[o']t|invalid|required|must|please|cannot|can't|failed|not valid|too (short|long)|already|incorrect|wrong|"
+BAD = re.compile(r"error|\bnot (sent|saved|added|created|moved)|could ?n[o']t|invalid|required|must|please|cannot|can't|failed|not (?:an? )?valid|too (short|long)|already|incorrect|wrong|"
                  r"خطأ|غير صالح|غير صحيح|مطلوب|يجب|يرجى|فشل|الرجاء|لا يمكن", re.I)
+# "Enter a price of at least 1,000 riyals": a refusal when it is new on the same page, and nothing was confirmed there.
+ENTER = re.compile(r"^\W*(?:enter|type|write|choose|select|pick|give|add|use)\b.{3,}|\b(?:at least|at most|no more than|no less than|or more|only between)\b|^\W*(?:اكتب|ادخل|اختر|حدد|استخدم|اضف)\s.{3,}|علي (?:الاقل|الاكثر)|لا (?:يقل|يزيد) عن")
 ASKS = re.compile(r"\b(?:please|required|must|cannot|can't)\b|مطلوب|يجب|يرجى|الرجاء|لا يمكن", re.I)  # also how a page explains its next form
 
 
@@ -923,7 +1049,9 @@ def refused(before: dict, after: dict, act: dict, fields: list[str] | None = Non
     """The site turned the input down: the browser or the page said so, or the server answered 4xx.
     `fields`: names in the form that was sent. An empty newsletter field in the footer is not about this form."""
     here = urlsplit(after["url"]).path == urlsplit(before["url"]).path  # an empty field on the next page is no refusal
-    if (here and any(fields is None or i["name"] in fields for i in after.get("invalid") or [])) or any((r["status"] or 0) in range(400, 500) for r in act.get("requests", [])):
+    # The browser holds a form back before anything is sent. After that, an empty required field is only the same form, ready for the next one.
+    sent = any(r["method"] not in ("GET", "HEAD", "OPTIONS") or r.get("type") == "document" for r in act.get("requests", []))
+    if (here and not sent and any(fields is None or i["name"] in fields for i in after.get("invalid") or [])) or any((r["status"] or 0) in range(400, 500) for r in act.get("requests", [])):
         return True
     old = {fold(x) for x in before.get("lines", [])}
     says = [x for x in after.get("lines", []) if fold(x) not in old]
@@ -932,6 +1060,9 @@ def refused(before: dict, after: dict, act: dict, fields: list[str] | None = Non
         return False  # "The vacancy was published." The rest of that page is about the vacancy
     if next_step(before, after, fields):  # "We send the tickets to this address, so please check it" is no refusal
         says = [ASKS.sub("", x) for x in says]
+    controls = {fold(e["name"]) for e in after.get("elements", [])}
+    if here and not any(CONFIRMS.search(fold(x)) for x in [*news, *says]) and any(ENTER.search(fold(x)) for x in [*news, *says] if fold(x) not in controls):
+        return True
     return any(BAD.search(x) for x in [*news, *says])
 
 
@@ -945,6 +1076,13 @@ def check_saved(typed: list[tuple[str, str, str]], later: dict, message: str) ->
     label, v, got = lost[0]
     return [suspect("agent_not_saved", "high", {"field": label, "entered": v, "found": got or "—", "message": message},
                     f"'{label}' should still be '{v}' after reloading the page.", f"It is '{got}'.", message)]
+
+
+def half_saved(picks: list[tuple[str, str, str]], later: dict, message: str) -> list[dict]:
+    """A form of lists only may be for changing or for adding, and one for adding starts afresh each time.
+    When one list kept the choice, the form is for changing, and a list beside it that did not has lost it."""
+    lost = [p for p in picks if check_saved([p], later, message)]
+    return check_saved(lost, later, message) if 0 < len(lost) < len(picks) else []
 
 
 def added_lines(before: dict, after: dict, limit: int = 14) -> list[str]:

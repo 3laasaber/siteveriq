@@ -71,6 +71,16 @@ def fixture_port(host: str, settings: Settings) -> int | None:
     return None
 
 
+def address_of(url: str) -> str | None:
+    """host:port, as the list of approved private targets writes it."""
+    try:
+        p = urlsplit(url.strip())
+        host, port = (p.hostname or "").lower().rstrip("."), p.port or (443 if p.scheme.lower() == "https" else 80)
+    except ValueError:
+        return None
+    return (f"[{host}]:{port}" if ":" in host else f"{host}:{port}") if host else None
+
+
 def normalize_domain(value: str, settings: Settings) -> str:
     """Accept a hostname or URL; return the lowercase ASCII (IDNA) hostname, or raise DomainError."""
     if not isinstance(value, str) or not value.strip():
