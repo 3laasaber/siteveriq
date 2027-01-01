@@ -106,10 +106,9 @@ class RunContext:
         if self.live.held():
             held, used = self.live.hold(self._person_input, self.check_cancel, self._no_time_left)
             self.meter.held_s += held
-            self.person_used_browser |= used
+            self.event("info", "Scan continued after a pause.", seconds=round(held, 1), person_used_browser=used)
             if used:
                 self.after_person()
-            self.event("info", "Scan continued after a pause.", seconds=round(held, 1), person_used_browser=used)
 
     def tell_use(self) -> None:
         """What the scan uses right now, for whoever is watching."""
@@ -121,6 +120,16 @@ class RunContext:
 
     def after_person(self) -> None:
         """A person used the browser: what was known about the open page may no longer be true."""
+        self.person_used_browser = True
+
+    def back_to_work(self) -> tuple[dict, dict]:
+        """The step after a person used the browser: open the page again that the scan was on. Its forms wait there."""
+        self.person_used_browser = False
+        self.state.state_version += 1  # they may have filled the cart or sent a form
+        url = normalize_url((self.last_obs or {}).get("url") or self.target.url)
+        self.state.visits[url] = self.state.visits.get(url, 1) - 1  # the same visit, continued
+        return ({"type": "goto", "url": url},
+                {"planner": "heuristic", "rationale": "A person used the browser. Back to the page that was open before.", "candidate_id": f"return:{url}", "kind": "visit"})
 
     def skip_unsent(self, blocked: list[dict]) -> None:
         for b in blocked:
@@ -438,6 +447,10 @@ class RunContext:
             self.checkpoint()
             if reason := self.meter.exhausted_reason():
                 return reason
+            if self.person_used_browser and action["type"] != "goto":
+                self.state.done.discard(meta["candidate_id"])  # chosen for a page that is no longer open, and not tried
+                action, meta = self.back_to_work()
+            self.person_used_browser = False  # opening an address does not depend on the page before it
             self.live.publish("action", step=self.meter.steps + 1, phase="start", kind=meta["kind"],
                               label=action.get("url") or meta["candidate_id"], reason=meta["rationale"])
             self.execute_step(action, meta)
@@ -445,6 +458,9 @@ class RunContext:
             self.checkpoint()
             if reason := self.meter.exhausted_reason():
                 return reason
+            if self.person_used_browser:
+                action, meta = self.back_to_work()
+                continue
             # Plan the next step from what was actually observed.
             last_obs = self.last_obs or {}
             cands = build_candidates(last_obs, self.target, self.state, self.candidate_links())

@@ -43,6 +43,10 @@ class Skipped(Exception):
     """A person asked to leave out what is running now."""
 
 
+class Disturbed(Exception):
+    """A person used the browser in the middle of a test or a visit: what the page shows now is not its result."""
+
+
 class TimeUp(Exception):
     pass
 
@@ -106,6 +110,8 @@ class AgentRun(Journeys, Trials, RunContext):
         super().__init__(*args, **kw)
         self.agent, self.accounts, self.goal, self.lang = agent, list(accounts), goal, lang
         self.live.guided = True
+        self.alone = False  # while a test or a visit runs, whose result counts only when nobody else used the browser
+        self.disturbed: list = []  # the ones that were started again because of it
         self.busy_with = ""  # "test" or "goal" while one is running: what a person can skip
         self.model, self.mode = model, mode
         self.site: dict = {}
@@ -317,6 +323,12 @@ class AgentRun(Journeys, Trials, RunContext):
         if self.live.skip and self.live.skip == self.busy_with:
             self.live.skip, self.busy_with = "", ""
             raise Skipped()
+
+    def after_person(self) -> None:
+        super().after_person()  # a goal reads the page again and decides anew (journey.py)
+        if self.alone:
+            self.alone = False
+            raise Disturbed()
 
     def listen(self) -> None:
         """Between two tests: goals that a person typed while the scan runs come first."""
@@ -550,8 +562,22 @@ class AgentRun(Journeys, Trials, RunContext):
 
     def guarded(self, what, of: Place | dict) -> None:
         """One page that freezes or uses up the browser costs that page and not the whole scan. It is told in the report."""
+        self.alone = isinstance(of, dict) or what == self.visit
         try:
             what(of)
+        except Disturbed:
+            self.quiet, self.seek = False, set()
+            self.suspects = [x for x in self.suspects if x["status"] != "checking" or x["reason"]]  # raised again when the test runs again
+            self.call({"cmd": "use_session", "name": self.role})
+            test, again = isinstance(of, dict), of not in self.disturbed
+            if test:
+                self.live.publish("action", step=self.meter.steps + 1, phase="done", test=True, kind=of["type"], label=of["label"], ok=True, undecided=True,
+                                  observed="A person used the browser. " + ("The test starts again." if again else "The test is left out."), mission=of["mission"])
+            if again:
+                self.disturbed.append(of)
+                (self.tests if test else self.pages).insert(0, of)
+            else:
+                self.state.skipped.append({"url": of["place"].url if test else of.url, "reason": "a person used the browser here twice"})
         except Skipped:
             self.quiet, self.seek = False, set()
             if self.journey and not isinstance(of, dict):
@@ -585,6 +611,8 @@ class AgentRun(Journeys, Trials, RunContext):
             self.call({"cmd": "use_session", "name": self.role})
             if isinstance(of, Place) and not any(self.visited.values()):  # without a first page there is no scan
                 self.pages.insert(0, of)
+        finally:
+            self.alone = False
 
     def take_over(self, obs: dict, place: Place) -> None:
         clicks = [c["name"] for c in place.clicks]
