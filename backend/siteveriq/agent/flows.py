@@ -260,6 +260,62 @@ def other_file(rows: list[tuple[str, str]]) -> tuple[str, str, str] | None:
     return None
 
 
+# ---------- one time in two ways of writing ----------
+_CLOCK = re.compile(r"(?<![\d:])(\d{1,2}):(\d\d)(?::\d\d)?(?![\d:])\s*(am\b|pm\b|a\.m\.|p\.m\.|ص(?!\w)|م(?!\w))?")
+
+
+def _times(obs: dict) -> list[tuple[int, str]]:
+    out = []
+    for m in _CLOCK.finditer(fold(" \n ".join(obs.get("lines", [])))):
+        h, half = int(m[1]), (m[3] or "")[:1]
+        if h > 23 or int(m[2]) > 59 or (half and not 1 <= h <= 12):
+            continue
+        out.append(((h % 12 + 12 * (half in ("p", "م")) if half else h) * 60 + int(m[2]), m.group().strip()))
+    return out
+
+
+def check_clock(options: list[str], before: dict, after: dict) -> list[dict]:
+    """"24-hour" and "12-hour" write the same times. `options`: what the control offers."""
+    said = fold(" ".join(options))
+    a, b = _times(before), _times(after)
+    if not (re.search(r"\b12\b", said) and re.search(r"\b24\b", said)) or len(a) != len(b) or not 2 <= len(a) or {t for _, t in a} == {t for _, t in b}:
+        return []
+    other = [(x, y) for (m, x), (n, y) in zip(a, b) if m != n]
+    if not other or len(other) > 0.6 * len(a):  # another order or another list says nothing about the clock
+        return []
+    x, y = other[0]
+    return [suspect("agent_time_wrong", "high", {"one": x, "other": y, "count": len(other)}, f"'{x}' is the same time in the other way of writing.", f"It becomes '{y}'.", y)]
+
+
+# ---------- a change that not every page knows ----------
+def same_record(a: str | None, b: str | None) -> bool:
+    """/agent/homes/103 and /en/homes/103 are about one home."""
+    ends = [urlsplit(x or "").path.rstrip("/").split("/")[-2:] for x in (a, b)]
+    return ends[0] == ends[1] and len(ends[0]) == 2 and bool(re.search(r"\d", ends[0][1]))
+
+
+def old_value_listed(old, new, item: str) -> bool:
+    """The entry in the list still has the amount from before the change."""
+    shown = set(prices(item)) | {n for x in re.findall(r"(?<![\d.,])\d[\d,٬]*(?:[.٫]\d+)?(?![\d,.]*\d)", fold(item)) if (n := parse_money(x)) is not None}
+    return old != new and old in shown and new not in shown
+
+
+# ---------- who did it ----------
+_WHOSE = re.compile(r"\b(?:on loan|lent|rented|leased|sold|given|handed) (?:out )?to|\b(?:borrowed|reserved|booked|ordered|bought|rented|taken|requested|held) by|(?:معار|مؤجر|مباع) (?:الي|ل)|(?:استعاره?ا?|حجزه?ا?|اشتراه?ا?|طلبه?ا?)")
+
+
+def own_name(username: str, obs: dict) -> str:
+    """The full name of a test account, as its own pages write it: wren@… is "Wren Halloran"."""
+    parts = [p for p in re.split(r"[^a-z]+", fold(username.split("@")[0])) if len(p) >= 3]
+    names = re.findall(r"(?=\b([A-Z][\w'’-]+) ([A-Z][\w'’-]+)\b)", " \n ".join(obs.get("lines", [])))
+    return next((f"{a} {b}" for i in (0, 1) for a, b in names if fold((a, b)[i]) in parts), "")
+
+
+def person_shown(name: str, lines: list[str]) -> str | None:
+    """The line of a public page that says what this customer borrowed, booked or bought."""
+    return next((x for x in lines if name and fold(name) in fold(x) and (m := _WHOSE.search(fold(x))) and 0 <= fold(x).find(fold(name)) - m.end() <= 12), None)
+
+
 # ---------- words for programmers ----------
 TECH = re.compile(r"\b(?:ERR|E)_[A-Z0-9_]{3,}\b|\bSQLSTATE\b|duplicate key|\bconstraint (?:failed|violat)\w*|Traceback \(most recent|\bNullPointer\w*|\bORA-\d{5}\b|\[object Object\]|(?<![\w.-])NaN(?![\w-])|\bundefined is not\b|\bis not a function\b|\b[a-z]+_[a-z_]+_(?:uq|fk|pk|idx|key)\b")
 

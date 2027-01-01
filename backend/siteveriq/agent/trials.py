@@ -9,12 +9,14 @@ from datetime import date
 from urllib.parse import urlsplit
 
 from .. import checks
+from ..checks import parse_money
 from ..scope import normalize_url, same_origin
 from . import brain, flows, house, inputs, oracles
 from .actions import CARD, fields_of, find, off_limits, submit_of, words
 from .oracles import fold, main_list, suspect
 
 NEXT_PART = re.compile(r"^(?:next|following|later|older)\b.{0,24}$|^(?:ال)?(?:التالي|القادم|القادمه|الاسبوع القادم|الشهر القادم).{0,16}$")
+STAFF = re.compile(r"admin|agent|coach|librarian|manager|staff|teacher|doctor|seller|support|editor|owner|organi[sz]er|host|مدير|موظف|وكيل|مشرف")
 COLLECTS = re.compile(r"^(?:add|save|keep|follow|favou?rite|bookmark|remember|اضف|اضافه|احفظ|تابع)\b")
 ACTS = re.compile(r"^(?:book|reserve|order|pay|buy|place|send|submit|join|enrol|register|request|confirm|احجز|اطلب|ادفع|اشتر|ارسل|سجل|انضم|تاكيد)\b")
 MODEL_READS = 3  # pages with rules that the model reads in one scan
@@ -243,6 +245,81 @@ class Trials:
             found[0]["again"] = self.place_of(more[0]), lambda o, n=was[more[0]] + 2: fold(o["text"]).count(fold(title)) >= n
         return self.outcome(before, after, act, found, [] if found else ["Sent twice, counted once."])
 
+    # ---------- what a change must reach ----------
+    def not_everywhere(self, values: list[tuple[dict, str]], before: dict) -> list[dict]:
+        """An amount was changed and saved. Do the lists that name this entry know it?"""
+        moved = [(f, a, b) for f, v in values if f["role"] == "field" and f["value"] and inputs.is_money(f)
+                 and (a := parse_money(f["value"])) and (b := parse_money(v)) and a != b]
+        if not moved:
+            return []
+        here = before["url"]
+        heads = [fold(h) for h in before.get("headings", []) if len(h) >= 4]
+        mine = lambda title, link: flows.same_record(link, here) or (not link and fold(title) in heads)  # noqa: E731
+
+        def stale(obs: dict, old, new) -> str | None:
+            lst = main_list(obs)
+            return next((t for t, i, u in zip(lst["titles"], lst["items"], lst["links"]) if mine(t, u) and flows.old_value_listed(old, new, i)), None) if lst else None
+        known = [url for (role, url), links in self.list_links.items() if role in (self.role, "") and any(mine(t, u) for t, u in links)]
+        for url in sorted(dict.fromkeys(known), key=lambda u: len(urlsplit(u).query))[:3]:
+            obs, _ = self.go(self.place_of(url))
+            for f, a, b in moved:
+                if title := stale(obs, a, b):
+                    return [{**suspect("agent_list_stale", "high", {"field": f["name"], "entry": title[:80], "old": f"{a:,f}", "new": f"{b:,f}", "path": checks.path_of(url)}, f"The list gives {b:,f} as well.",
+                                       f"It still gives {a:,f}.", ""), "again": (self.place_of(url), lambda o, a=a, b=b: bool(stale(o, a, b)))}]
+        return []
+
+    def kept_to_the_end(self, chosen: list, before: dict, after: dict, more: bool) -> list[dict]:
+        """What was chosen in the first step of an order must be what is stored after the last one. `more`: another step follows."""
+        old, text, at = self.begun.pop(self.role, ([], "", ""))
+        here, there = urlsplit(before["url"]).path, urlsplit(after["url"]).path
+        if at != here:  # another form, that does not go on from there
+            old, text = [], ""
+        more = more or bool(chosen and here != there and not oracles.confirmed(before, after) and any(e.get("submit") and e.get("posts") and not e["nav"] for e in after["elements"]))
+        chosen, text = [*old, *chosen], f"{text} {fold(before['text'])}"
+        if more:  # the last step often has no field any more, only "Reserve"
+            self.begun[self.role] = chosen, text, there
+            return []
+        if not old:
+            return []
+        if not main_list(after) and (found := oracles.check_choices(chosen, after)):  # a list also names the choices of other orders
+            return found
+        for url in dict.fromkeys([after["url"], *[u for role, u in self.list_rows if role == self.role][:4]]):
+            known = self.list_rows.get((self.role, url), [])
+            wrong = lambda o: next((s for c in o.get("collections", []) for t, i in zip(c["titles"], c["items"])  # noqa: E731
+                                    if fold(i) not in known and any(len(x) >= 4 and x in text for x in (fold(t)[:60], fold(i.split(" | ")[0])))
+                                    for s in oracles.check_choices(chosen, {"lines": [i]})), None)
+            if found := wrong(self.go(self.place_of(url))[0]):
+                return [{**found, "again": (self.place_of(url), lambda o: bool(wrong(o)))}]
+        return []
+
+    # ---------- a customer's name on a public page ----------
+    def learn_names(self, obs: dict) -> None:
+        """Test accounts have names. A page for everybody must not say what one of these people borrowed or bought."""
+        if not self.role:
+            self.public_lines[obs["url"]] = obs.get("lines", [])[:300]
+            return
+        account = next((a for a in self.accounts if a.role == self.role), None)
+        if not account or self.role in self.names or STAFF.search(fold(self.role)) or not (name := flows.own_name(account.username, obs)):
+            return
+        self.names[self.role] = name
+        for url, lines in self.public_lines.items():
+            if line := flows.person_shown(name, lines):
+                def look(url=url) -> dict | None:
+                    self.call({"cmd": "new_session", "name": "visitor"})
+                    try:
+                        o, _ = self.go(self.place_of(url))
+                        return o if flows.person_shown(name, o.get("lines", [])) else None
+                    finally:
+                        self.call({"cmd": "use_session", "name": self.role})
+                self.names_shown.append(({**suspect("agent_person_shown", "high", {"path": checks.path_of(url)}, "The page says that it is taken, and not by whom.",
+                                                    f"It says '{line[:len(line) - len(name)].strip()[:60]} …' with a full name.", ""), "proof": look}, url))
+                return
+
+    def tell_names(self) -> None:
+        while self.names_shown:
+            s, url = self.names_shown.pop()
+            self.raise_suspect(s, {"type": "visit", "place": self.place_of(url), "label": f"open {checks.path_of(url)} without signing in"}, self.meter.steps)
+
     # ---------- a list of one's own ----------
     def _collect(self, t: dict, el: dict, before: dict):
         """Put this entry and two others on the list that the control speaks of, take one out again, and see which one is gone."""
@@ -296,12 +373,13 @@ class Trials:
 
     def learn_row_files(self, obs: dict) -> None:
         lst = main_list(obs)
-        if not lst or not self.role:
+        if not lst:
             return
-        for c in obs.get("collections", []):
+        for c in obs.get("collections", []) if self.role else []:
             links = [u for u in c.get("links") or [] if u]
             if len(links) >= 2 and all(self.is_a_file(u) for u in links):
                 self.row_files.setdefault(self.role, {})[obs["url"]] = [(u, i) for u, i in zip(c["links"], c["items"]) if u]
+        self.list_links[(self.role, obs["url"])] = list(zip(lst["titles"], lst.get("links") or [None] * len(lst["titles"])))
         if not oracles.has_more_pages(obs):
             self.list_rows[(self.role, obs["url"])] = [fold(t) for t in lst["items"]]
 

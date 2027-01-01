@@ -1042,6 +1042,13 @@ def check_saved(typed: list[tuple[str, str, str]], later: dict, message: str) ->
                     f"'{label}' should still be '{v}' after reloading the page.", f"It is '{got}'.", message)]
 
 
+def half_saved(picks: list[tuple[str, str, str]], later: dict, message: str) -> list[dict]:
+    """A form of lists only may be for changing or for adding, and one for adding starts afresh each time.
+    When one list kept the choice, the form is for changing, and a list beside it that did not has lost it."""
+    lost = [p for p in picks if check_saved([p], later, message)]
+    return check_saved(lost, later, message) if 0 < len(lost) < len(picks) else []
+
+
 def added_lines(before: dict, after: dict, limit: int = 14) -> list[str]:
     old = {fold(x) for x in before.get("lines", [])}
     return [x for x in after.get("lines", []) if fold(x) not in old][:limit]

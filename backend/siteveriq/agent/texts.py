@@ -35,6 +35,18 @@ MESSAGES = {
         "en": ("A button deletes what was already written", "'{control}' replaces the text in '{field}' instead of adding to it."),
         "ar": ("زر يمسح ما كُتب من قبل", "الزر '{control}' يستبدل نص '{field}' بدل أن يضيف إليه."),
     },
+    "agent_list_stale": {
+        "en": ("The list keeps the old value after a change", "After '{field}' of '{entry}' was changed from {old} to {new}, {path} still says {old}."),
+        "ar": ("القائمة تحتفظ بالقيمة القديمة بعد التعديل", "بعد تغيير '{field}' للعنصر '{entry}' من {old} إلى {new}، ما زالت {path} تعرض {old}."),
+    },
+    "agent_time_wrong": {
+        "en": ("A time is wrong in the other way of writing it", "'{one}' becomes '{other}' when the clock is switched between 12 and 24 hours."),
+        "ar": ("الوقت يصبح خاطئًا عند تغيير نظام الساعة", "'{one}' يتحول إلى '{other}' عند التبديل بين نظام 12 و24 ساعة."),
+    },
+    "agent_person_shown": {
+        "en": ("Everybody can read what a customer did", "Without signing in, {path} shows the full name of a customer beside what that person borrowed, booked or bought."),
+        "ar": ("أي زائر يعرف ما فعله عميل بالاسم", "بدون تسجيل دخول تعرض {path} الاسم الكامل لعميل بجوار ما استعاره أو حجزه أو اشتراه."),
+    },
     "agent_removed_other": {
         "en": ("Removing one entry takes away another", "'{control}' beside '{entry}' removed '{gone}'."),
         "ar": ("حذف عنصر يزيل عنصرًا آخر", "استخدام '{control}' بجوار '{entry}' أزال '{gone}'."),
@@ -387,6 +399,18 @@ FIXES = {
         "en": ("Work is lost without a warning.", "Insert the text where the cursor is, and keep the rest."),
         "ar": ("يضيع العمل دون تحذير.", "أدرج النص في مكان المؤشر واترك الباقي كما هو."),
     },
+    "agent_list_stale": {
+        "en": ("People choose by a value that is no longer true.", "Read the list from the same stored value as the page, or clear the cached list when the entry is saved."),
+        "ar": ("يختار الناس بناءً على قيمة لم تعد صحيحة.", "اقرأ القائمة من نفس القيمة المخزنة، أو امسح النسخة المؤقتة للقائمة عند حفظ العنصر."),
+    },
+    "agent_time_wrong": {
+        "en": ("People come at the wrong time, often by half a day.", "Noon is 12:00 PM and midnight 12:00 AM: let the language's own date functions write the time."),
+        "ar": ("يحضر الناس في وقت خاطئ، غالبًا بفارق نصف يوم.", "الظهر هو 12:00 PM ومنتصف الليل 12:00 AM: استخدم دوال التاريخ الجاهزة لكتابة الوقت."),
+    },
+    "agent_person_shown": {
+        "en": ("This is personal data that nobody agreed to publish.", "Leave the name out of public pages on the server, and show it only to the staff who need it."),
+        "ar": ("هذه بيانات شخصية لم يوافق أحد على نشرها.", "احذف الاسم من الصفحات العامة على الخادم، واعرضه فقط للموظفين الذين يحتاجونه."),
+    },
     "agent_removed_other": {
         "en": ("People lose things that they wanted to keep.", "Remove by the entry's own number, never by its place in the list."),
         "ar": ("يفقد الناس ما أرادوا الاحتفاظ به.", "احذف باستخدام رقم العنصر نفسه، وليس بترتيبه في القائمة."),
@@ -728,6 +752,9 @@ CODE = {
     "agent_field_ignored": [("javascript", "javascript", "for (const f of form.elements) f.addEventListener('input', calculate);   // and calculate() reads every field")],
     "agent_sent_twice": [("sql", "sql", "CREATE UNIQUE INDEX one_booking ON bookings (class_id, member_id) WHERE state <> 'cancelled';")],
     "agent_text_replaced": [("javascript", "javascript", "box.setRangeText(template, box.selectionStart, box.selectionEnd, 'end');   // not box.value = template")],
+    "agent_list_stale": [("sql", "sql", "SELECT h.id, h.title, h.price FROM homes h;   -- not a price copied into the list table")],
+    "agent_time_wrong": [("javascript", "javascript", "new Intl.DateTimeFormat(\"en\", { hour: \"numeric\", minute: \"2-digit\", hour12: true }).format(date)")],
+    "agent_person_shown": [("html", "html", "<!-- for everybody -->\n<li>On loan, due back on 4 May</li>")],
     "agent_removed_other": [("javascript", "javascript", "list = list.filter((x) => x.id !== button.dataset.id);   // not list.splice(index, 1)")],
     "agent_file_empty": [("bash", "bash", "find public/files -size 0   # must print nothing")],
     "agent_file_incomplete": [("sql", "sql", "SELECT * FROM loans WHERE member_id = :id ORDER BY returned_at DESC;   -- no LIMIT in the export")],

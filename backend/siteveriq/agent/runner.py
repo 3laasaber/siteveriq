@@ -130,12 +130,17 @@ class AgentRun(Journeys, Trials, RunContext):
         self.house: list[dict] = []  # rules that the site writes about itself (see house.py)
         self.house_read: set[str] = set()
         self.house_new = False
+        self.begun: dict[str, tuple[list, str, str]] = {}  # role -> what was chosen in the steps so far, what they said, and the next step
+        self.public_lines: dict[str, list[str]] = {}
+        self.names: dict[str, str] = {}
+        self.names_shown: list[tuple[dict, str]] = []
         self.rule_tried: dict[tuple, int] = {}
         self.told_files: set[tuple[str, str]] = set()  # (what is wrong, kind of file): once, however many files of that kind there are
         self.rules_asked = self.rules_first = 0
         self.known_forms: dict[tuple, tuple] = {}  # (role, kind of page, button) -> (test, place, fields, what the page is about)
         self.row_files: dict[str, dict[str, list[tuple[str, str]]]] = {}  # role -> page -> (file, the row it stands in)
         self.list_rows: dict[tuple[str, str], list[str]] = {}  # (role, page) -> the rows of a list that is shown whole
+        self.list_links: dict[tuple[str, str], list[tuple[str, str | None]]] = {}  # (role, page) -> title and address of every entry
         self.per: dict[tuple[str, str], tuple[str, str, str]] = {}  # (page without its language, amount) -> (month or year, the words, language)
         self.closed: set[int] = set()  # weekdays on which the site says it is closed
         self.page_lang: dict[str, str] = {}
@@ -498,6 +503,7 @@ class AgentRun(Journeys, Trials, RunContext):
             self.listen()
             if self.house_new and self.lab:
                 self.by_the_rules()
+            self.tell_names()
             open_ = self.meter.elapsed < time_end and self.meter.steps < step_end
             if not open_:  # no time left to act on a plan: do not ask for one
                 self.unplanned.clear()
@@ -1122,6 +1128,8 @@ class AgentRun(Journeys, Trials, RunContext):
             if not found and any(r["method"] not in ("GET", "HEAD", "OPTIONS") for r in act.get("requests", [])) and (said := flows.said_done(el["name"], before, after)):
                 later, _ = self.go(t["place"])
                 found = flows.no_effect(el["name"], said, before, later)
+        if not found and self.lab and el.get("posts") and self.role in self.begun and act.get("ok") and urlsplit(after["url"]).path != urlsplit(before["url"]).path and (after["signals"].get("main_status") or 200) < 400:
+            found = self.kept_to_the_end([], before, after, False)  # the last step has no field any more, only "Reserve"
         if not found and act.get("ok") and after.get("overlay") and not before.get("overlay") and not after["overlay"]["focus"] and after["url"] == before["url"]:
             self.do("key", value="Escape", label="Escape")
             if self.look().get("overlay"):
@@ -1238,6 +1246,11 @@ class AgentRun(Journeys, Trials, RunContext):
         first = self._choose(el, t["value"])
         if not first:
             return None
+        if re.search(r"\b12\b", " ".join(names)) and re.search(r"\b24\b", " ".join(names)):  # a way of writing the time, not a filter
+            act = self.put(el, first["value"])
+            after = self.look()
+            t["value"] = first["text"]
+            return Outcome(before, after, act, flows.check_clock(names, before, after), ["The times are the same in both ways of writing."])
         rest = [o for o in el["options"] if o["text"] in oracles._values(names) and o is not first][:7]
         for opt in [first, *rest]:
             if last is not None:
@@ -1479,6 +1492,7 @@ class AgentRun(Journeys, Trials, RunContext):
                  for f, v in values if f["type"] != "password" and f["role"] in ("field", "select") and not CARD.search(words(f) + " " + f["autocomplete"])]
         if not any(f["value"] and f["role"] == "field" for f, _ in values):  # an empty form is for sending, a filled one for changing
             edits = []
+        picks = [(f["selector"], f["name"], o["text"]) for f, v in values if not edits and el.get("posts") and f["role"] == "select" and f["value"] for o in f["options"] if o["value"] == v]
         code = next(((c, p, w) for c, p, w in self.codes if not t["value"]), None)
         used = [f for f, _ in values if code and f["type"] in ("text", "") and is_coupon(f, el["name"])]
         values = [(f, code[0] if f in used else v) for f, v in values]  # try the code the site advertises, as a visitor would
@@ -1524,6 +1538,12 @@ class AgentRun(Journeys, Trials, RunContext):
                 message = next(iter(after.get("messages", [])), "")
                 suspects = oracles.check_saved(edits, later, message)
                 facts.append("After reloading, the changed fields still hold the new values." if not suspects else "")
+        elif len(picks) > 1 and self.lab and oracles.confirmed(before, after):
+            later, _ = self.go(t["place"])
+            if find(t["el"], later):
+                suspects = oracles.half_saved(picks, later, next(iter(after.get("messages", [])), ""))
+        if not suspects and not no and self.lab and not self._crashed(after, act):
+            suspects = (self.not_everywhere(values, before) if edits else []) or self.kept_to_the_end(chosen, before, after, oracles.next_step(before, after, mine))
         if not suspects and not no and self.lab and not self._crashed(after, act) and act.get("requests"):
             suspects = flows.total_moved(before, after, [f for f, _ in values])
             typed = [(f["field_name"] or f["name"], f["name"], v) for f, v in values if f["role"] == "field" and f["type"] in ("text", "email", "tel", "textarea", "", "date", "number") and v and not CARD.search(words(f) + " " + f["autocomplete"])]
@@ -2014,7 +2034,7 @@ class AgentRun(Journeys, Trials, RunContext):
         """Repeat the test in a new session. Only what happens again, and survives a second look, becomes a finding."""
         where = self.template(t["place"].url)
         p = s["params"]
-        if s["kind"] in ("agent_no_keyboard", "agent_badge_wrong", "agent_undone", "agent_false_success", "agent_untranslated", "agent_lang_wrong", "agent_number_reversed"):  # one component used on many pages
+        if s["kind"] in ("agent_no_keyboard", "agent_badge_wrong", "agent_undone", "agent_false_success", "agent_untranslated", "agent_lang_wrong", "agent_number_reversed", "agent_time_wrong", "agent_period_differs"):  # one component used on many pages
             ident = checks.fingerprint(s["kind"], fold(re.sub(r"\S*[@\d]\S*", "#", str(p.get("control") or p.get("label") or p.get("message") or p.get("text") or p.get("declared") or p.get("number")))).split()[:2])
         elif s["kind"] == "agent_not_saved" and t.get("el"):
             ident = checks.fingerprint(s["kind"], fold(t["el"]["name"]), fold(p["field"]))
@@ -2248,6 +2268,7 @@ class AgentRun(Journeys, Trials, RunContext):
             return
         self.read_rules(obs)
         self.learn_row_files(obs)
+        self.learn_names(obs)
         for n, (p, line) in flows.periods(obs).items():
             self.per.setdefault((flows.language_twin(obs["url"]), n), (p, line, obs.get("lang") or ""))
         for url, title, row, states in facts.rows_of(obs):
