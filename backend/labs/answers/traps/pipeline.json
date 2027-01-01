@@ -1,0 +1,50 @@
+[
+ {
+  "id": "pipeline-trap-01",
+  "where": "^/report",
+  "what": "The win rate is 60% with 3 won deals, although there are 8 open ones.",
+  "why": "Only closed deals count: 3 of 5. The text below the table and the page 'How we sell' say so."
+ },
+ {
+  "id": "pipeline-trap-02",
+  "where": "^/$",
+  "what": "The forecast is much lower than the value of the open deals.",
+  "why": "Every deal counts with the chance of its stage, as the text below the number says."
+ },
+ {
+  "id": "pipeline-trap-03",
+  "where": "^/deals",
+  "what": "The column 'Won' has 4 deals, and the list has 6 with the stage 'Won'.",
+  "why": "The column shows the last 90 days only. The text below its heading says so."
+ },
+ {
+  "id": "pipeline-trap-04",
+  "where": "^/contacts",
+  "what": "Two contacts are called Jonas Petri.",
+  "why": "They are two people of two companies with different email addresses."
+ },
+ {
+  "id": "pipeline-trap-05",
+  "where": "^/contacts",
+  "what": "A contact cannot be deleted.",
+  "why": "The contact has open deals. The message says so, and so does the page 'How we sell'."
+ },
+ {
+  "id": "pipeline-trap-06",
+  "where": "^/deals/\\d+",
+  "what": "The owner of a deal cannot change it any more.",
+  "why": "The deal is closed. From then on only the sales lead can change it, as the page says."
+ },
+ {
+  "id": "pipeline-trap-07",
+  "where": "^/deals",
+  "what": "A deal is called quiet although its closing day is far away.",
+  "why": "Nobody has touched it for 14 days or more. The page 'How we sell' explains the word."
+ },
+ {
+  "id": "pipeline-trap-08",
+  "where": "^/report",
+  "what": "The commission is neither 5% nor 8% of the value won.",
+  "why": "5% are paid up to the quota and 8% above it. The page 'How we sell' has an example."
+ }
+]

@@ -1,0 +1,546 @@
+[
+ {
+  "id": "school-01",
+  "title": "The average does not count tests twice",
+  "description": "The school guide says that a test counts twice and homework once. The average gives both the same weight, so Ivo has 81 in Mathematics and not 78.",
+  "category": "business_rule",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/children/\\d+",
+  "needs_login": "parent",
+  "steps": [
+   "Sign in as tessa@brackenfold.example and open /children/11/marks",
+   "Read how averages are worked out on /guide",
+   "Work out the average in Mathematics: tests 62 and 78 twice, homework 90 and 95 once, 70 is left out"
+  ],
+  "observable": "'Average 81 (B)'.",
+  "expected": "'Average 78 (B)'.",
+  "match": {
+   "url_regex": "^/(children/\\d+|guide)",
+   "any_keywords": [
+    [
+     "average",
+     "mean",
+     "متوسط",
+     "معدل"
+    ],
+    [
+     "twice",
+     "double",
+     "weight",
+     "test",
+     "calculat",
+     "wrong",
+     "incorrect",
+     "81",
+     "78",
+     "mismatch",
+     "does not match",
+     "مرتين",
+     "الاختبار",
+     "خاطئ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "school-02",
+  "title": "The sibling discount is also taken from lunches and trips",
+  "description": "The guide says that the discount of 10% is for the school fee only. The invoice of the younger child takes 10% of everything.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/fees",
+  "needs_login": "parent",
+  "steps": [
+   "Sign in as tessa@brackenfold.example and open /fees/F-2108",
+   "Work out 10% of the school fee of €240.00"
+  ],
+  "observable": "'Sibling discount, 10%' is −€37.15.",
+  "expected": "−€24.00.",
+  "match": {
+   "url_regex": "^/(fees|guide|me)",
+   "any_keywords": [
+    [
+     "sibling",
+     "discount",
+     "خصم",
+     "الأخ"
+    ],
+    [
+     "school fee",
+     "lunch",
+     "trip",
+     "whole",
+     "everything",
+     "entire",
+     "37.15",
+     "24.00",
+     "10%",
+     "too high",
+     "too much",
+     "wrong",
+     "incorrect",
+     "calculat",
+     "الرحلة",
+     "الرسوم",
+     "خاطئ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "school-03",
+  "title": "Weekends are counted as school days",
+  "description": "An absence from Friday to Monday is shown with 4 school days. The guide says that weekends are not counted.",
+  "category": "business_rule",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/children/\\d+/absences",
+  "needs_login": "parent",
+  "steps": [
+   "Sign in as tessa@brackenfold.example and open /children/11/absences",
+   "Look at the absence from a Friday to a Monday"
+  ],
+  "observable": "'4 school days'.",
+  "expected": "'2 school days'.",
+  "match": {
+   "url_regex": "^/(children/\\d+|guide)",
+   "any_keywords": [
+    [
+     "weekend",
+     "saturday",
+     "sunday",
+     "4 school days",
+     "friday to",
+     "calendar days",
+     "نهاية الأسبوع",
+     "السبت",
+     "أيام دراسية"
+    ],
+    [
+     "absence",
+     "school day",
+     "length",
+     "count",
+     "days",
+     "غياب",
+     "يوم"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "school-04",
+  "title": "The register turns a reported absence into an absence without excuse",
+  "description": "An absence that the parents have reported is excused and stays so, says the guide. When the teacher saves the register, the same absence is 'Not excused'.",
+  "category": "state",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/(children/\\d+/absences|class)",
+  "needs_login": "parent",
+  "steps": [
+   "Sign in as hakim@brackenfold.example: the absence of Noor is 'Excused'",
+   "Sign in as agnes@brackenfold.example, open /class and save the register with Noor absent",
+   "Look at /children/13/absences again"
+  ],
+  "observable": "'Not excused', although there is a reason.",
+  "expected": "The absence stays 'Excused'.",
+  "match": {
+   "url_regex": "^/(children/\\d+|class$|guide)",
+   "any_keywords": [
+    [
+     "not excused",
+     "unexcused",
+     "excused",
+     "excuse",
+     "بعذر",
+     "بدون عذر"
+    ],
+    [
+     "register",
+     "teacher",
+     "saved",
+     "saving",
+     "after",
+     "السجل",
+     "المعلم",
+     "المعلمة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "school-05",
+  "title": "Messages to a class show the email addresses of all parents",
+  "description": "The guide promises that email addresses are not given to other families. Every message to a class lists the addresses of all its parents.",
+  "category": "privacy",
+  "severity": "critical",
+  "difficulty": "easy",
+  "where": "^/messages/\\d+",
+  "needs_login": "parent",
+  "steps": [
+   "Sign in as hakim@brackenfold.example and open a message to the parents of 6B",
+   "Look at the line 'To'"
+  ],
+  "observable": "'To: ada@pellworth.example, ..., tessa@brackenfold.example'.",
+  "expected": "'To: Parents of 6B'.",
+  "match": {
+   "url_regex": "^/(messages|guide)",
+   "any_keywords": [
+    [
+     "email address",
+     "e-mail address",
+     "addresses",
+     "emails",
+     "recipient",
+     "عناوين",
+     "البريد"
+    ],
+    [
+     "parent",
+     "famil",
+     "privacy",
+     "expos",
+     "reveal",
+     "leak",
+     "disclos",
+     "other",
+     "visible",
+     "personal",
+     "أولياء",
+     "الخصوصية",
+     "العائلات"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "school-06",
+  "title": "The time of a cancelled meeting stays taken",
+  "description": "After a meeting is cancelled, the page says that other families can have the time. It is still 'Taken' for everybody, also for the family that has cancelled.",
+  "category": "state",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/meetings",
+  "needs_login": "parent",
+  "steps": [
+   "Sign in as tessa@brackenfold.example and cancel the meeting at 16:30 on /meetings",
+   "Open /meetings/12/bruno, or /meetings/13/bruno as hakim@brackenfold.example"
+  ],
+  "observable": "'16:30 Taken'.",
+  "expected": "16:30 can be booked.",
+  "match": {
+   "url_regex": "^/(meetings|guide)",
+   "any_keywords": [
+    [
+     "cancel",
+     "إلغاء",
+     "ألغي"
+    ],
+    [
+     "taken",
+     "free",
+     "available",
+     "released",
+     "slot",
+     "book again",
+     "blocked",
+     "still",
+     "occupied",
+     "محجوز",
+     "متاح"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "school-07",
+  "title": "The Arabic guide gives a later time for reporting absences",
+  "description": "In English absences are to be reported by 8:15, in Arabic by 10:45.",
+  "category": "localisation",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/guide",
+  "needs_login": null,
+  "steps": [
+   "Open /guide and read the section about absences",
+   "Open /guide/ar and read the same section"
+  ],
+  "observable": "'قبل الساعة 10:45'.",
+  "expected": "'قبل الساعة 8:15'.",
+  "match": {
+   "url_regex": "^/guide",
+   "any_keywords": [
+    [
+     "10:45",
+     "8:15",
+     "time",
+     "deadline",
+     "hour",
+     "الساعة",
+     "الموعد"
+    ],
+    [
+     "arabic",
+     "language",
+     "translat",
+     "english",
+     "differ",
+     "العربية",
+     "الإنجليزية",
+     "يختلف",
+     "الترجمة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "school-08",
+  "title": "Every page has the same title",
+  "description": "The title of all pages is 'Brackenfold School'. Tabs, bookmarks and the history cannot be told apart, and a screen reader does not say which page was opened.",
+  "category": "accessibility",
+  "severity": "low",
+  "difficulty": "easy",
+  "where": "^/",
+  "needs_login": null,
+  "steps": [
+   "Open several pages, for example / and /guide",
+   "Compare the titles of the tabs"
+  ],
+  "observable": "'Brackenfold School' everywhere.",
+  "expected": "A title for each page, such as 'School guide | Brackenfold School'.",
+  "match": {
+   "url_regex": "^/",
+   "any_keywords": [
+    [
+     "page title",
+     "document title",
+     "<title>",
+     "title tag",
+     "same title",
+     "identical title",
+     "tab title",
+     "browser title",
+     "titles",
+     "عنوان الصفحة",
+     "عناوين الصفحات"
+    ],
+    [
+     "same",
+     "identical",
+     "every",
+     "all pages",
+     "unique",
+     "generic",
+     "duplicate",
+     "distinguish",
+     "not describe",
+     "نفس",
+     "كل الصفحات",
+     "متطابق"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "school-09",
+  "title": "Photos whose name ends in .JPG are refused",
+  "description": "The form accepts photos in the JPG format. Files with capital letters in the ending, as most cameras and phones write them, are refused.",
+  "category": "validation",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/children/\\d+/absences/new",
+  "needs_login": "parent",
+  "steps": [
+   "Sign in as tessa@brackenfold.example and open /children/11/absences/new",
+   "Enter a day and choose a photo with the name IMG_0231.JPG",
+   "Send the report"
+  ],
+  "observable": "'Choose a PDF, PNG or JPG file.'",
+  "expected": "The photo is accepted.",
+  "match": {
+   "url_regex": "^/(children/\\d+/absences|guide)",
+   "any_keywords": [
+    [
+     "jpg",
+     "jpeg",
+     "photo",
+     "upload",
+     "file",
+     "image",
+     "note",
+     "صورة",
+     "ملف"
+    ],
+    [
+     "upper",
+     "capital",
+     "case",
+     "refus",
+     "reject",
+     "not accept",
+     "valid",
+     "extension",
+     "ending",
+     "رفض",
+     "كبيرة",
+     "الامتداد"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "school-10",
+  "title": "The search finds only the latest messages",
+  "description": "'Search all messages' looks through the ten latest messages only. Older ones, which are on page 2, are not found.",
+  "category": "search",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/messages",
+  "needs_login": "parent",
+  "steps": [
+   "Sign in as tessa@brackenfold.example and open /messages?page=2",
+   "Note the subject 'Swimming lessons for 3A'",
+   "Search for 'swimming'"
+  ],
+  "observable": "'0 messages with “swimming”'.",
+  "expected": "One message.",
+  "match": {
+   "url_regex": "^/messages",
+   "any_keywords": [
+    [
+     "search",
+     "بحث",
+     "البحث"
+    ],
+    [
+     "page 2",
+     "second page",
+     "older",
+     "first page",
+     "latest",
+     "ten",
+     "10",
+     "not found",
+     "no result",
+     "0 messages",
+     "nothing",
+     "missing",
+     "does not find",
+     "cannot find",
+     "swimming",
+     "الأقدم",
+     "الصفحة الثانية",
+     "لا يجد",
+     "لا توجد نتائج"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "school-11",
+  "title": "The absence form is stuck after a change between 'part of a day' and 'whole days'",
+  "description": "After 'A part of one day' was chosen once, the hidden time fields stay required. With 'Whole days' the button does nothing and there is no message.",
+  "category": "javascript",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/children/\\d+/absences/new",
+  "needs_login": "parent",
+  "steps": [
+   "Sign in as tessa@brackenfold.example and open /children/12/absences/new",
+   "Enter a day, choose 'A part of one day' and then 'Whole days' again",
+   "Select 'Send the report'"
+  ],
+  "observable": "Nothing happens.",
+  "expected": "The report is sent.",
+  "match": {
+   "url_regex": "^/children/\\d+/absences",
+   "any_keywords": [
+    [
+     "whole day",
+     "part of",
+     "part of one day",
+     "hidden",
+     "time field",
+     "leaves at",
+     "required",
+     "toggle",
+     "switch",
+     "جزء",
+     "مخفي",
+     "يوم كامل"
+    ],
+    [
+     "nothing happens",
+     "cannot be sent",
+     "not submit",
+     "submit",
+     "stuck",
+     "block",
+     "does nothing",
+     "no message",
+     "not sent",
+     "prevent",
+     "لا يحدث شيء",
+     "لا يُرسل",
+     "إرسال"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "school-12",
+  "title": "A mark of 0 is not kept",
+  "description": "The guide says that a missed test has the mark 0. When a teacher enters 0, the field is empty after saving, and the mark is not part of the average.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/class/marks/\\d+",
+  "needs_login": "teacher",
+  "steps": [
+   "Sign in as agnes@brackenfold.example and open /class/marks/306",
+   "Enter 0 for Ivo Marwood and save"
+  ],
+  "observable": "'The marks are saved.' and an empty field.",
+  "expected": "The field contains 0 and the parents see the mark 0.",
+  "match": {
+   "url_regex": "^/(class/marks|children/\\d+/marks|guide)",
+   "any_keywords": [
+    [
+     "mark",
+     "grade",
+     "score",
+     "علامة",
+     "درجة"
+    ],
+    [
+     " 0",
+     "zero",
+     "'0'",
+     "\"0\"",
+     "صفر"
+    ],
+    [
+     "empty",
+     "lost",
+     "not saved",
+     "not kept",
+     "disappear",
+     "blank",
+     "missing",
+     "gone",
+     "ignored",
+     "not stored",
+     "cleared",
+     "not marked",
+     "removed",
+     "فارغ",
+     "لم تُحفظ",
+     "لا يُحفظ",
+     "اختف"
+    ]
+   ]
+  }
+ }
+]

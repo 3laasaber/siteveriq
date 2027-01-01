@@ -150,5 +150,42 @@
       {"role": "agent", "email": "petros@tindervale.example", "password": "Headset-2026!"},
       {"role": "manager", "email": "margit@tindervale.example", "password": "Roster-2026!"}
     ]
+  },
+  "school": {
+    "product": "Brackenfold School, a portal where parents report absences, read marks, pay fees and write to teachers, and teachers keep the register.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "parent", "email": "tessa@brackenfold.example", "password": "Satchel-2026!"},
+      {"role": "parent", "email": "hakim@brackenfold.example", "password": "Inkpot-2026!"},
+      {"role": "teacher", "email": "agnes@brackenfold.example", "password": "Blackboard-2026!"}
+    ]
+  },
+  "freight": {
+    "product": "Tarnwick Parcels, a parcel carrier where customers ask for prices, order and track parcels and have them picked up, and dispatchers handle the parcels.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "customer", "email": "rosalind@tarnwick.example", "password": "Parcel-2026!"},
+      {"role": "customer", "email": "idris@tarnwick.example", "password": "Bubblewrap-2026!"},
+      {"role": "dispatcher", "email": "magda@tarnwick.example", "password": "Forklift-2026!"}
+    ]
+  },
+  "council": {
+    "product": "Yasmeen Spring Municipality, the site of a small town where residents apply for permits, book appointments and report damage in the streets, in Arabic with an English version, and a clerk handles everything.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "resident", "email": "widad@yasmeen.example", "password": "Yasmeen-2026!"},
+      {"role": "resident", "email": "anas@yasmeen.example", "password": "Zaytoun-2026!"},
+      {"role": "clerk", "email": "sahar@yasmeen.example", "password": "Khatam-2026!"}
+    ]
+  },
+  "pipeline": {
+    "product": "Mossbridge Deals, an application where a small sales team keeps its contacts, deals, tasks and forecast.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "sales lead", "email": "corin@mossbridge.example", "password": "Anchor-2026!"},
+      {"role": "sales representative", "email": "yara@mossbridge.example", "password": "Harvest-2026!"},
+      {"role": "sales representative", "email": "emil@mossbridge.example", "password": "Lantern-2026!"},
+      {"role": "assistant", "email": "ottilie@mossbridge.example", "password": "Stapler-2026!"}
+    ]
   }
 }

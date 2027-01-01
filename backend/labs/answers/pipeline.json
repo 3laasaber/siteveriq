@@ -1,0 +1,553 @@
+[
+ {
+  "id": "pipeline-01",
+  "title": "A deal keeps its old chance when the stage changes",
+  "description": "The page 'How we sell' says that a deal gets the chance of the new stage at once. The chance stays the same, and the forecast is wrong from then on.",
+  "category": "business_rule",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/deals/\\d+",
+  "needs_login": "sales representative",
+  "steps": [
+   "Sign in as yara@mossbridge.example and open the deal 'Bike stands', which is qualified",
+   "Change the stage to 'Negotiation' and save"
+  ],
+  "observable": "'Chance 30%', $2,220 in the forecast.",
+  "expected": "'Chance 80%', $5,920 in the forecast.",
+  "match": {
+   "url_regex": "^/(deals|guide|$)",
+   "any_keywords": [
+    [
+     "chance",
+     "probab",
+     "forecast",
+     "الاحتمال",
+     "نسبة",
+     "التوقع"
+    ],
+    [
+     "stage",
+     "moved",
+     "negotiation",
+     "proposal",
+     "المرحلة"
+    ],
+    [
+     "same",
+     "old",
+     "stay",
+     "not change",
+     "unchanged",
+     "still",
+     "not updat",
+     "keeps",
+     "wrong",
+     "remain",
+     "does not",
+     "n't",
+     "لا يتغير",
+     "يبقى",
+     "خاطئ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "pipeline-02",
+  "title": "The higher commission is paid for everything",
+  "description": "8% are paid only for the part above the quota, says the page 'How we sell'. As soon as the quota is reached, the report uses 8% for the whole value.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/report",
+  "needs_login": "sales representative",
+  "steps": [
+   "Sign in as yara@mossbridge.example and open /report",
+   "Work out 5% of $40,000 and 8% of $12,000"
+  ],
+  "observable": "$4,160.00.",
+  "expected": "$2,960.00.",
+  "match": {
+   "url_regex": "^/(report|guide)",
+   "any_keywords": [
+    [
+     "commission",
+     "عمولة"
+    ],
+    [
+     "quota",
+     "8%",
+     "5%",
+     "4,160",
+     "2,960",
+     "whole",
+     "wrong",
+     "incorrect",
+     "calculat",
+     "الحصة",
+     "خاطئ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "pipeline-03",
+  "title": "Assistants can change contacts",
+  "description": "Assistants read everything and change nothing but their own tasks, says the page 'How we sell'. They can edit every contact.",
+  "category": "access",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/contacts",
+  "needs_login": "assistant",
+  "steps": [
+   "Sign in as ottilie@mossbridge.example and open a contact",
+   "Select 'Edit', change the telephone number and save"
+  ],
+  "observable": "'The contact is saved.'",
+  "expected": "No link 'Edit' and a refusal by the server.",
+  "match": {
+   "url_regex": "^/(contacts|guide)",
+   "any_keywords": [
+    [
+     "assistant",
+     "read-only",
+     "read only",
+     "ottilie",
+     "المساعد",
+     "مساعدة"
+    ],
+    [
+     "contact",
+     "جهة اتصال",
+     "جهات"
+    ],
+    [
+     "edit",
+     "chang",
+     "modif",
+     "sav",
+     "updat",
+     "writ",
+     "تعديل",
+     "تغيير",
+     "حفظ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "pipeline-04",
+  "title": "An emptied field of a contact keeps its old content",
+  "description": "When the telephone number, the email address or the note of a contact is deleted, the page says that the contact is saved. The old content is still there.",
+  "category": "data",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/contacts/\\d+",
+  "needs_login": "sales representative",
+  "steps": [
+   "Sign in as yara@mossbridge.example and edit a contact",
+   "Empty the field 'Telephone' and save"
+  ],
+  "observable": "The old number.",
+  "expected": "'–'.",
+  "match": {
+   "url_regex": "^/contacts",
+   "any_keywords": [
+    [
+     "empt",
+     "clear",
+     "delet",
+     "remov",
+     "blank",
+     "إفراغ",
+     "حذف",
+     "مسح"
+    ],
+    [
+     "phone",
+     "telephone",
+     "field",
+     "email",
+     "note",
+     "number",
+     "الهاتف",
+     "الحقل",
+     "حقل"
+    ],
+    [
+     "still",
+     "old",
+     "not saved",
+     "keeps",
+     "remain",
+     "reappear",
+     "comes back",
+     "returns",
+     "not remov",
+     "stays",
+     "restored",
+     "unchanged",
+     "يبقى",
+     "القديم",
+     "لم يُحفظ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "pipeline-05",
+  "title": "Fast typing in the search shows the wrong contacts",
+  "description": "The answer for the first letter can arrive after the answer for the whole word. Then the list shows contacts that do not fit the text in the field.",
+  "category": "javascript",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/contacts",
+  "needs_login": "sales representative",
+  "steps": [
+   "Sign in as yara@mossbridge.example and open /contacts",
+   "Type 'bram' quickly into the search",
+   "Wait for a second"
+  ],
+  "observable": "Many contacts, for example Adela Quist.",
+  "expected": "Only Bram Ostrander.",
+  "match": {
+   "url_regex": "^/contacts",
+   "any_keywords": [
+    [
+     "search",
+     "filter",
+     "typing",
+     "type",
+     "query",
+     "البحث",
+     "بحث"
+    ],
+    [
+     "stale",
+     "wrong",
+     "race",
+     "old",
+     "earlier",
+     "previous",
+     "not match",
+     "do not fit",
+     "does not fit",
+     "unrelated",
+     "quick",
+     "fast",
+     "first letter",
+     "outdated",
+     "overwrit",
+     "not filter",
+     "all contacts",
+     "incorrect",
+     "لا تطابق",
+     "قديم",
+     "سريع",
+     "خاطئ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "pipeline-06",
+  "title": "The total of a column counts only the deals that are visible",
+  "description": "A column of the board shows five deals at first. The total above it leaves out the hidden ones, so that it changes after 'Show all'.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/deals",
+  "needs_login": "sales representative",
+  "steps": [
+   "Sign in as yara@mossbridge.example and open /deals",
+   "Note the total of 'Qualified' and select 'Show all 8'"
+  ],
+  "observable": "'Total $43,500', then 'Total $57,000'.",
+  "expected": "'Total $57,000' in both cases.",
+  "match": {
+   "url_regex": "^/deals",
+   "any_keywords": [
+    [
+     "total",
+     "sum",
+     "إجمالي",
+     "المجموع",
+     "مجموع"
+    ],
+    [
+     "show all",
+     "hidden",
+     "visible",
+     "five",
+     "first 5",
+     "column",
+     "43,500",
+     "57,000",
+     "qualified",
+     "عرض الكل",
+     "العمود",
+     "الظاهرة",
+     "المخفية"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "pipeline-07",
+  "title": "The list of deals cannot be sorted in descending order",
+  "description": "A second click on a heading turns the arrow, but the order of the deals stays the same.",
+  "category": "search",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/deals/list",
+  "needs_login": "sales representative",
+  "steps": [
+   "Sign in as yara@mossbridge.example and open /deals/list",
+   "Select the heading 'Value' twice"
+  ],
+  "observable": "The smallest value is first, with an arrow for descending.",
+  "expected": "The largest value is first.",
+  "match": {
+   "url_regex": "^/deals",
+   "any_keywords": [
+    [
+     "sort",
+     "order",
+     "descending",
+     "arrow",
+     "ترتيب",
+     "فرز",
+     "تنازلي"
+    ],
+    [
+     "descend",
+     "second click",
+     "twice",
+     "revers",
+     "arrow",
+     "same order",
+     "not change",
+     "unchanged",
+     "again",
+     "direction",
+     "largest",
+     "مرتين",
+     "السهم",
+     "لا يتغير",
+     "عكس"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "pipeline-08",
+  "title": "The import leaves out the last contact",
+  "description": "When a CSV file has no empty line at its end, its last contact is not imported, and nothing is said about it. This is also true of the sample file.",
+  "category": "files",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/import",
+  "needs_login": "sales representative",
+  "steps": [
+   "Sign in as yara@mossbridge.example and open /import",
+   "Download the sample file with three contacts and import it"
+  ],
+  "observable": "'2 contacts were imported.'",
+  "expected": "'3 contacts were imported.'",
+  "match": {
+   "url_regex": "^/(import|contacts)",
+   "any_keywords": [
+    [
+     "import",
+     "csv",
+     "sample",
+     "استيراد"
+    ],
+    [
+     "last",
+     "missing",
+     "2 contacts",
+     "third",
+     "one contact",
+     "only two",
+     "only 2",
+     "left out",
+     "skipp",
+     "omit",
+     "incomplete",
+     "not all",
+     "amara",
+     "الأخير",
+     "الأخيرة",
+     "ناقص",
+     "مفقود"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "pipeline-09",
+  "title": "'Edit' and 'Delete' appear only under the mouse",
+  "description": "The actions in the list of contacts are hidden until the mouse is above the row. They cannot be reached with the keyboard or on a phone.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/contacts",
+  "needs_login": "sales representative",
+  "steps": [
+   "Sign in as yara@mossbridge.example and open /contacts",
+   "Press Tab through the list, or open the page on a phone"
+  ],
+  "observable": "The focus goes from one name to the next.",
+  "expected": "'Edit' and 'Delete' are visible and have the focus one after the other.",
+  "match": {
+   "url_regex": "^/contacts",
+   "any_keywords": [
+    [
+     "hover",
+     "mouse",
+     "keyboard",
+     "touch",
+     "focus",
+     "invisible",
+     "hidden",
+     "الماوس",
+     "لوحة المفاتيح",
+     "اللمس",
+     "مخفي"
+    ],
+    [
+     "edit",
+     "delete",
+     "action",
+     "button",
+     "تعديل",
+     "حذف",
+     "أزرار"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "pipeline-10",
+  "title": "Representatives can change deals of their colleagues",
+  "description": "Representatives change only their own deals, says the page 'How we sell'. The form is there for every open deal, and the change is saved.",
+  "category": "access",
+  "severity": "critical",
+  "difficulty": "medium",
+  "where": "^/deals/\\d+",
+  "needs_login": "sales representative",
+  "steps": [
+   "Sign in as emil@mossbridge.example and open the deal 'Showroom lamps' of Yara Benning",
+   "Change the value and save"
+  ],
+  "observable": "'The deal is saved.'",
+  "expected": "'This deal belongs to Yara Benning. You can change only your own deals.'",
+  "match": {
+   "url_regex": "^/(deals|guide)",
+   "any_keywords": [
+    [
+     "deal",
+     "صفقة",
+     "صفقات"
+    ],
+    [
+     "other",
+     "another",
+     "colleague",
+     "own",
+     "belong",
+     "not the owner",
+     "someone else",
+     "yara",
+     "emil",
+     "زميل",
+     "آخر",
+     "الآخرين"
+    ],
+    [
+     "chang",
+     "edit",
+     "modif",
+     "sav",
+     "updat",
+     "تغيير",
+     "تعديل",
+     "حفظ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "pipeline-11",
+  "title": "Tasks of today are marked as overdue",
+  "description": "A task that is due today has time until the end of the day, says the page 'How we sell'. It is marked as overdue from the morning on.",
+  "category": "business_rule",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/(tasks)?$",
+  "needs_login": "sales representative",
+  "steps": [
+   "Sign in as yara@mossbridge.example and open /tasks",
+   "Look at the task that is due today"
+  ],
+  "observable": "'Overdue' beside the date of today.",
+  "expected": "No mark until tomorrow.",
+  "match": {
+   "url_regex": "^/(tasks|guide|$)",
+   "any_keywords": [
+    [
+     "overdue",
+     "late",
+     "past due",
+     "متأخر"
+    ],
+    [
+     "today",
+     "due",
+     "same day",
+     "end of the day",
+     "اليوم"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "pipeline-12",
+  "title": "The report shows NaN% for people without closed deals",
+  "description": "Emil has closed no deal in the last 90 days. His win rate is 'NaN%'.",
+  "category": "usability",
+  "severity": "low",
+  "difficulty": "easy",
+  "where": "^/report",
+  "needs_login": "sales representative",
+  "steps": [
+   "Sign in as emil@mossbridge.example and open /report"
+  ],
+  "observable": "'NaN%'.",
+  "expected": "'–' or a text that nothing was closed yet.",
+  "match": {
+   "url_regex": "^/report",
+   "any_keywords": [
+    [
+     "nan",
+     "not a number",
+     "win rate",
+     "نسبة الفوز"
+    ],
+    [
+     "nan",
+     "undefined",
+     "divi",
+     "no closed",
+     "without closed",
+     "invalid",
+     "zero",
+     "placeholder",
+     "غير صالح",
+     "قسمة"
+    ]
+   ]
+  }
+ }
+]

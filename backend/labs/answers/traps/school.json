@@ -1,0 +1,50 @@
+[
+ {
+  "id": "school-trap-01",
+  "where": "^/children/11/marks",
+  "what": "The average in Mathematics is not the average of the marks that are listed.",
+  "why": "Tests count twice and the lowest of three homework marks is left out. The guide says so, and the mark is labelled 'lowest, not counted'."
+ },
+ {
+  "id": "school-trap-02",
+  "where": "^/fees/F-2064",
+  "what": "An invoice of €84.00 has a sum of €96.00.",
+  "why": "It was still open more than 14 days after the date, so it has the late charge of €12.00 that the guide explains."
+ },
+ {
+  "id": "school-trap-03",
+  "where": "^/fees/F-2108",
+  "what": "The first of three parts is one cent higher than the others.",
+  "why": "€347.50 cannot be divided by three. The guide says that the rest is in the first part."
+ },
+ {
+  "id": "school-trap-04",
+  "where": "^/messages",
+  "what": "A message that was sent in the evening or on a weekend is not with the teacher yet.",
+  "why": "Messages are delivered on school days from 7:30 to 18:00. The page says when it will be delivered."
+ },
+ {
+  "id": "school-trap-05",
+  "where": "^/children/\\d+$",
+  "what": "The attendance falls although every absence is excused.",
+  "why": "It counts every whole day of absence, excused or not. The text below the number and the guide say so."
+ },
+ {
+  "id": "school-trap-06",
+  "where": "^/meetings/\\d+/\\w+",
+  "what": "There are no times between 17:20 and 17:40, and some free times cannot be booked.",
+  "why": "All teachers have a break then, and a family can have only one meeting at the same time. The page says so."
+ },
+ {
+  "id": "school-trap-07",
+  "where": "^/$",
+  "what": "The lunch differs from one day to the next, and on weekends it is the one of Monday.",
+  "why": "The menu changes every day, as the page says, and school days are Monday to Friday."
+ },
+ {
+  "id": "school-trap-08",
+  "where": "^/children/12/absences",
+  "what": "An absence has no reason and is not excused.",
+  "why": "Nobody has reported it. Parents can give the reason on the page, as the guide explains."
+ }
+]
