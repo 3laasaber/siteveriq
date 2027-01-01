@@ -4,6 +4,9 @@
 
 It helps website owners discover security vulnerabilities, technical failures, performance problems, and business-critical issues before they cause damage.
 
+It is a website analyzer: one verified address, one report in 16 areas, and for each problem how to repair it and check again. What was not
+looked at is named as unknown. Continuous monitoring and Auto Defender are separate, optional connections.
+
 ## The Owl
 
 The owl is IronEye's intelligent security assistant — representing the intelligence behind the platform. It sees threats in the dark, watches silently, and strikes precisely.

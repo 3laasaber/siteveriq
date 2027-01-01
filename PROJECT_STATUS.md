@@ -1,6 +1,6 @@
 # IronEye: project status
 
-Last updated: 29 December 2026. Results were measured on the owner's computer unless a line says otherwise. This is a
+Last updated: 1 January 2027. Results were measured on the owner's computer unless a line says otherwise. This is a
 working local product under development. It is not deployed and has no customers.
 
 ## Implemented features
@@ -10,6 +10,7 @@ working local product under development. It is not deployed and has no customers
 | Accounts, organizations, roles, invitations, separate data per organization | Working, automated tests |
 | Domain ownership by DNS or file | Working, automated tests |
 | Browser scans with evidence, score, fixes, comparison and PDF, in Arabic and English | Working, tested on the synthetic shop |
+| Report in 16 areas: what was checked, what was not and why, published scores, before and after, totals the owner connects | Working on the synthetic shop, automated tests, Arabic and English ([docs/report.md](docs/report.md)). Firefox and Safari are not used in scans and stand as not checked. The connected numbers are typed in by the owner |
 | Assistant with a local model, chosen in Settings | Working, used for real on the processor |
 | Uptime monitoring and scheduled scans | Working in tests; not observed over a long period |
 | Local Docker install, backup, restore, moving to another computer | Working, tables below |

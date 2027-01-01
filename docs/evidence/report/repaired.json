@@ -1,0 +1,1853 @@
+{
+ "method": "areas-1",
+ "rules": {
+  "caps": {
+   "critical": 30,
+   "high": 59,
+   "medium": 89,
+   "low": 97
+  },
+  "overall_caps": {
+   "critical": 49,
+   "high": 79
+  },
+  "min_coverage": 60,
+  "enough_pages": 20,
+  "enough_percent": 50
+ },
+ "at": 1798847072.4128704,
+ "run_id": "a65b26d838ec4c7581fafc75a2522261",
+ "scope": {
+  "origin": "http://127.0.0.1:36025",
+  "read_only": false,
+  "pages": 9,
+  "known_pages": 10,
+  "page_percent": 90,
+  "links": {
+   "answered": 12,
+   "known": 12,
+   "silent": 0
+  },
+  "roles": [],
+  "browser": {
+   "browser": "Chromium 158.0.8127.88",
+   "phone": {
+    "height": 844,
+    "width": 390
+   },
+   "viewport": {
+    "height": 800,
+    "width": 1280
+   }
+  },
+  "started_at": 1798847037.962305,
+  "finished_at": 1798847072.4128704,
+  "planner": "heuristic",
+  "model": null,
+  "connected": [
+   "api",
+   "database",
+   "funnel"
+  ],
+  "key": "e59532725207642d"
+ },
+ "overall": {
+  "score": 79,
+  "withheld": [],
+  "areas": [
+   "navigation",
+   "ux",
+   "performance",
+   "search",
+   "accessibility",
+   "devices",
+   "content",
+   "security",
+   "workflows",
+   "api",
+   "database"
+  ],
+  "weights": {
+   "navigation": 15,
+   "ux": 10,
+   "performance": 10,
+   "search": 10,
+   "accessibility": 15,
+   "devices": 10,
+   "content": 10,
+   "security": 15,
+   "workflows": 15,
+   "api": 5,
+   "database": 5
+  },
+  "coverage": 86
+ },
+ "counts": {
+  "passed": 52,
+  "failed": 4,
+  "unclear": 0,
+  "not_run": 11,
+  "not_applicable": 2
+ },
+ "site": {
+  "title": "Home - SiteVeriq Demo Shop",
+  "says": "A synthetic shop used to demonstrate IronEye",
+  "model_says": null,
+  "languages": [
+   "ar",
+   "en"
+  ],
+  "functions": [
+   {
+    "id": "cart",
+    "text": {
+     "en": "shopping cart",
+     "ar": "سلة التسوق"
+    }
+   },
+   {
+    "id": "checkout",
+    "text": {
+     "en": "orders",
+     "ar": "الطلبات"
+    }
+   }
+  ],
+  "pages": [
+   {
+    "path": "/",
+    "title": "Home - SiteVeriq Demo Shop",
+    "lang": "en"
+   },
+   {
+    "path": "/cart",
+    "title": "Cart - SiteVeriq Demo Shop",
+    "lang": "en"
+   },
+   {
+    "path": "/checkout",
+    "title": "Checkout - SiteVeriq Demo Shop",
+    "lang": "en"
+   },
+   {
+    "path": "/about",
+    "title": "About - SiteVeriq Demo Shop",
+    "lang": "en"
+   },
+   {
+    "path": "/contact",
+    "title": "Contact - SiteVeriq Demo Shop",
+    "lang": "en"
+   },
+   {
+    "path": "/product/1",
+    "title": "Ceramic Mug - SiteVeriq Demo Shop",
+    "lang": "en"
+   },
+   {
+    "path": "/product/2",
+    "title": "Linen Tote - SiteVeriq Demo Shop",
+    "lang": "en"
+   },
+   {
+    "path": "/product/3",
+    "title": "Desk Plant - SiteVeriq Demo Shop",
+    "lang": "en"
+   },
+   {
+    "path": "/shipping",
+    "title": "Shipping - SiteVeriq Demo Shop",
+    "lang": "en"
+   }
+  ]
+ },
+ "areas": [
+  {
+   "id": "navigation",
+   "weight": 15,
+   "group": "browse",
+   "name": {
+    "en": "Navigation and errors",
+    "ar": "التنقل والأخطاء"
+   },
+   "state": "partial",
+   "state_text": {
+    "en": "Partly measured",
+    "ar": "قياس جزئي"
+   },
+   "score": 100,
+   "limited_to": null,
+   "coverage": 86,
+   "counts": {
+    "passed": 6,
+    "failed": 0,
+    "unclear": 0,
+    "not_run": 1,
+    "not_applicable": 0
+   },
+   "checks": [
+    {
+     "id": "pages",
+     "weight": 5,
+     "text": {
+      "en": "Pages open without an error",
+      "ar": "الصفحات تفتح بلا خطأ"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "links",
+     "weight": 5,
+     "text": {
+      "en": "Links lead somewhere",
+      "ar": "الروابط تؤدي إلى صفحات تعمل"
+     },
+     "result": "passed",
+     "pages": 12,
+     "of": 12,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "scripts",
+     "weight": 3,
+     "text": {
+      "en": "No script stops with an error",
+      "ar": "لا يتوقف أي سكريبت بخطأ"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "files",
+     "weight": 3,
+     "text": {
+      "en": "Pictures, styles and scripts load",
+      "ar": "الصور والتنسيقات والسكريبتات تُحمّل"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "controls",
+     "weight": 3,
+     "text": {
+      "en": "Buttons and the Back key do what they say",
+      "ar": "الأزرار وزر الرجوع تفعل ما تقول"
+     },
+     "result": "not_run",
+     "pages": 0,
+     "of": 1,
+     "why": "no_tests",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "anchors",
+     "weight": 1,
+     "text": {
+      "en": "Links inside a page have a target",
+      "ar": "الروابط داخل الصفحة لها وجهة"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "console",
+     "weight": 1,
+     "text": {
+      "en": "No errors in the browser's console",
+      "ar": "لا أخطاء في وحدة تحكم المتصفح"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    }
+   ],
+   "numbers": [],
+   "reasons": [
+    {
+     "id": "no_tests",
+     "text": {
+      "en": "This kind of scan does not try it, or found nothing to try it on. Choose the autonomous scan for more.",
+      "ar": "هذا النوع من الفحص لا يجربه، أو لم يجد ما يجربه عليه. اختر الفحص الذاتي للمزيد."
+     }
+    }
+   ],
+   "limit": null,
+   "findings": []
+  },
+  {
+   "id": "ux",
+   "weight": 10,
+   "group": "browse",
+   "name": {
+    "en": "Layout and reading",
+    "ar": "الشكل وسهولة القراءة"
+   },
+   "state": "partial",
+   "state_text": {
+    "en": "Partly measured",
+    "ar": "قياس جزئي"
+   },
+   "score": 100,
+   "limited_to": null,
+   "coverage": 83,
+   "counts": {
+    "passed": 4,
+    "failed": 0,
+    "unclear": 0,
+    "not_run": 1,
+    "not_applicable": 0
+   },
+   "checks": [
+    {
+     "id": "overlap",
+     "weight": 3,
+     "text": {
+      "en": "Texts do not cover each other",
+      "ar": "النصوص لا يغطي بعضها بعضًا"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "cut_controls",
+     "weight": 3,
+     "text": {
+      "en": "Buttons are not cut off",
+      "ar": "الأزرار غير مقطوعة"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "cut_text",
+     "weight": 1,
+     "text": {
+      "en": "Texts are not cut off",
+      "ar": "النصوص غير مقطوعة"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "jumping",
+     "weight": 3,
+     "text": {
+      "en": "The page does not jump while loading",
+      "ar": "الصفحة لا تقفز أثناء التحميل"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "waiting",
+     "weight": 2,
+     "text": {
+      "en": "Nothing waits for ever, and empty results say so",
+      "ar": "لا انتظار بلا نهاية، والنتائج الفارغة موضحة"
+     },
+     "result": "not_run",
+     "pages": 0,
+     "of": 1,
+     "why": "no_tests",
+     "findings": [],
+     "worst": null
+    }
+   ],
+   "numbers": [],
+   "reasons": [
+    {
+     "id": "no_tests",
+     "text": {
+      "en": "This kind of scan does not try it, or found nothing to try it on. Choose the autonomous scan for more.",
+      "ar": "هذا النوع من الفحص لا يجربه، أو لم يجد ما يجربه عليه. اختر الفحص الذاتي للمزيد."
+     }
+    }
+   ],
+   "limit": {
+    "en": "Taste and persuasion are not measured: only faults that can be shown.",
+    "ar": "الذوق والإقناع لا يُقاسان: تظهر هنا العيوب التي يمكن إثباتها فقط."
+   },
+   "findings": []
+  },
+  {
+   "id": "performance",
+   "weight": 10,
+   "group": "browse",
+   "name": {
+    "en": "Speed in our test browser",
+    "ar": "السرعة في متصفح الاختبار"
+   },
+   "state": "measured",
+   "state_text": {
+    "en": "Measured",
+    "ar": "تم القياس"
+   },
+   "score": 100,
+   "limited_to": null,
+   "coverage": 100,
+   "counts": {
+    "passed": 6,
+    "failed": 0,
+    "unclear": 0,
+    "not_run": 0,
+    "not_applicable": 0
+   },
+   "checks": [
+    {
+     "id": "main_content",
+     "weight": 5,
+     "text": {
+      "en": "The main content appears in time",
+      "ar": "المحتوى الأساسي يظهر في وقت مناسب"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "server",
+     "weight": 3,
+     "text": {
+      "en": "The server answers quickly",
+      "ar": "الخادم يرد بسرعة"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "loading",
+     "weight": 3,
+     "text": {
+      "en": "The page finishes loading in time",
+      "ar": "الصفحة يكتمل تحميلها في وقت مناسب"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "size",
+     "weight": 2,
+     "text": {
+      "en": "The page is not too heavy",
+      "ar": "الصفحة ليست ثقيلة"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "pictures",
+     "weight": 2,
+     "text": {
+      "en": "Pictures have a fitting size",
+      "ar": "الصور بحجم مناسب"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "building",
+     "weight": 1,
+     "text": {
+      "en": "Nothing holds up drawing the page",
+      "ar": "لا شيء يعطل رسم الصفحة"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    }
+   ],
+   "numbers": [],
+   "reasons": [],
+   "limit": {
+    "en": "One load of each page in our browser, without files of other sites. The times of your visitors need measurements from real visits.",
+    "ar": "تحميل واحد لكل صفحة في متصفحنا ودون ملفات المواقع الأخرى. أزمنة زوارك تحتاج إلى قياس من زيارات حقيقية."
+   },
+   "findings": []
+  },
+  {
+   "id": "search",
+   "weight": 10,
+   "group": "browse",
+   "name": {
+    "en": "Readiness for search engines",
+    "ar": "الجاهزية لمحركات البحث"
+   },
+   "state": "measured",
+   "state_text": {
+    "en": "Measured",
+    "ar": "تم القياس"
+   },
+   "score": 82,
+   "limited_to": null,
+   "coverage": 100,
+   "counts": {
+    "passed": 5,
+    "failed": 2,
+    "unclear": 0,
+    "not_run": 0,
+    "not_applicable": 2
+   },
+   "checks": [
+    {
+     "id": "title",
+     "weight": 3,
+     "text": {
+      "en": "Every page has a title of its own",
+      "ar": "لكل صفحة عنوان خاص بها"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "indexable",
+     "weight": 5,
+     "text": {
+      "en": "The home page may appear in search",
+      "ar": "يمكن للصفحة الرئيسية أن تظهر في البحث"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "canonical",
+     "weight": 3,
+     "text": {
+      "en": "Pages name the right original address",
+      "ar": "الصفحات تشير إلى عنوانها الأصلي الصحيح"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "description",
+     "weight": 2,
+     "text": {
+      "en": "Every page describes itself",
+      "ar": "لكل صفحة وصف خاص بها"
+     },
+     "result": "failed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [
+      "04fc5a6fb37b4b00af6dfc4d"
+     ],
+     "worst": "info"
+    },
+    {
+     "id": "heading",
+     "weight": 2,
+     "text": {
+      "en": "Every page has a main heading",
+      "ar": "لكل صفحة عنوان رئيسي"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "languages",
+     "weight": 2,
+     "text": {
+      "en": "Language versions point to each other",
+      "ar": "نسخ اللغات تشير إلى بعضها"
+     },
+     "result": "not_applicable",
+     "pages": 0,
+     "of": 0,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "data",
+     "weight": 2,
+     "text": {
+      "en": "Structured data can be read",
+      "ar": "البيانات المنظمة قابلة للقراءة"
+     },
+     "result": "not_applicable",
+     "pages": 0,
+     "of": 0,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "robots",
+     "weight": 1,
+     "text": {
+      "en": "robots.txt lets search engines in",
+      "ar": "ملف robots.txt يسمح لمحركات البحث"
+     },
+     "result": "passed",
+     "pages": 1,
+     "of": 1,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "sitemap",
+     "weight": 1,
+     "text": {
+      "en": "There is a sitemap",
+      "ar": "توجد خريطة للموقع"
+     },
+     "result": "failed",
+     "pages": 1,
+     "of": 1,
+     "why": "",
+     "findings": [
+      "44239bca96bc3061986c3127"
+     ],
+     "worst": "info"
+    }
+   ],
+   "numbers": [],
+   "reasons": [],
+   "limit": {
+    "en": "This is not a ranking: nobody can read a position in search results from a visit.",
+    "ar": "هذا ليس ترتيبًا: لا يمكن معرفة موضعك في نتائج البحث من زيارة للموقع."
+   },
+   "findings": [
+    "04fc5a6fb37b4b00af6dfc4d",
+    "44239bca96bc3061986c3127"
+   ]
+  },
+  {
+   "id": "accessibility",
+   "weight": 15,
+   "group": "browse",
+   "name": {
+    "en": "Accessibility",
+    "ar": "سهولة الوصول"
+   },
+   "state": "measured",
+   "state_text": {
+    "en": "Measured",
+    "ar": "تم القياس"
+   },
+   "score": 100,
+   "limited_to": null,
+   "coverage": 100,
+   "counts": {
+    "passed": 8,
+    "failed": 0,
+    "unclear": 0,
+    "not_run": 0,
+    "not_applicable": 0
+   },
+   "checks": [
+    {
+     "id": "names",
+     "weight": 5,
+     "text": {
+      "en": "Buttons and links have a name",
+      "ar": "الأزرار والروابط لها أسماء"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "labels",
+     "weight": 5,
+     "text": {
+      "en": "Fields have a label",
+      "ar": "الحقول لها تسميات"
+     },
+     "result": "passed",
+     "pages": 2,
+     "of": 2,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "keyboard",
+     "weight": 5,
+     "text": {
+      "en": "Everything works with the keyboard",
+      "ar": "كل شيء يعمل بلوحة المفاتيح"
+     },
+     "result": "passed",
+     "pages": 8,
+     "of": 9,
+     "why": "missed_pages",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "rules",
+     "weight": 5,
+     "text": {
+      "en": "Automatic WCAG rules (axe-core)",
+      "ar": "قواعد WCAG الآلية (axe-core)"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "contrast",
+     "weight": 3,
+     "text": {
+      "en": "Texts stand out from their background",
+      "ar": "النصوص واضحة فوق خلفيتها"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "alt",
+     "weight": 3,
+     "text": {
+      "en": "Pictures have a description",
+      "ar": "الصور لها وصف"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "zoom",
+     "weight": 3,
+     "text": {
+      "en": "The page may be enlarged",
+      "ar": "يمكن تكبير الصفحة"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "language",
+     "weight": 2,
+     "text": {
+      "en": "Pages say which language they are in",
+      "ar": "الصفحات تحدد لغتها"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    }
+   ],
+   "numbers": [],
+   "reasons": [],
+   "limit": {
+    "en": "Automatic checks find only part of the barriers. A test by people with disabilities is not replaced by this.",
+    "ar": "الفحوص الآلية تجد بعض العوائق فقط، ولا تغني عن تجربة أشخاص ذوي إعاقة."
+   },
+   "findings": []
+  },
+  {
+   "id": "devices",
+   "weight": 10,
+   "group": "browse",
+   "name": {
+    "en": "Phones, tablets and browsers",
+    "ar": "الهواتف والأجهزة اللوحية والمتصفحات"
+   },
+   "state": "partial",
+   "state_text": {
+    "en": "Partly measured",
+    "ar": "قياس جزئي"
+   },
+   "score": 100,
+   "limited_to": null,
+   "coverage": 76,
+   "counts": {
+    "passed": 3,
+    "failed": 0,
+    "unclear": 0,
+    "not_run": 2,
+    "not_applicable": 0
+   },
+   "checks": [
+    {
+     "id": "phone",
+     "weight": 5,
+     "text": {
+      "en": "The page fits a phone",
+      "ar": "الصفحة تناسب الهاتف"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "viewport",
+     "weight": 5,
+     "text": {
+      "en": "The page adapts to small screens",
+      "ar": "الصفحة تتكيف مع الشاشات الصغيرة"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "tablet",
+     "weight": 3,
+     "text": {
+      "en": "The page fits a tablet",
+      "ar": "الصفحة تناسب الجهاز اللوحي"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "firefox",
+     "weight": 2,
+     "text": {
+      "en": "The page works in Firefox",
+      "ar": "الصفحة تعمل في Firefox"
+     },
+     "result": "not_run",
+     "pages": 0,
+     "of": 1,
+     "why": "one_browser",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "safari",
+     "weight": 2,
+     "text": {
+      "en": "The page works in Safari's engine",
+      "ar": "الصفحة تعمل في محرك Safari"
+     },
+     "result": "not_run",
+     "pages": 0,
+     "of": 1,
+     "why": "one_browser",
+     "findings": [],
+     "worst": null
+    }
+   ],
+   "numbers": [],
+   "reasons": [
+    {
+     "id": "one_browser",
+     "text": {
+      "en": "The scan used Chromium only.",
+      "ar": "استخدم الفحص متصفح Chromium فقط."
+     }
+    }
+   ],
+   "limit": null,
+   "findings": []
+  },
+  {
+   "id": "content",
+   "weight": 10,
+   "group": "browse",
+   "name": {
+    "en": "Texts and languages",
+    "ar": "النصوص واللغات"
+   },
+   "state": "measured",
+   "state_text": {
+    "en": "Measured",
+    "ar": "تم القياس"
+   },
+   "score": 100,
+   "limited_to": null,
+   "coverage": 100,
+   "counts": {
+    "passed": 4,
+    "failed": 0,
+    "unclear": 0,
+    "not_run": 0,
+    "not_applicable": 0
+   },
+   "checks": [
+    {
+     "id": "leaks",
+     "weight": 3,
+     "text": {
+      "en": "No program text shows through",
+      "ar": "لا يظهر نص برمجي للزائر"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "placeholder",
+     "weight": 3,
+     "text": {
+      "en": "No filler text is left",
+      "ar": "لا نص تجريبي متبقٍ"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "language",
+     "weight": 5,
+     "text": {
+      "en": "Pages are in the language they declare",
+      "ar": "الصفحات باللغة التي تعلنها"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "direction",
+     "weight": 5,
+     "text": {
+      "en": "Arabic runs from right to left",
+      "ar": "العربية من اليمين إلى اليسار"
+     },
+     "result": "passed",
+     "pages": 1,
+     "of": 1,
+     "why": "",
+     "findings": [],
+     "worst": null
+    }
+   ],
+   "numbers": [],
+   "reasons": [],
+   "limit": {
+    "en": "Whether a text is true, or a translation is good, needs a person.",
+    "ar": "صحة النص وجودة الترجمة تحتاجان إلى إنسان."
+   },
+   "findings": []
+  },
+  {
+   "id": "security",
+   "weight": 15,
+   "group": "browse",
+   "name": {
+    "en": "Visible security settings",
+    "ar": "إعدادات الأمان الظاهرة"
+   },
+   "state": "partial",
+   "state_text": {
+    "en": "Partly measured",
+    "ar": "قياس جزئي"
+   },
+   "score": 100,
+   "limited_to": null,
+   "coverage": 76,
+   "counts": {
+    "passed": 10,
+    "failed": 0,
+    "unclear": 0,
+    "not_run": 2,
+    "not_applicable": 0
+   },
+   "checks": [
+    {
+     "id": "https",
+     "weight": 5,
+     "text": {
+      "en": "The connection is encrypted",
+      "ar": "الاتصال مشفر"
+     },
+     "result": "not_run",
+     "pages": 0,
+     "of": 1,
+     "why": "no_certificate",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "mixed",
+     "weight": 3,
+     "text": {
+      "en": "Nothing is loaded without encryption",
+      "ar": "لا شيء يُحمّل دون تشفير"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "exposed",
+     "weight": 5,
+     "text": {
+      "en": "No private file or data is public",
+      "ar": "لا ملف أو بيانات خاصة متاحة للجميع"
+     },
+     "result": "passed",
+     "pages": 1,
+     "of": 1,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "secrets",
+     "weight": 5,
+     "text": {
+      "en": "No key or error detail stands in the page",
+      "ar": "لا مفاتيح ولا تفاصيل أخطاء في الصفحة"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "policy",
+     "weight": 3,
+     "text": {
+      "en": "A content policy limits foreign scripts",
+      "ar": "سياسة محتوى تقيد السكريبتات الغريبة"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "headers",
+     "weight": 3,
+     "text": {
+      "en": "Protective headers are set",
+      "ar": "رؤوس الحماية مضبوطة"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "cookies",
+     "weight": 3,
+     "text": {
+      "en": "Cookies are protected",
+      "ar": "ملفات الارتباط محمية"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "sharing",
+     "weight": 3,
+     "text": {
+      "en": "Other sites cannot read along",
+      "ar": "لا تستطيع المواقع الأخرى قراءة بياناتك"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "forms",
+     "weight": 3,
+     "text": {
+      "en": "Forms are protected against misuse",
+      "ar": "النماذج محمية من إساءة الاستخدام"
+     },
+     "result": "passed",
+     "pages": 3,
+     "of": 3,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "access",
+     "weight": 5,
+     "text": {
+      "en": "Accounts see only what is theirs",
+      "ar": "كل حساب يرى ما يخصه فقط"
+     },
+     "result": "not_run",
+     "pages": 0,
+     "of": 1,
+     "why": "no_accounts",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "foreign",
+     "weight": 2,
+     "text": {
+      "en": "Foreign scripts are pinned",
+      "ar": "السكريبتات الخارجية مثبتة ببصمة"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "versions",
+     "weight": 1,
+     "text": {
+      "en": "The server does not tell its version",
+      "ar": "الخادم لا يعلن إصداره"
+     },
+     "result": "passed",
+     "pages": 9,
+     "of": 9,
+     "why": "",
+     "findings": [],
+     "worst": null
+    }
+   ],
+   "numbers": [],
+   "reasons": [
+    {
+     "id": "no_certificate",
+     "text": {
+      "en": "This address has no encrypted connection to look at.",
+      "ar": "لا يوجد اتصال مشفر في هذا العنوان لفحصه."
+     }
+    },
+    {
+     "id": "no_accounts",
+     "text": {
+      "en": "It needs two test accounts on a copy of the site.",
+      "ar": "يحتاج إلى حسابين تجريبيين على نسخة من الموقع."
+     }
+    }
+   ],
+   "limit": {
+    "en": "Only what any visitor can see. This is no penetration test.",
+    "ar": "ما يراه أي زائر فقط، وليس اختبار اختراق."
+   },
+   "findings": []
+  },
+  {
+   "id": "workflows",
+   "weight": 15,
+   "group": "lab",
+   "name": {
+    "en": "Functions and calculations",
+    "ar": "الوظائف والحسابات"
+   },
+   "state": "partial",
+   "state_text": {
+    "en": "Partly measured",
+    "ar": "قياس جزئي"
+   },
+   "score": 100,
+   "limited_to": null,
+   "coverage": 64,
+   "counts": {
+    "passed": 3,
+    "failed": 0,
+    "unclear": 0,
+    "not_run": 2,
+    "not_applicable": 0
+   },
+   "checks": [
+    {
+     "id": "totals",
+     "weight": 5,
+     "text": {
+      "en": "Totals, discounts and counts are right",
+      "ar": "الإجماليات والخصومات والأعداد صحيحة"
+     },
+     "result": "passed",
+     "pages": 2,
+     "of": 2,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "accepts",
+     "weight": 5,
+     "text": {
+      "en": "Forms accept good data",
+      "ar": "النماذج تقبل البيانات الصحيحة"
+     },
+     "result": "passed",
+     "pages": 4,
+     "of": 4,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "refuses",
+     "weight": 4,
+     "text": {
+      "en": "Forms refuse bad data",
+      "ar": "النماذج ترفض البيانات الخاطئة"
+     },
+     "result": "passed",
+     "pages": 3,
+     "of": 3,
+     "why": "",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "finding",
+     "weight": 3,
+     "text": {
+      "en": "Search, filters and sorting give the right list",
+      "ar": "البحث والتصفية والترتيب تعطي القائمة الصحيحة"
+     },
+     "result": "not_run",
+     "pages": 0,
+     "of": 1,
+     "why": "no_tests",
+     "findings": [],
+     "worst": null
+    },
+    {
+     "id": "keeping",
+     "weight": 5,
+     "text": {
+      "en": "What is saved stays saved",
+      "ar": "ما يُحفظ يبقى محفوظًا"
+     },
+     "result": "not_run",
+     "pages": 0,
+     "of": 1,
+     "why": "no_tests",
+     "findings": [],
+     "worst": null
+    }
+   ],
+   "numbers": [],
+   "reasons": [
+    {
+     "id": "no_tests",
+     "text": {
+      "en": "This kind of scan does not try it, or found nothing to try it on. Choose the autonomous scan for more.",
+      "ar": "هذا النوع من الفحص لا يجربه، أو لم يجد ما يجربه عليه. اختر الفحص الذاتي للمزيد."
+     }
+    }
+   ],
+   "limit": null,
+   "findings": []
+  },
+  {
+   "id": "api",
+   "weight": 5,
+   "group": "connect",
+   "name": {
+    "en": "API reliability",
+    "ar": "موثوقية واجهة البرمجة (API)"
+   },
+   "state": "measured",
+   "state_text": {
+    "en": "Measured",
+    "ar": "تم القياس"
+   },
+   "score": 44,
+   "limited_to": 89,
+   "coverage": 100,
+   "counts": {
+    "passed": 1,
+    "failed": 1,
+    "unclear": 0,
+    "not_run": 0,
+    "not_applicable": 0
+   },
+   "checks": [
+    {
+     "id": "call:/about",
+     "weight": 3,
+     "text": {
+      "en": "/about answers as documented",
+      "ar": "‏/about يرد كما هو موثق"
+     },
+     "result": "passed",
+     "pages": 1,
+     "of": 1,
+     "why": "",
+     "findings": [],
+     "worst": null,
+     "value": "HTTP 200, 50 ms"
+    },
+    {
+     "id": "call:/no-such-address",
+     "weight": 3,
+     "text": {
+      "en": "/no-such-address answers as documented",
+      "ar": "‏/no-such-address يرد كما هو موثق"
+     },
+     "result": "failed",
+     "pages": 1,
+     "of": 1,
+     "why": "",
+     "findings": [],
+     "worst": "medium",
+     "value": "HTTP 404, 8 ms"
+    }
+   ],
+   "numbers": [],
+   "reasons": [],
+   "limit": null,
+   "findings": []
+  },
+  {
+   "id": "database",
+   "weight": 5,
+   "group": "connect",
+   "name": {
+    "en": "Database health",
+    "ar": "صحة قاعدة البيانات"
+   },
+   "state": "partial",
+   "state_text": {
+    "en": "Partly measured",
+    "ar": "قياس جزئي"
+   },
+   "score": 43,
+   "limited_to": 59,
+   "coverage": 65,
+   "counts": {
+    "passed": 2,
+    "failed": 1,
+    "unclear": 0,
+    "not_run": 3,
+    "not_applicable": 0
+   },
+   "checks": [
+    {
+     "id": "backup",
+     "weight": 5,
+     "text": {
+      "en": "The last backup is at most 24 hours old",
+      "ar": "آخر نسخة احتياطية عمرها 24 ساعة على الأكثر"
+     },
+     "result": "passed",
+     "pages": 1,
+     "of": 1,
+     "why": "",
+     "findings": [],
+     "worst": null,
+     "value": 2.0
+    },
+    {
+     "id": "connections",
+     "weight": 3,
+     "text": {
+      "en": "At most 80% of the connections are in use",
+      "ar": "المستخدم من الاتصالات 80% على الأكثر"
+     },
+     "result": "passed",
+     "pages": 1,
+     "of": 1,
+     "why": "",
+     "findings": [],
+     "worst": null,
+     "value": 12.0
+    },
+    {
+     "id": "disk",
+     "weight": 3,
+     "text": {
+      "en": "At most 85% of the disk is full",
+      "ar": "الممتلئ من القرص 85% على الأكثر"
+     },
+     "result": "failed",
+     "pages": 1,
+     "of": 1,
+     "why": "",
+     "findings": [],
+     "worst": "high",
+     "value": 91.0
+    },
+    {
+     "id": "cache",
+     "weight": 2,
+     "text": {
+      "en": "At least 90% of reads come from memory",
+      "ar": "90% من القراءات على الأقل من الذاكرة"
+     },
+     "result": "not_run",
+     "pages": 0,
+     "of": 1,
+     "why": "no_value",
+     "findings": [],
+     "worst": null,
+     "value": null
+    },
+    {
+     "id": "slow",
+     "weight": 2,
+     "text": {
+      "en": "At most 10 slow queries an hour",
+      "ar": "10 استعلامات بطيئة في الساعة على الأكثر"
+     },
+     "result": "not_run",
+     "pages": 0,
+     "of": 1,
+     "why": "no_value",
+     "findings": [],
+     "worst": null,
+     "value": null
+    },
+    {
+     "id": "lag",
+     "weight": 2,
+     "text": {
+      "en": "The copy is at most 30 seconds behind",
+      "ar": "النسخة المتزامنة متأخرة 30 ثانية على الأكثر"
+     },
+     "result": "not_run",
+     "pages": 0,
+     "of": 1,
+     "why": "no_value",
+     "findings": [],
+     "worst": null,
+     "value": null
+    }
+   ],
+   "numbers": [],
+   "reasons": [
+    {
+     "id": "no_value",
+     "text": {
+      "en": "This number was not supplied.",
+      "ar": "لم يُقدَّم هذا الرقم."
+     }
+    }
+   ],
+   "limit": null,
+   "findings": []
+  },
+  {
+   "id": "infrastructure",
+   "weight": 5,
+   "group": "connect",
+   "name": {
+    "en": "Servers and hosting",
+    "ar": "الخوادم والاستضافة"
+   },
+   "state": "connect",
+   "state_text": {
+    "en": "Needs a connection",
+    "ar": "يحتاج إلى ربط"
+   },
+   "score": null,
+   "limited_to": null,
+   "coverage": 0,
+   "counts": {
+    "passed": 0,
+    "failed": 0,
+    "unclear": 0,
+    "not_run": 0,
+    "not_applicable": 0
+   },
+   "checks": [],
+   "numbers": [],
+   "reasons": [
+    {
+     "id": "no_infrastructure",
+     "text": {
+      "en": "Connect the load and uptime numbers of your servers.",
+      "ar": "اربط أرقام الحمل والتشغيل لخوادمك."
+     }
+    }
+   ],
+   "limit": null,
+   "findings": []
+  },
+  {
+   "id": "conversion",
+   "weight": 0,
+   "group": "connect",
+   "name": {
+    "en": "Visitors who finish",
+    "ar": "الزوار الذين يكملون"
+   },
+   "state": "measured",
+   "state_text": {
+    "en": "Measured",
+    "ar": "تم القياس"
+   },
+   "score": null,
+   "limited_to": null,
+   "coverage": 0,
+   "counts": {
+    "passed": 0,
+    "failed": 0,
+    "unclear": 0,
+    "not_run": 0,
+    "not_applicable": 0
+   },
+   "checks": [],
+   "numbers": [
+    {
+     "id": "step",
+     "name": "Product",
+     "value": 1000,
+     "lost_percent": null
+    },
+    {
+     "id": "step",
+     "name": "Cart",
+     "value": 300,
+     "lost_percent": 70.0
+    },
+    {
+     "id": "step",
+     "name": "Order",
+     "value": 120,
+     "lost_percent": 60.0
+    },
+    {
+     "id": "period",
+     "from": 1798242203.7081108,
+     "value": 1798847003.7081108,
+     "device": "all"
+    }
+   ],
+   "reasons": [
+    {
+     "id": "no_score",
+     "text": {
+      "en": "There is no general right value, so this area has no score.",
+      "ar": "لا توجد قيمة صحيحة عامة، لذلك لا درجة لهذا القسم."
+     }
+    }
+   ],
+   "limit": {
+    "en": "Counts show where visitors leave, not why.",
+    "ar": "الأعداد توضح أين يغادر الزوار، لا لماذا."
+   },
+   "findings": []
+  },
+  {
+   "id": "competitors",
+   "weight": 0,
+   "group": "connect",
+   "name": {
+    "en": "Comparison with competitors",
+    "ar": "المقارنة بالمنافسين"
+   },
+   "state": "connect",
+   "state_text": {
+    "en": "Needs a connection",
+    "ar": "يحتاج إلى ربط"
+   },
+   "score": null,
+   "limited_to": null,
+   "coverage": 0,
+   "counts": {
+    "passed": 0,
+    "failed": 0,
+    "unclear": 0,
+    "not_run": 0,
+    "not_applicable": 0
+   },
+   "checks": [],
+   "numbers": [],
+   "reasons": [
+    {
+     "id": "no_competitors",
+     "text": {
+      "en": "Choose competitors and supply their public numbers.",
+      "ar": "اختر المنافسين وقدّم أرقامهم العامة."
+     }
+    }
+   ],
+   "limit": {
+    "en": "Only the public numbers that you supplied, with their device, number of loads and time.",
+    "ar": "الأرقام العامة التي قدمتها فقط، مع الجهاز وعدد مرات التحميل والوقت."
+   },
+   "findings": []
+  },
+  {
+   "id": "monitoring",
+   "weight": 0,
+   "group": "watch",
+   "name": {
+    "en": "Continuous monitoring",
+    "ar": "المراقبة المستمرة"
+   },
+   "state": "connect",
+   "state_text": {
+    "en": "Needs a connection",
+    "ar": "يحتاج إلى ربط"
+   },
+   "score": null,
+   "limited_to": null,
+   "coverage": 0,
+   "counts": {
+    "passed": 0,
+    "failed": 0,
+    "unclear": 0,
+    "not_run": 0,
+    "not_applicable": 0
+   },
+   "checks": [],
+   "numbers": [],
+   "reasons": [
+    {
+     "id": "no_monitoring",
+     "text": {
+      "en": "Monitoring is not switched on for this site.",
+      "ar": "المراقبة غير مفعلة لهذا الموقع."
+     }
+    }
+   ],
+   "limit": null,
+   "findings": []
+  },
+  {
+   "id": "defender",
+   "weight": 0,
+   "group": "watch",
+   "name": {
+    "en": "Auto Defender",
+    "ar": "الحماية التلقائية"
+   },
+   "state": "connect",
+   "state_text": {
+    "en": "Needs a connection",
+    "ar": "يحتاج إلى ربط"
+   },
+   "score": null,
+   "limited_to": null,
+   "coverage": 0,
+   "counts": {
+    "passed": 0,
+    "failed": 0,
+    "unclear": 0,
+    "not_run": 0,
+    "not_applicable": 0
+   },
+   "checks": [],
+   "numbers": [],
+   "reasons": [
+    {
+     "id": "no_defender",
+     "text": {
+      "en": "No protection was applied through IronEye.",
+      "ar": "لم تُطبق أي حماية عبر IronEye."
+     }
+    }
+   ],
+   "limit": null,
+   "findings": []
+  }
+ ],
+ "plan": [
+  {
+   "fingerprint": null,
+   "area": "database",
+   "check": "disk",
+   "severity": "high",
+   "standing": "confirmed",
+   "seen": 1,
+   "text": {
+    "en": "At most 85% of the disk is full",
+    "ar": "الممتلئ من القرص 85% على الأكثر"
+   },
+   "value": 91.0
+  },
+  {
+   "fingerprint": null,
+   "area": "api",
+   "check": "call:/no-such-address",
+   "severity": "medium",
+   "standing": "confirmed",
+   "seen": 1,
+   "text": {
+    "en": "/no-such-address answers as documented",
+    "ar": "‏/no-such-address يرد كما هو موثق"
+   },
+   "value": "HTTP 404, 8 ms"
+  }
+ ],
+ "suggestions": [
+  {
+   "id": "description_length",
+   "text": {
+    "en": "Descriptions of 50 to 170 characters are shown whole in most search results.",
+    "ar": "الوصف من 50 إلى 170 حرفًا يظهر كاملًا في أغلب نتائج البحث."
+   },
+   "pages": [
+    "/",
+    "/about",
+    "/cart",
+    "/checkout",
+    "/contact",
+    "/product/1",
+    "/product/2",
+    "/product/3",
+    "/shipping"
+   ],
+   "count": 9
+  },
+  {
+   "id": "few_words",
+   "text": {
+    "en": "These pages hold fewer than 50 words. Visitors and search engines may look for more.",
+    "ar": "تحتوي هذه الصفحات على أقل من 50 كلمة، وقد يبحث الزائر ومحرك البحث عن المزيد."
+   },
+   "pages": [
+    "/",
+    "/about",
+    "/cart",
+    "/checkout",
+    "/contact",
+    "/product/1",
+    "/product/2",
+    "/product/3",
+    "/shipping"
+   ],
+   "count": 9
+  },
+  {
+   "id": "no_preview",
+   "text": {
+    "en": "Without og:title, a shared link has no preview of your choice.",
+    "ar": "بدون og:title لا تظهر معاينة من اختيارك عند مشاركة الرابط."
+   },
+   "pages": [
+    "/",
+    "/about",
+    "/cart",
+    "/checkout",
+    "/contact",
+    "/product/1",
+    "/product/2",
+    "/product/3",
+    "/shipping"
+   ],
+   "count": 9
+  }
+ ]
+}
