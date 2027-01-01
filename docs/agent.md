@@ -64,6 +64,21 @@ The report quotes the sentence. Tests that need several steps of this kind are i
 than one action: a control pressed twice, a file beside every row, a calculator field by field, a list of one's own from which one entry is
 taken out again. A rule is tried until the site has answered once; the same try in another language or account is left out.
 
+## What must stay the same
+
+Some faults show only when two places are compared. These checks need no model and no rule of the site (`tests/test_changes.py` has a wrong and
+a right version of each):
+
+| Checked | How a false claim is avoided |
+|---|---|
+| An amount that was changed and saved, in the lists that name the same record | Only the same record: by its address, or by its title when there is no link |
+| A choice from the first step of an order, after the last step | Only an entry that is new in the list and that the steps named |
+| Several lists, or a list of ticks, saved with one button | Something else in the same form was kept, so the form does store |
+| The same times with the 12 and the 24 hour clock | Only when most times are the same in both |
+| The state of a record in two languages | Only when two records have changed places |
+| A total that leaves out a tax named above it | Not when the tax can also be part of the prices |
+| The name of a test account on a page for visitors | Only beside words such as "on loan to" or "booked by" |
+
 ## How a problem becomes a finding
 
 1. A test or the model raises a suspicion.

@@ -359,6 +359,41 @@ def check_periods(obs: dict, seen: dict[tuple[str, str], tuple[str, str, str]]) 
     return []
 
 
+# What a state says, in the two languages. Only words that leave no doubt.
+STATES = {k: re.compile(v) for k, v in {
+    "waits for you": r"(?:waiting|waits) for (?:your|you)\b|awaiting your|your (?:answer|reply) is needed|بانتظار ردك|بانتظارك|ننتظر ردك|في انتظار ردك",
+    "in work": r"working on|in progress|being (?:worked|processed|prepared)|نعمل علي|قيد التنفيذ|قيد المعالجه|قيد التجهيز|جاري العمل",
+    "solved": r"^(?:re)?solved|^resolved|^(?:completed|done|finished)$|تم الحل|محلوله|مكتمل|منجز", "closed": r"^closed|^مغلق", "open": r"^open$|^مفتوح",
+    "cancelled": r"^cancell?ed|^ملغ|تم الالغاء", "unpaid": r"^(?:unpaid|not paid)|غير مدفوع", "paid": r"^paid|^مدفوع|تم الدفع",
+    "shipped": r"^(?:shipped|on its way|sent)$|تم الشحن|في الطريق", "delivered": r"^delivered|تم التسليم|تم التوصيل", "confirmed": r"^confirmed|^مؤكد|تم التاكيد",
+    "rejected": r"^(?:rejected|declined|refused)|^مرفوض|تم الرفض", "approved": r"^(?:approved|accepted)|^مقبول|^معتمد|تمت الموافقه", "draft": r"^draft|^مسوده",
+    "reserved": r"^reserved|^محجوز", "available": r"^available|^متاح", "sold": r"^sold|^مباع|تم البيع"}.items()}
+
+
+def states_of(obs: dict) -> dict[str, tuple[str, str]]:
+    """Page of every record in a list -> (what its state means, the words)."""
+    out = {}
+    for c in obs.get("collections", []):
+        for cells, link in zip(c.get("cells") or [], c.get("links") or []):
+            hits = [(k, x) for x in cells if len(x) < 50 for k, rx in STATES.items() if rx.search(fold(x))]
+            if link and len(hits) == 1 and re.search(r"\d", urlsplit(link).path):
+                out[language_twin(link)] = hits[0]
+    return out
+
+
+def check_states(obs: dict, seen: dict[str, dict[str, tuple[str, str]]]) -> list[dict]:
+    """`seen`: language -> record -> (state, words). Two records whose states have changed places in the other language: the translations are mixed up."""
+    here, lang = states_of(obs), (obs.get("lang") or "")[:2]
+    for other, there in seen.items() if lang else []:
+        both = [r for r in here if r in there and here[r][0] != there[r][0]]
+        for a in both if other != lang else []:
+            for b in both:
+                if here[a][0] == there[b][0] and here[b][0] == there[a][0]:
+                    return [suspect("agent_state_differs", "high", {"record": a.rstrip("/").split("/")[-1], "here": here[a][1], "there": there[a][1], "other": b.rstrip("/").split("/")[-1]},
+                                    "A record has the same state in every language.", f"For {b.rstrip('/').split('/')[-1]} it is the other way round.", here[a][1])]
+    return []
+
+
 def check_reversed(obs: dict) -> list[dict]:
     """Groups of digits that the browser laid out from right to left: 0555 018 200 reads 200 018 0555."""
     text = next(iter(obs.get("reversed") or []), None)

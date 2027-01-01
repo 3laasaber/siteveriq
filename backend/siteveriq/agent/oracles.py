@@ -663,6 +663,42 @@ def check_money(obs: dict, right: list | None = None) -> list[dict]:
     return out
 
 
+NOT_ADDED = re.compile(r"incl|of which|refund|return|optional|later|separate|monthly|per month|a month|شامل|منها|يسترد|اختياري|لاحقا|شهري")
+
+
+def check_left_out(obs: dict) -> list[dict]:
+    """A cost box without a subtotal: the total is the sum of all lines but one, and that one is a tax that the page adds on top.
+    A tax that is part of the prices is also missing from such a sum, so it must be p% of a line, and not the p/(100+p) that is inside one."""
+    def value(v: str) -> Decimal | None:  # one amount and at most the name of a currency: "2,450,000 riyals"
+        m = re.fullmatch(r"[^\d\-−–]{0,8}(\d[\d,٬]*(?:[.٫]\d+)?)[^\d]{0,12}", v.strip().translate(ARABIC_DIGITS))
+        return parse_money(m[1]) if m else None
+    pairs = [(label, value(v)) for label, v in obs.get("pairs", [])]
+    ends = [i for i, (label, n) in enumerate(pairs) if n is not None and re.match(r"(?:grand )?total\b|المجموع|الاجمالي", fold(label)) and not SUB.search(label)]
+    if len(ends) != 1:
+        return []
+    rows, i = [], ends[0] - 1
+    unit = lambda k: re.sub(r"[\d\s.,٫٬]", "", obs["pairs"][k][1].translate(ARABIC_DIGITS))  # noqa: E731
+    while i >= 0 and pairs[i][1] is not None and pairs[i][1] > 0 and unit(i) == unit(ends[0]):  # "Bedrooms 3" above it is no cost
+        rows.insert(0, pairs[i])
+        i -= 1
+    total = pairs[ends[0]][1]
+    if len(rows) < 3 or any(OFF.search(label) or PAID.search(label) for label, _ in rows):
+        return []
+    want = sum(n for _, n in rows)
+    for label, n in rows:
+        pct = re.search(r"(\d{1,2}(?:\.\d+)?)\s*[%٪]", label.translate(ARABIC_DIGITS))
+        if abs(want - n - total) > TOL or not TAX.match(label) or not pct or NOT_ADDED.search(fold(label)):
+            continue
+        base = [x for other, x in rows if other != label]
+        p, tol = Decimal(pct[1]), Decimal("0.02") if any(x % 1 for _, x in rows) else Decimal("0.51")
+        inside = any(abs(x * p / (100 + p) - n) <= tol for x in [*base, sum(base)])
+        if not inside and any(abs(x * p / 100 - n) <= tol for x in [*base, sum(base)]):
+            parts = " + ".join(f"{a} {b:,f}" for a, b in rows)
+            return [suspect("agent_sum_wrong", "high", {"rule": "total", "label": pairs[ends[0]][0], "shown": f"{total:,f}", "expected": f"{want:,f}", "parts": parts},
+                            f"{parts} gives {want:,f}.", f"The page shows {total:,f}: '{label}' is left out.", label)]
+    return []
+
+
 def check_lines(obs: dict, right: list | None = None) -> list[dict]:
     """A table with price, quantity and line total: each line is price times quantity, and the subtotal is their sum.
     What was calculated and is right is written to `right`."""

@@ -141,6 +141,7 @@ class AgentRun(Journeys, Trials, RunContext):
         self.row_files: dict[str, dict[str, list[tuple[str, str]]]] = {}  # role -> page -> (file, the row it stands in)
         self.list_rows: dict[tuple[str, str], list[str]] = {}  # (role, page) -> the rows of a list that is shown whole
         self.list_links: dict[tuple[str, str], list[tuple[str, str | None]]] = {}  # (role, page) -> title and address of every entry
+        self.states_seen: dict[tuple, dict[str, tuple[str, str]]] = {}  # (role, how often something was sent, language) -> record -> state
         self.per: dict[tuple[str, str], tuple[str, str, str]] = {}  # (page without its language, amount) -> (month or year, the words, language)
         self.closed: set[int] = set()  # weekdays on which the site says it is closed
         self.page_lang: dict[str, str] = {}
@@ -754,7 +755,7 @@ class AgentRun(Journeys, Trials, RunContext):
         self.reviewed[key] = text
         notes = oracles.count_facts(obs)
         # Everything the page offers is queued at once. The model's choices jump that queue when they arrive.
-        base = {"tile": 43, "search": 40, "filter": 40, "pages": 42, "sort": 44, "column": 46, "range": 46, "days": 45, "form": 41, "bad": 50, "click": 55, "untick": 45, "example": 43, "insert": 48}
+        base = {"tile": 43, "search": 40, "filter": 40, "pages": 42, "sort": 44, "column": 46, "range": 46, "days": 45, "form": 41, "bad": 50, "click": 55, "untick": 45, "marks": 45, "example": 43, "insert": 48}
         for o in opts:
             ends = 30 if oracles.CANCEL.match(fold(o["el"]["name"])) else 0  # what ends an entry comes after everything else that can be tried on it
             self.add_test(o, place, base[o["type"]] + ends - self.head_start.get(o["type"], 0) + (15 if o["el"]["nav"] else 0) + self.seen_by_others(o, place), by="coverage")
@@ -777,8 +778,8 @@ class AgentRun(Journeys, Trials, RunContext):
             self.add_test({"id": "", "type": "back", "el": e, "label": f"open \"{e['name'][:60]}\" and go back"}, place, 47, by="coverage")
         if place.next_step:
             for t in self.tests:
-                if t["place"] is place and t["type"] in ("form", "untick", "decline", "click"):
-                    t["rank"] -= 38 if t["type"] in ("decline", "untick") else 34 if t["type"] == "form" else 0
+                if t["place"] is place and t["type"] in ("form", "untick", "marks", "decline", "click"):
+                    t["rank"] -= 38 if t["type"] in ("decline", "untick", "marks") else 34 if t["type"] == "form" else 0
         self.tests.sort(key=lambda t: t["rank"])
         image = obs.get("_image") if self.agent.vision == "always" else None
         built = [self.role, key, [o["label"] for o in opts], [brain.control(i, {**e, "value": ""}) for i, e in brain.shown_controls(obs)]]
@@ -1842,6 +1843,33 @@ class AgentRun(Journeys, Trials, RunContext):
             out.facts = ["The choice could be taken out again."] if gone == [False, True, False] else []
         return out
 
+    def _marks(self, t: dict, el: dict, before: dict) -> Outcome | None:
+        """A list of ticks that is saved twice: what was ticked before must still be ticked after one more was added."""
+        boxes = lambda o: {f["name"]: f for f in fields_of(o, el["group"]) if f["type"] == "checkbox" and not f["disabled"] and not AGREE.search(words(f))}  # noqa: E731
+        page, had, out = before, {n for n, f in boxes(before).items() if f["checked"]}, None
+        for _ in range(1 if had else 2):
+            now, btn = boxes(page), find(t["el"], page)
+            free = next((n for n, f in now.items() if not f["checked"]), None)
+            if btn is None or len(now) < 3 or free is None:
+                return out
+            self.put(now[free], "true")
+            act = self.do("click", btn)
+            after = self.look()
+            if oracles.refused(page, after, act) or self._crashed(after, act) or not act.get("requests"):
+                return out
+            out = Outcome(page, after, act)
+            later, _ = self.go(t["place"])
+            kept = {n for n, f in boxes(later).items() if f["checked"]}
+            if free not in kept:  # nothing is stored here: a filter, or a form that starts afresh
+                return out
+            if lost := sorted(had - kept):
+                out.after = later
+                out.suspects = [suspect("agent_marks_lost", "high", {"added": free[:80], "lost": ", ".join(lost)[:120], "count": len(lost)}, f"'{lost[0][:80]}' is still ticked.", f"After saving once more, only what was added is ticked; {len(lost)} earlier are gone.")]
+                return out
+            had, page = kept, later
+        out.facts = ["Ticks that were saved earlier are still there after saving again."]
+        return out
+
     def _decline(self, t: dict, el: dict, before: dict) -> Outcome | None:
         """The bank says no: the order must not count as paid. Only cards made for testing are used, on an approved local copy."""
         values = [(f, "4000000000000002" if v == "4242424242424242" else v) for f, v in self.good(before, el)]
@@ -2014,8 +2042,8 @@ class AgentRun(Journeys, Trials, RunContext):
             row = None  # compare_entry does this more exactly, column by column
         if self.row_read.get(normalize_url(obs["url"])) != self.sent:  # the scan itself may have changed the entry since
             row = None
-        return [*outcomes.check_raw_code(obs), *flows.check_tech(obs), *flows.check_reversed(obs), *flows.check_periods(obs, self.per), *house.check_shown(obs, self.house, self.role), *outcomes.check_tab(obs), *(outcomes.check_closed_form(obs) or flows.check_called_off(obs)), *flows.check_pay_button(obs), *outcomes.check_currency(obs, self.template(obs["url"]), self.priced),
-                *(oracles.check_lines(obs) or oracles.check_money(obs) or oracles.check_foot(obs)), *oracles.check_wordless(obs), *oracles.check_declared(obs), *oracles.check_percent(obs), *oracles.check_weekday(obs), *oracles.check_closed(obs, self.closed), *oracles.check_direction(obs), *oracles.check_badge(obs), *oracles.check_garbled(obs), *oracles.check_keyboard(obs), *oracles.check_promise(obs, self.promised),
+        return [*outcomes.check_raw_code(obs), *flows.check_tech(obs), *flows.check_reversed(obs), *flows.check_periods(obs, self.per), *flows.check_states(obs, {k: v for (role, sent, k), v in self.states_seen.items() if (role, sent) == (self.role, self.sent)}), *house.check_shown(obs, self.house, self.role), *outcomes.check_tab(obs), *(outcomes.check_closed_form(obs) or flows.check_called_off(obs)), *flows.check_pay_button(obs), *outcomes.check_currency(obs, self.template(obs["url"]), self.priced),
+                *(oracles.check_lines(obs) or oracles.check_money(obs) or oracles.check_foot(obs) or oracles.check_left_out(obs)), *oracles.check_wordless(obs), *oracles.check_declared(obs), *oracles.check_percent(obs), *oracles.check_weekday(obs), *oracles.check_closed(obs, self.closed), *oracles.check_direction(obs), *oracles.check_badge(obs), *oracles.check_garbled(obs), *oracles.check_keyboard(obs), *oracles.check_promise(obs, self.promised),
                 *(oracles.check_detail(*row, obs) if row else [])]
 
     def claim(self, c: dict, t: dict, idx: int, *seen: dict) -> bool:
@@ -2034,7 +2062,7 @@ class AgentRun(Journeys, Trials, RunContext):
         """Repeat the test in a new session. Only what happens again, and survives a second look, becomes a finding."""
         where = self.template(t["place"].url)
         p = s["params"]
-        if s["kind"] in ("agent_no_keyboard", "agent_badge_wrong", "agent_undone", "agent_false_success", "agent_untranslated", "agent_lang_wrong", "agent_number_reversed", "agent_time_wrong", "agent_period_differs"):  # one component used on many pages
+        if s["kind"] in ("agent_no_keyboard", "agent_badge_wrong", "agent_undone", "agent_false_success", "agent_untranslated", "agent_lang_wrong", "agent_number_reversed", "agent_time_wrong", "agent_period_differs", "agent_state_differs"):  # one component used on many pages
             ident = checks.fingerprint(s["kind"], fold(re.sub(r"\S*[@\d]\S*", "#", str(p.get("control") or p.get("label") or p.get("message") or p.get("text") or p.get("declared") or p.get("number")))).split()[:2])
         elif s["kind"] == "agent_not_saved" and t.get("el"):
             ident = checks.fingerprint(s["kind"], fold(t["el"]["name"]), fold(p["field"]))
@@ -2271,6 +2299,8 @@ class AgentRun(Journeys, Trials, RunContext):
         self.learn_names(obs)
         for n, (p, line) in flows.periods(obs).items():
             self.per.setdefault((flows.language_twin(obs["url"]), n), (p, line, obs.get("lang") or ""))
+        if states := flows.states_of(obs):
+            self.states_seen.setdefault((self.role, self.sent, (obs.get("lang") or "")[:2]), {}).update(states)
         for url, title, row, states in facts.rows_of(obs):
             if same_origin(url, self.target):
                 self.entries.setdefault(self.role, {})[normalize_url(url)] = (obs["url"], title, row, states)

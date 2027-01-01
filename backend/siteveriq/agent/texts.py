@@ -39,6 +39,14 @@ MESSAGES = {
         "en": ("The list keeps the old value after a change", "After '{field}' of '{entry}' was changed from {old} to {new}, {path} still says {old}."),
         "ar": ("القائمة تحتفظ بالقيمة القديمة بعد التعديل", "بعد تغيير '{field}' للعنصر '{entry}' من {old} إلى {new}، ما زالت {path} تعرض {old}."),
     },
+    "agent_marks_lost": {
+        "en": ("Saving again removes the earlier ticks", "After '{added}' was ticked and saved, {count} ticks that had been saved earlier are gone: {lost}."),
+        "ar": ("الحفظ مرة أخرى يزيل العلامات السابقة", "بعد تحديد '{added}' والحفظ، اختفت {count} من العلامات المحفوظة سابقًا: {lost}."),
+    },
+    "agent_state_differs": {
+        "en": ("Two states are mixed up in the translation", "{record} is '{here}' in one language and '{there}' in the other. For {other} it is the other way round."),
+        "ar": ("حالتان مختلطتان في الترجمة", "حالة {record} هي '{here}' في لغة و'{there}' في الأخرى، والعكس مع {other}."),
+    },
     "agent_time_wrong": {
         "en": ("A time is wrong in the other way of writing it", "'{one}' becomes '{other}' when the clock is switched between 12 and 24 hours."),
         "ar": ("الوقت يصبح خاطئًا عند تغيير نظام الساعة", "'{one}' يتحول إلى '{other}' عند التبديل بين نظام 12 و24 ساعة."),
@@ -403,6 +411,14 @@ FIXES = {
         "en": ("People choose by a value that is no longer true.", "Read the list from the same stored value as the page, or clear the cached list when the entry is saved."),
         "ar": ("يختار الناس بناءً على قيمة لم تعد صحيحة.", "اقرأ القائمة من نفس القيمة المخزنة، أو امسح النسخة المؤقتة للقائمة عند حفظ العنصر."),
     },
+    "agent_marks_lost": {
+        "en": ("Work that was saved earlier is wiped without a word.", "Send and store all ticked boxes, not only the ones that changed since the page was opened."),
+        "ar": ("عمل محفوظ من قبل يُمسح دون أي تنبيه.", "أرسل كل المربعات المحددة واحفظها، وليس فقط ما تغيّر منذ فتح الصفحة."),
+    },
+    "agent_state_differs": {
+        "en": ("Readers of one language act on the wrong state.", "Correct the two translations, and keep each state with one key for all languages."),
+        "ar": ("يتصرف قرّاء إحدى اللغتين بناءً على حالة خاطئة.", "صحّح الترجمتين، واستخدم مفتاحًا واحدًا لكل حالة في جميع اللغات."),
+    },
     "agent_time_wrong": {
         "en": ("People come at the wrong time, often by half a day.", "Noon is 12:00 PM and midnight 12:00 AM: let the language's own date functions write the time."),
         "ar": ("يحضر الناس في وقت خاطئ، غالبًا بفارق نصف يوم.", "الظهر هو 12:00 PM ومنتصف الليل 12:00 AM: استخدم دوال التاريخ الجاهزة لكتابة الوقت."),
@@ -753,6 +769,8 @@ CODE = {
     "agent_sent_twice": [("sql", "sql", "CREATE UNIQUE INDEX one_booking ON bookings (class_id, member_id) WHERE state <> 'cancelled';")],
     "agent_text_replaced": [("javascript", "javascript", "box.setRangeText(template, box.selectionStart, box.selectionEnd, 'end');   // not box.value = template")],
     "agent_list_stale": [("sql", "sql", "SELECT h.id, h.title, h.price FROM homes h;   -- not a price copied into the list table")],
+    "agent_marks_lost": [("sql", "sql", "INSERT INTO present (class_id, person_id) VALUES (:class, :person) ON CONFLICT DO NOTHING;\n-- or send every ticked box, not only the ones that changed")],
+    "agent_state_differs": [("python", "python", "assert set(STATES_EN) == set(STATES_AR)   # then look at each pair with somebody who reads both")],
     "agent_time_wrong": [("javascript", "javascript", "new Intl.DateTimeFormat(\"en\", { hour: \"numeric\", minute: \"2-digit\", hour12: true }).format(date)")],
     "agent_person_shown": [("html", "html", "<!-- for everybody -->\n<li>On loan, due back on 4 May</li>")],
     "agent_removed_other": [("javascript", "javascript", "list = list.filter((x) => x.id !== button.dataset.id);   // not list.splice(index, 1)")],

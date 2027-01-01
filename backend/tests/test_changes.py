@@ -54,6 +54,35 @@ def test_one_list_of_two_was_saved():
     assert oracles.half_saved(picks, now("Low", "Nobody"), "Saved.") == []  # a form for adding, ready for the next one
 
 
+def cost(*rows):
+    return {"pairs": [["Bedrooms", "3 and a study"], *map(list, rows)]}
+
+
+def test_a_total_that_leaves_out_the_tax():
+    price, fee, vat = ("Sale price", "2,450,000 riyals"), ("Agency fee (2%)", "49,000 riyals"), ("VAT on the agency fee (15%)", "7,350 riyals")
+    wrong = oracles.check_left_out(cost(price, fee, vat, ("Total", "2,499,000 riyals")))
+    assert wrong[0]["params"]["expected"] == "2,506,350" and wrong[0]["params"]["shown"] == "2,499,000"
+    assert oracles.check_left_out(cost(price, fee, vat, ("Total", "2,506,350 riyals"))) == []
+    # Tax that is inside the prices: 120 with 20% in it holds 20
+    assert oracles.check_left_out(cost(("Goods", "€100.00"), ("Shipping", "€20.00"), ("VAT (20%)", "€20.00"), ("Total", "€120.00"))) == []
+    assert oracles.check_left_out(cost(("Goods", "€100.00"), ("Shipping", "€20.00"), ("VAT 20%, included", "€24.00"), ("Total", "€120.00"))) == []
+    assert oracles.check_left_out(cost(("Goods", "€100.00"), ("Shipping", "€20.00"), ("VAT 20%", "€24.00"), ("Total", "€120.00")))
+    assert oracles.check_left_out(cost(("Rent", "€900"), ("Cleaning", "€50"), ("Deposit, returned later", "€300"), ("Total", "€950"))) == []  # no tax
+    assert oracles.check_left_out(cost(("الإيجار", "٩٠٠ ريال"), ("الرسوم", "١٠٠ ريال"), ("ضريبة القيمة المضافة ١٥٪", "١٥٠ ريال"), ("المجموع", "١٬٠٠٠ ريال")))
+
+
+def test_states_that_changed_places_in_the_translation():
+    def table(lang, **states):
+        return {"lang": lang, "collections": [{"kind": "table", "cells": [[k, "Kettle", v] for k, v in states.items()], "links": [f"http://x/tickets/{k[1:]}" for k in states]}]}
+    en = table("en", t9="Waiting for your answer", t13="We are working on it", t15="Solved")
+    seen = {"en": flows.states_of(en)}
+    assert flows.check_states(table("ar", t9="بانتظار ردك", t13="نعمل عليها", t15="تم الحل"), seen) == []
+    wrong = flows.check_states(table("ar", t9="نعمل عليها", t13="بانتظار ردك", t15="تم الحل"), seen)
+    assert wrong[0]["params"] == {"record": "9", "here": "نعمل عليها", "there": "Waiting for your answer", "other": "13"}
+    assert flows.check_states(table("ar", t9="نعمل عليها", t13="نعمل عليها"), seen) == []  # one record moved on, nothing is mixed up
+    assert flows.check_states(table("en", t9="We are working on it", t13="Waiting for your answer"), seen) == []  # the same language, later
+
+
 def rooms(bad: bool) -> FastAPI:
     """Rooms for a night: a desk changes prices, a guest reserves in two steps."""
     app = FastAPI()
@@ -63,7 +92,7 @@ def rooms(bad: bool) -> FastAPI:
     who = lambda r: r.cookies.get("who", "")  # noqa: E731
 
     def html(r, title, body, status=200):
-        mine = {"wren": "<a href=/stays>My stays</a> Wren Halloran", "desk": "<a href=/desk>Desk</a> <a href=/desk/today>Today</a>"}.get(who(r), "<a href=/signin>Sign in</a>")
+        mine = {"wren": "<a href=/stays>My stays</a> Wren Halloran", "desk": "<a href=/desk>Desk</a> <a href=/desk/today>Today</a> <a href=/desk/breakfast>Breakfast</a>"}.get(who(r), "<a href=/signin>Sign in</a>")
         return HTMLResponse(f"<!doctype html><html lang=en><head><title>{title}</title><meta name=viewport content='width=device-width'></head><body><nav><a href=/>Rooms</a> {mine}</nav><main><h1>{title}</h1>{body}</main></body></html>", status)
 
     def gate(r, name):
@@ -172,6 +201,23 @@ def rooms(bad: bool) -> FastAPI:
         if not bad or not moved:
             now["state"] = d["state"]
         return RedirectResponse("/desk/today?saved=1", 303)
+
+    GUESTS, here = ["Wren Halloran", "Otto Brandt", "Mira Solberg", "Ines Duarte"], {"Otto Brandt"}
+
+    @app.get("/desk/breakfast")
+    def breakfast(r: Request):
+        ticks = "".join(f"<li><label><input type=checkbox name=at value='{x}'{' checked' if x in here else ''}> {x}</label></li>" for x in GUESTS)
+        return gate(r, "desk") or html(r, "Breakfast", f"<form method=post><ul>{ticks}</ul><button>Save who was there</button></form>")
+
+    @app.post("/desk/breakfast")
+    async def breakfast_saved(r: Request):
+        if stop := gate(r, "desk"):
+            return stop
+        sent = {x for x in (await r.form()).getlist("at") if x in GUESTS}
+        new = sent - here if bad else sent  # only what was ticked since the page was opened
+        here.clear()
+        here.update(new)
+        return RedirectResponse("/desk/breakfast", 303)
     return app
 
 
@@ -179,7 +225,7 @@ def rooms(bad: bool) -> FastAPI:
 @pytest.mark.parametrize("bad", [True, False])
 def test_what_is_changed_and_chosen_is_kept_everywhere(scan, bad):  # noqa: F811
     accounts = [Account("guest", "wren@example.test", "right-one"), Account("desk", "desk@example.test", "right-one")]
-    run, findings, *_ = scan(Scripted(), app=rooms(bad), steps=160, seconds=240, accounts=accounts)
+    run, findings, *_ = scan(Scripted(), app=rooms(bad), steps=180, seconds=270, accounts=accounts)
     assert run["status"] == "completed", run["error"]
     mine = [(x["kind"], x["params"]) for x in findings if x["kind"].startswith("agent_")]
-    assert {k for k, _ in mine} == ({"agent_list_stale", "agent_choice_lost", "agent_person_shown", "agent_not_saved"} if bad else set()), mine
+    assert {k for k, _ in mine} == ({"agent_list_stale", "agent_choice_lost", "agent_person_shown", "agent_not_saved", "agent_marks_lost"} if bad else set()), mine

@@ -165,6 +165,9 @@ def options(obs: dict, target: Target, lab: bool) -> list[dict]:
         if lab and btn and btn["role"] == "button" and not off_limits(btn, target) and any(f["type"] == "checkbox" and not AGREE.search(words(f)) for f in fields) and not any(f["role"] == "field" for f in fields):
             add("untick", btn, f"tick a choice, send \"{btn['name']}\", then go back and take it out", group=g)
             used.discard(btn["selector"])
+            if sum(f["type"] == "checkbox" and not AGREE.search(words(f)) for f in fields) >= 3:
+                add("marks", btn, f"tick one more, send \"{btn['name']}\", and see whether the earlier ticks are still there", group=g)
+                used.discard(btn["selector"])
         if not fields or not btn or btn["selector"] in used or off_limits(btn, target) or not any(f["role"] in ("field", "select", "radio") for f in fields):
             continue
         if any(o["type"] in ("search", "filter", "range", "sort", "days") and o["el"]["group"] == g for o in out):
