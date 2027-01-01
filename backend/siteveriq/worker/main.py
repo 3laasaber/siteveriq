@@ -684,7 +684,9 @@ def main() -> int:
             elif cmd == "audit":
                 send(worker.audit())
             elif cmd == "keyboard":
-                send(keyboard.walk(worker.page))
+                found = keyboard.walk(worker.page, worker.closeup)
+                worker.show_page()
+                send(found)
             elif cmd == "mobile":
                 send(worker.mobile())
             elif cmd == "security_scan":

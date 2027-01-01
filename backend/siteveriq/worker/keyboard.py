@@ -7,6 +7,7 @@ but cannot be reached with the keyboard.
 from __future__ import annotations
 
 import json
+from contextlib import nullcontext
 from pathlib import Path
 
 from playwright.sync_api import Error as PlaywrightError, Page
@@ -18,7 +19,7 @@ HERE = """(stops) => { const a = document.activeElement; if (!a || a === documen
   const i = stops.findIndex((s) => { try { return document.querySelector(s) === a; } catch (e) { return false; } }); return i < 0 ? -2 : i; }"""
 
 
-def walk(page: Page) -> dict:
+def walk(page: Page, closeup=nullcontext) -> dict:
     scroll = page.evaluate("() => [scrollX, scrollY]")
     page.evaluate("() => { document.activeElement?.blur?.(); }")
     seen = page.evaluate(KEYBOARD_JS)
@@ -42,7 +43,8 @@ def walk(page: Page) -> dict:
             stayed = 0
             visited.append(at)
             if out["checked"] < PICTURES and seen["stops"][at]["tag"] in ("a", "button", "summary"):
-                same = _looks_the_same(page, stops[at])
+                with closeup():
+                    same = _looks_the_same(page, stops[at])
                 out["checked"] += same is not None
                 if same:
                     out["hidden"].append(seen["stops"][at])

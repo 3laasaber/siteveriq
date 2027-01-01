@@ -9,6 +9,7 @@ import base64
 import hashlib
 import json
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from playwright.sync_api import Error as PlaywrightError
@@ -135,6 +136,13 @@ class AgentOps:
             self._held, self._last_frame_at = self.cdp.send("Page.captureScreenshot", {"format": "jpeg", "quality": 55})["data"], 0.0
             self.flush_frame()
 
+    def show_page(self) -> None:
+        """After close-ups: nothing may be painted again, so the page is sent once more."""
+        try:
+            self._show_now()
+        except PlaywrightError:
+            pass
+
     def _on_frame(self, cdp, params: dict) -> None:
         if cdp is not self.cdp:  # sent before its tab left the front
             return
@@ -142,8 +150,20 @@ class AgentOps:
             cdp.send("Page.screencastFrameAck", {"sessionId": params["sessionId"]})
         except PlaywrightError:
             return
+        taken = params.get("metadata", {}).get("timestamp") or time.time()
+        if any(a <= taken <= b for a, b in getattr(self, "_closeups", ())):
+            return
         self._held = params["data"]
         self.flush_frame()
+
+    @contextmanager
+    def closeup(self):
+        """While a check photographs a part of the page, Chromium enlarges that part, and the screencast would show it in place of the page."""
+        begin = time.time()
+        try:
+            yield
+        finally:
+            self._closeups = [*getattr(self, "_closeups", [])[-7:], (begin, time.time() + 0.05)]
 
     def flush_frame(self) -> None:
         now = time.monotonic()

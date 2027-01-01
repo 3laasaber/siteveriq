@@ -6,6 +6,7 @@ import pytest
 import uvicorn
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
+from playwright.sync_api import sync_playwright
 
 from siteveriq.checks_audit import analyze_keyboard
 from siteveriq.worker_client import WorkerProcess
@@ -29,6 +30,7 @@ PAGES = {
     "looks": "<div class=p id=dead>Only looks like a control</div>" + LINKS,
     # A date has a stop for the day, the month, the year and the calendar: that is no trap.
     "dates": "<label>Day <input type=date id=day></label><label>Time <input type=time id=t></label><label>Both <input type=datetime-local id=dt></label>" + LINKS,
+    "red": "<style>button{background:#f00;border:0;width:90px;height:30px}</style>" + "<p><button>Go</button></p>" * 12,
     # faults
     "no-frame": "<style>a:focus,button:focus{outline:none}</style>" + LINKS,
     "trap": "<input id=q aria-label=Search><button id=go>Go</button>" + LINKS
@@ -57,6 +59,7 @@ def walk(tmp_path_factory):
         assert got["ok"], got
         assert w.call({"cmd": "agent_observe"}, 30)["observation"]["url"] == f"{base}/{name}"  # nothing was opened or pressed
         return {f["kind"]: f for f in analyze_keyboard(got["keyboard"], OBS, 1)}, got["keyboard"]
+    go.worker = w
     yield go
     w.close()
     server.should_exit = True
@@ -80,3 +83,26 @@ def test_faults_are_seen(walk):
     assert set(found) == {"a11y_keyboard_trap"} and found["a11y_keyboard_trap"]["params"]["left"] == 4, raw
     found, raw = walk("mouse")
     assert set(found) == {"a11y_mouse_only"} and found["a11y_mouse_only"]["params"] == {"name": "Buy now", "count": 2}, raw
+
+
+RED_SHARE = """async (jpeg) => { const i = new Image(); i.src = 'data:image/jpeg;base64,' + jpeg; await i.decode();
+  const c = document.createElement('canvas'); c.width = 64; c.height = 40; const g = c.getContext('2d'); g.drawImage(i, 0, 0, 64, 40);
+  const d = g.getImageData(0, 0, 64, 40).data; let n = 0; for (let k = 0; k < d.length; k += 4) n += d[k] > 180 && d[k + 1] < 90 && d[k + 2] < 90; return n / 2560; }"""
+
+
+@pytest.mark.browser
+def test_a_viewer_sees_the_page_and_never_an_enlarged_part(walk):
+    """Each button is photographed from near. Chromium enlarges it for that, and that picture is not for the live view."""
+    frames = []
+    walk.worker.on_event = lambda e: frames.append(e["jpeg"]) if e["event"] == "frame" else None
+    walk.worker.call({"cmd": "live_start"}, 10)
+    try:
+        for _ in range(3):
+            _, raw = walk("red")
+            assert raw["checked"] == 12
+    finally:
+        walk.worker.on_event = None
+    with sync_playwright() as p:
+        page = p.chromium.launch().new_page()
+        shares = [page.evaluate(RED_SHARE, f) for f in frames]
+    assert len(shares) >= 3 and 0 < max(shares) < 0.1, shares
