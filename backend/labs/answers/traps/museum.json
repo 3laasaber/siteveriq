@@ -1,0 +1,56 @@
+[
+ {
+  "id": "museum-trap-01",
+  "where": "^(/en)?/collection",
+  "what": "With 'Oldest first' the numbers of the years fall and then rise.",
+  "why": "The first objects are from before our era (BCE, ق.م), where a higher year is older."
+ },
+ {
+  "id": "museum-trap-02",
+  "where": "^(/en)?/tickets",
+  "what": "A single ticket for 40 dirhams costs 42.",
+  "why": "There is a booking fee of 2 dirhams for each order, as the text beside the total says."
+ },
+ {
+  "id": "museum-trap-03",
+  "where": "^(/en)?/tickets",
+  "what": "No Tuesday can be chosen, and in the evening not even today.",
+  "why": "The museum is closed on Tuesdays, and the last entry is one hour before closing."
+ },
+ {
+  "id": "museum-trap-04",
+  "where": "^(/en)?/tickets/check",
+  "what": "An adult does not pay.",
+  "why": "A valid membership includes one free adult ticket in every order."
+ },
+ {
+  "id": "museum-trap-05",
+  "where": "^(/en)?/tickets/check",
+  "what": "Twelve people get no group discount.",
+  "why": "Small children and free tickets do not count, as the rules under 'Your visit' say."
+ },
+ {
+  "id": "museum-trap-06",
+  "where": "^(/en)?/tours/\\d+",
+  "what": "There are places left, but a group is put on the waiting list.",
+  "why": "The places are not enough for the whole group. The text on the page explains it."
+ },
+ {
+  "id": "museum-trap-07",
+  "where": "^(/en)?/orders/M-\\d+",
+  "what": "An order cannot be moved any more.",
+  "why": "An order can be moved only once, as the page and the rules say."
+ },
+ {
+  "id": "museum-trap-08",
+  "where": "^(/en)?/collection/W\\d+",
+  "what": "An object of the collection is not in any hall.",
+  "why": "It is in the store or on loan. The page of the collection says that not everything is on display."
+ },
+ {
+  "id": "museum-trap-09",
+  "where": "^(/en)?/membership",
+  "what": "A member cannot renew the membership.",
+  "why": "This is possible from 60 days before its end. The page gives the day."
+ }
+]

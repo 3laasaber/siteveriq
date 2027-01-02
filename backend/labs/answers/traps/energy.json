@@ -1,0 +1,62 @@
+[
+ {
+  "id": "energy-trap-01",
+  "where": "^/meters/W-20953",
+  "what": "In one month less than nothing was used: −1 m³.",
+  "why": "The reading before was an estimate that was too high. The table says so, and the rules explain it."
+ },
+ {
+  "id": "energy-trap-02",
+  "where": "^/bills/B-7059",
+  "what": "The same electricity has two prices on one bill.",
+  "why": "The price of Standard changed within the three months. The rules explain how the usage is divided."
+ },
+ {
+  "id": "energy-trap-03",
+  "where": "^/bills/B-7045",
+  "what": "The bill ends with a credit and not with an amount to pay.",
+  "why": "The instalments were higher than the cost. The bill says when the money is paid back."
+ },
+ {
+  "id": "energy-trap-04",
+  "where": "^/tariffs",
+  "what": "The yearly cost is not exactly usage times price plus standing charge.",
+  "why": "It is rounded to whole euros, as the text above the amounts says."
+ },
+ {
+  "id": "energy-trap-05",
+  "where": "^/tariff$",
+  "what": "One customer cannot change the tariff.",
+  "why": "The price is fixed for 24 months. The page gives the day on which this ends."
+ },
+ {
+  "id": "energy-trap-06",
+  "where": "^/tariff$",
+  "what": "A new tariff starts next month or the month after it.",
+  "why": "The rules say that a choice after the 20th counts one month later. The page shows the day."
+ },
+ {
+  "id": "energy-trap-07",
+  "where": "^/(meters/|reading)",
+  "what": "A second reading on the same day is not accepted.",
+  "why": "The rules allow one reading a day, and the page says when the next one can be sent."
+ },
+ {
+  "id": "energy-trap-08",
+  "where": "^/works",
+  "what": "Works that are over are still in the list.",
+  "why": "They stay for a week, as the text says, and have the state 'Finished'."
+ },
+ {
+  "id": "energy-trap-09",
+  "where": "^/(meters|reading)",
+  "what": "A reading is not stored at once.",
+  "why": "The usage is more than double the usual, so the page asks first. The rules explain it."
+ },
+ {
+  "id": "energy-trap-10",
+  "where": "^/instalments",
+  "what": "The suggestion is higher than the average of the bills.",
+  "why": "It is rounded up to whole euros, as the text below it says."
+ }
+]

@@ -137,6 +137,9 @@ class Trials:
         t["value"] = t["example"]
         said = [x for x in inputs.messages(before, after) if oracles.BAD.search(x) or oracles.ENTER.search(fold(x))]
         about = next((x for x in said if inputs._about(f, fold(x)) and not re.search(r"already|taken|exists|موجود|مسجل", fold(x))), None)
+        other = [g for g in fields_of(before, el["group"]) if g["selector"] != f["selector"] and g["type"] not in ("checkbox", "radio")]
+        if about and any(inputs._about(g, fold(about)) for g in other):  # "no meter with this number at this postcode": the two do not fit together
+            return self.outcome(before, after, act, [], [f"Not decided: the answer is about another field too ({about[:120]})."], unclear=True)
         if about and oracles.refused(before, after, act, [g["name"] for g in fields_of(before, el["group"])]):
             return self.outcome(before, after, act, [suspect("agent_example_refused", "medium", {"field": f["name"], "example": t["example"], "message": about[:120]},
                                                              f"\"{f['name']}\" takes the example that stands beside it: {t['example']}.", f"The site answers: {about[:120]}", about[:120])])

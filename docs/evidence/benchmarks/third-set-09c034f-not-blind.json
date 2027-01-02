@@ -1,0 +1,532 @@
+[
+ {
+  "lab": "library",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 10,
+  "seconds": 331,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 58,
+  "pages": 23,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1845,
+  "least_free_mb": 12603,
+  "suspects": 9,
+  "dropped_suspects": [],
+  "detected": {
+   "library-02": [
+    "The site breaks a rule that it states itself",
+    "The site breaks a rule that it states itself"
+   ],
+   "library-03": [
+    "The chosen option is changed"
+   ],
+   "library-04": [
+    "Search misses an entry that exists"
+   ],
+   "library-05": [
+    "A message for programmers is shown to users"
+   ],
+   "library-06": [
+    "The form refuses its own example"
+   ],
+   "library-07": [
+    "Everybody can read what a customer did"
+   ],
+   "library-09": [
+    "The text runs in the wrong direction",
+    "Arabic page is not right-to-left"
+   ],
+   "library-10": [
+    "The keyboard focus cannot be seen"
+   ],
+   "library-11": [
+    "The downloaded file leaves entries out"
+   ],
+   "library-12": [
+    "Removing one entry takes away another"
+   ]
+  },
+  "missed": [
+   "library-01",
+   "library-08"
+  ],
+  "neutral": 4,
+  "notes": 2,
+  "unmatched": []
+ },
+ {
+  "lab": "library",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 299,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 57,
+  "pages": 23,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1705,
+  "least_free_mb": 12968,
+  "suspects": 0,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 4,
+  "notes": 2,
+  "unmatched": []
+ },
+ {
+  "lab": "estate",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 10,
+  "seconds": 733,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 92,
+  "pages": 32,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1896,
+  "least_free_mb": 11519,
+  "suspects": 11,
+  "dropped_suspects": [],
+  "detected": {
+   "estate-01": [
+    "Arabic digits are ignored"
+   ],
+   "estate-02": [
+    "The amounts do not add up"
+   ],
+   "estate-03": [
+    "The list keeps the old value after a change"
+   ],
+   "estate-04": [
+    "The form does not apply a rule that it states"
+   ],
+   "estate-05": [
+    "Something the site calls confidential is shown"
+   ],
+   "estate-07": [
+    "The two languages give the same amount for different times"
+   ],
+   "estate-08": [
+    "A telephone number is shown in the wrong order"
+   ],
+   "estate-10": [
+    "A file is empty"
+   ],
+   "estate-11": [
+    "A calculator ignores one of its fields",
+    "A calculator ignores one of its fields"
+   ],
+   "estate-12": [
+    "Arabic digits are ignored"
+   ]
+  },
+  "missed": [
+   "estate-06",
+   "estate-09"
+  ],
+  "neutral": 5,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_list_stale",
+    "severity": "high",
+    "title": "The list keeps the old value after a change",
+    "detail": "After 'الإيجار السنوي بالريال' of 'استوديو فوق الميناء' was changed from 21,500 to 21,501, /homes?deal=rent still says 21,500.",
+    "url": "http://127.0.0.1:46575/homes?deal=rent",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "a11y_unnamed_control",
+    "severity": "medium",
+    "title": "Interactive control has no accessible name",
+    "detail": "WCAG 4.1.2: <button> #main > div > div > div > div > button:nth-of-type(1) has no accessible name.",
+    "url": "http://127.0.0.1:46575/en/homes/115",
+    "proof": "measured"
+   },
+   {
+    "kind": "agent_empty_silent",
+    "severity": "medium",
+    "title": "When nothing fits, the page stays empty without a word",
+    "detail": "A search or filter without a result takes away the list of 6 entries and says nothing.",
+    "url": "http://127.0.0.1:46575/homes?deal=sale&type=&district=&beds=&max=1&sort=",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "estate",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 683,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 98,
+  "pages": 32,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1891,
+  "least_free_mb": 11536,
+  "suspects": 2,
+  "dropped_suspects": [
+   "The form accepts wrong input",
+   "The form accepts wrong input"
+  ],
+  "detected": {},
+  "missed": [],
+  "neutral": 5,
+  "notes": 1,
+  "unmatched": []
+ },
+ {
+  "lab": "gym",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 5,
+  "seconds": 300,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 59,
+  "pages": 21,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1873,
+  "least_free_mb": 12375,
+  "suspects": 5,
+  "dropped_suspects": [],
+  "detected": {
+   "gym-03": [
+    "Saving again removes the earlier ticks"
+   ],
+   "gym-05": [
+    "The form does not apply a rule that it states"
+   ],
+   "gym-08": [
+    "A time is wrong in the other way of writing it"
+   ],
+   "gym-09": [
+    "Zooming is blocked on phones"
+   ],
+   "gym-11": [
+    "A double click does it twice"
+   ]
+  },
+  "missed": [
+   "gym-01",
+   "gym-02",
+   "gym-04",
+   "gym-06",
+   "gym-07",
+   "gym-10",
+   "gym-12"
+  ],
+  "neutral": 2,
+  "notes": 2,
+  "unmatched": [
+   {
+    "kind": "agent_file_other",
+    "severity": "high",
+    "title": "The file beside an entry belongs to another one",
+    "detail": "The row 'R-7204 | Tuesday 24 November | Basic membership, 30 days, Joining fee, once | €4' should give 24/11, r-7204, 44.00, but its file has 24/12, r-7205, 29.00.",
+    "url": "http://127.0.0.1:37727/account",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_filter_lost",
+    "severity": "high",
+    "title": "The filter is switched off on the next page",
+    "detail": "With 'Boxing' chosen, the next page of the list contains: 07:00 to 07:45 Hill Ride Cycling with Ruben Achebe, Cycle room Not open yet",
+    "url": "http://127.0.0.1:37727/classes",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "a11y_rule",
+    "severity": "medium",
+    "title": "The visible text is not part of the control's name",
+    "detail": "WCAG 2.5.3, axe rule label-content-name-mismatch: button[data-in=\"anders\"]. 14 place(s) on this page.",
+    "url": "http://127.0.0.1:37727/desk",
+    "proof": "measured"
+   },
+   {
+    "kind": "layout_shift",
+    "severity": "medium",
+    "title": "Content jumps around while loading",
+    "detail": "Layout shift 0.725 in our single test load; above 0.25 counts as poor.",
+    "url": "http://127.0.0.1:37727/coach",
+    "proof": "measured"
+   },
+   {
+    "kind": "layout_shift",
+    "severity": "medium",
+    "title": "Content jumps around while loading",
+    "detail": "Layout shift 1 in our single test load; above 0.25 counts as poor.",
+    "url": "http://127.0.0.1:37727/classes",
+    "proof": "measured"
+   },
+   {
+    "kind": "layout_shift",
+    "severity": "medium",
+    "title": "Content jumps around while loading",
+    "detail": "Layout shift 0.426 in our single test load; above 0.25 counts as poor.",
+    "url": "http://127.0.0.1:37727/desk",
+    "proof": "measured"
+   }
+  ]
+ },
+ {
+  "lab": "gym",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 296,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 60,
+  "pages": 21,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1832,
+  "least_free_mb": 11531,
+  "suspects": 0,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 2,
+  "notes": 2,
+  "unmatched": [
+   {
+    "kind": "a11y_rule",
+    "severity": "medium",
+    "title": "The visible text is not part of the control's name",
+    "detail": "WCAG 2.5.3, axe rule label-content-name-mismatch: button[data-in=\"anders\"]. 14 place(s) on this page.",
+    "url": "http://127.0.0.1:36559/desk",
+    "proof": "measured"
+   }
+  ]
+ },
+ {
+  "lab": "helpdesk",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 7,
+  "seconds": 709,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 123,
+  "pages": 26,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 2086,
+  "least_free_mb": 12161,
+  "suspects": 8,
+  "dropped_suspects": [],
+  "detected": {
+   "helpdesk-03": [
+    "Saved changes are lost"
+   ],
+   "helpdesk-04": [
+    "Sorting gives a wrong order"
+   ],
+   "helpdesk-05": [
+    "The form does not apply a rule that it states"
+   ],
+   "helpdesk-06": [
+    "The form does not apply a rule that it states"
+   ],
+   "helpdesk-09": [
+    "Something is refused, and the page does not say so",
+    "Something is refused, and the page does not say so"
+   ],
+   "helpdesk-10": [
+    "Page returned HTTP 404"
+   ],
+   "helpdesk-11": [
+    "A button deletes what was already written"
+   ]
+  },
+  "missed": [
+   "helpdesk-01",
+   "helpdesk-02",
+   "helpdesk-07",
+   "helpdesk-08",
+   "helpdesk-12"
+  ],
+  "neutral": 4,
+  "notes": 1,
+  "unmatched": []
+ },
+ {
+  "lab": "helpdesk",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 653,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 123,
+  "pages": 25,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1988,
+  "least_free_mb": 12560,
+  "suspects": 0,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 4,
+  "notes": 1,
+  "unmatched": []
+ }
+]

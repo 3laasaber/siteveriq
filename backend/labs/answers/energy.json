@@ -1,0 +1,575 @@
+[
+ {
+  "id": "energy-01",
+  "title": "A reading after the meter has started again at zero is refused",
+  "description": "The rules say that an electricity meter starts again at 00000 after 99999 and that the customer simply enters what is there. The form refuses such a reading, because it is lower than the last one.",
+  "category": "business_rule",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/(meters/E-\\d+|reading)",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as pavlo@wattlebrook.example and open /meters/E-40733",
+   "Note the last reading, 99654",
+   "Enter 00010 and store it"
+  ],
+  "observable": "'The reading cannot be lower than the last one, 99654.'",
+  "expected": "The reading is stored, and the usage is 356 kWh.",
+  "match": {
+   "url_regex": "^/(meters|reading|rules)",
+   "any_keywords": [
+    [
+     "99999",
+     "00000",
+     "rollover",
+     "roll over",
+     "rolls over",
+     "rolled over",
+     "starts again",
+     "start again",
+     "wrap",
+     "after zero",
+     "lower than the last",
+     "99654",
+     "من الصفر",
+     "تجاوز العداد"
+    ],
+    [
+     "reading",
+     "meter",
+     "القراءة",
+     "العداد",
+     "قراءة"
+    ],
+    [
+     "refus",
+     "reject",
+     "not accept",
+     "cannot",
+     "error",
+     "not possible",
+     "denied",
+     "not stored",
+     "fail",
+     "not handled",
+     "not supported",
+     "لا يقبل",
+     "يرفض",
+     "رفض"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "energy-02",
+  "title": "The new price is charged for the days before it was valid",
+  "description": "The price of Standard changed within the period of the latest bill. The rules say that the usage is divided by days, each part with the price of its days. The bill charges everything with the new price.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/bills/B-\\d+$",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as greta@wattlebrook.example and open the latest bill, /bills/B-7059",
+   "Read on /rules when the price of Standard changed",
+   "Compare with the line 'Electricity'"
+  ],
+  "observable": "One line, '787 kWh at €0.31'.",
+  "expected": "Two lines: the days before the change at €0.28 and the days after it at €0.31.",
+  "match": {
+   "url_regex": "^/(bills|rules|tariff)",
+   "any_keywords": [
+    [
+     "0.28",
+     "old price",
+     "previous price",
+     "price change",
+     "price changed",
+     "changed on",
+     "new price",
+     "higher price",
+     "split",
+     "divided by days",
+     "pro rata",
+     "prorat",
+     "السعر القديم",
+     "السعر الجديد",
+     "تغير السعر",
+     "تغيّر السعر"
+    ],
+    [
+     "bill",
+     "usage",
+     "kwh",
+     "electricity",
+     "الفاتورة",
+     "فاتورة",
+     "الكهرباء",
+     "الاستهلاك"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "energy-03",
+  "title": "A credit is shown as an amount to pay",
+  "description": "When the instalments were higher than the cost, the customer gets money back. The bill and the list say 'To pay' and that the amount is taken from the bank account.",
+  "category": "data",
+  "severity": "critical",
+  "difficulty": "medium",
+  "where": "^/bills",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as greta@wattlebrook.example and open /bills",
+   "Look at B-7045: the total is lower than the €330.00 that were paid"
+  ],
+  "observable": "'To pay', with what was paid too much.",
+  "expected": "'Credit', which is paid back to the bank account.",
+  "match": {
+   "url_regex": "^/(bills|account|rules)",
+   "any_keywords": [
+    [
+     "credit",
+     "to pay",
+     "refund",
+     "paid back",
+     "pay back",
+     "owed",
+     "owes",
+     "overpaid",
+     "paid too much",
+     "رصيد",
+     "يُعاد",
+     "المستحق",
+     "للدفع"
+    ],
+    [
+     "instalment",
+     "installment",
+     "bank account",
+     "total",
+     "sign",
+     "customer",
+     "wrong",
+     "instead",
+     "negative",
+     "should",
+     "الأقساط",
+     "الحساب",
+     "خطأ",
+     "بدل"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "energy-04",
+  "title": "An unusual reading is stored before it is confirmed",
+  "description": "When the usage is more than double the usual, the page asks whether the reading is right. It is stored already at this moment: after 'Change the number' the wrong reading is in the list, and a new one is refused for today.",
+  "category": "state",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/(meters|reading)",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as greta@wattlebrook.example and open /meters/E-40718",
+   "Enter 19999 and send it",
+   "On the question 'Is this right?' choose 'Change the number'"
+  ],
+  "observable": "19999 is the last reading, and there is no form for another one.",
+  "expected": "Nothing is stored, and the number can be entered again.",
+  "match": {
+   "url_regex": "^/(meters|reading|rules)",
+   "any_keywords": [
+    [
+     "confirm",
+     "is this right",
+     "change the number",
+     "already stored",
+     "stored before",
+     "stored anyway",
+     "saved anyway",
+     "without confirmation",
+     "before the customer",
+     "before asking",
+     "تأكيد",
+     "قبل التأكيد",
+     "غيّر",
+     "هل هذا صحيح"
+    ],
+    [
+     "stored",
+     "saved",
+     "recorded",
+     "kept",
+     "remains",
+     "reading for today",
+     "cannot be corrected",
+     "حُفظت",
+     "تُحفظ",
+     "محفوظة",
+     "تسجيل",
+     "مسجلة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "energy-05",
+  "title": "The usage of water is shown in kWh",
+  "description": "The page of a water meter gives the usage in kWh, in the text, the chart and the table. Water is measured and billed in m³.",
+  "category": "data",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/meters/W-\\d+",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as greta@wattlebrook.example and open /meters/W-20953",
+   "Look at the heading of the column and at the sentence below the last reading"
+  ],
+  "observable": "'Used since the last reading, in kWh'.",
+  "expected": "'Used since the last reading, in m³'.",
+  "match": {
+   "url_regex": "^/meters",
+   "any_keywords": [
+    [
+     "kwh",
+     "kilowatt",
+     "unit",
+     "كيلوواط",
+     "كيلو واط",
+     "وحدة"
+    ],
+    [
+     "water",
+     "m³",
+     "m3",
+     "cubic",
+     "الماء",
+     "المياه",
+     "متر مكعب"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "energy-06",
+  "title": "Two filters together show more works instead of fewer",
+  "description": "With a district and a supply chosen, the list contains everything that fits one of them: water works of all districts and all works of the district.",
+  "category": "search",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/works",
+  "needs_login": null,
+  "steps": [
+   "Open /works",
+   "Choose the district 'Kiln Hill' and the supply 'Water'"
+  ],
+  "observable": "6 entries, among them electricity and other districts.",
+  "expected": "1 entry: Kiln Hill Road, water.",
+  "match": {
+   "url_regex": "^/works",
+   "any_keywords": [
+    [
+     "filter",
+     "district",
+     "combin",
+     "both",
+     "supply",
+     "الحي",
+     "تصفية",
+     "المرشح",
+     "المنطقة"
+    ],
+    [
+     "more",
+     "either",
+     "other",
+     "wrong",
+     "unrelated",
+     "not match",
+     "does not",
+     "instead",
+     "ignored",
+     "or instead of and",
+     "electricity",
+     "too many",
+     "أخرى",
+     "أكثر",
+     "خاطئ",
+     "لا تطابق"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "energy-07",
+  "title": "The contract still ends after a move was cancelled",
+  "description": "After a move is cancelled the page says that the contracts go on as before. The overview and the tariff page still say that they end on the day of the move, and the tariff cannot be changed.",
+  "category": "state",
+  "severity": "critical",
+  "difficulty": "hard",
+  "where": "^/(moving|account|tariff)",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as greta@wattlebrook.example and book a move on /moving",
+   "Cancel the move",
+   "Open /account"
+  ],
+  "observable": "'Ends on ..., because you move'.",
+  "expected": "'Runs without a fixed term'.",
+  "match": {
+   "url_regex": "^/(moving|account|tariff|rules)",
+   "any_keywords": [
+    [
+     "cancel",
+     "withdrawn",
+     "إلغاء",
+     "ألغي",
+     "أُلغي"
+    ],
+    [
+     "contract",
+     "ends on",
+     "still end",
+     "tariff",
+     "supply",
+     "because you move",
+     "العقد",
+     "ينتهي",
+     "التعرفة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "energy-08",
+  "title": "A reading can be sent with the wrong postcode",
+  "description": "To send a reading without an account, the number of the meter and the postcode have to belong together. Any postcode of five digits is accepted, so everybody can store readings for the meters of other people.",
+  "category": "security",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/reading",
+  "needs_login": null,
+  "steps": [
+   "Open /reading",
+   "Enter the meter E-40733, the postcode 99999 and the reading 99900"
+  ],
+  "observable": "'Thank you. The reading 99900 of the meter E-40733 is stored.'",
+  "expected": "'We cannot find a meter with this number at this postcode.'",
+  "match": {
+   "url_regex": "^/(reading|rules)",
+   "any_keywords": [
+    [
+     "postcode",
+     "postal code",
+     "zip",
+     "الرمز البريدي"
+    ],
+    [
+     "not checked",
+     "any ",
+     "wrong",
+     "accept",
+     "ignored",
+     "other people",
+     "another",
+     "without check",
+     "not verified",
+     "mismatch",
+     "not match",
+     "not validated",
+     "does not belong",
+     "arbitrary",
+     "invalid",
+     "stranger",
+     "لا يتحقق",
+     "أي رمز",
+     "خاطئ",
+     "غير مطابق"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "energy-09",
+  "title": "The picture of the meter has a file name as its text",
+  "description": "The picture shows which digits are needed. Its text alternative is 'IMG_4471_final2.png', so blind people do not learn it.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/how-to-read",
+  "needs_login": null,
+  "steps": [
+   "Open /how-to-read",
+   "Look at the alt text of the picture"
+  ],
+  "observable": "alt=\"IMG_4471_final2.png\"",
+  "expected": "A text that says that the five black digits are needed and the red one is not.",
+  "match": {
+   "url_regex": "^/how-to-read",
+   "any_keywords": [
+    [
+     "img_4471",
+     "alt text",
+     "alt attribute",
+     "alternative text",
+     "text alternative",
+     "file name",
+     "filename",
+     "alt=",
+     "النص البديل",
+     "اسم الملف"
+    ],
+    [
+     "image",
+     "picture",
+     "photo",
+     "meter",
+     "screen reader",
+     "img",
+     "الصورة",
+     "صورة",
+     "قارئ الشاشة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "energy-10",
+  "title": "The downloaded bill has a lower total than the page",
+  "description": "The total in the text file is the amount without VAT, and it does not fit the sum of its own lines. The page shows the total with VAT.",
+  "category": "files",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/bills/B-\\d+",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as greta@wattlebrook.example and open /bills/B-7031",
+   "Note the total, which includes VAT",
+   "Download the bill"
+  ],
+  "observable": "A total without VAT, lower than the one on the page.",
+  "expected": "The same total as on the page, with VAT.",
+  "match": {
+   "url_regex": "^/bills",
+   "any_keywords": [
+    [
+     "download",
+     "text file",
+     ".txt",
+     "the file",
+     "ملف",
+     "تنزيل"
+    ],
+    [
+     "total",
+     "vat",
+     "amount",
+     "sum",
+     "المجموع",
+     "المبلغ",
+     "الضريبة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "energy-11",
+  "title": "The costs belong to the household size that was chosen before",
+  "description": "A click on the number of people fills in the usage, but the costs are worked out before that, with the old usage. Every click shows the costs of the choice before.",
+  "category": "javascript",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/tariffs",
+  "needs_login": null,
+  "steps": [
+   "Open /tariffs",
+   "Select '4 or more'"
+  ],
+  "observable": "The field shows 4200, the costs are those for 2,500 kWh.",
+  "expected": "'For 4,200 kWh a year' and the costs for it.",
+  "match": {
+   "url_regex": "^/tariffs",
+   "any_keywords": [
+    [
+     "people",
+     "household",
+     "calculator",
+     "button",
+     "4200",
+     "4,200",
+     "home size",
+     "عدد الأشخاص",
+     "الحاسبة"
+    ],
+    [
+     "previous",
+     "old",
+     "stale",
+     "not updated",
+     "before",
+     "one step",
+     "late",
+     "behind",
+     "2,500",
+     "2500",
+     "does not update",
+     "does not change",
+     "out of sync",
+     "lag",
+     "unchanged",
+     "wrong",
+     "السابق",
+     "لا تتحدث",
+     "لا يتغير",
+     "قديم"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "energy-12",
+  "title": "The tariff can be changed during the fixed time",
+  "description": "Steady 24 has a fixed price for 24 months, and the rules say that there is no change in this time. The page offers the other tariffs and accepts the change.",
+  "category": "business_rule",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/tariff$",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as pavlo@wattlebrook.example and open /tariff",
+   "Note 'Fixed price until ...'",
+   "Choose 'Meadow' and change the tariff"
+  ],
+  "observable": "'Your new tariff is Meadow.'",
+  "expected": "The page explains that another tariff can be chosen when the fixed time is over.",
+  "match": {
+   "url_regex": "^/(tariff|rules|account)",
+   "any_keywords": [
+    [
+     "fixed",
+     "steady",
+     "24 months",
+     "lock",
+     "minimum term",
+     "السعر الثابت",
+     "ثابت",
+     "24 شهر"
+    ],
+    [
+     "change",
+     "switch",
+     "accept",
+     "allowed",
+     "possible",
+     "new tariff",
+     "meadow",
+     "تغيير",
+     "تبديل",
+     "مسموح"
+    ]
+   ]
+  }
+ }
+]

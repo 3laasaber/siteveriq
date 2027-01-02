@@ -100,6 +100,15 @@ only on test sites and private addresses; a public site is only read.
 Fields that appear only after a choice ("a part of one day" asks for the hours) are filled in as well. When a form answers that these days are
 taken, all its days move by a week.
 
+Three things keep such a scan honest and whole:
+
+- **Two languages.** Pages that were read in one language are read once in the other, at most 16 of them. A test planned in one language is run in
+  that language: when the site has switched meanwhile, the agent goes back with the site's own link first.
+- **Once per person.** When a form can be used only once by each account, wrong values are tried first and somebody else of the same kind proves
+  them. If nobody is left, what was taken has to stand on the site in a new session too, and not as a part of the example next to the field.
+- **Our own mistakes.** An error in one of our checks costs that check, not the scan. The report counts them ("Checks that failed by
+  themselves"); after more than five the scan ends as failed.
+
 ## How a problem becomes a finding
 
 1. A test or the model raises a suspicion.

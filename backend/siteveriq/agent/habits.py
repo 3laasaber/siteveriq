@@ -540,7 +540,9 @@ class Habits:
         later, _ = self.go(t["place"])
         was = next((e for e in before["elements"] if e["selector"] == t["field"]["selector"]), {}).get("value")
         now = next((e for e in later["elements"] if e["selector"] == t["field"]["selector"]), {}).get("value")
-        bad = now is not None and (now == was if value == "" else now == "" or (now == was and was != value))
+        filled = any(e["value"] and e["type"] not in ("checkbox", "radio", "hidden", "submit", "button") for e in before["elements"]
+                     if e["role"] in ("field", "select") and e["group"] == t["field"]["group"])
+        bad = filled and now is not None and (now == was if value == "" else now == "" or (now == was and was != value))
         return self.said(before, later, act, [suspect(kind, "medium", {**params, "value": (was or "")[:60]}, expected, f"After saving, the field holds '{now}'.", "")] if bad and (value != "" or was) else [], ["The field holds what was entered."])
 
     def _empty(self, t: dict, el: dict, before: dict):

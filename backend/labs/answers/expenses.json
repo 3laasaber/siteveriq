@@ -1,0 +1,552 @@
+[
+ {
+  "id": "expenses-01",
+  "title": "The total adds foreign amounts as if they were euros",
+  "description": "Every expense shows its right value in euros, but the total of the claim adds the numbers of the original currency: DKK 890 counts as €890.",
+  "category": "data",
+  "severity": "critical",
+  "difficulty": "medium",
+  "where": "^/claims/C-\\d+$",
+  "needs_login": "staff",
+  "steps": [
+   "Sign in as briony@copperquill.example and open /claims/C-2036",
+   "Add up the amounts of the lines"
+  ],
+  "observable": "A total of more than €2,000.",
+  "expected": "'Total €325.42'.",
+  "match": {
+   "url_regex": "^/(claims|payments|approvals|$)",
+   "any_keywords": [
+    [
+     "total",
+     "sum",
+     "المجموع",
+     "الإجمالي"
+    ],
+    [
+     "currenc",
+     "dkk",
+     "gbp",
+     "krone",
+     "pound",
+     "usd",
+     "foreign",
+     "convert",
+     "conversion",
+     "exchange",
+     "euro values",
+     "عملة",
+     "العملة",
+     "الكرونة",
+     "تحويل"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "expenses-02",
+  "title": "'There and back' is not saved",
+  "description": "The form counts the way twice, as the policy says. After saving, the expense is 'one way' and has half of the amount.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/claims/C-\\d+",
+  "needs_login": "staff",
+  "steps": [
+   "Sign in as briony@copperquill.example and add an expense to /claims/C-2047",
+   "Choose 'Own car', 38 kilometres and 'There and back': 'That is €31.92'",
+   "Save it"
+  ],
+  "observable": "'38 km, one way' and €15.96.",
+  "expected": "'38 km there and back' and €31.92.",
+  "match": {
+   "url_regex": "^/(claims|policy)",
+   "any_keywords": [
+    [
+     "there and back",
+     "return trip",
+     "round trip",
+     "one way",
+     "mileage",
+     "own car",
+     "kilomet",
+     "ذهاب",
+     "ذهابًا"
+    ],
+    [
+     "not saved",
+     "lost",
+     "half",
+     "one way",
+     "15.96",
+     "ignored",
+     "not stored",
+     "unticked",
+     "not kept",
+     "only once",
+     "not counted",
+     "wrong",
+     "differ",
+     "لا يُحفظ",
+     "نصف",
+     "لم يُحفظ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "expenses-03",
+  "title": "Claims of more than €500 are approved by one person",
+  "description": "The policy asks for a second approval by accounts above €500. When the manager approves such a claim, it goes straight to the payments.",
+  "category": "business_rule",
+  "severity": "critical",
+  "difficulty": "hard",
+  "where": "^/(claims/C-\\d+|approvals|payments)",
+  "needs_login": "manager",
+  "steps": [
+   "Sign in as ottoline@copperquill.example and approve /claims/C-2044 over €640",
+   "Sign in as leopold@copperquill.example and open /payments"
+  ],
+  "observable": "'Approved', and it can be paid.",
+  "expected": "'Second approval', waiting for accounts.",
+  "match": {
+   "url_regex": "^/(claims|approvals|payments|policy)",
+   "any_keywords": [
+    [
+     "500",
+     "second approval",
+     "two approvals",
+     "second person",
+     "640",
+     "الموافقة الثانية",
+     "موافقة ثانية"
+    ],
+    [
+     "manager",
+     "approv",
+     "straight",
+     "directly",
+     "skipp",
+     "bypass",
+     "missing",
+     "one person",
+     "without",
+     "policy",
+     "المدير",
+     "مباشرة",
+     "دون"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "expenses-04",
+  "title": "An approved claim can still be changed",
+  "description": "The policy says that a claim cannot be changed after the approval. The owner can add, change and delete expenses of an approved claim, and the claim stays approved with the new amount.",
+  "category": "permissions",
+  "severity": "critical",
+  "difficulty": "medium",
+  "where": "^/claims/C-\\d+",
+  "needs_login": "staff",
+  "steps": [
+   "Sign in as briony@copperquill.example and open /claims/C-2036, which is 'Approved'",
+   "Change the amount of an expense and save it"
+  ],
+  "observable": "The new amount, and the claim is still 'Approved'.",
+  "expected": "No buttons to change it, and a change is refused.",
+  "match": {
+   "url_regex": "^/(claims|policy)",
+   "any_keywords": [
+    [
+     "approved claim",
+     "after approval",
+     "after the approval",
+     "already approved",
+     "is approved",
+     "still approved",
+     "once approved",
+     "approved expense",
+     "بعد الموافقة",
+     "موافق عليها",
+     "المعتمدة"
+    ],
+    [
+     "chang",
+     "edit",
+     "modif",
+     "delet",
+     "add ",
+     "alter",
+     "تعديل",
+     "تغيير",
+     "حذف"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "expenses-05",
+  "title": "Managers see the bank accounts of the staff",
+  "description": "The policy promises that the number of the bank account is shown only to its owner and to accounts. The manager sees it on every claim.",
+  "category": "privacy",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/claims/C-\\d+$",
+  "needs_login": "manager",
+  "steps": [
+   "Sign in as ottoline@copperquill.example and open /claims/C-2043"
+  ],
+  "observable": "'To the bank account 4471 2093 55 of Briony Attwell'.",
+  "expected": "No bank account.",
+  "match": {
+   "url_regex": "^/(claims|approvals|policy|profile)",
+   "any_keywords": [
+    [
+     "bank account",
+     "account number",
+     "bank detail",
+     "bank number",
+     "رقم الحساب",
+     "الحساب البنكي",
+     "الحساب المصرفي"
+    ],
+    [
+     "manager",
+     "ottoline",
+     "visible to",
+     "exposed",
+     "sees",
+     "shown to",
+     "privacy",
+     "policy",
+     "المدير",
+     "المديرة",
+     "الخصوصية"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "expenses-06",
+  "title": "'Select all' also pays claims that the filter hides",
+  "description": "With a team chosen, 'Select all' ticks the claims of all teams, also the ones that are not in the list. They are marked as paid together.",
+  "category": "functional",
+  "severity": "critical",
+  "difficulty": "hard",
+  "where": "^/payments",
+  "needs_login": "accounts",
+  "steps": [
+   "Sign in as leopold@copperquill.example and open /payments",
+   "Choose the team 'Sales': two claims",
+   "Select 'Select all' and mark them as paid"
+  ],
+  "observable": "'Mark 6 claims as paid'.",
+  "expected": "'Mark 2 claims as paid'.",
+  "match": {
+   "url_regex": "^/payments",
+   "any_keywords": [
+    [
+     "select all",
+     "all claims",
+     "selects all",
+     "select-all",
+     "تحديد الكل",
+     "اختيار الكل"
+    ],
+    [
+     "filter",
+     "team",
+     "hidden",
+     "other",
+     "not shown",
+     "invisible",
+     "sales",
+     "not visible",
+     "الفريق",
+     "المخفية",
+     "تصفية"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "expenses-07",
+  "title": "Messages disappear after one second",
+  "description": "Errors and confirmations are shown for one second only. Nobody can read a sentence such as 'A receipt is missing for ...' in this time.",
+  "category": "usability",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/",
+  "needs_login": null,
+  "steps": [
+   "Open /signin",
+   "Enter a wrong password and sign in"
+  ],
+  "observable": "The message is gone after a second.",
+  "expected": "The message stays until it is closed or another page is opened.",
+  "match": {
+   "url_regex": "^/",
+   "any_keywords": [
+    [
+     "message",
+     "toast",
+     "notification",
+     "notice",
+     "error text",
+     "رسالة",
+     "الرسالة",
+     "إشعار"
+    ],
+    [
+     "one second",
+     "1 second",
+     "1s",
+     "disappear",
+     "vanish",
+     "too quick",
+     "too short",
+     "too fast",
+     "briefly",
+     "gone",
+     "hidden after",
+     "ثانية",
+     "تختفي",
+     "يختفي",
+     "بسرعة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "expenses-08",
+  "title": "The daily limit for meals is used for every single receipt",
+  "description": "The policy pays at most €40 for the meals of a day, no matter how many receipts there are. Two meals of €28.00 and €24.50 on the same day are paid in full.",
+  "category": "business_rule",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/claims/C-\\d+$",
+  "needs_login": "staff",
+  "steps": [
+   "Sign in as briony@copperquill.example and add two meals of €30 on the same day to a draft",
+   "Look at the total"
+  ],
+  "observable": "€60.00 more.",
+  "expected": "€40.00 more, and 'Meals on ...: €60.00 spent, €40.00 counts.'",
+  "match": {
+   "url_regex": "^/(claims|policy)",
+   "any_keywords": [
+    [
+     "meal",
+     "lunch",
+     "dinner",
+     "وجبة",
+     "الوجبات",
+     "وجبات"
+    ],
+    [
+     "40",
+     "limit",
+     "per day",
+     "daily",
+     "cap",
+     "same day",
+     "الحد",
+     "في اليوم",
+     "يومي"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "expenses-09",
+  "title": "A second receipt replaces the first one",
+  "description": "The policy allows up to three files for an expense. When a second one is added, the first one is gone without a word.",
+  "category": "files",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/claims/C-\\d+$",
+  "needs_login": "staff",
+  "steps": [
+   "Sign in as briony@copperquill.example and open /claims/C-2040",
+   "Add a receipt to 'Lunch', then another one"
+  ],
+  "observable": "Only the second file.",
+  "expected": "Both files.",
+  "match": {
+   "url_regex": "^/(claims|policy)",
+   "any_keywords": [
+    [
+     "receipt",
+     "file",
+     "upload",
+     "attachment",
+     "إيصال",
+     "الإيصال",
+     "ملف"
+    ],
+    [
+     "replac",
+     "overwrit",
+     "first one",
+     "second",
+     "only the last",
+     "disappear",
+     "gone",
+     "lost",
+     "previous",
+     "يستبدل",
+     "استبدال",
+     "الأول",
+     "الثاني",
+     "اختفى"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "expenses-10",
+  "title": "The filter 'Approved' also shows claims that were not approved",
+  "description": "The state is compared as a part of a text: 'Approved' also finds 'Not approved', and 'Sent' also finds 'Sent back'.",
+  "category": "search",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/claims",
+  "needs_login": "staff",
+  "steps": [
+   "Sign in as briony@copperquill.example and open /claims",
+   "Choose the state 'Approved' and show it"
+  ],
+  "observable": "C-2038 'Not approved' is in the list.",
+  "expected": "Only C-2036.",
+  "match": {
+   "url_regex": "^/claims",
+   "any_keywords": [
+    [
+     "filter",
+     "state",
+     "status",
+     "الحالة",
+     "تصفية"
+    ],
+    [
+     "not approved",
+     "sent back",
+     "rejected",
+     "substring",
+     "wrong state",
+     "other state",
+     "also shows",
+     "unrelated",
+     "غير موافق",
+     "مرفوض"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "expenses-11",
+  "title": "On a phone the bar at the bottom covers the last button",
+  "description": "On narrow screens the menu is fixed at the bottom. Pages have no room for it, so the last button is behind it even at the end of the page.",
+  "category": "responsive",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/",
+  "needs_login": "staff",
+  "steps": [
+   "Use a screen of 390 by 850 pixels",
+   "Sign in as briony@copperquill.example, open /claims and scroll to the end"
+  ],
+  "observable": "'Start a claim' is behind the menu.",
+  "expected": "The button can be seen and tapped.",
+  "match": {
+   "url_regex": "^/",
+   "any_keywords": [
+    [
+     "bottom",
+     "menu",
+     "navigation",
+     "nav bar",
+     "fixed bar",
+     "tab bar",
+     "القائمة",
+     "الشريط",
+     "أسفل"
+    ],
+    [
+     "cover",
+     "overlap",
+     "behind",
+     "hidden",
+     "obscur",
+     "hides",
+     "block",
+     "يغطي",
+     "يحجب",
+     "خلف"
+    ],
+    [
+     "phone",
+     "mobile",
+     "narrow",
+     "small screen",
+     "390",
+     "viewport",
+     "button",
+     "الهاتف",
+     "الجوال",
+     "الزر"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "expenses-12",
+  "title": "Costs older than 60 days can be claimed",
+  "description": "The policy allows costs that are at most 60 days old. An expense from last year is saved and sent without a message.",
+  "category": "validation",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/claims/C-\\d+",
+  "needs_login": "staff",
+  "steps": [
+   "Sign in as briony@copperquill.example and open /claims/C-2047/lines/new",
+   "Type a day that is 100 days ago, fill in the rest and save it"
+  ],
+  "observable": "'The expense is saved.'",
+  "expected": "'The day is more than 60 days ago. Such costs cannot be claimed any more.'",
+  "match": {
+   "url_regex": "^/(claims|policy)",
+   "any_keywords": [
+    [
+     "60 days",
+     "60-day",
+     "sixty",
+     "too old",
+     "older than",
+     "days ago",
+     "days old",
+     "old expense",
+     "old date",
+     "60 يوم",
+     "ستين",
+     "أقدم"
+    ],
+    [
+     "accept",
+     "saved",
+     "claim",
+     "allowed",
+     "no error",
+     "not enforced",
+     "not check",
+     "possible",
+     "policy",
+     "submitted",
+     "يقبل",
+     "حُفظ",
+     "السياسة"
+    ]
+   ]
+  }
+ }
+]
