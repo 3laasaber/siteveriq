@@ -187,5 +187,42 @@
       {"role": "sales representative", "email": "emil@mossbridge.example", "password": "Lantern-2026!"},
       {"role": "assistant", "email": "ottilie@mossbridge.example", "password": "Stapler-2026!"}
     ]
+  },
+  "energy": {
+    "product": "Wattlebrook Energy and Water, the site of a supplier of electricity and water, where customers send meter readings, read their bills, change the tariff and report a move, and a service desk checks.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "customer", "email": "greta@wattlebrook.example", "password": "Kilowatt-2026!"},
+      {"role": "customer", "email": "pavlo@wattlebrook.example", "password": "Cistern-2026!"},
+      {"role": "service", "email": "sunniva@wattlebrook.example", "password": "Switchboard-2026!"}
+    ]
+  },
+  "survey": {
+    "product": "Pollenfold, where authors make questionnaires and look at the results, and everybody can answer the open ones without an account.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "author", "email": "delphine@pollenfold.example", "password": "Clipboard-2026!"},
+      {"role": "author", "email": "rurik@pollenfold.example", "password": "Ballpoint-2026!"},
+      {"role": "reader", "email": "wanda@pollenfold.example", "password": "Magnifier-2026!"}
+    ]
+  },
+  "museum": {
+    "product": "Museum of the Oases, the site of a museum with its collection, tickets, guided tours and memberships, in Arabic with an English version, and a page for the staff at the entrance.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "visitor", "email": "samia@wahat.example", "password": "Amphora-2026!"},
+      {"role": "visitor", "email": "fares@wahat.example", "password": "Mosaic-2026!"},
+      {"role": "staff", "email": "luay@wahat.example", "password": "Turnstone-2026!"}
+    ]
+  },
+  "expenses": {
+    "product": "Copperquill Expenses, an application where the staff of a small company claim their costs, a manager approves the claims and accounts pays them.",
+    "start": "/", "sign_in": "/signin",
+    "accounts": [
+      {"role": "staff", "email": "briony@copperquill.example", "password": "Stapler-Kiln-26!"},
+      {"role": "staff", "email": "casper@copperquill.example", "password": "Drafting-26!"},
+      {"role": "manager", "email": "ottoline@copperquill.example", "password": "Signature-26!"},
+      {"role": "accounts", "email": "leopold@copperquill.example", "password": "Abacus-Ledger-26!"}
+    ]
   }
 }
