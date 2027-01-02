@@ -6,6 +6,7 @@ import { ApiError, api, type MonitorSummary } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { Icon } from "@/components/Icon";
+import { ServerWatch } from "@/components/ServerWatch";
 import { formatNumber, formatTime } from "../ui";
 import { MonitorBadge, intervalLabel } from "./shared";
 
@@ -141,6 +142,7 @@ export default function MonitoringPage() {
           ))}
         </ul>
       )}
+      <ServerWatch canEdit={canEdit} />
     </div>
   );
 }

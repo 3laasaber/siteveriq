@@ -102,7 +102,7 @@ export type Area = {
   id: string; weight: number; group: "browse" | "lab" | "connect" | "watch"; name: Two;
   state: "measured" | "partial" | "connect" | "unavailable" | "not_applicable"; state_text: Two;
   score: number | null; limited_to: number | null; coverage: number; counts: Record<AreaCheck["result"], number>; checks: AreaCheck[];
-  numbers: { id: string; name?: string; value: string | number | null; lost_percent?: number | null; status?: string; device?: string; loads?: number; lcp_ms?: number | null; cls?: number | null; page_kb?: number | null; from?: number }[];
+  numbers: { id: string; name?: string; label?: Two; text?: Two; value: string | number | null; lost_percent?: number | null; status?: string; device?: string; loads?: number; lcp_ms?: number | null; cls?: number | null; page_kb?: number | null; from?: number }[];
   reasons: { id: string; text: Two }[]; limit: Two | null; findings: string[];
 };
 /** GET /api/runs/{id}/report: the integrated report as data. */
@@ -230,6 +230,17 @@ export type PublicPlan = {
 /** Which AI leads an autonomous scan. Listed only when the server has it. */
 export type AgentMode = { id: "local" | "cloud" | "hybrid" | "none"; available: boolean; model: string | null; local: boolean; reason: string | null };
 /** One of the organization's own computers, with the local runner on it. */
+type Facts = Record<string, string | number | boolean | null>;
+export type ServerKey = { key: string; state: "well" | "problem" | "unknown"; open: boolean; since: number | null; at: number | null; numbers: Facts };
+/** The program on a customer's own server (backend/siteveriq/connector_api.py). Its three states never stand for each other. */
+export type Connector = {
+  id: string; host: string; version: string; created_at: number; seen_at: number | null; looked_at: number | null;
+  monitor: "waiting" | "running" | "silent"; provider: string; policy: string; mode: string | null; allow: string[]; stopped: boolean; dropped: number; owned: boolean;
+  keys: ServerKey[]; settings: Record<string, number>; proposals: { measure: string; header: string; value: string; possible: boolean }[];
+  changes: { id: string; header: string; measure: string; phase: string; why: string; approved_by: string | null; approved_at: number; withdrawn_at: number | null; at: number }[];
+};
+export type ConnectorDetail = Connector & { events: { n: number; at: number; kind: "opened" | "recovered" | "change"; key: string; detail: Facts }[] };
+
 export type Computer = {
   id: string; name: string; created_at: number; last_seen_at: number | null; version: string; online: boolean; busy: boolean;
   info: { system: string; cpus: number; memory_mb: number; memory_free_mb: number; disk_free_mb: number; allow: string[]; modes: ("local" | "none")[]; model: string; problem: string };
@@ -631,6 +642,14 @@ export const api = {
     request<{ share: ShareLink; path: string }>(`/api/runs/${encodeURIComponent(id)}/shares`, { method: "POST", body: JSON.stringify({ days, lang }) }),
   stopShare: (id: string, share: string) =>
     request<{ ok: boolean }>(`/api/runs/${encodeURIComponent(id)}/shares/${encodeURIComponent(share)}`, { method: "DELETE" }),
+  connectors: () => request<{ connectors: Connector[]; max: number }>("/api/connectors"),
+  connector: (id: string) => request<ConnectorDetail>(`/api/connectors/${encodeURIComponent(id)}`),
+  connectorCode: (host: string) => request<{ code: string; host: string; expires_at: number }>("/api/connectors/codes", { method: "POST", body: JSON.stringify({ host }) }),
+  tuneConnector: (id: string, body: Record<string, number>) => request<Connector>(`/api/connectors/${encodeURIComponent(id)}/settings`, { method: "PUT", body: JSON.stringify(body) }),
+  acceptHeader: (id: string, header: string) => request<{ ok: boolean }>(`/api/connectors/${encodeURIComponent(id)}/accept`, { method: "POST", body: JSON.stringify({ header }) }),
+  approveChange: (id: string, measure: string) => request<Connector>(`/api/connectors/${encodeURIComponent(id)}/changes`, { method: "POST", body: JSON.stringify({ measure }) }),
+  withdrawChange: (id: string, change: string) => request<Connector>(`/api/connectors/${encodeURIComponent(id)}/changes/${encodeURIComponent(change)}`, { method: "DELETE" }),
+  removeConnector: (id: string) => request<{ ok: boolean }>(`/api/connectors/${encodeURIComponent(id)}`, { method: "DELETE" }),
   computers: () => request<{ devices: Computer[]; max: number }>("/api/devices"),
   pairCode: () => request<{ code: string; expires_at: number }>("/api/devices/codes", { method: "POST" }),
   removeComputer: (id: string) => request<{ ok: boolean }>(`/api/devices/${encodeURIComponent(id)}`, { method: "DELETE" }),

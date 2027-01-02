@@ -1,12 +1,14 @@
 import { BRAND } from "./brand";
 import { defenseAr, defenseEn } from "./i18n-defense";
 import { areasAr, areasEn } from "./i18n-areas";
+import { serverAr, serverEn } from "./i18n-server";
 import { liveAr, liveEn } from "./i18n-live";
 
 export type Lang = "en" | "ar";
 
 const en = {
   ...areasEn,
+  ...serverEn,
   ...liveEn,
   ...defenseEn,
   overview: "Home",
@@ -789,6 +791,7 @@ export type Key = keyof typeof en;
 
 const ar: Record<Key, string> = {
   ...areasAr,
+  ...serverAr,
   ...liveAr,
   ...defenseAr,
   overview: "الرئيسية",

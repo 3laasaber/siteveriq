@@ -1,0 +1,24 @@
+# 1. cp connector.env.example connector.env, and fill it in
+# 2. docker compose build
+# 3. docker compose run --rm connector enrol     (asks for the code that IronEye shows)
+# 4. docker compose up -d
+services:
+  connector:
+    build: {context: ../.., dockerfile: deploy/connector/Dockerfile}
+    image: ironeye-connector:0.1.0
+    env_file: connector.env
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes: ["state:/data"]
+    tmpfs: ["/tmp:size=1m"]
+    mem_limit: 96m
+    memswap_limit: 96m
+    cpus: 0.25
+    pids_limit: 32
+    stop_grace_period: 20s
+    logging: {driver: json-file, options: {max-size: 1m, max-file: "3"}}
+volumes:
+  state:

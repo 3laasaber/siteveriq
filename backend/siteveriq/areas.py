@@ -191,6 +191,7 @@ WHY = {
     "on_device": ("The scan ran on your own computer, which does not call the API.", "جرى الفحص على جهازك، وهو لا يتصل بالـAPI."),
     "few_visitors": (f"Fewer than {MIN_VISITORS} visitors: too few to say anything.", f"أقل من {MIN_VISITORS} زائر: عدد لا يكفي لاستنتاج."),
     "no_score": ("There is no general right value, so this area has no score.", "لا توجد قيمة صحيحة عامة، لذلك لا درجة لهذا القسم."),
+    "silent": ("The program on your server is silent, so nothing is known now.", "البرنامج على خادمك لا يرد، فلا شيء معروف الآن."),
     "paused": ("Monitoring is paused or its last check is too old.", "المراقبة متوقفة أو آخر فحص لها قديم."),
 }
 WITHHELD = {
@@ -365,14 +366,32 @@ def connected(a: Area, used: dict, x: dict, now: float) -> dict:
     return _close(a, [], ["no_score"], [*([mine] if mine else []), *rows], state="measured" if mine and all(r["comparable"] for r in rows) else "partial", scored=False)
 
 
+WATCH = {  # the numbers of continuous monitoring
+    "status": ("State", "الحالة"), "last_check_at": ("Last check", "آخر فحص"), "interval_min": ("Minutes between checks", "الدقائق بين الفحوص"), "checks": ("Checks counted", "عدد الفحوص المحسوبة"),
+    "up_percent": ("Checks with an answer (%)", "فحوص وصل فيها رد (%)"), "open_alerts": ("Open alerts", "تنبيهات مفتوحة"),
+    "server_program": ("Program on your server", "البرنامج على خادمك"), "server_problems": ("Problems it sees now", "المشكلات التي يراها الآن"),
+}
+STATUS = {
+    "pending": ("waiting for the first check", "بانتظار أول فحص"), "up": ("up", "يعمل"), "degraded": ("degraded", "أداء متراجع"), "down": ("down", "متوقف"), "paused": ("paused", "متوقف مؤقتًا"),
+    "unverified": ("domain not verified", "النطاق غير موثّق"), "over_limit": ("over the plan's limit", "تجاوز حد الخطة"),
+    "waiting": ("waiting for its first message", "بانتظار أول رسالة"), "running": ("running", "يعمل"), "silent": ("silent, so nothing is known", "لا يرد، فلا شيء معروف"),
+}
+
+
 def watched(a: Area, watch: dict, now: float) -> dict:
     """Monitoring and the defender: their own state, never part of a score."""
     if a.id == "monitoring":
-        m = watch.get("monitor")
+        def rows(values: dict) -> list[dict]:
+            return [{"id": key, "value": v, "label": _two(WATCH[key]), **({"text": _two(STATUS[v])} if v in STATUS else {})} for key, v in values.items()]
+        m, c = watch.get("monitor"), watch.get("connector")
+        own = rows({"server_program": c["monitor"], "server_problems": sum(k["state"] == "problem" for k in c["keys"]) if c["monitor"] == "running" else None}) if c else []
+        if not m and c and c["seen_at"]:  # only the program on the customer's own server looks
+            ok = c["monitor"] == "running"
+            return _close(a, [], ["no_score"] if ok else ["silent", "no_score"], own, state="measured" if ok else "unavailable", scored=False)
         if not m:
-            return _close(a, [], ["no_monitoring"], state="connect", scored=False)
+            return _close(a, [], ["no_monitoring"], own, state="connect", scored=False)
         old = not m["enabled"] or not m["last_check_at"] or now - m["last_check_at"] > 3 * m["interval_min"] * 60
-        return _close(a, [], ["paused", "no_score"] if old else ["no_score"], [{"id": key, "value": m[key]} for key in ("status", "last_check_at", "interval_min", "checks", "up_percent", "open_alerts")],
+        return _close(a, [], ["paused", "no_score"] if old else ["no_score"], rows({key: m[key] for key in ("status", "last_check_at", "interval_min", "checks", "up_percent", "open_alerts")}) + own,
                       state="unavailable" if old else "measured", scored=False)
     changes = watch.get("changes") or []
     if not changes:

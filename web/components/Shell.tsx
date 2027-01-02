@@ -58,6 +58,8 @@ function pageHeading(pathname: string): { title: string; lead: string } {
   if (pathname === "/team") return { title: "team", lead: "teamLead" };
   if (pathname.startsWith("/billing")) return { title: "billing", lead: "billingLead" };
   if (pathname === "/monitoring") return { title: "monitoring", lead: "monitoringLead" };
+  if (pathname === "/monitoring/server") return { title: "serverSetup", lead: "serverSetupLead" };
+  if (pathname.startsWith("/monitoring/server/")) return { title: "serverDetail", lead: "serverDetailLead" };
   if (pathname.startsWith("/monitoring/")) return { title: "monitorDetail", lead: "monitorDetailLead" };
   if (pathname === "/assistant") return { title: "chatbot", lead: "chatbotTitleLead" };
   if (pathname === "/dashboard") return { title: "dashboard", lead: "dashboardLead" };
