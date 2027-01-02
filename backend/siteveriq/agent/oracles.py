@@ -97,7 +97,7 @@ def check_search(query: str, before: dict | None, after: dict, corpus: list[str]
     match = [t for t in dict.fromkeys(corpus) if q and q in fold(t)]
     out, facts = [], [f"The search for '{query}' shows {len(shown)} entries."]
     page = fold(after.get("text", ""))
-    missing = [t for t in match if fold(t) not in shown and fold(t) not in page]
+    missing = [t for t in match if fold(t) not in shown and fold(t) not in page and not any(same_entry(t, x) for x in shown)]
     if missing and not has_more_pages(after):
         out.append(suspect("agent_search_miss", "high" if len(missing) == len(match) else "medium",
                            {"query": query, "missing": missing[0], "count": len(missing)},
@@ -1107,6 +1107,18 @@ def half_saved(picks: list[tuple[str, str, str]], later: dict, message: str) -> 
 def added_lines(before: dict, after: dict, limit: int = 14) -> list[str]:
     old = {fold(x) for x in before.get("lines", [])}
     return [x for x in after.get("lines", []) if fold(x) not in old][:limit]
+
+
+def echoes(line: str, value: str) -> bool:
+    """The line only shows what was entered, as a row of a list does. "The meals of this day are in C-2046" is not the echo of 'Meal'."""
+    v, x = fold(value), fold(line)
+    return bool(v) and bool(m := re.search(rf"(?<!\w){re.escape(v)}(?!\w)", x)) and len((x[:m.start()] + x[m.end():]).split()) < 6
+
+
+def same_entry(a: str, b: str) -> bool:
+    """One entry before and after it changed: both begin with the same number, "C-2048 Visit €29.26 Sent" and "C-2048 Visit €25.00 Approved"."""
+    number = lambda x: next((w for w in re.findall(r"[\w#/-]+", fold(x))[:2] if re.search(r"[^\W\d].*\d\d|^(?!(?:19|20)\d\d$)\d{4,}$", w)), "")  # noqa: E731
+    return bool(n := number(a)) and n == number(b)
 
 
 def quoted(quote: str, *observations: dict) -> bool:
