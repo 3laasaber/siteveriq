@@ -300,6 +300,10 @@ jobs:
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]  # together they run every test; one machine alone needs 23 minutes for them
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -330,11 +334,11 @@ jobs:
         working-directory: web
         env:
           CI: "1"
-        run: npx playwright test
+        run: npx playwright test --shard=${{ matrix.part }}/2
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ui-e2e-results
+          name: ui-e2e-results-${{ matrix.part }}
           path: web/test-results/
           retention-days: 30
 
