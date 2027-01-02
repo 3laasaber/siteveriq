@@ -108,7 +108,8 @@ function FindingCard({ f, runId, first, look, recheck, open, onWatch }: {
     setShown(true);
     const el = document.getElementById(id);
     el?.closest("details.fold")?.setAttribute("open", "");
-    el?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    // Straight there, not smoothly: the card opens at the same moment, and Safari gives up a smooth scroll when the page changes under it.
+    el?.scrollIntoView({ block: "start", behavior: "instant" });
     el?.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
   }, [open, f.fingerprint, id]);
 

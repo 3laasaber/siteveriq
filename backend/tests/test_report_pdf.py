@@ -1,6 +1,6 @@
 """Tests for professional PDF report generation."""
 
-from siteveriq import areas
+from siteveriq import areas, ledger
 from siteveriq.report_pdf import generate_report_html as with_report
 
 
@@ -92,3 +92,13 @@ class TestGenerateReportHtml:
         for part in ("Buy a lamp", "<li>press &quot;Buy&quot;</li>", "a &lt;total&gt;", "UTC, Chromium 140.0, 1280×800"):
             assert part in html, part
         assert "شوهدت" in generate_report_html(MOCK_RUN, [f], lang="ar")
+
+
+def test_the_file_tells_what_was_found_and_how_it_ended():
+    book = ledger.Ledger()
+    book.put("forms", "a", "blocked", "read_only", "Send")
+    book.put("forms", "b", "ok")
+    for lang, title, why in (("en", "What was found, and how it ended", "A live site is only read"), ("ar", "ما وُجد وكيف انتهى", "الموقع الحقيقي يُقرأ فقط")):
+        html = with_report(MOCK_RUN, [], areas.evaluate(MOCK_RUN, [], [], [{"data": {"tried": book.data()}}], []), lang=lang)
+        assert title in html and why in html
+    assert "This scan did not count it." in generate_report_html(MOCK_RUN, [])

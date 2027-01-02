@@ -18,6 +18,7 @@ from .. import checks
 from ..orchestrator import RunContext, seen_on, tidy
 from ..scope import looks_destructive, normalize_url, same_origin
 from ..worker_client import WorkerError, WorkerTimeout
+from .. import ledger
 from . import brain, facts, flows, house, inputs, oracles, outcomes
 from .actions import AGREE, CARD, days_after, LOGIN_LINK, SEARCH, SIGN_OUT, SORT, fields_of, find, good_values, is_coupon, is_file, lettered, off_limits, options, page_key, parent, shape, submit_of, template, words
 from .journey import SESSION, Journeys, holds  # noqa: F401
@@ -571,6 +572,8 @@ class AgentRun(Journeys, Trials, RunContext):
             self.call({"cmd": "use_session", "name": self.role})
             test, again = isinstance(of, dict), of not in self.disturbed
             if test:
+                if not again:
+                    self.count(of, "left_out", "person")
                 self.live.publish("action", step=self.meter.steps + 1, phase="done", test=True, kind=of["type"], label=of["label"], ok=True, undecided=True,
                                   observed="A person used the browser. " + ("The test starts again." if again else "The test is left out."), mission=of["mission"])
             if again:
@@ -583,6 +586,7 @@ class AgentRun(Journeys, Trials, RunContext):
             if self.journey and not isinstance(of, dict):
                 self.finish("skipped", "Skipped by a person.")
             elif isinstance(of, dict):
+                self.count(of, "left_out", "person")
                 self.live.publish("action", step=self.meter.steps + 1, phase="done", test=True, kind=of["type"], label=of["label"], ok=True, undecided=True,
                                   observed="Skipped by a person.", mission=of["mission"])
             for x in self.suspects:
@@ -598,6 +602,10 @@ class AgentRun(Journeys, Trials, RunContext):
             self.event("warning", "The browser stopped answering and was started again.", url=url, error=str(exc)[:300])
             self.state.skipped.append({"url": url, "reason": "the browser stopped answering here and was started again"})
             self.usage["browser_restarts"] += 1
+            if isinstance(of, dict):
+                self.count(of, "stopped", "browser")
+            else:
+                self.ledger.put("pages", urlsplit(url).path, "stopped", "browser", url=url, role=self.role)
             self.quiet = False
             if self.journey:
                 self.finish("blocked", "The browser stopped answering.")
@@ -752,6 +760,10 @@ class AgentRun(Journeys, Trials, RunContext):
                 self.understanding = True
                 self.later("understand", brain.understand(obs, self.goal, roles), brain.UNDERSTAND, use, obs.get("_image"))
         opts = options(obs, self.target, self.lab)
+        if not self.lab:  # its forms are found and named, and not sent
+            for o in options(obs, self.target, True):
+                if o["type"] == "form":
+                    self.ledger.put("forms", f"{self.template(obs['url'])}|{o['el']['name']}", "blocked", "read_only", o["el"]["name"], obs["url"], self.role)
         if buy := next((o["el"] for o in opts if o["type"] == "form" and ADDS.search(o["el"]["name"])), None):
             self.buys.setdefault(self.template(place.url), buy)
         for o in opts if self.lab else []:
@@ -906,6 +918,33 @@ class AgentRun(Journeys, Trials, RunContext):
             self.tests.sort(key=lambda t: t["rank"])
         self.later("next", brain.next_order(head, self.results, self.missions), brain.NEXT, use, max_tokens=160)
 
+    # ---------- what was tried ----------
+    def count(self, t: dict, result: str, why: str = "") -> None:
+        self.ledger.put(ledger.group_of(t["type"]), t["sig"], result, why, t["label"], t["place"].url, t.get("role") or self.role)
+
+    def count_all(self, reason: str) -> None:
+        over = ledger.left_because(reason)
+        for t in [*self.handed, *self.tests]:
+            if not self.ledger.has(ledger.group_of(t["type"]), t["sig"]):
+                self.count(t, "untried", over)
+        for m in self.missions:
+            if m.get("goal"):
+                reached = m["goal"].get("reached")
+                end = ("problem", "") if m["status"] == "problem" else ("ok", "") if reached else ("left_out", "person") if m["result"].startswith("Skipped by a person") \
+                    else ("stopped", over) if m["status"] == "blocked" else ("untried", over) if not m["goal"].get("steps") else ("unclear", "not_reached")
+                self.ledger.put("goals", m["id"], *end, label=m["title"])
+            elif m["ran"]:
+                self.ledger.put("goals", m["id"], "problem" if m["status"] == "problem" else "unclear", "" if m["status"] == "problem" else "not_reached", label=m["title"])
+            else:
+                self.ledger.put("goals", m["id"], "untried", over, label=m["title"])
+        for role in ["", *(a.role for a in self.accounts)]:
+            seen = bool(self.visited.get(role))
+            self.ledger.put("accounts", role, *(("ok",) if seen else ("stopped", "no_sign_in") if role in self.visited and role not in self.home else ("untried", over)), label=role, role=role)
+        super().count_all(reason)
+
+    def page_kind(self, url: str) -> str:
+        return self.template(url)
+
     # ---------- one test ----------
     def run_test(self, t: dict) -> None:
         idx = self.meter.steps + 1
@@ -926,6 +965,7 @@ class AgentRun(Journeys, Trials, RunContext):
         self.usage["tests_run"] += 1
         self.memory.learned(t["type"], False)
         if out is None:
+            self.count(t, "unclear", "gone")
             self.live.publish("action", step=idx, phase="done", test=True, kind=t["type"], label=t["label"], ok=False, observed="could not be run", mission=t["mission"])
             return
         if self.lab and self.role and t["type"] == "click" and t["el"]["role"] == "button" and ACTS.search(fold(t["el"]["name"])) \
@@ -949,6 +989,7 @@ class AgentRun(Journeys, Trials, RunContext):
         if out.after.get("refused", 0) > out.before.get("refused", 0):
             # The browser stopped a request that would change a live site: what the page did next says nothing about the site.
             self.skip(t["el"], "live website: would send data")
+            self.count(t, "blocked", "read_only")
             self.live.publish("action", step=idx, phase="done", test=True, kind=t["type"], label=t["label"], ok=False, observed="Not sent: a live website is only read.", mission=t["mission"])
             return
         sums = "" if out.suspects else oracles.right_sums(out.after)
@@ -968,6 +1009,8 @@ class AgentRun(Journeys, Trials, RunContext):
                 if not self.recall("fine", self.role, _portless(text, self.target.origin)):
                     self.unjudged.append({"t": t, "idx": idx, "before": out.before, "after": out.after, "facts": out.facts,
                                           "text": text})
+        unsure = verdict == "unclear" or verdict != "problem" and out.suspects  # suspected and not proved is no clean result
+        self.count(t, *(("unclear", "undecided") if unsure else ("problem",) if verdict == "problem" else ("ok",)))
         self.results.append(f"{t['label'][:80]}: {verdict}. {observed[:100]}")
         if t.get("rule_key") and not out.unclear:
             self.rule_over(t)
@@ -2169,6 +2212,8 @@ class AgentRun(Journeys, Trials, RunContext):
             self.memory.learned(t["type"], True)
         self.report(s, t, idx, again, proof)
         t["proved"] = s["observed"]
+        if t.get("sig") and t["type"] not in ("visit", "goal"):
+            self.count(t, "problem")  # also when the second look came after the test
         self.mission_failed(t, s["observed"])
         return True
 

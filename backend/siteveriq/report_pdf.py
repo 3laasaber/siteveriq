@@ -29,6 +29,8 @@ TEXT = {
         "browser": "Browser", "accounts": "Test accounts", "leader": "Tests chosen by", "fixed_rules": "fixed rules, no AI model", "connected": "Connected data", "none_connected": "none",
         "passed": "passed", "failed": "with a problem", "unknown": "not checked", "on_pages": "{pages} of {of}", "pages_word": "Pages", "check": "Check", "result": "Result", "details": "Area by area",
         "seen_on": "seen {n} times", "suggestions": "Suggestions", "suggestions_note": "Advice on wording and presentation. These are no faults and change no score.",
+        "tried": "What was found, and how it ended", "tried_note": "Every page, form, control and journey that the scan found is counted once. “Tried, no fault seen” is less than a proof that there is none.", "thing": "What", "all_of": "Found",
+        "tried_open": "Why the rest was not decided", "tried_old": "This scan did not count it.",
         "how": "How the score is made", "how_text": [
             "A check counts as passed only when it ran and found nothing. What did not run is shown as not checked and never counts as good.",
             "The score of an area is the share of its checks that passed, by weight, of those that ran. That share is taken of 100, or of less while a problem is open: {critical} for a critical one, {high} for high, {medium} for medium, {low} for low. The worst one counts.",
@@ -70,6 +72,8 @@ TEXT = {
         "browser": "المتصفح", "accounts": "الحسابات التجريبية", "leader": "من اختار الاختبارات", "fixed_rules": "قواعد ثابتة بلا نموذج ذكاء اصطناعي", "connected": "البيانات المرتبطة", "none_connected": "لا شيء",
         "passed": "ناجح", "failed": "فيه مشكلة", "unknown": "لم يُفحص", "on_pages": "{pages} من {of}", "pages_word": "الصفحات", "check": "الفحص", "result": "النتيجة", "details": "الأقسام بالتفصيل",
         "seen_on": "ظهرت {n} مرة", "suggestions": "اقتراحات", "suggestions_note": "نصائح في الصياغة والعرض. ليست عيوبًا ولا تغيّر أي درجة.",
+        "tried": "ما وُجد وكيف انتهى", "tried_note": "كل صفحة ونموذج وزر ورحلة وجدها الفحص تُحسب مرة واحدة. «جُرّب ولم يظهر خطأ» أقل من إثبات عدم وجود خطأ.", "thing": "ماذا", "all_of": "وُجد",
+        "tried_open": "لماذا لم يُحسم الباقي", "tried_old": "لم يُحسب هذا في هذا الفحص.",
         "how": "كيف تُحسب الدرجة", "how_text": [
             "يُعد الفحص ناجحًا فقط إذا أُجري ولم يجد شيئًا. ما لم يُجرَ يظهر «لم يُفحص» ولا يُحسب جيدًا أبدًا.",
             "درجة القسم هي نسبة وزن فحوصه الناجحة من وزن فحوصه التي أُجريت. تُحسب النسبة من 100، أو من رقم أقل ما دامت هناك مشكلة مفتوحة: {critical} للحرجة، و{high} للعالية، و{medium} للمتوسطة، و{low} للمنخفضة. والأسوأ هي التي تُحسب.",
@@ -244,6 +248,17 @@ def _table(report: dict, t: dict, lang: str) -> str:
             f'<tbody>{"".join(rows)}</tbody></table></section>')
 
 
+def _tried(tried: dict | None, t: dict, lang: str) -> str:
+    """How much of what was found was used. A scan from before this was counted says so and shows no numbers."""
+    if not tried:
+        return f'<section id="tried"><h2>{t["tried"]}</h2><p>{t["tried_old"]}</p></section>'
+    heads = "".join(f"<th>{e(v[lang])}</th>" for v in tried["results"].values())
+    rows = "".join(f'<tr><th>{e(r["name"][lang])}</th><td><b>{r["total"]}</b></td>' + "".join(f'<td>{r["results"].get(k, 0) or "–"}</td>' for k in tried["results"]) + "</tr>" for r in tried["rows"])
+    why = "".join(f'<li>{e(r["name"][lang])}: <b>{x["n"]}</b> {e(tried["results"][x["result"]][lang])}. {e(tried["why"][x["why"]][lang])}</li>' for r in tried["rows"] for x in r["reasons"])
+    return (f'<section id="tried"><h2>{t["tried"]}</h2><p>{t["tried_note"]}</p><table class="areas tried"><thead><tr><th>{t["thing"]}</th><th>{t["all_of"]}</th>{heads}</tr></thead><tbody>{rows}</tbody></table>'
+            + (f'<h3>{t["tried_open"]}</h3><ul class="plain">{why}</ul>' if why else "") + "</section>")
+
+
 def _numbers(a: dict, t: dict, lang: str) -> str:
     """What the customer connected, as a table of its own kind."""
     rows = a["numbers"]
@@ -372,7 +387,7 @@ a{{color:#1f5c45}}.state{{font-weight:700;font-size:12.5px;white-space:nowrap}}.
 .areas td,.areas th{{font-size:13px;vertical-align:top}}.num-cell b{{font-size:17px}}.area{{border-top:2px solid #1f5c45;margin-top:26px;padding-top:6px}}.area h3{{font-size:18px}}.area-score{{margin-inline-start:8px}}
 .checks{{font-size:13px;margin:8px 0}}.checks td{{vertical-align:top}}.sign{{font-weight:800;width:22px}}.r-passed .sign{{color:#1f7a4d}}.r-failed .sign{{color:#b3261e}}.r-failed td:nth-child(2){{font-weight:700}}
 .facts{{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;margin:0}}.facts dt{{color:#44564c}}.facts dd{{margin:0;overflow-wrap:anywhere}}.pages{{columns:2;padding-inline-start:18px;font-size:12.5px}}.first li{{margin:9px 0}}.weights{{max-width:420px;font-size:12.5px}}tr{{break-inside:avoid}}
-@page{{size:A4}}@media print{{body{{max-width:none;padding:0}}}}@media(max-width:600px){{body{{padding:14px}}.cover{{grid-template-columns:1fr}}.pages{{columns:1}}.areas td:nth-child(5),.areas th:nth-child(5),.areas td:nth-child(1),.areas th:nth-child(1){{display:none}}td,th{{padding:6px 5px}}}}
+@page{{size:A4}}@media print{{body{{max-width:none;padding:0}}}}@media(max-width:600px){{body{{padding:14px}}.cover{{grid-template-columns:1fr}}.pages{{columns:1}}.areas:not(.tried) :is(td,th):is(:nth-child(5),:nth-child(1)){{display:none}}td,th{{padding:6px 5px}}#tried{{overflow-x:auto}}}}
 </style></head><body>
 {f'<p class="demo">{t["demo"]}</p>' if demo else ""}
 <header class="cover"><div><p>{e(org.get("name") or brand)}</p><h1>{t["title"]}</h1>
@@ -384,6 +399,7 @@ a{{color:#1f5c45}}.state{{font-weight:700;font-size:12.5px;white-space:nowrap}}.
 {_table(report, t, lang)}
 {_about(report, t, lang)}
 {_range(report, t, lang)}
+{_tried(report["tried"], t, lang)}
 <h2>{t["details"]}</h2>
 {"".join(parts)}
 {f'<section><h2>{t["suggestions"]}</h2><p>{t["suggestions_note"]}</p><ul class="list">{advice}</ul></section>' if advice else ""}

@@ -6,6 +6,7 @@ import { fill } from "@/lib/i18n-live";
 import { usePrefs } from "@/lib/prefs";
 import { formatNumber, formatWhen } from "@/app/ui";
 import { Connect, connectable } from "./Connect";
+import { Tried } from "./Tried";
 
 const SIGN: Record<AreaCheck["result"], string> = { passed: "✓", failed: "✕", unclear: "?", not_run: "–", not_applicable: "·" };
 
@@ -50,6 +51,7 @@ export function Areas({ run, report, failed, onOpen }: { run: RunDetail; report:
       <ul className="area-list">
         {report.areas.map((a) => <AreaRow key={a.id} a={a} run={run} report={report} onOpen={onOpen} />)}
       </ul>
+      <Tried tried={report.tried} />
       {report.suggestions.length > 0 && (
         <details className="fold" data-testid="suggestions">
           <summary>{t("area.suggestions")} <span className="count">{n(report.suggestions.length)}</span></summary>
