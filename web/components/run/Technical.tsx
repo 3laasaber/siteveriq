@@ -21,7 +21,7 @@ export function Technical({ run }: { run: RunDetail }) {
         <section>
           <h3>{t("usage")}</h3>
           <dl className="summary" data-testid="usage">
-            {[...USAGE_KEYS, ...(run.planner === "agent" ? ["tests_run", "tests_unclear", "ai_calls_saved", "model_seconds"] : []), ...(run.usage.browser_restarts ? ["browser_restarts"] : [])].map((k) => (
+            {[...USAGE_KEYS, ...(run.planner === "agent" ? ["tests_run", "tests_unclear", "ai_calls_saved", "model_seconds"] : []), ...(run.usage.browser_restarts ? ["browser_restarts"] : []), ...(run.usage.own_errors ? ["own_errors"] : [])].map((k) => (
               <div className="metric" key={k}><dt>{t(`usage.${k}`)}</dt><dd>{formatNumber(run.usage[k], lang)}</dd></div>
             ))}
             <div className="metric"><dt>{t("created")}</dt><dd>{formatTime(run.created_at, lang)}</dd></div>

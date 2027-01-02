@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import re
 import time
+import traceback
 from concurrent.futures import TimeoutError as NotYet
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -86,7 +87,7 @@ class Outcome:
 
 
 ADMIN = re.compile(r"/(admin\w*|manage(ment)?|staff|internal|back-?office|superuser)(/|$)", re.I)
-ONE_CAUSE = {"agent_raw_code", "agent_currency", "agent_opens_other", "agent_garbled", "agent_percent_wrong", "agent_direction", "agent_count_stale", "agent_weekday", "agent_closed_day"}  # proved once, they are not proved again on every page
+ONE_CAUSE = {"agent_raw_code", "agent_currency", "agent_opens_other", "agent_garbled", "agent_percent_wrong", "agent_direction", "agent_count_stale", "agent_weekday", "agent_closed_day", "agent_sort_one_way"}  # proved once, they are not proved again on every page
 # These send something away; their fields are expected to start again.
 PER_LANGUAGE = {"agent_untranslated", "agent_lang_wrong", "agent_direction", "agent_garbled", "agent_weekday", "agent_judged"}  # a fault of one language, not of the page
 ODD = "+966 (5*"  # characters that people paste into a search box and that some servers take for commands
@@ -142,6 +143,7 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
         self.public_lines: dict[str, list[str]] = {}
         self.stood: set[str] = set()  # pages that were watched without touching them
         self.list_pages: dict[str, dict[str, str]] = {}  # role -> path of a page with a list -> its address
+        self.spoken: dict[tuple[str, str], tuple[str, set[str]]] = {}  # (role, kind of page) -> one address, the languages it was read in
         self.stood_there: dict[int, set[str]] = {}  # form -> the fields it had when its values were chosen
         self.times: dict[str, tuple[str, list]] = {}  # page without its language -> (language, the times of day it names)
         self.names: dict[str, str] = {}
@@ -565,6 +567,7 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
         self.check_bag()
         if not again:
             self.check_stored()
+            self.guarded(lambda _: self.read_in_both(), Place(self.home.get(self.role) or self.target.url))
 
     def guarded(self, what, of: Place | dict) -> None:
         """One page that freezes or uses up the browser costs that page and not the whole scan. It is told in the report."""
@@ -624,6 +627,24 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
             self.call({"cmd": "use_session", "name": self.role})
             if isinstance(of, Place) and not any(self.visited.values()):  # without a first page there is no scan
                 self.pages.insert(0, of)
+        except (TypeError, AttributeError, LookupError) as exc:  # a mistake of ours costs this test and not the whole scan, and the report says so
+            self.usage["own_errors"] = self.usage.get("own_errors", 0) + 1
+            self.event("error", "A check failed by a mistake of its own.", label=of["label"] if isinstance(of, dict) else of.url, error=f"{type(exc).__name__}: {exc}"[:300], trace=traceback.format_exc()[-2000:])
+            if self.usage["own_errors"] > 5 or not any(self.visited.values()):
+                raise
+            self.quiet, self.seek = False, set()
+            if self.journey:
+                self.finish("blocked", "The check failed by a mistake of its own.")
+            if isinstance(of, dict):
+                self.count(of, "unclear", "broke")
+                self.live.publish("action", step=self.meter.steps + 1, phase="done", test=True, kind=of["type"], label=of["label"], ok=False, observed="The check itself failed. This says nothing about the site.", mission=of["mission"])
+            else:
+                self.ledger.put("pages", urlsplit(of.url).path, "unclear", "broke", url=of.url, role=self.role)
+            for x in self.suspects:
+                if x["status"] == "checking" and x["reason"] == "":
+                    x.update(status="suspected", reason="The check failed before it was repeated.", why="not_checked")
+                    self._tell(x)
+            self.call({"cmd": "use_session", "name": self.role})
         finally:
             self.alone = False
 
@@ -1262,7 +1283,7 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
         suspects, facts = oracles.check_search(query, before, after, corpus)
         if suspects and suspects[0]["kind"] == "agent_search_miss" and oracles.not_searched(el["name"], query, main_list(before), main_list(after)):
             suspects = []
-        suspects = self.typed_apart(t, query, el, after) or suspects
+        suspects = self.typed_apart(t, query, el, after, act, corpus) or suspects
         found = (main_list(after) or {}).get("count", 0)
         if not suspects and found and any(fold(query) in fold(c) for c in corpus):
             for variant in dict.fromkeys([query.upper(), query.lower(), query + " ", query.translate(oracles.AR_FOLD)]):
@@ -2072,6 +2093,28 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
         return self.raise_suspect({**s, "again": (Place(url), lambda o: any(fold(label) == fold(found[0]) and fold(v) == fold(found[2]) for label, v in o.get("pairs", [])))},
                                   {"type": "visit", "place": Place(url), "label": f"open {checks.path_of(url)}"}, idx)
 
+    def read_in_both(self) -> None:
+        """Pages that were read in one language only are read once in the other, when the site has a link for it. Nothing is sent."""
+        for _ in range(2):  # there, and back again
+            here, _ = self.go(Place(self.home.get(self.role) or self.target.url))
+            link = next((e for e in here["elements"] if e["role"] == "link" and flows.LANG_LINK.match(fold(e["name"])) and not e.get("current") and (e.get("href") or "").startswith(self.target.origin) and not off_limits(e, self.target)), None)
+            if not link or self.meter.remaining_seconds <= 60:
+                return
+            there, _ = self.go(Place(link["href"]))
+            lang = habits.tongue(there)
+            if lang == habits.tongue(here) or self.template(there["url"]) != self.template(here["url"]) and urlsplit(there["url"]).path == urlsplit(link["href"]).path:
+                return  # each language has addresses of its own: these are pages like any other
+            self.switch[self.role] = link["href"]
+            for url in [u for (role, _), (u, seen) in self.spoken.items() if role == self.role and lang not in seen][:8]:
+                if self.meter.remaining_seconds <= 30:
+                    return
+                idx, began, place = self.meter.steps + 1, time.time(), Place(url, came="the same page in the other language")
+                obs, act = self.go(place)
+                found = self.numbers(obs)
+                self.log_step(idx, "visit", url, place.came, obs, act, len(found), began)
+                for s in found:
+                    self.raise_suspect(s, {"type": "visit", "place": place, "label": f"open {self.template(url)}"}, idx)
+
     def check_bag(self) -> None:
         """A filled basket, looked at in another language."""
         page = next((u for u in self.visited.get(self.role, {}) if BAG.search(urlsplit(u).path.replace("/", " "))), None)
@@ -2138,6 +2181,8 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
             row = None  # compare_entry does this more exactly, column by column
         if self.row_read.get(normalize_url(obs["url"])) != self.sent:  # the scan itself may have changed the entry since
             row = None
+        if (obs["signals"].get("main_status") or 200) < 400:
+            self.spoken.setdefault((self.role, self.template(obs["url"])), (obs["url"], set()))[1].add(habits.tongue(obs))
         times = habits.check_times(obs, self.times)
         if not times and (named := habits.times_of(obs)):
             self.times.setdefault(flows.language_twin(obs["url"]), (habits.tongue(obs), named))

@@ -12,6 +12,7 @@ import time
 from collections import Counter
 from datetime import date
 from urllib.parse import parse_qsl, urlsplit
+from uuid import uuid4
 
 from ..checks import ARABIC_DIGITS
 from . import flows, inputs, oracles
@@ -218,10 +219,12 @@ def header_line(obs: dict) -> list[str] | None:
     return None
 
 
-def import_rows(columns: list[str]) -> list[str]:
+def import_rows(columns: list[str], mark: str = "") -> list[str]:
+    """Three rows. With another `mark` they are other people: a second try must not meet the first one's entries."""
+    number = sum(map(ord, mark)) % 90 + 10
     def cell(c: str, n: int) -> str:
-        return f"qa.row-{n}@example.test" if "mail" in c else f"0555 010 10{n}" if re.search("phone|tel|mobile", c) else str(n) if re.search("qty|quantity|amount|price|stock|number", c) \
-            else f"{date.today().year}-06-1{n}" if "date" in c else f"IronEye {('One', 'Two', 'Three')[n - 1]}"
+        return f"qa.row-{mark}{n}@example.test" if "mail" in c else f"0555 010 {number}{n}" if re.search("phone|tel|mobile", c) else str(n) if re.search("qty|quantity|amount|price|stock|number", c) \
+            else f"{date.today().year}-06-1{n}" if "date" in c else f"IronEye {('One', 'Two', 'Three')[n - 1]} {mark}".strip()
     return [",".join(cell(c, n) for c in columns) for n in (1, 2, 3)]
 
 
@@ -420,11 +423,26 @@ class Habits:
         return [suspect("agent_sort_one_way", "medium", {"order": name}, f"A second click on '{name}' turns the order round.", f"After four clicks the list still begins with '{(main_list(now)['titles'] or [''])[0][:60]}'.", "")]
 
     # the answer to half a word arrives last
-    def typed_apart(self, t: dict, query: str, el: dict, after: dict) -> list[dict]:
+    def typed_apart(self, t: dict, query: str, el: dict, after: dict, act: dict, corpus: list[str]) -> list[dict]:
         """Typed letter by letter, the list has entries that do not fit. Put in at once, it has not."""
         from .actions import find
-        odd = lambda o: [x for x, full in zip((main_list(o) or {}).get("titles", []), (main_list(o) or {}).get("items", [])) if fold(query) not in fold(full)]  # noqa: E731
-        if len(query) < 3 or not (extra := odd(after)):
+        odd = lambda o, q: [x for x, full in zip((main_list(o) or {}).get("titles", []), (main_list(o) or {}).get("items", [])) if fold(q) not in fold(full)]  # noqa: E731
+        asked = sum(r["method"] == "GET" and r.get("type") in ("fetch", "xhr") for r in act.get("requests", []))
+        if asked >= 3 and not (main_list(after) or {}).get("count", 0) > 3:  # it asks at every letter: the answer to the first one, which fits many entries, may come last
+            entries = [fold(c) for c in corpus]
+            words = {fold(w) for c in corpus for w in re.findall(r"[^\W\d_]{3,}", c)} - {fold(query)}
+            # Short, in few entries, its first letter in many: then the two answers differ most. A second word whose first letter
+            # is in about half of them, because some lists load more when they are long, and that covers the mistake up.
+            share = lambda x: sum(x in e for e in entries) / max(1, len(entries))  # noqa: E731
+            short = sorted((w for w in words if len(w) in (3, 4) and share(w) < 0.4), key=lambda w: (len(w), w), reverse=True)
+            picked = [max(short, key=lambda w: share(w[0]) - share(w)), min(short, key=lambda w: abs(share(w[0]) - 0.5))] if short else []
+            for word in dict.fromkeys(picked):
+                if f := find(t["el"], self.go(t["place"])[0]):
+                    seen, _ = self._query(f, self.look(), word)
+                    if odd(seen, word):
+                        query, after = word, seen
+                        break
+        if len(query) < 3 or not (extra := odd(after, query)):
             return []
         before, _ = self.go(t["place"])
         if (f := find(t["el"], before)) is None:
@@ -432,7 +450,7 @@ class Habits:
         self.do("paste", f, query, label=f["name"])
         whole = self.look()
         names = lambda o: {fold(x) for x in (main_list(o) or {}).get("titles", [])}  # noqa: E731
-        if odd(whole) or not names(whole) < names(after):
+        if odd(whole, query) or not names(whole) < names(after):
             return []
         return [suspect("agent_typing_race", "medium", {"query": query, "extra": extra[0][:80]}, f"The list shows what fits '{query}'.", f"Typed letter by letter it still shows '{extra[0][:80]}'; put in at once it does not.", "")]
 
@@ -528,7 +546,7 @@ class Habits:
         cols = header_line(before)
         if not cols:
             return None
-        rows = import_rows(cols)
+        rows = import_rows(cols, uuid4().hex[:4].translate(str.maketrans("0123456789", "ghijklmnop")))
         out = self._send(t, {t["field"]["selector"]: "\n".join([",".join(cols), *rows])})
         if out is None:
             return None
@@ -599,7 +617,7 @@ class Habits:
         """Pages with a list in the same part of the site."""
         first = lambda p: p.strip("/").split("/")[0]  # noqa: E731
         here = urlsplit(url).path
-        return [u for p, u in self.list_pages.get(self.role, {}).items() if first(p) == first(here) and p != here][:3]
+        return [u for p, u in {**self.list_pages.get("", {}), **self.list_pages.get(self.role, {})}.items() if first(p) == first(here) and p != here][:3]
 
     def _rows(self, urls: list[str]) -> dict[str, list[str]]:
         out = {}
@@ -635,7 +653,8 @@ class Habits:
     def _once(self, t: dict, el: dict, before: dict):
         """A change must not leave a second entry."""
         path = urlsplit(t["place"].url).path
-        home = next((page for (role, page), links in self.listed.items() if role == self.role and any(urlsplit(x).path == path for x in links) and urlsplit(page).path != path and RECORD.match(path)[1].startswith(urlsplit(page).path.rstrip("/"))), None)
+        record = RECORD.match(path)
+        home = record and next((page for (role, page), links in self.listed.items() if role == self.role and any(urlsplit(x).path == path for x in links) and urlsplit(page).path != path and record[1].startswith(urlsplit(page).path.rstrip("/"))), None)
         if home is None:
             return None
         was = self._rows([home])[home]
