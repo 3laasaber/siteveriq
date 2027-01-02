@@ -1,13 +1,16 @@
 // What a visitor can use, and what only a mouse can. keyboard.py presses the real Tab key and compares.
 () => {
+  // A field called "children", "id" or "action" hides the form's own property of that name.
+  const childrenOf = (e) => Object.getOwnPropertyDescriptor(Element.prototype, "children").get.call(e);
+  const idOf = (e) => e.getAttribute("id") || "";
   const esc = (s) => CSS.escape(s);
   const one = (sel) => { try { return document.querySelectorAll(sel).length === 1; } catch (e) { return false; } };
   const path = (el) => {
-    if (el.id && one("#" + esc(el.id))) return "#" + esc(el.id);
+    if (idOf(el) && one("#" + esc(idOf(el)))) return "#" + esc(idOf(el));
     const parts = [];
     for (let e = el; e && e.nodeType === 1 && e !== document.documentElement; e = e.parentElement) {
-      if (e !== el && e.id && one("#" + esc(e.id))) { parts.unshift("#" + esc(e.id)); break; }
-      const same = e.parentElement ? [...e.parentElement.children].filter((c) => c.tagName === e.tagName) : [e];
+      if (e !== el && idOf(e) && one("#" + esc(idOf(e)))) { parts.unshift("#" + esc(idOf(e))); break; }
+      const same = e.parentElement ? [...childrenOf(e.parentElement)].filter((c) => c.tagName === e.tagName) : [e];
       parts.unshift(e.tagName.toLowerCase() + (same.length > 1 ? `:nth-of-type(${same.indexOf(e) + 1})` : ""));
     }
     return parts.join(" > ");

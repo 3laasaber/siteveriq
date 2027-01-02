@@ -5,7 +5,8 @@ from dataclasses import replace
 
 from siteveriq.api import create_app
 from siteveriq.db import Database
-from siteveriq.machine import Machine, forget_old_media, memory
+from siteveriq import machine
+from siteveriq.machine import Caretaker, Machine, drop_media, forget_old_media, memory, sweep_media
 
 from .conftest import tenant_client
 
@@ -84,3 +85,35 @@ def test_the_numbers_are_for_operators_only(settings):
     app = create_app(replace(settings, operators=("ops2@me.example",)))
     got = tenant_client(app, "ops2@me.example", org="Ops2").get("/api/machine").json()
     assert got["now"]["disk_free_mb"] > 0 and got["scans"]["max_concurrent"] >= 1
+
+
+def test_pictures_of_a_deleted_scan_that_are_still_in_use(tmp_path, monkeypatch):
+    """Windows refuses to delete a file that is being read. It is tried again, and what stays goes at the next look."""
+    db, folder = Database(tmp_path / "db.sqlite"), tmp_path / "artifacts" / ("a" * 32)
+    folder.mkdir(parents=True)
+    (folder / "step-1.jpg").write_bytes(b"x")
+    other = tmp_path / "artifacts" / "not-a-scan"
+    other.mkdir()
+    real, calls = machine.shutil.rmtree, []
+
+    def busy(path, **_):
+        calls.append(path)
+        if len(calls) > 2:
+            real(path)
+    monkeypatch.setattr(machine.shutil, "rmtree", busy)
+    assert drop_media(tmp_path, "a" * 32) and len(calls) == 3
+    folder.mkdir()
+    monkeypatch.setattr(machine.shutil, "rmtree", lambda *_, **__: None)
+    assert not drop_media(tmp_path, "a" * 32, seconds=0.2)
+    monkeypatch.undo()
+    assert sweep_media(db, tmp_path) == 1 and not folder.exists() and other.is_dir()
+    db.close()
+
+
+def test_work_in_the_background_ends_with_the_database(tmp_path, caplog):
+    db = Database(tmp_path / "db.sqlite")
+    worker = Caretaker(Machine(tmp_path, 100, 1), db, 30)
+    worker.start()
+    db.close()
+    worker.join(5)
+    assert not worker.is_alive() and not caplog.records

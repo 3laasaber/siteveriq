@@ -195,6 +195,8 @@ def options(obs: dict, target: Target, lab: bool) -> list[dict]:
         if phone := next((f for f in fields if f["type"] == "tel" or (f["type"] in ("text", "") and re.search(r"phone|mobile|الهاتف|الجوال|المحمول", words(f), re.I))), None):  # as an Arabic keyboard types it: taken or refused, but no failure
             digits = str(synthetic(phone, True)).translate(str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩"))
             add("bad", btn, f"send the form \"{btn['name']}\" with Arabic digits in \"{phone['name']}\"", group=g, field=phone, bad=digits, why="a number in Arabic digits", may=True)
+            if short := inputs.too_few_digits(phone):
+                add("bad", btn, f"send the form \"{btn['name']}\" with a number of {len(short)} digits in \"{phone['name']}\"", group=g, field=phone, bad=short, why=f"a number of {len(short)} digits")
         for r in [*rules.tests(fields), *rules.needed_choices(fields)][:4]:  # what the form itself asks for, in words
             add("bad", btn, f"send the form \"{btn['name']}\" with {r['why']} in \"{r['field']['name']}\"", group=g, **r)
         for f in fields:
@@ -305,10 +307,20 @@ def good_values(obs: dict, group: int, target_value: str = "", arabic: bool = Fa
                 hi = parse_money(f["max"]) if f["max"] else None
                 out.append((f, str(v + 1 if hi is None or v + 1 <= hi else v - 1)))
             else:
-                text = str(synthetic(f, arabic))[:60]
+                text = str((inputs.is_phone(f) and inputs.same_kind(f["value"])) or synthetic(f, arabic))[:60]
                 out.append((f, text if fold(text) != fold(f["value"]) else _another(f, text)))
         else:
             out.append((f, str(synthetic(f, arabic))))
+    alike: dict[tuple[str, str], int] = {}  # "Answer 1", "Answer 2": a list wants different entries
+    for i, (f, v) in enumerate(out):
+        if f["role"] == "field" and f["type"] in ("text", "") and not inputs.is_phone(f) and re.search(r"[^\W\d_]", v) and re.search(r"\d", f["name"]):
+            key = re.sub(r"\d+", "#", fold(f["name"])), fold(v)
+            alike[key] = alike.get(key, 0) + 1
+            if alike[key] > 1 and "@" not in v:
+                out[i] = f, f"{v} {alike[key]}"
+    hours = [i for i, (f, _) in enumerate(out) if f["type"] == "time" and not f["value"]]  # coming back is later than leaving
+    for n, i in enumerate(hours[1:], 1):
+        out[i] = (out[i][0], f"{min(10 + n, 23)}:30")
     if pair := outcomes.span([f for f, _ in out]):  # a stay ends after it begins
         first = next(v for f, v in out if f is pair[0])
         out = [(f, days_after(first, 3) if f is pair[1] else v) for f, v in out]

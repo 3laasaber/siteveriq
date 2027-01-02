@@ -1,0 +1,472 @@
+[
+ {
+  "lab": "council",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 5,
+  "seconds": 664,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 84,
+  "pages": 44,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1869,
+  "least_free_mb": 12484,
+  "suspects": 9,
+  "dropped_suspects": [
+   "The form accepts wrong input",
+   "The form accepts wrong input"
+  ],
+  "detected": {
+   "council-04": [
+    "One choice undoes another"
+   ],
+   "council-05": [
+    "A name is shown although it was to be hidden"
+   ],
+   "council-06": [
+    "It says that it failed, and it was stored",
+    "The list does not contain as many entries as it says"
+   ],
+   "council-11": [
+    "Steps run against the direction of reading"
+   ],
+   "council-12": [
+    "It says that it failed, and it was stored"
+   ]
+  },
+  "missed": [
+   "council-01",
+   "council-02",
+   "council-03",
+   "council-07",
+   "council-08",
+   "council-09",
+   "council-10"
+  ],
+  "neutral": 3,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_filter_drops",
+    "severity": "high",
+    "title": "Filter hides entries that match",
+    "detail": "'Damaged pavement' belongs to 'Old Quarter' but disappears when this filter is used (2 hidden).",
+    "url": "http://127.0.0.1:50601/reports?q=&area=Old+Quarter&state=",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_moves_alone",
+    "severity": "medium",
+    "title": "Content moves by itself and cannot be stopped",
+    "detail": "The text changes every few seconds ('سوق المزارعين كل يوم سبت'), and there is no pause button.",
+    "url": "http://127.0.0.1:50601/",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "council",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 568,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 92,
+  "pages": 42,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1832,
+  "least_free_mb": 12484,
+  "suspects": 0,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 3,
+  "notes": 1,
+  "unmatched": []
+ },
+ {
+  "lab": "freight",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 5,
+  "seconds": 1212,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 120,
+  "pages": 18,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1778,
+  "least_free_mb": 13474,
+  "suspects": 8,
+  "dropped_suspects": [],
+  "detected": {
+   "freight-02": [
+    "A comma in a number is swallowed",
+    "The chosen unit changes nothing"
+   ],
+   "freight-06": [
+    "A change makes a second entry"
+   ],
+   "freight-08": [
+    "A comma in a number is swallowed"
+   ],
+   "freight-09": [
+    "The Tab key jumps back and forth"
+   ],
+   "freight-11": [
+    "Swapping leaves one field behind"
+   ]
+  },
+  "missed": [
+   "freight-01",
+   "freight-03",
+   "freight-04",
+   "freight-05",
+   "freight-07",
+   "freight-10",
+   "freight-12"
+  ],
+  "neutral": 4,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_filter_wrong",
+    "severity": "high",
+    "title": "Filter shows entries that do not match",
+    "detail": "With 'January 2027' chosen, the list still contains: TW-4508-2704 | Mon 19 Jan 2026 | Odette Harrow Saltrey Isle | Delivered | £17.88",
+    "url": "http://127.0.0.1:48783/orders?q=&month=2027-01&state=",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "freight",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 1091,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 120,
+  "pages": 18,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1789,
+  "least_free_mb": 13473,
+  "suspects": 0,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 4,
+  "notes": 1,
+  "unmatched": []
+ },
+ {
+  "lab": "pipeline",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 8,
+  "seconds": 910,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 125,
+  "pages": 19,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1985,
+  "least_free_mb": 11997,
+  "suspects": 9,
+  "dropped_suspects": [
+   "Saved changes are lost"
+  ],
+  "detected": {
+   "pipeline-04": [
+    "A field cannot be emptied"
+   ],
+   "pipeline-05": [
+    "Typing quickly leaves the wrong results"
+   ],
+   "pipeline-06": [
+    "The total counts only what is on the screen"
+   ],
+   "pipeline-07": [
+    "A column sorts in one direction only"
+   ],
+   "pipeline-08": [
+    "An import leaves a row out without saying so"
+   ],
+   "pipeline-09": [
+    "Buttons appear only under the mouse"
+   ],
+   "pipeline-11": [
+    "Something is called late on the day it is due"
+   ],
+   "pipeline-12": [
+    "A message for programmers is shown to users"
+   ]
+  },
+  "missed": [
+   "pipeline-01",
+   "pipeline-02",
+   "pipeline-03",
+   "pipeline-10"
+  ],
+  "neutral": 2,
+  "notes": 2,
+  "unmatched": []
+ },
+ {
+  "lab": "pipeline",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 824,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 119,
+  "pages": 19,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 2020,
+  "least_free_mb": 11994,
+  "suspects": 1,
+  "dropped_suspects": [
+   "Saved changes are lost"
+  ],
+  "detected": {},
+  "missed": [],
+  "neutral": 2,
+  "notes": 2,
+  "unmatched": []
+ },
+ {
+  "lab": "school",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 7,
+  "seconds": 695,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 71,
+  "pages": 28,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1654,
+  "least_free_mb": 12710,
+  "suspects": 6,
+  "dropped_suspects": [],
+  "detected": {
+   "school-04": [
+    "Two languages name different times"
+   ],
+   "school-05": [
+    "The email addresses of other people are shown"
+   ],
+   "school-07": [
+    "Two languages name different times"
+   ],
+   "school-09": [
+    "A photo is refused because of its capital letters"
+   ],
+   "school-10": [
+    "Search misses an entry that exists"
+   ],
+   "school-11": [
+    "After a change of mind the form does nothing"
+   ],
+   "school-12": [
+    "Zero is not kept"
+   ]
+  },
+  "missed": [
+   "school-01",
+   "school-02",
+   "school-03",
+   "school-06",
+   "school-08"
+  ],
+  "neutral": 4,
+  "notes": 2,
+  "unmatched": [
+   {
+    "kind": "seo_title_duplicate",
+    "severity": "low",
+    "title": "Different pages share one title",
+    "detail": "9 pages are called \"Brackenfold School\": /, /contact, /guide, /guide/ar, /news/garden.",
+    "url": "http://127.0.0.1:54655/",
+    "proof": null
+   }
+  ]
+ },
+ {
+  "lab": "school",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 600,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 71,
+  "pages": 28,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1718,
+  "least_free_mb": 12883,
+  "suspects": 0,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 4,
+  "notes": 2,
+  "unmatched": []
+ }
+]

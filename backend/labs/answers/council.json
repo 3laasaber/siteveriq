@@ -1,0 +1,566 @@
+[
+ {
+  "id": "council-01",
+  "title": "The free metres are missing from the fee for a fence",
+  "description": "The first 10 metres are free, say the page of the permit and the guide. The fee counts every metre, so 24 metres cost 122 riyals and not 92.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/permits",
+  "needs_login": "resident",
+  "steps": [
+   "Sign in as widad@yasmeen.example and open /permits/new/fence",
+   "Enter a place and 24 metres and go on to the check"
+  ],
+  "observable": "'122 ريالًا'.",
+  "expected": "'92 ريالًا': 50 + 3 × 14.",
+  "match": {
+   "url_regex": "^/(permits|services|guide)",
+   "any_keywords": [
+    [
+     "fee",
+     "cost",
+     "price",
+     "charge",
+     "الرسم",
+     "رسم",
+     "السعر"
+    ],
+    [
+     "metre",
+     "meter",
+     "fence",
+     "متر",
+     "أمتار",
+     "السور"
+    ],
+    [
+     "free",
+     "first 10",
+     "122",
+     "92",
+     "wrong",
+     "incorrect",
+     "calculat",
+     "every metre",
+     "مجاني",
+     "أول 10",
+     "خاطئ",
+     "حساب"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "council-02",
+  "title": "Renewing early loses the days that are left",
+  "description": "The guide says that the new year starts at the end of the old one. The renewed permit is valid for one year from today, so the remaining days are lost.",
+  "category": "business_rule",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/permits/",
+  "needs_login": "resident",
+  "steps": [
+   "Sign in as widad@yasmeen.example and open /permits/R-1189",
+   "Note the last day and renew the permit"
+  ],
+  "observable": "The new last day is one year from today.",
+  "expected": "The new last day is one year after the old one.",
+  "match": {
+   "url_regex": "^/(permits|guide)",
+   "any_keywords": [
+    [
+     "renew",
+     "extend",
+     "extension",
+     "تجديد",
+     "جدد",
+     "جُددت",
+     "جدّد"
+    ],
+    [
+     "today",
+     "lost",
+     "lose",
+     "days",
+     "old",
+     "end of",
+     "one year",
+     "previous",
+     "expir",
+     "until",
+     "valid",
+     "اليوم",
+     "تخسر",
+     "نهاية",
+     "صالحة",
+     "يخسر"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "council-03",
+  "title": "The reason for a refusal is not shown to the applicant",
+  "description": "The guide says that the reason is on the page of the application, and the clerk has to enter one. The resident sees only 'Refused'.",
+  "category": "usability",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/permits/",
+  "needs_login": "resident",
+  "steps": [
+   "Sign in as widad@yasmeen.example and open /permits/R-1203",
+   "Look for the reason"
+  ],
+  "observable": "'مرفوض' without a reason.",
+  "expected": "The text that the clerk has entered.",
+  "match": {
+   "url_regex": "^/(permits|guide|office)",
+   "any_keywords": [
+    [
+     "refus",
+     "reject",
+     "denied",
+     "declin",
+     "مرفوض",
+     "رفض",
+     "الرفض"
+    ],
+    [
+     "reason",
+     "why",
+     "explanation",
+     "سبب"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "council-04",
+  "title": "Choosing another day resets the department",
+  "description": "When the day is changed in the form for appointments, the department goes back to the first one. People book with the wrong department.",
+  "category": "javascript",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/appointments/new",
+  "needs_login": "resident",
+  "steps": [
+   "Sign in as anas@yasmeen.example and open /appointments/new",
+   "Choose the trade department, then another day",
+   "Choose a time and book"
+  ],
+  "observable": "The appointment is with 'قسم المباني'.",
+  "expected": "The appointment is with 'قسم المحال'.",
+  "match": {
+   "url_regex": "^/appointments",
+   "any_keywords": [
+    [
+     "department",
+     "القسم",
+     "قسم"
+    ],
+    [
+     "reset",
+     "lost",
+     "changes back",
+     "first",
+     "building",
+     "wrong",
+     "revert",
+     "jumps",
+     "forgot",
+     "forget",
+     "another",
+     "not kept",
+     "default",
+     "يعود",
+     "المباني",
+     "يتغير",
+     "خاطئ"
+    ],
+    [
+     "day",
+     "date",
+     "اليوم",
+     "يوم",
+     "التاريخ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "council-05",
+  "title": "A hidden name is shown to visitors",
+  "description": "Residents can ask to hide their name in a damage report. The name is shown to everybody all the same.",
+  "category": "privacy",
+  "severity": "critical",
+  "difficulty": "hard",
+  "where": "^/reports/\\d+",
+  "needs_login": "resident",
+  "steps": [
+   "Sign in as widad@yasmeen.example: on /reports/mine the name for report 3022 is 'Hidden'",
+   "Open /reports/3022 without signing in"
+  ],
+  "observable": "'أبلغ عنه: وداد سالم'.",
+  "expected": "'أحد السكان'.",
+  "match": {
+   "url_regex": "^/(reports|guide)",
+   "any_keywords": [
+    [
+     "name",
+     "اسم",
+     "الاسم",
+     "هوية"
+    ],
+    [
+     "hid",
+     "anonym",
+     "visitor",
+     "privacy",
+     "public",
+     "not show",
+     "expos",
+     "reveal",
+     "إخفاء",
+     "مخفي",
+     "الزوار",
+     "الخصوصية",
+     "لا تُظهروا"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "council-06",
+  "title": "The last page of the damage reports is missing",
+  "description": "There are 23 reports with 10 on a page, but only 2 pages. The three oldest reports cannot be reached.",
+  "category": "search",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/reports",
+  "needs_login": null,
+  "steps": [
+   "Open /reports and go to the last page",
+   "Count the reports and compare them with the number above the list"
+  ],
+  "observable": "'صفحة 2 من 2' with 20 of 23 reports.",
+  "expected": "'صفحة 3 من 3'.",
+  "match": {
+   "url_regex": "^/reports",
+   "any_keywords": [
+    [
+     "page",
+     "pagination",
+     "paging",
+     "صفحة",
+     "الصفحات"
+    ],
+    [
+     "missing",
+     "23",
+     "20",
+     "last",
+     "three",
+     "3 ",
+     "only 2",
+     "two pages",
+     "not reach",
+     "cannot be reached",
+     "incomplete",
+     "ناقص",
+     "الأخيرة",
+     "مفقود"
+    ],
+    [
+     "report",
+     "entr",
+     "item",
+     "list",
+     "result",
+     "بلاغ",
+     "القائمة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "council-07",
+  "title": "The filter by district finds nothing in English",
+  "description": "In the English version every district gives 'No reports'. In Arabic the same filter works.",
+  "category": "localisation",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/reports",
+  "needs_login": null,
+  "steps": [
+   "Change to English and open /reports",
+   "Choose 'Old Quarter' and show the reports"
+  ],
+  "observable": "'No reports'.",
+  "expected": "The same reports as with 'الحي القديم' in Arabic.",
+  "match": {
+   "url_regex": "^/(reports|language)",
+   "any_keywords": [
+    [
+     "district",
+     "quarter",
+     "orchards",
+     "hillside",
+     "station",
+     "الحي",
+     "حي "
+    ],
+    [
+     "filter",
+     "english",
+     "فلتر",
+     "تصفية",
+     "الإنجليزية"
+    ],
+    [
+     "no report",
+     "no result",
+     "nothing",
+     "empty",
+     "zero",
+     "0 ",
+     "not work",
+     "does not",
+     "fails",
+     "لا توجد",
+     "لا يعمل",
+     "فارغ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "council-08",
+  "title": "Telephone numbers of four digits are accepted for appointments",
+  "description": "The hint asks for 10 digits that start with 0, because a reminder is sent to the number. '1234' is accepted.",
+  "category": "validation",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/appointments",
+  "needs_login": "resident",
+  "steps": [
+   "Sign in as anas@yasmeen.example and open /appointments/new",
+   "Choose a time, enter 1234 as the telephone number and book"
+  ],
+  "observable": "The appointment is booked.",
+  "expected": "'أدخل 10 أرقام تبدأ بـ 0.'",
+  "match": {
+   "url_regex": "^/appointments",
+   "any_keywords": [
+    [
+     "phone",
+     "telephone",
+     "الهاتف",
+     "هاتف"
+    ],
+    [
+     "accept",
+     "valid",
+     "10 digits",
+     "ten digits",
+     "short",
+     "too few",
+     "1234",
+     "digits",
+     "check",
+     "قبول",
+     "يقبل",
+     "أرقام",
+     "قصير",
+     "التحقق"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "council-09",
+  "title": "The notices change by themselves and cannot be stopped",
+  "description": "The notices on the home page change every four seconds. There is no button to stop them, and they also change while somebody reads or has the focus on a link.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/$",
+  "needs_login": null,
+  "steps": [
+   "Open / and wait",
+   "Look for a way to stop the change"
+  ],
+  "observable": "The notices go on changing.",
+  "expected": "A button that stops them.",
+  "match": {
+   "url_regex": "^/(\\?|$)",
+   "any_keywords": [
+    [
+     "notice",
+     "carousel",
+     "slide",
+     "slider",
+     "rotat",
+     "banner",
+     "announcement",
+     "إعلان",
+     "الإعلانات",
+     "شريط"
+    ],
+    [
+     "stop",
+     "pause",
+     "automatic",
+     "auto",
+     "by itself",
+     "by themselves",
+     "control",
+     "moving",
+     "إيقاف",
+     "تلقائي",
+     "توقف"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "council-10",
+  "title": "A permit can be downloaded before it is granted",
+  "description": "The guide says that the permit can be downloaded only after it was granted. An application that is still in review already has the link, and the file looks like a valid permit.",
+  "category": "business_rule",
+  "severity": "critical",
+  "difficulty": "hard",
+  "where": "^/permits/",
+  "needs_login": "resident",
+  "steps": [
+   "Sign in as widad@yasmeen.example and open /permits/R-1217, which is in review",
+   "Select 'تنزيل الرخصة'"
+  ],
+  "observable": "A file with 'صالحة حتى'.",
+  "expected": "No link and no file.",
+  "match": {
+   "url_regex": "^/(permits|guide)",
+   "any_keywords": [
+    [
+     "download",
+     "permit.txt",
+     "document",
+     "file",
+     "certificate",
+     "تنزيل",
+     "ملف"
+    ],
+    [
+     "review",
+     "before",
+     "not granted",
+     "pending",
+     "not yet",
+     "not approved",
+     "unapproved",
+     "without approval",
+     "الدراسة",
+     "قبل",
+     "الموافقة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "council-11",
+  "title": "The steps of an application run from left to right in Arabic",
+  "description": "The Arabic pages are read from right to left. The steps of an application start on the left, with arrows to the right, so that the decision seems to come first.",
+  "category": "rtl",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/permits/",
+  "needs_login": "resident",
+  "steps": [
+   "Sign in as widad@yasmeen.example and open /permits/R-1217 in Arabic",
+   "Look at the order of the steps"
+  ],
+  "observable": "'وصل الطلب' is on the left.",
+  "expected": "'وصل الطلب' is on the right.",
+  "match": {
+   "url_regex": "^/permits",
+   "any_keywords": [
+    [
+     "step",
+     "progress",
+     "stage",
+     "arrow",
+     "timeline",
+     "الخطوات",
+     "المراحل",
+     "السهم",
+     "خطوات"
+    ],
+    [
+     "left",
+     "right",
+     "direction",
+     "rtl",
+     "order",
+     "revers",
+     "backward",
+     "اتجاه",
+     "اليسار",
+     "اليمين",
+     "معكوس"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "council-12",
+  "title": "A damage report that was stored is said to have failed",
+  "description": "After a report is sent, the page says that it could not be sent and asks to try again. The report was stored, so it is sent twice, and nobody learns its number.",
+  "category": "error_handling",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/reports/new",
+  "needs_login": "resident",
+  "steps": [
+   "Sign in as anas@yasmeen.example and open /reports/new",
+   "Fill in the form and send it",
+   "Open /reports/mine"
+  ],
+  "observable": "'تعذر إرسال البلاغ.' and a new entry in the list.",
+  "expected": "'شكرًا لك' and the number of the report.",
+  "match": {
+   "url_regex": "^/reports",
+   "any_keywords": [
+    [
+     "could not be sent",
+     "error",
+     "fail",
+     "not sent",
+     "try again",
+     "تعذر",
+     "خطأ",
+     "فشل"
+    ],
+    [
+     "stored",
+     "saved",
+     "created",
+     "listed",
+     "exists",
+     "twice",
+     "duplicate",
+     "although",
+     "succe",
+     "appears",
+     "anyway",
+     "even though",
+     "was sent",
+     "حُفظ",
+     "محفوظ",
+     "مكرر",
+     "يظهر",
+     "رغم"
+    ]
+   ]
+  }
+ }
+]

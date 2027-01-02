@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import re
 import time
+import traceback
 from concurrent.futures import TimeoutError as NotYet
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -19,8 +20,9 @@ from ..orchestrator import RunContext, seen_on, tidy
 from ..scope import looks_destructive, normalize_url, same_origin
 from ..worker_client import WorkerError, WorkerTimeout
 from .. import ledger
-from . import brain, facts, flows, house, inputs, oracles, outcomes
+from . import brain, facts, flows, habits, house, inputs, oracles, outcomes
 from .actions import AGREE, CARD, days_after, LOGIN_LINK, SEARCH, SIGN_OUT, SORT, fields_of, find, good_values, is_coupon, is_file, lettered, off_limits, options, page_key, parent, shape, submit_of, template, words
+from .habits import Habits
 from .journey import SESSION, Journeys, holds  # noqa: F401
 from .memory import Memory
 from .model import BudgetSpent, ModelError, make_model
@@ -34,6 +36,13 @@ MAX_RESTARTS = 2  # of the browser in one scan
 MAX_LEFTOVERS = 40  # further pages of a known kind, opened once each when everything else is done and time is left
 CHECK = "check"  # name of the clean session used to repeat a problem
 TAG = '<i data-iye="1">iye</i>'  # harmless: shows as text when the site escapes it
+
+
+def holds(value: str, obs: dict) -> bool:
+    """Is this value shown, as a word of its own?"""
+    value = value.strip()
+    more = r"(?<!\d[ -])", r"(?![ -]\d)"  # 0555 is not shown by the example "0555 010 200"
+    return len(value) >= 3 and re.search(rf"(?<!\w){more[0] if value.isdigit() else ''}{re.escape(value)}(?!\w){more[1] if value.isdigit() else ''}", obs["text"]) is not None
 
 
 class PageUnreadable(RuntimeError):
@@ -69,6 +78,7 @@ class Place:
     missing: bool = False  # an entry that does not exist: answering 404 is right
     done: bool = False  # a control of something already completed
     next_step: bool = False  # reached by sending a form: the next step of something that was begun
+    tongue: str = ""  # the language the page declared when tests were planned for it
 
     def key(self) -> str:
         return self.url + "".join(">" + c["name"] for c in self.clicks)
@@ -85,7 +95,7 @@ class Outcome:
 
 
 ADMIN = re.compile(r"/(admin\w*|manage(ment)?|staff|internal|back-?office|superuser)(/|$)", re.I)
-ONE_CAUSE = {"agent_raw_code", "agent_currency", "agent_opens_other", "agent_garbled", "agent_percent_wrong", "agent_direction", "agent_count_stale", "agent_weekday", "agent_closed_day"}  # proved once, they are not proved again on every page
+ONE_CAUSE = {"agent_raw_code", "agent_currency", "agent_opens_other", "agent_garbled", "agent_percent_wrong", "agent_direction", "agent_count_stale", "agent_weekday", "agent_closed_day", "agent_sort_one_way"}  # proved once, they are not proved again on every page
 # These send something away; their fields are expected to start again.
 PER_LANGUAGE = {"agent_untranslated", "agent_lang_wrong", "agent_direction", "agent_garbled", "agent_weekday", "agent_judged"}  # a fault of one language, not of the page
 ODD = "+966 (5*"  # characters that people paste into a search box and that some servers take for commands
@@ -104,7 +114,7 @@ ADDS = re.compile(r"\badd\b.*\b(?:cart|bag|basket|order)\b|^add$|اضف|اضاف
 SENDS = re.compile(r"\b(add|buy|send|search|subscribe|order|book|post|create|invite|sign|log|register|apply)\b|أضف|اضافة|إضافة|اشتر|إرسال|ارسال|أرسل|اشترك|بحث|احجز|إنشاء|دعوة|دخول", re.I)
 
 
-class AgentRun(Journeys, Trials, RunContext):
+class AgentRun(Journeys, Trials, Habits, RunContext):
     outcome, place_of = Outcome, Place
 
     def __init__(self, *args, agent, accounts=(), goal: str = "", lang: str = "en", model=None, mode: str | None = None, **kw):
@@ -139,6 +149,11 @@ class AgentRun(Journeys, Trials, RunContext):
         self.house_new = False
         self.begun: dict[str, tuple[list, str, str]] = {}  # role -> what was chosen in the steps so far, what they said, and the next step
         self.public_lines: dict[str, list[str]] = {}
+        self.stood: set[str] = set()  # pages that were watched without touching them
+        self.list_pages: dict[str, dict[str, str]] = {}  # role -> path of a page with a list -> its address
+        self.spoken: dict[tuple[str, str], tuple[str, set[str]]] = {}  # (role, kind of page) -> one address, the languages it was read in
+        self.stood_there: dict[int, set[str]] = {}  # form -> the fields it had when its values were chosen
+        self.times: dict[str, tuple[str, list]] = {}  # page without its language -> (language, the times of day it names)
         self.names: dict[str, str] = {}
         self.names_shown: list[tuple[dict, str]] = []
         self.rule_tried: dict[tuple, int] = {}
@@ -196,6 +211,8 @@ class AgentRun(Journeys, Trials, RunContext):
         self.rest: dict[str, tuple] = {}  # role -> what its share of the time did not reach: (pages, queued, per_template, more)
         self.cut_by = "max_seconds"
         self.handed: list[dict] = []  # tests that the time of one visitor did not reach: the next one runs them on the same page
+        self.says: dict[str, str] = {}  # language -> the address that chooses it
+        self.once_only: set[str] = set()  # kinds of pages whose form was gone after it had been sent once
         self.typed_over: set[str] = set()  # roles whose earlier changes were made again for a proof: that can replace a typed tag
         self.priced: dict[tuple[str, str], set[str]] = {}  # amount with currency -> the kinds of pages that show it
         self.hides: dict[str, dict[str, tuple[str, str]]] = {}  # role -> what its settings say is hidden from others: (option, value)
@@ -348,7 +365,7 @@ class AgentRun(Journeys, Trials, RunContext):
         self.checkpoint()
         if self.meter.remaining_seconds <= 0:
             raise TimeUp()
-        if el is not None and (why := off_limits(el, self.target)):
+        if el is not None and (why := off_limits(el, self.target)) and not (op == "file" and why == "file" and self.lab and not el.get("href")):
             self.skip(el, why)
             return {"ok": False, "error": why, "requests": [], "dialogs": [], "status": None}
         if op == "goto" and not same_origin(value or "", self.target):
@@ -560,6 +577,7 @@ class AgentRun(Journeys, Trials, RunContext):
         self.check_bag()
         if not again:
             self.check_stored()
+            self.guarded(lambda _: self.read_in_both(), Place(self.home.get(self.role) or self.target.url))
 
     def guarded(self, what, of: Place | dict) -> None:
         """One page that freezes or uses up the browser costs that page and not the whole scan. It is told in the report."""
@@ -619,6 +637,24 @@ class AgentRun(Journeys, Trials, RunContext):
             self.call({"cmd": "use_session", "name": self.role})
             if isinstance(of, Place) and not any(self.visited.values()):  # without a first page there is no scan
                 self.pages.insert(0, of)
+        except (TypeError, AttributeError, LookupError) as exc:  # a mistake of ours costs this test and not the whole scan, and the report says so
+            self.usage["own_errors"] = self.usage.get("own_errors", 0) + 1
+            self.event("error", "A check failed by a mistake of its own.", label=of["label"] if isinstance(of, dict) else of.url, error=f"{type(exc).__name__}: {exc}"[:300], trace=traceback.format_exc()[-2000:])
+            if self.usage["own_errors"] > 5 or not any(self.visited.values()):
+                raise
+            self.quiet, self.seek = False, set()
+            if self.journey:
+                self.finish("blocked", "The check failed by a mistake of its own.")
+            if isinstance(of, dict):
+                self.count(of, "unclear", "broke")
+                self.live.publish("action", step=self.meter.steps + 1, phase="done", test=True, kind=of["type"], label=of["label"], ok=False, observed="The check itself failed. This says nothing about the site.", mission=of["mission"])
+            else:
+                self.ledger.put("pages", urlsplit(of.url).path, "unclear", "broke", url=of.url, role=self.role)
+            for x in self.suspects:
+                if x["status"] == "checking" and x["reason"] == "":
+                    x.update(status="suspected", reason="The check failed before it was repeated.", why="not_checked")
+                    self._tell(x)
+            self.call({"cmd": "use_session", "name": self.role})
         finally:
             self.alone = False
 
@@ -741,6 +777,7 @@ class AgentRun(Journeys, Trials, RunContext):
     def plan_page(self, obs: dict, place: Place, key: str, idx: int) -> None:
         """Ask the model what is worth testing here. Pages of a kind it has already planned are not planned twice."""
         text = fold(obs["text"])[:1500]
+        place.tongue = (obs.get("lang") or "")[:2]
         if not self.missions:
             roles = [a.role for a in self.accounts]
 
@@ -774,6 +811,7 @@ class AgentRun(Journeys, Trials, RunContext):
         for g in dict.fromkeys(e["group"] for e in obs["elements"] if e["group"] is not None and e["role"] in ("field", "select")) if not any(o["type"] in ("search", "filter", "range", "sort", "days") for o in opts) else []:
             if len(fields := calculator(obs, g)) >= 2:
                 self.add_test({"id": "", "type": "calc", "el": fields[0], "fields": fields, "group": g, "label": f"change each field of the calculator ({', '.join(f['name'] for f in fields[:5])}) in turn"}, place, 44, by="coverage")
+        self.plan_habits(obs, place)
         if oracles.finished(obs):  # what may be done to an entry depends on its state
             opts = [{**o, "label": o["label"] + " on something already completed", "done": True} if o["type"] == "click" and any(
                 oracles.CANCEL.match(fold(x)) for x in (o["el"]["name"], *[c["name"] for c in place.clicks])) else o for o in opts]
@@ -787,7 +825,7 @@ class AgentRun(Journeys, Trials, RunContext):
             opts = [o for o in opts if name(o) not in before]
         if known is not None and (not opts if before is not None else _alike(known, text) and not (self.role and place.url in {g.url for g in self.gated})):
             # The same page for another visitor: only what nobody was offered before, such as a vote for people who signed in.
-            opts = [o for o in opts if name(o) not in others] if self.role and before is None else []
+            opts = [o for o in opts if name(o) not in others or o["type"] == "bad" and self.template(place.url) in self.once_only] if self.role and before is None else []
             if self.role and before is None:
                 self.take_over(obs, place)
             if not opts:
@@ -894,6 +932,8 @@ class AgentRun(Journeys, Trials, RunContext):
             sig += "|" + fold(value) if value and o["type"] in ("search", "filter", "sort", "form") else ""
         if sig in self.done:
             return
+        if o["type"] == "bad" and self.template(place.url) in self.once_only:
+            rank = min(rank, 31 if o.get("may") else 30)  # the last visitor could send this form only once: now the wrong values go first
         self.done.add(sig)
         self.ran[sig] = {**o, "key": f"t{len(self.done)}", "place": place, "rank": rank, "value": value, "expect": expect, "mission": m, "by": by, "sig": sig,
                          "where": self.template(place.url)}
@@ -966,6 +1006,8 @@ class AgentRun(Journeys, Trials, RunContext):
         self.memory.learned(t["type"], False)
         if out is None:
             self.count(t, "unclear", "gone")
+            if t["type"] == "bad":
+                self.once_only.add(self.template(t["place"].url))
             self.live.publish("action", step=idx, phase="done", test=True, kind=t["type"], label=t["label"], ok=False, observed="could not be run", mission=t["mission"])
             return
         if self.lab and self.role and t["type"] == "click" and t["el"]["role"] == "button" and ACTS.search(fold(t["el"]["name"])) \
@@ -1004,7 +1046,7 @@ class AgentRun(Journeys, Trials, RunContext):
         if not out.suspects:
             observed = (sums and f"The amounts are right: {sums}") or next((f for f in out.facts if f), "") or " / ".join(oracles.added_lines(out.before, out.after, 2))[:160] or "nothing new on the page"
             invented = t["type"] == "form" and any(f["type"] == "password" for f in fields_of(out.before, t.get("group"))) and SENDS.search(t["el"]["name"])
-            if t["type"] not in ("markup", "pages", "tile", "back", "days") and not invented:  # an account that does not exist is rightly refused
+            if t["type"] not in ("markup", "pages", "tile", "back", "days", *habits.RANK) and not invented:  # an account that does not exist is rightly refused
                 text = brain.result(t, out.before, out.after, out.act, out.facts)
                 if not self.recall("fine", self.role, _portless(text, self.target.origin)):
                     self.unjudged.append({"t": t, "idx": idx, "before": out.before, "after": out.after, "facts": out.facts,
@@ -1100,20 +1142,29 @@ class AgentRun(Journeys, Trials, RunContext):
         kind = t["type"]
         t["place"] = self.not_taken(t["place"])
         before, act = self.go(t["place"])
+        if kind != "visit" and t["place"].tongue and (before.get("lang") or "")[:2] not in ("", t["place"].tongue) and (self.hear(before) or (link := self.says.get(t["place"].tongue))):
+            self.do("goto", value=link, label=link)  # the site remembers a language, and another one was chosen since this test was planned
+            if not self.quiet:
+                self.switch[self.role] = link
+            before, act = self.go(t["place"])
         if kind == "visit":
             return Outcome(before, before, act)
         if kind == "goal":
             return self.walk(t, before)
-        el = find(t["el"], before)
+        el = t["el"] if kind in ("still", "hover") else find(t["el"], before)
         if el is None and t.get("signup") and self.lab and not self.quiet:
             return self.as_a_stranger(t)
         if el is None:
             return None
         self.remember(before)
         out = getattr(self, "_" + kind)(t, el, before)
+        if out and not self.quiet and el["role"] == "link" and flows.LANG_LINK.match(fold(el["name"])) and (el.get("href") or "").startswith(self.target.origin) and habits.tongue(out.after) != habits.tongue(before):
+            self.switch[self.role] = el["href"]  # the site remembers it: a second try must ask for the same language
         if out and any(r["method"] not in ("GET", "HEAD", "OPTIONS") and (r["status"] or 500) < 400 for r in out.act.get("requests", [])):
             self.taken.add(normalize_url(t["place"].url))
             self.sent += 1
+            if kind != "markup" and self.marked.get(self.role):
+                self.typed_over.add(self.role)  # the same form, filled in again, replaces the tag that was typed into it
         if out and not out.suspects:
             out.suspects = oracles.check_told(out.before, out.after, out.act) or (flows.silent_error(el["name"], out.before, out.after, out.act) if kind in ("click", "form") else [])
         if out and any(r["method"] not in ("GET", "HEAD", "OPTIONS") and (r["status"] or 500) < 400 for r in out.act.get("requests", [])) \
@@ -1202,6 +1253,8 @@ class AgentRun(Journeys, Trials, RunContext):
                 found = flows.no_effect(el["name"], said, before, later)
         if not found and self.lab and el.get("posts") and self.role in self.begun and act.get("ok") and urlsplit(after["url"]).path != urlsplit(before["url"]).path and (after["signals"].get("main_status") or 200) < 400:
             found = self.kept_to_the_end([], before, after, False)  # the last step has no field any more, only "Reserve"
+        if not found:
+            found = habits.check_partial_total(el["name"], before, after)
         if not found and act.get("ok") and after.get("overlay") and not before.get("overlay") and not after["overlay"]["focus"] and after["url"] == before["url"]:
             self.do("key", value="Escape", label="Escape")
             if self.look().get("overlay"):
@@ -1254,6 +1307,7 @@ class AgentRun(Journeys, Trials, RunContext):
         suspects, facts = oracles.check_search(query, before, after, corpus)
         if suspects and suspects[0]["kind"] == "agent_search_miss" and oracles.not_searched(el["name"], query, main_list(before), main_list(after)):
             suspects = []
+        suspects = self.typed_apart(t, query, el, after, act, corpus) or suspects
         found = (main_list(after) or {}).get("count", 0)
         if not suspects and found and any(fold(query) in fold(c) for c in corpus):
             for variant in dict.fromkeys([query.upper(), query.lower(), query + " ", query.translate(oracles.AR_FOLD)]):
@@ -1337,7 +1391,7 @@ class AgentRun(Journeys, Trials, RunContext):
                 act = self._enter(el, start)
                 mid = self.look()
             s, f = oracles.check_filter(opt["text"], names, start, mid)
-            s = s or oracles.check_count(start, mid)
+            s = s or habits.check_month(opt["text"], mid) or oracles.check_count(start, mid)
             facts += f
             if not s and not paged and (nxt := oracles.next_control(mid) or next((e for e in mid["elements"] if e["role"] in ("link", "button") and not e["nav"] and not e.get("disabled") and NEXT_PART.match(fold(e["name"]))), None)) \
                     and not off_limits(nxt, self.target):
@@ -1365,6 +1419,9 @@ class AgentRun(Journeys, Trials, RunContext):
                 if (btn := submit_of(mid, other["group"])) and self.look()["state"] == mid["state"]:
                     act = self._enter(other, mid)
                 both = self.look()
+                if s := habits.check_kept(el, opt["text"], other, pick["text"], both):
+                    last, suspects = Outcome(start, both, act), s
+                    break
                 s, _ = oracles.check_filter(opt["text"], names, start, both)
                 s = [x for x in s if x["kind"] == "agent_filter_wrong"]
                 if s:
@@ -1465,7 +1522,7 @@ class AgentRun(Journeys, Trials, RunContext):
         act = self.do("click", el)
         after = self.look()
         s, f = oracles.check_sort(el["name"], after, column=el["name"])
-        return Outcome(before, after, act, s, f)
+        return Outcome(before, after, act, s or self.turned(t, el, after), f)
 
     def _pages(self, t: dict, el: dict, before: dict) -> Outcome:
         seen, now, act, complete = [before], before, {"requests": [], "dialogs": [], "ok": True}, False
@@ -1484,11 +1541,20 @@ class AgentRun(Journeys, Trials, RunContext):
             now = later
         grows = len(seen) > 1 and main_list(seen[1]) and main_list(seen[0]) and main_list(seen[1])["items"][:1] == main_list(seen[0])["items"][:1] \
             and main_list(seen[1])["count"] > main_list(seen[0])["count"]
-        return Outcome(before, now, act, oracles.check_pages(seen[-1:] if grows else seen, complete), [f"{len(seen)} pages were opened."])
+        found = oracles.check_pages(seen[-1:] if grows else seen, complete)
+        if not found and len(seen) > 1 and not self.quiet:
+            self.look_far(before, now, t["place"])
+        return Outcome(before, now, act, found, [f"{len(seen)} pages were opened."])
 
     def _fill(self, values: list[tuple[dict, str]]) -> None:
         for f, v in values:
             self.put(f, v)
+        # "A part of one day" brings fields for the hours: a person fills them in too.
+        if (pick := next((f for f, _ in reversed(values) if f["role"] in ("radio", "checkbox", "switch", "select")), None)) and pick["group"] is not None:
+            now = self.look()
+            for f, v in good_values(now, pick["group"], arabic=(now.get("lang") or "").startswith("ar")):
+                if f["selector"] not in self.stood_there.get(pick["group"], ()) and not f["value"]:
+                    self.put(f, v)
 
     def form_key(self, obs: dict, el: dict) -> str:
         """The same form on every page (a newsletter in the footer) is one form."""
@@ -1500,6 +1566,7 @@ class AgentRun(Journeys, Trials, RunContext):
         if key not in self.learned:
             self.learned[key] = self.memory.recall("form", key) or {} if self.memory else {}
         known, out = self.learned[key], []
+        self.stood_there[el["group"]] = {f["selector"] for f in fields_of(obs, el["group"])}
         for f, v in good_values(obs, el["group"], target_value, arabic=(obs.get("lang") or "").startswith("ar")):
             kept = known.get(inputs.name_of(f))
             out.append((f, inputs.restore(kept) if kept and not (target_value and v == target_value) else v))
@@ -1605,9 +1672,12 @@ class AgentRun(Journeys, Trials, RunContext):
         elif left := self.still_offered(t, after) or self.old_left(t, el, after):
             suspects = left
         elif edits and not SENDS.search(el["name"]) and not asks_for_a_page(act) and urlsplit(after["url"]).path == urlsplit(before["url"]).path and (act.get("requests") or after["state"] != before["state"]):
+            if not (told := oracles.confirmed(before, after)) and ((said := [x for x in oracles.added_lines(before, after) if not any(oracles.echoes(x, v) for _, _, v in edits)][:1]) or not habits.took(act)):
+                # Nothing was stored (a calculator), or an answer in words that we do not know: perhaps a refusal.
+                return Outcome(before, after, act, [], [f"Not decided: nothing says that it was saved{f' ({said[0][:120]})' if said else ''}."], unclear=True)
             later, _ = self.go(t["place"])
             if find(t["el"], later):
-                message = next(iter(after.get("messages", [])), "")
+                message = told or next(iter(after.get("messages", [])), "")
                 suspects = oracles.check_saved(edits, later, message)
                 facts.append("After reloading, the changed fields still hold the new values." if not suspects else "")
         elif len(picks) > 1 and self.lab and oracles.confirmed(before, after):
@@ -1727,6 +1797,9 @@ class AgentRun(Journeys, Trials, RunContext):
                 return None
             t.update(bad=f"{due + 1:f}", limit=str(due))
         values = [(g, v) for g, v in self.good(before, el) if g["selector"] != f["selector"] and (not t.get("left_out") or g["field_name"] != t["left_out"])]
+        # Another choice than the one that stands may take the field away that this is about.
+        stands = {g["field_name"] for g in fields_of(before, el["group"]) if g["type"] == "radio" and g["checked"]}
+        values = [(g, v) for g, v in values if not (g["type"] == "radio" and g["field_name"] in stands)]
         typed = [(g["selector"], g["name"], g["tag"], v) for g, v in values if g["role"] == "field" and g["type"] in ("text", "textarea", "") and v and not CARD.search(words(g) + " " + g["autocomplete"])]
         if t.get("stock") and (n := flows.left(f, before)) != t["limit"]:  # an earlier test may have taken some
             more = None if n is None else str(n + 1) if f["role"] == "field" else next((o["value"] for o in f["options"] if o["text"].strip() == str(n + 1)), None)
@@ -1773,6 +1846,8 @@ class AgentRun(Journeys, Trials, RunContext):
                 return Outcome(before, after, act, [], ["This field may be left empty."])
             if t["bad"] == "" and "*" in f["name"]:  # the site itself says that it is needed: no opinion is involved
                 return Outcome(before, after, act, [suspect("agent_required_ignored", "medium", {"field": f["name"]}, t["expect"], shown)])
+            if not self.quiet and holds(t["bad"], after) and not holds(t["bad"], before):
+                t["kept_at"] = after["url"]
             return Outcome(before, after, act, [suspect("agent_invalid_accepted", "medium", {"field": f["name"], "entered": t["bad"]}, t["expect"], shown)])
         lost = outcomes.check_input_lost(typed, after) if no and any(r.get("type") == "document" and r["method"] == "POST" for r in act.get("requests", [])) else []
         if no and self._form_id(t) not in self.accepted and any(g["role"] == "field" for g, _ in values) and not any(fold(f["name"]) in fold(x) for x in inputs.messages(before, after)):
@@ -2047,6 +2122,33 @@ class AgentRun(Journeys, Trials, RunContext):
         return self.raise_suspect({**s, "again": (Place(url), lambda o: any(fold(label) == fold(found[0]) and fold(v) == fold(found[2]) for label, v in o.get("pairs", [])))},
                                   {"type": "visit", "place": Place(url), "label": f"open {checks.path_of(url)}"}, idx)
 
+    def read_in_both(self) -> None:
+        """Pages that were read in one language only are read once in the other, when the site has a link for it. Nothing is sent."""
+        for _ in range(2):  # there, and back again
+            here, _ = self.go(Place(self.home.get(self.role) or self.target.url))
+            link = next((e for e in here["elements"] if e["role"] == "link" and flows.LANG_LINK.match(fold(e["name"])) and not e.get("current") and (e.get("href") or "").startswith(self.target.origin) and not off_limits(e, self.target)), None)
+            if not link or self.meter.remaining_seconds <= 60:
+                return
+            there, _ = self.go(Place(link["href"]))
+            lang = habits.tongue(there)
+            if lang == habits.tongue(here) or self.template(there["url"]) != self.template(here["url"]) and urlsplit(there["url"]).path == urlsplit(link["href"]).path:
+                return  # each language has addresses of its own: these are pages like any other
+            self.switch[self.role] = link["href"]
+            for url in self.only_once_read(lang)[:16]:
+                if self.meter.remaining_seconds <= 30:
+                    return
+                idx, began, place = self.meter.steps + 1, time.time(), Place(url, came="the same page in the other language")
+                obs, act = self.go(place)
+                found = self.numbers(obs)
+                self.log_step(idx, "visit", url, place.came, obs, act, len(found), began)
+                for s in found:
+                    self.raise_suspect(s, {"type": "visit", "place": place, "label": f"open {self.template(url)}"}, idx)
+
+    def only_once_read(self, lang: str) -> list[str]:
+        """Pages of this visitor that nobody has read in this language."""
+        known = {kind for (_, kind), (_, seen) in self.spoken.items() if lang in seen}
+        return [u for (role, kind), (u, _) in self.spoken.items() if role == self.role and kind not in known]
+
     def check_bag(self) -> None:
         """A filled basket, looked at in another language."""
         page = next((u for u in self.visited.get(self.role, {}) if BAG.search(urlsplit(u).path.replace("/", " "))), None)
@@ -2113,7 +2215,12 @@ class AgentRun(Journeys, Trials, RunContext):
             row = None  # compare_entry does this more exactly, column by column
         if self.row_read.get(normalize_url(obs["url"])) != self.sent:  # the scan itself may have changed the entry since
             row = None
-        return [*outcomes.check_raw_code(obs), *flows.check_tech(obs), *flows.check_reversed(obs), *flows.check_periods(obs, self.per), *flows.check_states(obs, {k: v for (role, sent, k), v in self.states_seen.items() if (role, sent) == (self.role, self.sent)}), *house.check_shown(obs, self.house, self.role), *outcomes.check_tab(obs), *(outcomes.check_closed_form(obs) or flows.check_called_off(obs)), *flows.check_pay_button(obs), *outcomes.check_currency(obs, self.template(obs["url"]), self.priced),
+        if (obs["signals"].get("main_status") or 200) < 400:
+            self.spoken.setdefault((self.role, self.template(obs["url"])), (obs["url"], set()))[1].add(habits.tongue(obs))
+        times = habits.check_times(obs, self.times)
+        if not times and (named := habits.times_of(obs)):
+            self.times.setdefault(flows.language_twin(obs["url"]), (habits.tongue(obs), named))
+        return [*habits.read(obs, self.role), *times, *outcomes.check_raw_code(obs), *flows.check_tech(obs), *flows.check_reversed(obs), *flows.check_periods(obs, self.per), *flows.check_states(obs, {k: v for (role, sent, k), v in self.states_seen.items() if (role, sent) == (self.role, self.sent)}), *house.check_shown(obs, self.house, self.role), *outcomes.check_tab(obs), *(outcomes.check_closed_form(obs) or flows.check_called_off(obs)), *flows.check_pay_button(obs), *outcomes.check_currency(obs, self.template(obs["url"]), self.priced),
                 *(oracles.check_lines(obs) or oracles.check_money(obs) or oracles.check_foot(obs) or oracles.check_left_out(obs)), *oracles.check_wordless(obs), *oracles.check_declared(obs), *oracles.check_percent(obs), *oracles.check_weekday(obs), *oracles.check_closed(obs, self.closed), *oracles.check_direction(obs), *oracles.check_badge(obs), *oracles.check_garbled(obs), *oracles.check_keyboard(obs), *oracles.check_promise(obs, self.promised),
                 *(oracles.check_detail(*row, obs) if row else [])]
 
@@ -2252,12 +2359,13 @@ class AgentRun(Journeys, Trials, RunContext):
         """The observation that shows the problem again, or None. Second try: after the changes made so far (a filled cart)."""
         account = next((a for a in self.accounts if a.role == self.role), None)
         lang, self.quiet = self.switch.get(self.role), True
+        gone = True  # the form is not there any more
         try:
             joined = not account and any(f["type"] == "password" for c in self.changes[self.role] for f in fields_of(c["before"], c.get("group")))
             for before_it in ([], self.changes[self.role], None):
                 if before_it is None:
                     if not joined:  # an account made during the scan cannot be made twice: then the visit is repeated in its own session
-                        return None
+                        break
                     self.call({"cmd": "use_session", "name": self.role})
                     before_it = []
                 else:
@@ -2280,8 +2388,27 @@ class AgentRun(Journeys, Trials, RunContext):
                     elif any(x["kind"] == s["kind"] for x in [*out.suspects, *self.numbers(out.after)]):
                         self.show_place(s)
                         return out.after
+                gone = gone and out is None
                 if not self.changes[self.role]:
-                    return None
+                    break
+            # Some things can be done once for each person, such as one appointment. Then somebody else who has an account shows it again.
+            for other in self.accounts if account and gone and t["type"] in ("form", "bad", "stored", "untick") else []:
+                if other.role == self.role or re.sub(r"\W*\d+$", "", other.role) != re.sub(r"\W*\d+$", "", self.role):
+                    continue
+                self.call({"cmd": "new_session", "name": CHECK})
+                if self.sign_in(other) is None:
+                    continue
+                if lang:
+                    self.do("goto", value=lang, label=lang)
+                if (out := self.perform(dict(t))) and any(x["kind"] == s["kind"] for x in out.suspects):
+                    self.show_place(s)
+                    return out.after
+            if t.get("kept_at"):  # it cannot be sent again. What was taken stands there in a new session too
+                self.call({"cmd": "new_session", "name": CHECK})
+                if not account or self.sign_in(account) is not None:
+                    obs, _ = self.go(Place(t["kept_at"]))
+                    if holds(t["bad"], obs) and not any(holds(t["bad"], {"text": str(e.get("value") or "")}) for e in obs["elements"]):
+                        return obs
             return None
         finally:
             self.quiet = False
@@ -2360,7 +2487,13 @@ class AgentRun(Journeys, Trials, RunContext):
                     if e["role"] == "select" and e["options"] and e["value"] and fold(e["value"]) != fold(e["options"][0]["text"])
                     and not SORT.search(words(e)))
         on += sorted(f"{k}={v}" for k, v in parse_qsl(urlsplit(obs["url"]).query) if not re.fullmatch(r"page|p|sort|dir|order|q|query|search|s", k))
-        return "|".join([self.template(obs["url"]).split("?")[0], obs.get("lang") or "", *on])
+        return "|".join([self.role, self.template(obs["url"]).split("?")[0], obs.get("lang") or "", *on])  # a manager does not see everybody's drafts
+
+    def hear(self, obs: dict) -> None:
+        """Which link chooses which language?"""
+        for e in obs["elements"]:
+            if e["role"] == "link" and (to := flows.leads_to(e["name"])) and (e.get("href") or "").startswith(self.target.origin) and not off_limits(e, self.target):
+                self.says[to] = e["href"]
 
     def remember(self, obs: dict) -> None:
         self.page_lang[self.role] = obs.get("lang") or ""
@@ -2368,6 +2501,7 @@ class AgentRun(Journeys, Trials, RunContext):
         self.closed |= oracles.closed_days(obs)
         if self.quiet:
             return
+        self.hear(obs)
         self.read_rules(obs)
         self.learn_row_files(obs)
         self.learn_names(obs)
@@ -2611,6 +2745,9 @@ class AgentRun(Journeys, Trials, RunContext):
         self.told_files.add(once)
         idx, began = self.meter.steps + 1, time.time()
         obs, act = self.go(Place(page))
+        if s["kind"] == "agent_file_broken" and not any(fold(s["params"]["label"]) in fold(e["name"]) for e in obs["elements"]):
+            self.told_files.discard(once)  # the page took the link back: what it belonged to was cancelled since
+            return
         s["quote"] = s["params"]["label"]
         self.log_step(idx, "file", path, "a file that this page offers", obs, act, 1, began)
         self.report(s, {"place": Place(page), "type": "file", "label": f"open \"{s['params']['label']}\""}, idx, obs, "reproduced")

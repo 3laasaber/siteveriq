@@ -22,6 +22,7 @@ working local product under development. It is not deployed and has no customers
 | Authorized security assessment: eight harmless tests, request limits, stop button, only on an approved local copy with proven ownership | Working against a local site with every fault and the same site repaired, automated tests ([docs/security-assessment.md](docs/security-assessment.md)). Refused on live sites |
 | Scans on the customer's own computer | Working on Linux, and in CI on Windows and on an Intel Mac (`7dd8e4b`). A Mac with an ARM processor was never tried. A scan led by the real local model on a paired computer stayed within 8 GB (6,480 MB at its peak, one run). No installer and no signed updates yet ([docs/local-runner.md](docs/local-runner.md)) |
 | Edition for one computer: one file for Windows or Linux, no server of ours, no account, no card, works without the internet | A candidate for trying out. In CI on clean machines cut off from the internet: 33 of 33 steps on Windows, 34 of 34 on Linux, 0 bytes sent (`5465076`, [docs/local-edition.md](docs/local-edition.md)). **Not signed, and no customer has used it.** No version for Mac or ARM |
+| Online list for that edition: the last scores on a phone, optional, off at the start | Written and tested against the real database and sign-in services in containers, with two accounts that cannot see each other. **Nothing is set up or published**; never tried on the real Supabase or Cloudflare. Opening it to customers needs a mail server ([docs/online-list.md](docs/online-list.md)) |
 | Authorized load test: growing groups of visitors, protective stop, stop button | Working against a local server, automated tests ([docs/load-test.md](docs/load-test.md)) |
 | Auto defense: approved protections through Cloudflare, checked from outside, with rollback | Working against a stand-in for Cloudflare. **Never tried on the real service** ([docs/auto-defense.md](docs/auto-defense.md)) |
 | Program on the customer's server: watches one site around the clock, tells each problem once, keeps going without the dashboard; approved header changes are checked and taken back | Working in its own container against a stand-in for Cloudflare, automated tests, Arabic and English ([docs/connector.md](docs/connector.md)). **Changes on a real provider are switched off in this version.** Never run on a real customer's server |
@@ -53,7 +54,7 @@ the page or a person in control. The browser stops everything else (`test_read_o
 ## Agent benchmark
 
 All blind results with recall, precision, memory, time and raw files: [docs/benchmarks.md](docs/benchmarks.md). Best blind result: 15 of 48 faults, 55%
-of the claims right. Latest, on four more unseen sites: **4 of 48 and 32%, and the local model added nothing** (same faults with and without it). The release target is 90% and 95%, so the release is blocked.
+of the claims right. Latest, on four more unseen sites (`dcfbea3`, without a model): **2 of 48, read by the developer**, although 22 new kinds of checks were added after the set before (also 2 of 48, the same with and without the local model). The release target is 90% and 95%, so the release is blocked.
 
 Five synthetic sites (`backend/labs`): a store, a learning site in Arabic and English, an order administration, a task board
 (single-page app) and a client portal with five kinds of accounts. Each has 12 known defects and a repaired version. The
@@ -248,9 +249,21 @@ model inside this setup.
 
 ## Known bugs
 
-The five bugs listed here before (server versions never looked up, sign-in pages reported as a high problem, the TLS check
-outside the worker, the unused rate limiter, silent failed probes) were fixed in pull request 24, with tests. The
-vulnerability lookup has still never reached the real service.
+No open bug is known that is not in "Known limits" or "Incomplete or simulated".
+
+### The five older issues on GitHub
+
+Compared on 2 January 2027 with the code of this branch. The fixes came with pull request 24 and are part of every branch since 25. The tests named here
+passed again on this branch (46 of 46 in `test_vuln_tracker.py`, `test_security_audit.py`, `test_admin_discovery.py` and `test_rate_limit.py`). **All five
+issues stay open until somebody other than the developer has checked them and the fix is merged.**
+
+| Issue | What it asks for | On this branch | Still missing |
+|---|---|---|---|
+| 18 Server versions never looked up | Both headers reach the lookup; package names checked against OSV.dev; a failed request is shown as failed | First and third: done, `test_both_headers_reach_the_lookup`, `test_a_failed_lookup_is_reported_as_failed`, `test_the_api_shows_the_failure` | **The package names were never checked against the real OSV.dev.** All tests use a stand-in |
+| 19 Sign-in pages reported as high | Separate findings; a sign-in page is a note at most; both cases tested | Done, `test_sign_in_and_ordinary_pages_are_notes`, `test_a_really_exposed_file_stays_high_and_its_content_is_not_stored`, and one test with the real browser | Nothing for the severity: the supervisor answered on 2 January that a normal public admin sign-in page alone is informational, and that is what it is ("info"). The issue stays open until somebody else has checked it |
+| 20 TLS check outside the worker's limits | The port of the target; only the accepted address; a name that changes its address | Done, `test_tls_check_uses_the_target_port_and_the_validated_address` (the name points somewhere else the second time, and that server is never reached) | Review |
+| 21 Request limit not applied | One place for all signed-in routes; 429 on a normal route; live progress still works | Done, `test_every_signed_in_route_goes_through_the_limiter`, `test_a_normal_route_answers_429_per_organization`, `test_live_progress_and_stopping_work_when_the_normal_allowance_is_used_up` | Review. The count is kept by one process, see "Known limits" |
+| 22 Failed probes look like passed ones | A run event; the report lists what did not run; a test with a failing probe | Done, `test_failed_probes_write_an_event_and_are_not_read_as_a_result`, `test_every_report_lists_the_checks_that_did_not_run` | Review |
 
 ## Branches on GitHub
 
@@ -259,6 +272,10 @@ request 17: [docs/reconciliation-matrix.md](docs/reconciliation-matrix.md). Pull
 to 22. Pull request 25 (`claude/m9-autonomous-agent`) contains both. Pull request 26 (`claude/m10-autonomous-platform`) builds on 25: goals pursued
 step by step, scans on the customer's own computer, the choice of the AI and one status word for each problem.
 [docs/platform-audit.md](docs/platform-audit.md) compares it with what the platform needs.
+
+Each of these builds on the one before it: 28 the report in 16 areas, 29 the program on the customer's server, 30 more kinds of checks, 31 the edition for
+one computer, 32 the online list, 33 (this branch) what the tester finds on unseen sites, 34 a page for that program, 35 cases that a model works out from
+a site's own rules.
 
 ## Local setup
 
@@ -273,6 +290,19 @@ Guides: [deploy/local/README.md](deploy/local/README.md) and [deploy/local/MOVE.
 ## Tests
 
 Which claims are proven, and where: [docs/release-gates.md](docs/release-gates.md).
+
+Pull request 33 at `f702f37`, in GitHub CI, 2 January 2027 ([run 53261629343](https://github.com/3laasaber/siteveriq/actions/runs/53261629343)), all 17 jobs green:
+
+| Suite | Result |
+|---|---|
+| Backend, without a browser | 1,600 passed, 0 failed, 16 skipped there (they need a database or containers that other jobs have) |
+| Backend, with a real browser | 185 passed, 0 failed (100 of them scans by the agent and the synthetic sites) |
+| Online list, against the real database and sign-in services in containers | 33 passed, 0 failed |
+| Program on the customer's server, in its container | 2 passed, 0 failed |
+| Scans on the customer's own computer, Windows and Intel Mac | 14 passed on each, 0 failed |
+| Edition for one computer, Windows and Linux | 20 passed on each, 0 failed |
+| Web interface in Chromium, with accessibility checks | 82 passed, 0 failed |
+| Web interface in WebKit (Safari's engine) | 64 passed, 0 failed |
 
 Pull request 25 at `aec0826`, in GitHub CI, 29 December 2026 ([run 52483733125](https://github.com/3laasaber/siteveriq/actions/runs/52483733125)):
 

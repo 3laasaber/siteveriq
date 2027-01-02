@@ -97,7 +97,7 @@ def check_search(query: str, before: dict | None, after: dict, corpus: list[str]
     match = [t for t in dict.fromkeys(corpus) if q and q in fold(t)]
     out, facts = [], [f"The search for '{query}' shows {len(shown)} entries."]
     page = fold(after.get("text", ""))
-    missing = [t for t in match if fold(t) not in shown and fold(t) not in page]
+    missing = [t for t in match if fold(t) not in shown and fold(t) not in page and not any(same_entry(t, x) for x in shown)]
     if missing and not has_more_pages(after):
         out.append(suspect("agent_search_miss", "high" if len(missing) == len(match) else "medium",
                            {"query": query, "missing": missing[0], "count": len(missing)},
@@ -118,7 +118,7 @@ def check_search(query: str, before: dict | None, after: dict, corpus: list[str]
 
 # ---------- filter ----------
 def _values(options: list[str]) -> list[str]:
-    return [o for o in options if len(fold(o)) > 1 and not re.match(r"(all|any|every|choose|select|--|—|كل|جميع|اختر|الكل)\b", fold(o))]
+    return [o for o in options if len(fold(o)) > 1 and not re.match(r"(all|any|every(?:body|one|thing|where)?|anyone|anybody|whole|choose|select|no filter|--|—|كل|جميع|اختر|الكل|الجميع)\b", fold(o))]
 
 
 OPEN_STATE = re.compile(r"\b(?:open|waiting|unpaid|pending|outstanding|sent|issued|active|due|in progress)\b|مفتوح|انتظار|غير مدفوع|مستحق|جاري")
@@ -232,9 +232,14 @@ def name_in(lst: dict | None) -> tuple[str, str] | None:
 # ---------- sort ----------
 def _key(text: str):
     t = text.translate(ARABIC_DIGITS).strip()
+    if len(t) <= 40 and len(on := dates(t)) == 1:  # "Tue, 22 Sept 2026"; with a time of day behind it, that decides between two of one day
+        at = re.search(r"\b(\d{1,2}):(\d\d)\b", t)
+        y, m, d = next(iter(on))
+        return ("d", (y, m, d, int(at[1]) if at else 0, int(at[2]) if at else 0))
     for f in ("%Y-%m-%d", "%d/%m/%Y", "%d %b %Y", "%b %d, %Y", "%d %B %Y", "%B %d, %Y", "%Y-%m-%d %H:%M"):
         try:
-            return ("d", datetime.strptime(t, f).timestamp())
+            d = datetime.strptime(t, f)
+            return ("d", (d.year, d.month, d.day, d.hour, d.minute))
         except ValueError:
             continue
     if re.fullmatch(rf"\W*{AMOUNT.pattern}\W*%?", t, re.I) and (v := parse_money(t)) is not None:
@@ -270,6 +275,12 @@ def on_scale(lst: dict) -> list[int] | None:
     return None
 
 
+def own_order(words_: list[str]) -> bool:
+    """A few words that come again and again, each in one block: "Lead, Qualified, Proposal, Won" has an order of its own, which nobody can judge."""
+    blocks = [w for i, w in enumerate(words_) if not i or words_[i - 1] != w]
+    return len(blocks) == len(set(blocks)) < len(words_) and len(words_) >= 2 * len(blocks)
+
+
 def check_sort(label: str, after: dict, column: str | None = None) -> tuple[list[dict], list[str]]:
     """`label` names the order asked for, e.g. "Price: low to high"; `column` a table header that was clicked."""
     a = main_list(after)
@@ -291,7 +302,7 @@ def check_sort(label: str, after: dict, column: str | None = None) -> tuple[list
         if want in heads:
             i = heads.index(want)
             keys = [_key(r[i]) for r in a["cells"] if i < len(r) and r[i].strip() not in ("", "-", "—")]
-            if len({k[0] for k in keys}) == 1:
+            if len({k[0] for k in keys}) == 1 and not (keys[0][0] == "t" and own_order([k[1] for k in keys])):
                 values = [k[1] for k in keys]
     elif re.search(r"price|cost|سعر", f):
         prices = [price_of(t) for t in a["items"]]
@@ -554,7 +565,8 @@ def check_choices(chosen: list[tuple[str, str, list[str]]], after: dict) -> list
     for group, want, others in chosen:
         if fold(want) in controls or any(fold(o) in controls for o in others) or has(want):
             continue  # still a form with every option, or the right one is shown
-        if wrong := next((o for o in others if has(o)), None):
+        bare = re.fullmatch(r"\d{1,3}", fold(want))  # "2" of "Number of people": any 1 on the next page, a house number too, says nothing
+        if wrong := None if bare else next((o for o in others if has(o)), None):
             quote = next(x for x, f in zip(after["lines"], lines) if re.search(rf"(?<!\w){re.escape(fold(wrong))}(?!\w)", f))
             return [suspect("agent_choice_lost", "high", {"group": group, "chosen": want, "shown": wrong}, f"The choice '{want}' should be kept.",
                             f"The next page shows '{wrong}' instead: {quote[:120]}", quote[:120])]
@@ -566,9 +578,10 @@ def claimed_total(obs: dict) -> int | None:
     for line in obs.get("lines", []):
         if any(fold(line) in i for i in entries):  # "Screws, box of 200" is the name of a thing
             continue
-        m = re.search(r"\b(?:of|from|من(?: أصل)?|out of)\s+(\d{1,6})\b(?!\s*%)", line.translate(ARABIC_DIGITS))
-        if m and re.search(r"\d+\s*(?:-|–|to|إلى)\s*\d+", line.translate(ARABIC_DIGITS)):
-            return int(m.group(1))
+        # "1–8 of 23", in this order: "Monday to Saturday from 8:00 to 18:00" is no count.
+        m = re.search(r"(?<![\d:.,])(\d{1,6})\s*(?:-|–|to|الي|إلى)\s*(\d{1,6})\s+(?:of|from|out of|من(?: أصل)?)\s+(\d{1,3}(?:,\d{3})+|\d{1,6})\b(?!\s*%|[:.,]\d)", line.translate(ARABIC_DIGITS))
+        if m and int(m[1]) <= int(m[2]) <= (n := int(m[3].replace(",", ""))):
+            return n
     return None
 
 
@@ -918,7 +931,7 @@ def count_facts(obs: dict) -> list[str]:
 
 
 # ---------- controls and forms ----------
-QUIET = re.compile(r"copy|share|print|download|export|play|mute|نسخ|مشاركة|طباعة|تحميل|تصدير", re.I)
+QUIET = re.compile(r"\b(?:pause|stop)\b|ايقاف|إيقاف|copy|share|print|download|export|play|mute|نسخ|مشاركة|طباعة|تحميل|تصدير", re.I)
 
 
 def check_dead(el: dict, before: dict, after: dict, act: dict) -> list[dict]:
@@ -1027,7 +1040,7 @@ def check_keyboard(obs: dict) -> list[dict]:
 
 
 _DONE_WORDS = re.compile(r"\b(saved|sent|updated|created|booked|confirmed|received|thank)\b|تم |شكرا")
-BAD = re.compile(r"error|\bnot (sent|saved|added|created|moved)|could ?n[o']t|invalid|required|must|please|cannot|can't|failed|not (?:an? )?valid|too (short|long)|already|incorrect|wrong|"
+BAD = re.compile(r"error|\bnot (sent|saved|added|created|moved)|could ?n[o']t|invalid|required|must|please|cannot|can't|failed|not (?:an? )?valid|(?:is|are|was|were) not (?:correct|right|known|allowed|possible|available|accepted)|too (short|long)|already|incorrect|wrong|"
                  r"خطأ|غير صالح|غير صحيح|مطلوب|يجب|يرجى|فشل|الرجاء|لا يمكن", re.I)
 # "Enter a price of at least 1,000 riyals": a refusal when it is new on the same page, and nothing was confirmed there.
 ENTER = re.compile(r"^\W*(?:enter|type|write|choose|select|pick|give|add|use)\b.{3,}|\b(?:at least|at most|no more than|no less than|or more|only between)\b|^\W*(?:اكتب|ادخل|اختر|حدد|استخدم|اضف)\s.{3,}|علي (?:الاقل|الاكثر)|لا (?:يقل|يزيد) عن")
@@ -1066,11 +1079,17 @@ def refused(before: dict, after: dict, act: dict, fields: list[str] | None = Non
     return any(BAD.search(x) for x in [*news, *says])
 
 
+def _same_value(a: str, b: str) -> bool:
+    """A number that the site writes in groups ("1234 5678 90") is the number that was typed."""
+    bare = lambda x: re.sub(r"[\s\-]", "", fold(x))  # noqa: E731
+    return fold(a) == fold(b) or bool(re.search(r"\d{5}", bare(a))) and bare(a) == bare(b)
+
+
 def check_saved(typed: list[tuple[str, str, str]], later: dict, message: str) -> list[dict]:
     """`typed`: (selector, label, value). The same form after a reload must still hold what was saved."""
     now = {e["selector"]: e for e in later.get("elements", [])}
     lost = [(label, v, now[s].get("value") or "") for s, label, v in typed
-            if s in now and now[s].get("value") is not None and fold(now[s]["value"]) != fold(v)]
+            if s in now and now[s].get("value") is not None and not _same_value(now[s]["value"], v)]
     if not lost:
         return []
     label, v, got = lost[0]
@@ -1088,6 +1107,18 @@ def half_saved(picks: list[tuple[str, str, str]], later: dict, message: str) -> 
 def added_lines(before: dict, after: dict, limit: int = 14) -> list[str]:
     old = {fold(x) for x in before.get("lines", [])}
     return [x for x in after.get("lines", []) if fold(x) not in old][:limit]
+
+
+def echoes(line: str, value: str) -> bool:
+    """The line only shows what was entered, as a row of a list does. "The meals of this day are in C-2046" is not the echo of 'Meal'."""
+    v, x = fold(value), fold(line)
+    return bool(v) and bool(m := re.search(rf"(?<!\w){re.escape(v)}(?!\w)", x)) and len((x[:m.start()] + x[m.end():]).split()) < 6
+
+
+def same_entry(a: str, b: str) -> bool:
+    """One entry before and after it changed: both begin with the same number, "C-2048 Visit €29.26 Sent" and "C-2048 Visit €25.00 Approved"."""
+    number = lambda x: next((w for w in re.findall(r"[\w#/-]+", fold(x))[:2] if re.search(r"[^\W\d].*\d\d|^(?!(?:19|20)\d\d$)\d{4,}$", w)), "")  # noqa: E731
+    return bool(n := number(a)) and n == number(b)
 
 
 def quoted(quote: str, *observations: dict) -> bool:

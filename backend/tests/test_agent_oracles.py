@@ -27,6 +27,21 @@ def test_search_reports_a_missing_match_and_accepts_a_right_answer():
     assert o.check_search("zzz", before, page([], "No results"), corpus)[0] == []
 
 
+def test_an_entry_that_changed_since_it_was_read_is_not_missing():
+    corpus = ["C-2048 Visit to Briony €29.26 Sent", "C-2040 Visit to the quarry Paid"]
+    missing = lambda *shown: kinds(o.check_search("visit", page(corpus), page(list(shown)), corpus)[0])  # noqa: E731
+    assert missing("C-2048 Visit to Briony €29.26 Approved", "C-2040 Visit to the quarry Paid") == []
+    assert missing("C-2040 Visit to the quarry Paid") == ["agent_search_miss"]
+    assert o.same_entry("Order 10041 open", "Order 10041 sent") and not o.same_entry("Order 10041 open", "Order 10042 open")
+    assert not o.same_entry("31 Dec 2026 Anna", "31 Dec 2026 Omar") and not o.same_entry("2026 Report", "2026 Plan")
+
+
+def test_a_refusal_that_contains_the_value_is_not_its_echo():
+    assert not o.echoes("The meals of this day are in C-2046. All meals of one day belong in one claim.", "Meal")
+    assert not o.echoes("A meal on this day is already part of another claim.", "Meal")
+    assert o.echoes("Meal Lunch €13.50", "Meal") and o.echoes("City: Aswan", "Aswan") and not o.echoes("Saved", "")
+
+
 def test_search_compares_arabic_the_way_people_read_it():
     corpus = ["قهوة عربية", "شاي أخضر"]
     assert o.check_search("قهوه", page(corpus), page(["قهوة عربية"]), corpus)[0] == []
@@ -98,6 +113,9 @@ def test_a_saved_value_must_survive_a_reload():
     typed = [("#n", "Name", "New")]
     assert kinds(o.check_saved(typed, page(elements=[field]), "Saved")) == ["agent_not_saved"]
     assert o.check_saved(typed, page(elements=[{**field, "value": "New"}]), "Saved") == []
+    account = [("#n", "Account", "1234567890")]
+    assert o.check_saved(account, page(elements=[{**field, "value": "1234 5678 90"}]), "Saved") == []
+    assert kinds(o.check_saved(account, page(elements=[{**field, "value": "1234 5678 91"}]), "Saved")) == ["agent_not_saved"]
 
 
 def test_a_quote_must_be_on_the_page():
@@ -131,6 +149,7 @@ def test_a_choice_that_turns_into_another_one():
     assert kinds(o.check_choices(chosen, page(text="Rain jacket\nSize S, Moss"))) == ["agent_choice_lost"]
     assert o.check_choices(chosen, page(text="Rain jacket\nSize XL, Moss")) == []
     assert o.check_choices(chosen, page(text="Added to your bag")) == []
+    assert o.check_choices([("people", "2", ["1", "3"])], page(text="Well Square 1, phone 0555 018 400")) == []
     form = [{"role": "radio", "name": n} for n in ("S", "M", "L", "XL")]
     assert o.check_choices(chosen, page(text="Size\nS\nM", elements=form)) == []
 

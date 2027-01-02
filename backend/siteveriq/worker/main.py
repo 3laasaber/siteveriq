@@ -95,7 +95,7 @@ LOCATE_JS = """(targets) => {
   });
 }"""
 
-AGENT_COMMANDS = {"observe_full", "live_start", "new_session", "use_session", "agent_observe", "act", "fetch_as_user", "fetch_file", "has", "user_input"}
+AGENT_COMMANDS = {"observe_full", "live_start", "new_session", "use_session", "agent_observe", "act", "fetch_as_user", "fetch_file", "has", "hidden_acts", "user_input"}
 CHROMIUM_ARGS = [
     "--disable-background-networking",
     "--disable-component-update",
@@ -380,7 +380,7 @@ class Worker(AgentOps):
                 fill_errors.append({"selector": sel, "error": str(exc).splitlines()[0][:200]})
         try:
             validity = form.evaluate(
-                "f => ({valid: f.checkValidity(), novalidate: f.noValidate, invalid: [...f.elements].filter(e => e.willValidate && !e.validity.valid)"
+                "f => ({valid: f.checkValidity(), novalidate: f.noValidate, invalid: [...Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'elements').get.call(f)].filter(e => e.willValidate && !e.validity.valid)"
                 ".map(e => ({name: e.name, message: e.validationMessage})).slice(0, 10)})"
             )
         except PlaywrightError as exc:

@@ -1,0 +1,568 @@
+[
+ {
+  "lab": "energy",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 0,
+  "seconds": 343,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 63,
+  "pages": 23,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1661,
+  "least_free_mb": 12253,
+  "suspects": 2,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [
+   "energy-01",
+   "energy-02",
+   "energy-03",
+   "energy-04",
+   "energy-05",
+   "energy-06",
+   "energy-07",
+   "energy-08",
+   "energy-09",
+   "energy-10",
+   "energy-11",
+   "energy-12"
+  ],
+  "neutral": 4,
+  "notes": 2,
+  "unmatched": [
+   {
+    "kind": "agent_not_saved",
+    "severity": "high",
+    "title": "Saved changes are lost",
+    "detail": "'Or enter your usage in kWh a year' was changed to '2501' and sent; after reloading it is '2500'.",
+    "url": "http://127.0.0.1:51287/tariffs",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_example_refused",
+    "severity": "medium",
+    "title": "The form refuses its own example",
+    "detail": "'Number of the meter' gives E-40001 as an example and answers 'We cannot find a meter with this number at this postcode.' when it is entered.",
+    "url": "http://127.0.0.1:51287/reading",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "energy",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 340,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 61,
+  "pages": 23,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1677,
+  "least_free_mb": 12253,
+  "suspects": 2,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 4,
+  "notes": 2,
+  "unmatched": [
+   {
+    "kind": "agent_not_saved",
+    "severity": "high",
+    "title": "Saved changes are lost",
+    "detail": "'Or enter your usage in kWh a year' was changed to '2501' and sent; after reloading it is '2500'.",
+    "url": "http://127.0.0.1:39027/tariffs",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_example_refused",
+    "severity": "medium",
+    "title": "The form refuses its own example",
+    "detail": "'Number of the meter' gives E-40001 as an example and answers 'We cannot find a meter with this number at this postcode.' when it is entered.",
+    "url": "http://127.0.0.1:39027/reading",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "survey",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_steps",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 2,
+  "seconds": 1095,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 216,
+  "pages": 29,
+  "tests_left": 7,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1839,
+  "least_free_mb": 11997,
+  "suspects": 4,
+  "dropped_suspects": [],
+  "detected": {
+   "survey-05": [
+    "The exported file has broken rows"
+   ],
+   "survey-10": [
+    "The exported file has broken rows"
+   ]
+  },
+  "missed": [
+   "survey-01",
+   "survey-02",
+   "survey-03",
+   "survey-04",
+   "survey-06",
+   "survey-07",
+   "survey-08",
+   "survey-09",
+   "survey-11",
+   "survey-12"
+  ],
+  "neutral": 4,
+  "notes": 2,
+  "unmatched": [
+   {
+    "kind": "agent_not_saved",
+    "severity": "high",
+    "title": "Saved changes are lost",
+    "detail": "'Question' was changed to 'IronEye test' and sent; after reloading it is 'Where shall we go?'.",
+    "url": "http://127.0.0.1:53975/mine/204/questions/1",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_search_miss",
+    "severity": "high",
+    "title": "Search misses an entry that exists",
+    "detail": "Searching for 'Team' does not show 'Team day' (2 missing).",
+    "url": "http://127.0.0.1:53975/mine?q=Team&state=&sort=",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_zero_lost",
+    "severity": "medium",
+    "title": "Zero is not kept",
+    "detail": "0 was entered in '2 How many cups a day? *' and saved, and it is gone afterwards.",
+    "url": "http://127.0.0.1:53975/q/form-211",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_zero_lost",
+    "severity": "medium",
+    "title": "Zero is not kept",
+    "detail": "0 was entered in '2 How many cups a day? *' and saved, and it is gone afterwards.",
+    "url": "http://127.0.0.1:53975/q/coffee",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "survey",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_steps",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 1102,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 218,
+  "pages": 27,
+  "tests_left": 1,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1848,
+  "least_free_mb": 11986,
+  "suspects": 4,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 4,
+  "notes": 2,
+  "unmatched": [
+   {
+    "kind": "agent_not_saved",
+    "severity": "high",
+    "title": "Saved changes are lost",
+    "detail": "'Question' was changed to 'IronEye test' and sent; after reloading it is 'Where shall we go?'.",
+    "url": "http://127.0.0.1:41009/mine/204/questions/1",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_search_miss",
+    "severity": "high",
+    "title": "Search misses an entry that exists",
+    "detail": "Searching for 'Team' does not show 'Team day' (2 missing).",
+    "url": "http://127.0.0.1:41009/mine?q=Team&state=&sort=",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_zero_lost",
+    "severity": "medium",
+    "title": "Zero is not kept",
+    "detail": "0 was entered in '2 How many cups a day? *' and saved, and it is gone afterwards.",
+    "url": "http://127.0.0.1:41009/q/form-211",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_zero_lost",
+    "severity": "medium",
+    "title": "Zero is not kept",
+    "detail": "0 was entered in '2 How many cups a day? *' and saved, and it is gone afterwards.",
+    "url": "http://127.0.0.1:41009/q/coffee",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "museum",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 0,
+  "seconds": 657,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 108,
+  "pages": 48,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1835,
+  "least_free_mb": 12709,
+  "suspects": 1,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [
+   "museum-01",
+   "museum-02",
+   "museum-03",
+   "museum-04",
+   "museum-05",
+   "museum-06",
+   "museum-07",
+   "museum-08",
+   "museum-09",
+   "museum-10",
+   "museum-11",
+   "museum-12"
+  ],
+  "neutral": 5,
+  "notes": 3,
+  "unmatched": [
+   {
+    "kind": "agent_choice_lost",
+    "severity": "high",
+    "title": "The chosen option is changed",
+    "detail": "'2' was chosen, but the next page shows '1'.",
+    "url": "http://127.0.0.1:58861/tours/32",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "a11y_focus_hidden",
+    "severity": "medium",
+    "title": "The keyboard focus cannot be seen",
+    "detail": "WCAG 2.4.7: “قطعة نقد عليها نخلة” looks exactly the same with and without the focus. 1 of 12 controls tried on this page.",
+    "url": "http://127.0.0.1:58861/collection",
+    "proof": "measured"
+   }
+  ]
+ },
+ {
+  "lab": "museum",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 657,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 106,
+  "pages": 48,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1830,
+  "least_free_mb": 12710,
+  "suspects": 1,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 5,
+  "notes": 3,
+  "unmatched": [
+   {
+    "kind": "agent_choice_lost",
+    "severity": "high",
+    "title": "The chosen option is changed",
+    "detail": "'2' was chosen, but the next page shows '1'.",
+    "url": "http://127.0.0.1:36257/tours/32",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "a11y_focus_hidden",
+    "severity": "medium",
+    "title": "The keyboard focus cannot be seen",
+    "detail": "WCAG 2.4.7: “جرة بثلاث عرى” looks exactly the same with and without the focus. 1 of 12 controls tried on this page.",
+    "url": "http://127.0.0.1:36257/collection",
+    "proof": "measured"
+   }
+  ]
+ },
+ {
+  "lab": "expenses",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 2,
+  "seconds": 434,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 90,
+  "pages": 15,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1912,
+  "least_free_mb": 12884,
+  "suspects": 4,
+  "dropped_suspects": [],
+  "detected": {
+   "expenses-03": [
+    "Filter shows entries that do not match"
+   ],
+   "expenses-10": [
+    "Filter shows entries that do not match"
+   ]
+  },
+  "missed": [
+   "expenses-01",
+   "expenses-02",
+   "expenses-04",
+   "expenses-05",
+   "expenses-06",
+   "expenses-07",
+   "expenses-08",
+   "expenses-09",
+   "expenses-11",
+   "expenses-12"
+  ],
+  "neutral": 2,
+  "notes": 2,
+  "unmatched": [
+   {
+    "kind": "agent_not_saved",
+    "severity": "high",
+    "title": "Saved changes are lost",
+    "detail": "'What was it?' was changed to 'Meal' and sent; after reloading it is 'Train, bus or taxi'.",
+    "url": "http://127.0.0.1:34589/claims/C-2048/lines/925",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_not_saved",
+    "severity": "high",
+    "title": "Saved changes are lost",
+    "detail": "'Bank account' was changed to '1234567890' and sent; after reloading it is '1234 5678 90'.",
+    "url": "http://127.0.0.1:34589/profile",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_search_miss",
+    "severity": "high",
+    "title": "Search misses an entry that exists",
+    "detail": "Searching for 'Spring' does not show 'C-2047 Spring tour 31 Dec 2026 €12.50 Draft' (1 missing).",
+    "url": "http://127.0.0.1:34589/claims",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "expenses",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 429,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 86,
+  "pages": 15,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1962,
+  "least_free_mb": 12886,
+  "suspects": 3,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 2,
+  "notes": 2,
+  "unmatched": [
+   {
+    "kind": "agent_not_saved",
+    "severity": "high",
+    "title": "Saved changes are lost",
+    "detail": "'What was it?' was changed to 'Meal' and sent; after reloading it is 'Train, bus or taxi'.",
+    "url": "http://127.0.0.1:49851/claims/C-2048/lines/925",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_not_saved",
+    "severity": "high",
+    "title": "Saved changes are lost",
+    "detail": "'Bank account' was changed to '1234567890' and sent; after reloading it is '1234 5678 90'.",
+    "url": "http://127.0.0.1:49851/profile",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_search_miss",
+    "severity": "high",
+    "title": "Search misses an entry that exists",
+    "detail": "Searching for 'Spring' does not show 'C-2047 Spring tour 31 Dec 2026 €12.50 Draft' (1 missing).",
+    "url": "http://127.0.0.1:49851/claims",
+    "proof": "reproduced"
+   }
+  ]
+ }
+]

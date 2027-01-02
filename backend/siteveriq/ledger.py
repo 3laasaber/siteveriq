@@ -36,6 +36,7 @@ WHY = {
     "sensitive": ("It asks for a password or payment data.", "يطلب كلمة مرور أو بيانات دفع."),
     "person": ("A person left it out or used the browser here.", "تركه شخص أو استخدم المتصفح هنا."),
     "browser": ("The browser stopped answering here and was started again.", "توقف المتصفح هنا وأُعيد تشغيله."),
+    "broke": ("The check itself failed here. This says nothing about the site.", "تعطل الفحص نفسه هنا، وهذا لا يقول شيئًا عن الموقع."),
     "gone": ("It could not be found again on the page.", "لم يُعثر عليه مرة أخرى في الصفحة."),
     "alike": ("Pages of the same kind were opened instead.", "فُتحت صفحات من النوع نفسه بدلًا منها."),
     "max_seconds": ("The time of the scan was used up.", "انتهى وقت الفحص."),
@@ -51,9 +52,9 @@ WHY = {
     "not_reached": ("The goal was not reached, and no fault was proved.", "لم يُبلغ الهدف ولم يثبت خطأ."),
 }
 GROUP_OF = {
-    **dict.fromkeys(("form", "bad", "markup", "letters", "untick", "marks", "decline"), "forms"),
-    **dict.fromkeys(("search", "filter", "sort", "range", "pages", "days", "column", "tile"), "lists"),
-    **dict.fromkeys(("calc", "limit", "bag", "many"), "amounts"),
+    **dict.fromkeys(("form", "bad", "markup", "letters", "untick", "marks", "decline", "empty", "zero", "lines", "upload", "turn", "stored", "once", "unnamed", "swap"), "forms"),
+    **dict.fromkeys(("search", "filter", "sort", "range", "pages", "days", "column", "tile", "far"), "lists"),
+    **dict.fromkeys(("calc", "limit", "bag", "many", "comma", "unit"), "amounts"),
     **dict.fromkeys(("back", "twice", "collect"), "sequences"),
     "goal": "goals",
 }

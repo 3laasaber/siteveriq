@@ -14,6 +14,7 @@ Start a scan with `planner: "agent"`. Code: `backend/siteveriq/agent/`.
 | The inputs (`inputs.py`) | What a field takes: from its name, its example, and the message with which the site refused the last try |
 | The rules (`rules.py`) | Whether a form keeps what it says beside its fields: a shortest length, a repeated e-mail or password, a choice that is required |
 | The flows (`flows.py`) | Whether pages agree along a way: a total that changes before paying, a step that forgets what was typed, a basket that loses lines, a change that is only announced |
+| The habits (`habits.py`) | What people take for granted on any site: see "What people take for granted" below |
 
 Each account gets a share of the time and steps. What one of them leaves is used afterwards by whoever had not finished.
 
@@ -78,6 +79,35 @@ a right version of each):
 | The state of a record in two languages | Only when two records have changed places |
 | A total that leaves out a tax named above it | Not when the tax can also be part of the prices |
 | The name of a test account on a page for visitors | Only beside words such as "on loan to" or "booked by" |
+
+## What people take for granted
+
+`habits.py` tries what no site writes down because everybody expects it. All of it is general: no check knows a site. Sending something happens
+only on test sites and private addresses; a public site is only read.
+
+| Checked | How a false claim is avoided |
+|---|---|
+| A table sorts in both directions; fast typing shows the last word's results; the last page of a list can be found too; one choice does not undo another | The order, or the result, is compared with the page's own entries |
+| A field that was emptied stays empty; 0 is not lost; a change does not add a second entry; what "failed" is not stored | The form, or the list, is opened again. When the form was not taken the test says "unclear" |
+| 2,5 is not 25; pounds are not kilograms; the last of three rows is imported | Three sends are compared with each other. A refusal is fine |
+| PHOTO.JPG is taken like photo.jpg | Only when the same form takes the other name |
+| A form works after a change of mind | Only when it works without the detour |
+| Edit and delete can be reached without a mouse; the Tab key does not jump between two columns; what moves by itself can be stopped | Measured in the browser, 10 s for movement |
+| Both languages name the same time; steps run in the direction of reading; "today" is not late | Only one differing time among several equal ones |
+| A total does not grow when more rows are shown; a filter by month minds the year | Same page, same control |
+| Nobody's address in a message to many; a hidden name stays hidden | The address is not the reader's own and not public; the name is looked for as a visitor |
+
+Fields that appear only after a choice ("a part of one day" asks for the hours) are filled in as well. When a form answers that these days are
+taken, all its days move by a week.
+
+Three things keep such a scan honest and whole:
+
+- **Two languages.** Pages that were read in one language are read once in the other, at most 16 of them. A test planned in one language is run in
+  that language: when the site has switched meanwhile, the agent goes back with the site's own link first.
+- **Once per person.** When a form can be used only once by each account, wrong values are tried first and somebody else of the same kind proves
+  them. If nobody is left, what was taken has to stand on the site in a new session too, and not as a part of the example next to the field.
+- **Our own mistakes.** An error in one of our checks costs that check, not the scan. The report counts them ("Checks that failed by
+  themselves"); after more than five the scan ends as failed.
 
 ## How a problem becomes a finding
 

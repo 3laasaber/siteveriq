@@ -166,6 +166,11 @@ def check_called_off(obs: dict) -> list[dict]:
 
 
 # ---------- another language ----------
+def leads_to(name: str) -> str:
+    """The language that a link called "English" chooses."""
+    return {"english": "en", "en": "en", "العربيه": "ar", "عربي": "ar", "ar": "ar", "arabic": "ar", "francais": "fr", "deutsch": "de", "espanol": "es"}.get(fold(name), "")
+
+
 LANG_LINK = re.compile(r"^(?:english|en|العربيه|عربي|ar|arabic|francais|deutsch|espanol)$")
 EMPTY = re.compile(r"\b(?:is|are) (?:currently |still )?empty\b|\bempty (?:cart|basket|bag)\b|\bnothing in your\b|\bno items\b|فارغه?|لا توجد منتجات|لا يوجد شيء")
 
@@ -347,7 +352,7 @@ def periods(obs: dict) -> dict[str, tuple[str, str]]:
 def language_twin(url: str) -> str:
     """/en/homes/103 and /homes/103 are one page in two languages."""
     p = urlsplit(url)
-    return re.sub(r"^/(?:en|ar|fr|de|es)(?=/|$)", "", p.path) or "/"
+    return re.sub(r"^/(?:en|ar|fr|de|es)(?=/|$)|/(?:en|ar)/?$", "", p.path) or "/"
 
 
 def check_periods(obs: dict, seen: dict[tuple[str, str], tuple[str, str, str]]) -> list[dict]:
