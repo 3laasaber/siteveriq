@@ -192,6 +192,7 @@ def halt_scans(app) -> None:
 def forget(home: Home, lock=None) -> None:
     if lock:  # this is the program itself: it lets go of its files, because Windows deletes no file that is open
         lock.close()
+        os.chdir(home.path.parent)  # nor a folder that a program stands in
         nothing = os.open(os.devnull, os.O_WRONLY)
         for fd in (1, 2):
             os.dup2(nothing, fd)

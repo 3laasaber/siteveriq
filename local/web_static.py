@@ -57,7 +57,19 @@ def build(out: Path, web: Path = ROOT / "web") -> Path:
         subprocess.run([npm, "run", "build"], cwd=copy, check=True, env={**os.environ, "NEXT_TELEMETRY_DISABLED": "1"})
         shutil.rmtree(out, ignore_errors=True)
         shutil.copytree(copy / "out", out)
+    same_names(out)
     return out
+
+
+def same_names(out: Path) -> None:
+    """The app asks for `__next.runs.new.__PAGE__.txt`. Built on Windows, Next.js leaves folders in such a name; here they become dots."""
+    for folder in [d for d in out.rglob("__next.*") if d.is_dir()]:
+        for f in [f for f in folder.rglob("*") if f.is_file()]:
+            f.rename(folder.parent / ".".join([folder.name, *f.relative_to(folder).parts]))
+        shutil.rmtree(folder)
+    without = [p for p in out.rglob("*.html") if p.stem not in ("404", "_not-found", "index") and not list(p.with_suffix("").glob("__next.*__PAGE__.txt"))]
+    if without:
+        sys.exit(f"These pages have no data for moving to them: {[p.relative_to(out).as_posix() for p in without]}")
 
 
 def _link(src, dst):
