@@ -3,7 +3,7 @@
 Updated on 2 January 2027. This page only repeats measured results. The raw files are in [evidence/benchmarks](evidence/benchmarks).
 
 **The release target is at least 90% recall and 95% precision on sites nobody has seen. The best blind result is 31% and 55%,
-the latest one 4% (keywords; 6% read by the developer) and 27%. The release stays blocked.**
+the latest one 4% and 25%, read by the developer. The release stays blocked.**
 
 ## What the words mean
 
@@ -16,12 +16,37 @@ the latest one 4% (keywords; 6% read by the developer) and 27%. The release stay
 - **Not confirmed**: the tester suspected something, could not repeat it, and said so. It is not counted as found.
 - A scan that ends without a result, by an error or for lack of memory, is **invalid**. It is reported and never counted as completed.
 
-## Fourth set: the newest blind result, without and with the local model
+## Fifth set: the newest blind result, without a model
+
+An energy supplier, a survey maker, a museum (Arabic first) and travel expenses, 12 faults each, written by a separate AI agent that does not
+improve the tester. Frozen code `dcfbea3`, limit 1,500 s, 4 processor cores, 16 GB. 8 of 8 scans valid, no browser restarted, cost $0.
+
+**2 of 48. The 22 new kinds of checks that were written after the fourth set added almost nothing on sites nobody had read.**
+
+| Site | Faults found, by keywords | Right, read by the developer | Findings that match no fault | The same on the repaired site | Tests run | Time | Peak memory |
+|---|---|---|---|---|---|---|---|
+| Energy | 0 of 12 | 0 | 2 | 2 | 63 / 61 | 343 s / 340 s | 1,677 MB |
+| Surveys | 2 of 12 | 1 | 4 | 4 | 216 / 218 | 1,095 s / 1,102 s | 1,848 MB |
+| Museum | 0 of 12 | 0 | 2 | 2 | 108 / 106 | 657 s / 657 s | 1,835 MB |
+| Expenses | 2 of 12 | 1 | 3 | 3 | 90 / 86 | 434 s / 429 s | 1,962 MB |
+| **All** | **4 of 48 (8%)** | **2 of 48 (4%)** | 11 | 11 | 948 | | |
+
+- Two keyword matches were accidents: one finding matched a second fault with similar words. The reading was done by the developer, an AI coding agent,
+  not by an independent reader.
+- 3 of 12 distinct claims on the faulty sites were right (25%). The third is a real problem outside the 48: the keyboard focus cannot be seen on the
+  pictures of the collection.
+- Of the survey scans 7 and 1 planned tests were left when the time ended.
+- With the local model it was **not measured**. In the two sets before, the model added no fault.
+- Why so little: nearly all of these faults break something that only this site says about itself ("a meter starts again at 00000", "free tickets do not
+  count for the group discount", "a second approval above €500"). They ask for reading the rule, working out a case for it and knowing the right answer.
+  General checks do not do that, and five sets have now shown that more of them do not change it.
+
+## Fourth set: blind result, without and with the local model
 
 A school, a parcel service, a city council (Arabic first) and a sales team, 12 faults each. Frozen code `974b1f2`, limit 1,200 s, 4 processor cores,
 16 GB. 16 of 16 counted scans valid, cost $0.
 
-**This is the lowest result so far: 2 of 48, and the same 2 with and without the model.**
+**2 of 48, and the same 2 with and without the model.**
 
 Without a model (every scan finished what it had planned):
 
@@ -145,8 +170,10 @@ After the faults had been read and general rules were written for their kinds, w
 | Clinic, rental, forum | 36 of 36, no false claim on the repaired sites | The developer, an AI coding agent |
 | Finance (`830dc30`) | 10 of 12, no false claim on the repaired site | The developer, an AI coding agent |
 | Second set (`2b8741b`) | 25 of 48, one false claim on the repaired sites, repaired since | Keywords |
+| Third set (`09c034f`) | 32 of 48, one claim on the repaired sites that matches no fault | Keywords |
+| Fourth set (`86ca224`, the school `dcfbea3`) | 25 of 48, no claim on the repaired sites | Keywords |
 
-**Reading a site and writing rules for it works. It did not make the tester better on the next unknown site**: 14 and then 15 of 48.
+**Reading a site and writing rules for it works. It did not make the tester better on the next unknown site**: 14, 15, 4, 2 and 4 of 48 by keywords.
 
 ## Goals pursued by the local model
 
@@ -164,7 +191,9 @@ the scan, without the model.
 
 ## Open
 
-- A fifth set of unseen sites. The fourth has been read, so later results on it are not blind.
+- A sixth set of unseen sites. The fifth has been read, so later results on it are not blind.
+- A model that can read a rule and work out a case for it. The small local one cannot. A larger one in the cloud was never tried, because that costs money
+  and needs the owner's approval.
 - The limit of 256 MB for stored prompts has not been shown to hold over repeated long runs.
 - Cloud and mixed modes were not measured. They cost money and need the owner's approval.
 

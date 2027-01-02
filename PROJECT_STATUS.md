@@ -54,7 +54,7 @@ the page or a person in control. The browser stops everything else (`test_read_o
 ## Agent benchmark
 
 All blind results with recall, precision, memory, time and raw files: [docs/benchmarks.md](docs/benchmarks.md). Best blind result: 15 of 48 faults, 55%
-of the claims right. Latest, on four more unseen sites (`974b1f2`): **2 of 48, and again the local model added nothing** (the set before: 4 of 48). The release target is 90% and 95%, so the release is blocked.
+of the claims right. Latest, on four more unseen sites (`dcfbea3`, without a model): **2 of 48, read by the developer**, although 22 new kinds of checks were added after the set before (also 2 of 48, the same with and without the local model). The release target is 90% and 95%, so the release is blocked.
 
 Five synthetic sites (`backend/labs`): a store, a learning site in Arabic and English, an order administration, a task board
 (single-page app) and a client portal with five kinds of accounts. Each has 12 known defects and a repaired version. The
