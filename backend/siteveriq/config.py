@@ -167,6 +167,7 @@ class AgentSettings:
     max_steps: int = 400
     goals: bool = True  # the model reaches goals step by step, beside the tests it picks (agent/journey.py)
     opinions: bool = False  # may a problem that only the model sees, and nothing measures, count as a finding?
+    cases: int = 0  # rounds of up to eight cases that the model works out from the site's own rules (agent/cases.py); too much for a small model
     openai: OpenAISettings = field(default_factory=OpenAISettings)
 
     @classmethod
@@ -186,6 +187,7 @@ class AgentSettings:
             max_seconds=int(e("SITEVERIQ_AGENT_MAX_SECONDS", "3600")),
             max_steps=int(e("SITEVERIQ_AGENT_MAX_STEPS", "400")),
             goals=e("SITEVERIQ_AGENT_GOALS", "1").strip() == "1",
+            cases=int(e("SITEVERIQ_AGENT_CASES", "3" if provider == "anthropic" else "0")),
             opinions=e("SITEVERIQ_AGENT_OPINIONS", "1" if provider == "anthropic" else "0").strip() == "1",
         )
 

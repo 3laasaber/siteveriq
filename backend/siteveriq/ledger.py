@@ -55,7 +55,7 @@ GROUP_OF = {
     **dict.fromkeys(("form", "bad", "markup", "letters", "untick", "marks", "decline", "empty", "zero", "lines", "upload", "turn", "stored", "once", "unnamed", "swap"), "forms"),
     **dict.fromkeys(("search", "filter", "sort", "range", "pages", "days", "column", "tile", "far"), "lists"),
     **dict.fromkeys(("calc", "limit", "bag", "many", "comma", "unit"), "amounts"),
-    **dict.fromkeys(("back", "twice", "collect"), "sequences"),
+    **dict.fromkeys(("back", "twice", "collect", "case"), "sequences"),
     "goal": "goals",
 }
 

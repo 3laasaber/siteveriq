@@ -22,6 +22,7 @@ from ..worker_client import WorkerError, WorkerTimeout
 from .. import ledger
 from . import brain, facts, flows, habits, house, inputs, oracles, outcomes
 from .actions import AGREE, CARD, days_after, LOGIN_LINK, SEARCH, SIGN_OUT, SORT, fields_of, find, good_values, is_coupon, is_file, lettered, off_limits, options, page_key, parent, shape, submit_of, template, words
+from .cases import Cases
 from .habits import Habits
 from .journey import SESSION, Journeys, holds  # noqa: F401
 from .memory import Memory
@@ -114,7 +115,7 @@ ADDS = re.compile(r"\badd\b.*\b(?:cart|bag|basket|order)\b|^add$|اضف|اضاف
 SENDS = re.compile(r"\b(add|buy|send|search|subscribe|order|book|post|create|invite|sign|log|register|apply)\b|أضف|اضافة|إضافة|اشتر|إرسال|ارسال|أرسل|اشترك|بحث|احجز|إنشاء|دعوة|دخول", re.I)
 
 
-class AgentRun(Journeys, Trials, Habits, RunContext):
+class AgentRun(Journeys, Trials, Habits, Cases, RunContext):
     outcome, place_of = Outcome, Place
 
     def __init__(self, *args, agent, accounts=(), goal: str = "", lang: str = "en", model=None, mode: str | None = None, **kw):
@@ -131,6 +132,10 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
         self.edges: dict[tuple, str] = {}
         self.suspects: list[dict] = []
         self.corpus: dict[str, list[str]] = {}
+        self.book: dict[str, tuple] = {}  # sentences in which the site says how it works -> (page, heading, is it a page about rules) (cases.py)
+        self.cases_done: list[str] = []
+        self.looked_through: set[str] = set()  # accounts whose own turn is over; what comes then is what others left
+        self.shelf: dict[tuple, dict] = {}  # (account, kind of page) -> what can be done there
         self.role = ""
         self.pages: list[Place] = []
         self.more: list[Place] = []
@@ -225,7 +230,8 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
         self.pool = Thinker()
         self.thinks = True
         self.usage |= {"ai_models": {}, "model_seconds": 0.0, "tests_run": 0, "suspects": 0, "suspects_rejected": 0, "claims_without_quote": 0, "ai_calls_saved": 0, "tests_unclear": 0, "forms_learned": 0,
-                       "goals_tried": 0, "goals_reached": 0, "goals_refused": 0, "goal_steps": 0, "goal_questions": 0}
+                       "goals_tried": 0, "goals_reached": 0, "goals_refused": 0, "goal_steps": 0, "goal_questions": 0,
+                       "cases_written": 0, "cases_refused": 0, "cases_mended": 0}
 
     # ---------- set-up ----------
     def prepare(self) -> None:
@@ -435,10 +441,12 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
     # ---------- the scan ----------
     def drive(self) -> str:
         try:
-            self.explore(None, share=0.45 if self.accounts else 1.0)
+            if self.writes_cases:
+                self.read_first()
+            self.explore(None, share=0.45 if self.accounts else 1.0, again="" in self.rest)
             self.check_open_data()
             for i, a in enumerate(self.accounts):
-                self.explore(a, share=1 / (len(self.accounts) - i + (1 if len(self.accounts) > 1 else 0)))
+                self.explore(a, share=1 / (len(self.accounts) - i + (1 if len(self.accounts) > 1 else 0)), again=a.role in self.rest)
             if self.accounts:
                 self.go_on()
                 if self.lab:
@@ -449,6 +457,8 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
                 if self.lab:
                     for a in self.accounts:
                         self.check_sign_out(a)
+            if self.writes_cases and self.agent.cases > 1:
+                self.by_cases(1)
             self.usage["tests_left"], self.usage["pages_left"] = len(self.handed), sum(len(r[0]) for r in self.rest.values())
             reason = self.meter.exhausted_reason() or (self.cut_by if self.handed or self.usage["pages_left"] else "tested_what_was_planned")
         except TimeUp:
@@ -498,8 +508,8 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
     def left_by(self, role: str) -> bool:
         return bool(self.rest.get(role, ([],))[0]) or any(t["role"] == role for t in self.handed)
 
-    def explore(self, account: Account | None, share: float, again: bool = False) -> None:
-        """Look around and test as one kind of visitor, for a share of the remaining time and steps."""
+    def explore(self, account: Account | None, share: float, again: bool = False, read: bool = False) -> None:
+        """Look around and test as one kind of visitor, for a share of the remaining time and steps. `read`: only open pages; the tests wait."""
         self.role = account.role if account else ""
         time_end = self.meter.elapsed + self.meter.remaining_seconds * share * 0.9  # the rest is for answers still to come
         step_end = self.meter.steps + (self.meter.limits.max_steps - self.meter.steps) * share
@@ -532,26 +542,28 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
         while True:
             self.settle()
             self.listen()
-            if self.house_new and self.lab:
+            if self.house_new and self.lab and not read:
                 self.by_the_rules()
             self.tell_names()
             open_ = self.meter.elapsed < time_end and self.meter.steps < step_end
             if not open_:  # no time left to act on a plan: do not ask for one
                 self.unplanned.clear()
                 self.waiting = [w for w in self.waiting if w[1] not in ("page", "next") or not w[0].cancel()]
-            elif self.missions and (len(self.visited[self.role]) >= 2 or not (self.pages or self.tests)):
+            elif self.missions and not read and (len(self.visited[self.role]) >= 2 or not (self.pages or self.tests)):
                 self.guarded(lambda _: self.pursue(), Place(self.home.get(self.role) or self.target.url))
             while self.unplanned and self.missions and self.thinking_about("page") < (2 if not self.model.local else 0 if self.goal_left() and open_ else 2):
                 self.unplanned.pop(0)()
-            if open_ and self.pages and (self.pages[0].next_step or not self.tests or since_page >= 3 or self.tests[0]["rank"] > 60 or len(self.visited[self.role]) < 2):
+            if open_ and self.pages and (read or self.pages[0].next_step or not self.tests or since_page >= 3 or self.tests[0]["rank"] > 60 or len(self.visited[self.role]) < 2):
                 self.guarded(self.visit, self.pages.pop(0))
                 since_page = 0
-            elif open_ and self.tests:
+            elif read and not self.waiting:
+                break
+            elif open_ and self.tests and not read:
                 self.guarded(self.run_test, self.tests.pop(0))
                 since_page += 1
                 if self.usage["tests_run"] % 8 == 0 and not self.thinking_about("next"):
                     self.reorder()
-            elif open_ and (t := self.at_the_limit()):
+            elif open_ and not read and (t := self.at_the_limit()):
                 self.guarded(self.run_test, t)
             elif self.unjudged and self.may_judge():
                 self.judge_results()
@@ -570,12 +582,15 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
                 raise TimeUp()
         self.handed += [{**t, "role": self.role} for t in self.tests]
         self.rest[self.role] = (self.pages, self.queued, self.per_template, self.more)
+        if read:
+            return
         if self.meter.steps >= step_end:
             self.cut_by = "max_steps"
         self.check_files()
         self.check_entries()
         self.check_bag()
-        if not again:
+        if self.role not in self.looked_through:
+            self.looked_through.add(self.role)
             self.check_stored()
             self.guarded(lambda _: self.read_in_both(), Place(self.home.get(self.role) or self.target.url))
 
@@ -1046,7 +1061,7 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
         if not out.suspects:
             observed = (sums and f"The amounts are right: {sums}") or next((f for f in out.facts if f), "") or " / ".join(oracles.added_lines(out.before, out.after, 2))[:160] or "nothing new on the page"
             invented = t["type"] == "form" and any(f["type"] == "password" for f in fields_of(out.before, t.get("group"))) and SENDS.search(t["el"]["name"])
-            if t["type"] not in ("markup", "pages", "tile", "back", "days", *habits.RANK) and not invented:  # an account that does not exist is rightly refused
+            if t["type"] not in ("markup", "pages", "tile", "back", "days", "case", *habits.RANK) and not invented:  # an account that does not exist is rightly refused
                 text = brain.result(t, out.before, out.after, out.act, out.facts)
                 if not self.recall("fine", self.role, _portless(text, self.target.origin)):
                     self.unjudged.append({"t": t, "idx": idx, "before": out.before, "after": out.after, "facts": out.facts,
@@ -1151,7 +1166,7 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
             return Outcome(before, before, act)
         if kind == "goal":
             return self.walk(t, before)
-        el = t["el"] if kind in ("still", "hover") else find(t["el"], before)
+        el = t["el"] if kind in ("still", "hover", "case") else find(t["el"], before)
         if el is None and t.get("signup") and self.lab and not self.quiet:
             return self.as_a_stranger(t)
         if el is None:
@@ -2503,6 +2518,8 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
             return
         self.hear(obs)
         self.read_rules(obs)
+        if self.lab and self.agent.cases:
+            self.note_book(obs)
         self.learn_row_files(obs)
         self.learn_names(obs)
         for n, (p, line) in flows.periods(obs).items():

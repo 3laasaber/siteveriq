@@ -126,7 +126,7 @@ class Scripted:
 def scan(settings, tmp_path):
     servers = []
 
-    def go(model, defects=True, accounts=(), steps=60, seconds=150, lab=True, then=None, opinions=False, app=None):
+    def go(model, defects=True, accounts=(), steps=60, seconds=150, lab=True, then=None, opinions=False, app=None, cases=0):
         """`then`: the state of the site for a second scan by the same organization; returns that scan's results."""
         log, state = [], {"defects": defects}
         port = _free_port()
@@ -135,7 +135,7 @@ def scan(settings, tmp_path):
         servers.append(server)
         while not server.started:
             pass
-        s = replace(settings, allowed_private_targets=[f"127.0.0.1:{port}"], allowed_ports=[port], agent=AgentSettings(provider="ollama", opinions=opinions))
+        s = replace(settings, allowed_private_targets=[f"127.0.0.1:{port}"], allowed_ports=[port], agent=AgentSettings(provider="ollama", opinions=opinions, cases=cases))
         db = Database(tmp_path / f"{port}.sqlite")
         target = validate_target(f"http://127.0.0.1:{port}/", s)
         limits = BudgetLimits(steps, seconds, 0.0)
