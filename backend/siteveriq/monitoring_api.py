@@ -224,12 +224,15 @@ class MonitorScheduler(threading.Thread):
     def __init__(self, service: Monitoring, every_s: float = 30.0):
         super().__init__(name="siteveriq-monitor", daemon=True)
         self.service, self.every_s, self.stop_event = service, every_s, threading.Event()
+        service.db.on_close.append(self.stop_event)
 
     def run(self) -> None:
         while not self.stop_event.wait(self.every_s):
             try:
                 self.service.tick()
             except Exception:
+                if self.service.db.closed.is_set():
+                    return
                 log.exception("monitor tick failed")
 
 

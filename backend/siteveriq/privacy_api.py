@@ -7,7 +7,6 @@ and monitors. Payment records stay for accounting; they hold ids and amounts, no
 from __future__ import annotations
 
 import json
-import shutil
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +19,7 @@ from pydantic import BaseModel, Field
 from . import billing as bl
 from .auth import LoginThrottle, verify_password
 from .config import Settings
+from .machine import drop_media
 
 PUBLIC_PLAN = ("code", "kind", "price_cents", "period_days", "max_steps", "max_seconds", "agent_max_steps", "agent_max_seconds", "monitoring_domains",
                "ai_budget_usd")
@@ -112,7 +112,7 @@ def delete_account(db, data_dir: Path, user_id: str) -> int:
         db._exec("DELETE FROM users WHERE id=?", (user_id,))
     # Files go after the commit: a failed transaction must not leave runs without their pictures.
     for run_id in run_ids:
-        shutil.rmtree(data_dir / "artifacts" / run_id, ignore_errors=True)
+        drop_media(data_dir, run_id)
     for name in filter(None, logos):
         (data_dir / "logos" / Path(name).name).unlink(missing_ok=True)
     return len(alone)

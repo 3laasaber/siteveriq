@@ -264,12 +264,15 @@ class Connectors:
 
     def start(self) -> None:
         self.over = threading.Event()
+        self.db.on_close.append(self.over)
 
         def loop() -> None:
             while not self.over.wait(30):
                 try:
                     self.find_silent()
                 except Exception:  # noqa: BLE001 - the next turn tries again
+                    if self.db.closed.is_set():
+                        return
                     log.exception("looking for silent connectors failed")
         threading.Thread(target=loop, name="connectors", daemon=True).start()
 

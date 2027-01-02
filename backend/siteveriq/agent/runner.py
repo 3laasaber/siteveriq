@@ -40,7 +40,9 @@ TAG = '<i data-iye="1">iye</i>'  # harmless: shows as text when the site escapes
 
 def holds(value: str, obs: dict) -> bool:
     """Is this value shown, as a word of its own?"""
-    return len(value.strip()) >= 3 and re.search(rf"(?<!\w){re.escape(value.strip())}(?!\w)", obs["text"]) is not None
+    value = value.strip()
+    more = r"(?<!\d[ -])", r"(?![ -]\d)"  # 0555 is not shown by the example "0555 010 200"
+    return len(value) >= 3 and re.search(rf"(?<!\w){more[0] if value.isdigit() else ''}{re.escape(value)}(?!\w){more[1] if value.isdigit() else ''}", obs["text"]) is not None
 
 
 class PageUnreadable(RuntimeError):
@@ -76,6 +78,7 @@ class Place:
     missing: bool = False  # an entry that does not exist: answering 404 is right
     done: bool = False  # a control of something already completed
     next_step: bool = False  # reached by sending a form: the next step of something that was begun
+    tongue: str = ""  # the language the page declared when tests were planned for it
 
     def key(self) -> str:
         return self.url + "".join(">" + c["name"] for c in self.clicks)
@@ -208,6 +211,7 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
         self.rest: dict[str, tuple] = {}  # role -> what its share of the time did not reach: (pages, queued, per_template, more)
         self.cut_by = "max_seconds"
         self.handed: list[dict] = []  # tests that the time of one visitor did not reach: the next one runs them on the same page
+        self.says: dict[str, str] = {}  # language -> the address that chooses it
         self.once_only: set[str] = set()  # kinds of pages whose form was gone after it had been sent once
         self.typed_over: set[str] = set()  # roles whose earlier changes were made again for a proof: that can replace a typed tag
         self.priced: dict[tuple[str, str], set[str]] = {}  # amount with currency -> the kinds of pages that show it
@@ -773,6 +777,7 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
     def plan_page(self, obs: dict, place: Place, key: str, idx: int) -> None:
         """Ask the model what is worth testing here. Pages of a kind it has already planned are not planned twice."""
         text = fold(obs["text"])[:1500]
+        place.tongue = (obs.get("lang") or "")[:2]
         if not self.missions:
             roles = [a.role for a in self.accounts]
 
@@ -1137,6 +1142,11 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
         kind = t["type"]
         t["place"] = self.not_taken(t["place"])
         before, act = self.go(t["place"])
+        if kind != "visit" and t["place"].tongue and (before.get("lang") or "")[:2] not in ("", t["place"].tongue) and (self.hear(before) or (link := self.says.get(t["place"].tongue))):
+            self.do("goto", value=link, label=link)  # the site remembers a language, and another one was chosen since this test was planned
+            if not self.quiet:
+                self.switch[self.role] = link
+            before, act = self.go(t["place"])
         if kind == "visit":
             return Outcome(before, before, act)
         if kind == "goal":
@@ -2476,12 +2486,19 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
         on += sorted(f"{k}={v}" for k, v in parse_qsl(urlsplit(obs["url"]).query) if not re.fullmatch(r"page|p|sort|dir|order|q|query|search|s", k))
         return "|".join([self.template(obs["url"]).split("?")[0], obs.get("lang") or "", *on])
 
+    def hear(self, obs: dict) -> None:
+        """Which link chooses which language?"""
+        for e in obs["elements"]:
+            if e["role"] == "link" and (to := flows.leads_to(e["name"])) and (e.get("href") or "").startswith(self.target.origin) and not off_limits(e, self.target):
+                self.says[to] = e["href"]
+
     def remember(self, obs: dict) -> None:
         self.page_lang[self.role] = obs.get("lang") or ""
         self.started_at = obs["url"]
         self.closed |= oracles.closed_days(obs)
         if self.quiet:
             return
+        self.hear(obs)
         self.read_rules(obs)
         self.learn_row_files(obs)
         self.learn_names(obs)

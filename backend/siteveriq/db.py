@@ -384,6 +384,7 @@ class Database:
     def __init__(self, path: Path):
         path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
+        self.closed, self.on_close = threading.Event(), []  # the second: what else is to be told to stop
         self._conn.row_factory = sqlite3.Row
         self._lock = threading.RLock()
         with self._lock:
@@ -433,6 +434,9 @@ class Database:
         self._conn.execute("CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)")
 
     def close(self) -> None:
+        self.closed.set()  # before the connection goes: work in the background that waits for its next turn ends now
+        for stop in self.on_close:
+            stop.set()
         with self._lock:
             self._conn.close()
 

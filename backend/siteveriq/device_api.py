@@ -347,11 +347,15 @@ class Devices:
                 self.end(ctx, "cancelled" if ctx.stop else "failed", ctx.stop or "device_lost")
 
     def start(self) -> None:
+        self.db.on_close.append(self._stop)
+
         def loop() -> None:
             while not self._stop.wait(3):
                 try:
                     self.tidy()
                 except Exception:  # noqa: BLE001 - the next turn tries again
+                    if self.db.closed.is_set():
+                        return
                     log.exception("tidying scans on customers' computers failed")
         threading.Thread(target=loop, name="devices", daemon=True).start()
 

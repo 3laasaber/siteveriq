@@ -13,7 +13,7 @@ from fastapi import Cookie, FastAPI, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from siteveriq.agent import habits, oracles
-from siteveriq.agent.runner import Account, AgentRun
+from siteveriq.agent.runner import Account, AgentRun, holds
 
 from .test_agent_inputs import f
 from .test_agent_oracles import kinds, page
@@ -265,6 +265,11 @@ def test_what_people_take_for_granted(scan, bad):  # noqa: F811
     mine = {x["kind"] for x in findings if x["kind"].startswith("agent_")}
     assert mine == ({"agent_moves_alone", "agent_time_differs", "agent_steps_mirrored", "agent_hover_only", "agent_sort_one_way", "agent_empty_kept", "agent_edit_added", "agent_comma_ignored", "agent_unit_ignored",
                      "agent_swap_partial", "agent_failed_stored", "agent_zero_lost", "agent_import_short", "agent_file_ending", "agent_form_stuck"} if bad else set()), [(x["kind"], x["params"]) for x in findings]
+
+
+def test_a_value_that_is_shown():
+    assert holds("0555", page(text="We call you on 0555.")) and not holds("0555", page(text="For example 0555 010 200"))
+    assert holds("2,5", page(text="Weight 2,5 kg")) and not holds("ab", page(text="ab"))
 
 
 def library(bad: bool) -> FastAPI:
