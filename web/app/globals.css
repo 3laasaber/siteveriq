@@ -716,6 +716,7 @@ pre { overflow-x: auto; }
 .monitor-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); gap: var(--s3); margin: var(--s4) 0 0; }
 .monitor-facts dt { color: var(--muted); font-size: var(--fs-sm); }
 .monitor-facts dd { margin: 2px 0 0; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.monitor-facts + .help { margin-top: 1rem; }
 .badge .dot { inline-size: 8px; block-size: 8px; border-radius: 50%; background: currentColor; }
 .mon-up { color: var(--ok); } .mon-down { color: var(--high); } .mon-degraded { color: var(--medium); }
 .mon-pending, .mon-paused, .mon-unverified, .mon-over_limit { color: var(--muted); }
