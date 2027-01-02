@@ -1,15 +1,19 @@
 // What a tester can see and use on the page: controls with their names and state, repeated lists, messages.
 // Read-only: nothing is added to the page.
 () => {
+  // A field called "children", "id" or "action" hides the form's own property of that name.
+  const childrenOf = (e) => Object.getOwnPropertyDescriptor(Element.prototype, "children").get.call(e);
+  const idOf = (e) => e.getAttribute("id") || "";
+  const methodOf = (form) => (form.getAttribute("method") || "get").toLowerCase();
   const esc = (s) => (window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/[^a-zA-Z0-9_-]/g, "\\$&"));
   const one = (sel) => { try { return document.querySelectorAll(sel).length === 1; } catch (e) { return false; } };
   const cssPath = (el) => {
-    if (el.id && one("#" + esc(el.id))) return "#" + esc(el.id);
+    if (idOf(el) && one("#" + esc(idOf(el)))) return "#" + esc(idOf(el));
     const parts = [];
     for (let e = el; e && e.nodeType === 1 && e !== document.documentElement; e = e.parentElement) {
-      if (e !== el && e.id && one("#" + esc(e.id))) { parts.unshift("#" + esc(e.id)); break; }
+      if (e !== el && idOf(e) && one("#" + esc(idOf(e)))) { parts.unshift("#" + esc(idOf(e))); break; }
       let part = e.tagName.toLowerCase();
-      const sibs = e.parentElement ? [...e.parentElement.children].filter((c) => c.tagName === e.tagName) : [];
+      const sibs = e.parentElement ? [...childrenOf(e.parentElement)].filter((c) => c.tagName === e.tagName) : [];
       if (sibs.length > 1) part += `:nth-of-type(${sibs.indexOf(e) + 1})`;
       parts.unshift(part);
     }
@@ -98,8 +102,8 @@
       focusable: el.tabIndex >= 0,
       entry: !field && (tag !== "a" || !el.href) && el.closest("li,tr,article,[class*=card],[class*=item],[class*=product]") ? lead(el.closest("li,tr,article,[class*=card],[class*=item],[class*=product]")) : "",
       hint: field ? hintOf(el) : "", row: field && el.closest("tr,li") ? [...(el.closest("tr") || { cells: [el.closest("li")] }).cells].map((c) => c.contains(el) && tag === "select" ? "" : clean(c.innerText, 80)).join(" | ") : "", legend: ["radio", "checkbox"].includes(type) || tag === "select" ? legendOf(el) : "",
-      posts: !!el.form && el.form.method === "post",  // its form changes something
-      asks: !!el.form && el.form.method === "get" && (el.form.hasAttribute("method") || el.form.hasAttribute("action")),  // its form only opens a page
+      posts: !!el.form && methodOf(el.form) === "post",  // its form changes something
+      asks: !!el.form && methodOf(el.form) === "get" && (el.form.hasAttribute("method") || el.form.hasAttribute("action")),  // its form only opens a page
       submit: type === "submit" || (tag === "button" && !el.getAttribute("type") && !!el.form),
       box: { x: r.left / vw, y: r.top / vh, w: r.width / vw, h: r.height / vh }, in_view: r.top < vh && r.bottom > 0 && r.left < vw && r.right > 0,
     });
@@ -211,7 +215,7 @@
     const stops = [...f.querySelectorAll(FIELD)].filter((e) => visible(e) && !e.disabled && e.tabIndex >= 0);
     const way = [...stops.filter((e) => e.tabIndex > 0).sort((a, b) => a.tabIndex - b.tabIndex), ...stops.filter((e) => !e.tabIndex)];
     for (const box of [f, ...f.querySelectorAll("*")]) {
-      const parts = [...box.children].filter((e) => visible(e) && e.querySelectorAll(FIELD).length > 1);
+      const parts = [...childrenOf(box)].filter((e) => visible(e) && e.querySelectorAll(FIELD).length > 1);
       if (parts.length !== 2) continue;
       const [a, b] = parts.map((e) => e.getBoundingClientRect());
       if (Math.abs(a.top - b.top) > 40 || (a.right > b.left + 4 && b.right > a.left + 4)) continue;

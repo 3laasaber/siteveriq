@@ -1,11 +1,16 @@
 () => {
+  // A field called "children", "id" or "action" hides the form's own property of that name.
+  const childrenOf = (e) => Object.getOwnPropertyDescriptor(Element.prototype, "children").get.call(e);
+  const elementsOf = (form) => Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, "elements").get.call(form);
+  const idOf = (e) => e.getAttribute("id") || "";
+  const actionOf = (form) => new URL(form.getAttribute("action") || location.href, document.baseURI).href;
   const MAX_LINKS = 200;
   const esc = (s) => (window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/[^a-zA-Z0-9_-]/g, "\\$&"));
   const unique = (sel) => {
     try { return document.querySelectorAll(sel).length === 1; } catch (e) { return false; }
   };
   const cssPath = (el) => {
-    if (el.id && unique("#" + esc(el.id))) return "#" + esc(el.id);
+    if (idOf(el) && unique("#" + esc(idOf(el)))) return "#" + esc(idOf(el));
     const tid = el.getAttribute("data-testid");
     if (tid) {
       const s = `[data-testid="${tid.replace(/"/g, '\\"')}"]`;
@@ -14,11 +19,11 @@
     const parts = [];
     let e = el;
     while (e && e.nodeType === 1 && e !== document.documentElement) {
-      if (e !== el && e.id && unique("#" + esc(e.id))) { parts.unshift("#" + esc(e.id)); break; }
+      if (e !== el && idOf(e) && unique("#" + esc(idOf(e)))) { parts.unshift("#" + esc(idOf(e))); break; }
       let part = e.tagName.toLowerCase();
       const parent = e.parentElement;
       if (parent) {
-        const sibs = [...parent.children].filter((c) => c.tagName === e.tagName);
+        const sibs = [...childrenOf(parent)].filter((c) => c.tagName === e.tagName);
         if (sibs.length > 1) part += `:nth-of-type(${sibs.indexOf(e) + 1})`;
       }
       parts.unshift(part);
@@ -50,10 +55,10 @@
     return {
       index: i,
       selector: cssPath(f),
-      action: f.action,
+      action: actionOf(f),
       method: (f.getAttribute("method") || "get").toLowerCase(),
       text: text(f).slice(0, 200),
-      fields: [...f.elements]
+      fields: [...elementsOf(f)]
         .filter((e) => ["INPUT", "SELECT", "TEXTAREA"].includes(e.tagName) && !SKIP_TYPES.includes((e.type || "").toLowerCase()))
         .slice(0, 40)
         .map((e) => ({

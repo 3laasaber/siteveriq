@@ -380,7 +380,7 @@ class Worker(AgentOps):
                 fill_errors.append({"selector": sel, "error": str(exc).splitlines()[0][:200]})
         try:
             validity = form.evaluate(
-                "f => ({valid: f.checkValidity(), novalidate: f.noValidate, invalid: [...f.elements].filter(e => e.willValidate && !e.validity.valid)"
+                "f => ({valid: f.checkValidity(), novalidate: f.noValidate, invalid: [...Object.getOwnPropertyDescriptor(HTMLFormElement.prototype, 'elements').get.call(f)].filter(e => e.willValidate && !e.validity.valid)"
                 ".map(e => ({name: e.name, message: e.validationMessage})).slice(0, 10)})"
             )
         except PlaywrightError as exc:
