@@ -199,6 +199,12 @@ def test_monitoring_and_defender_show_their_own_state():
     for old in ({"enabled": False}, {"last_check_at": NOW - 86400}, {"last_check_at": None}):
         a = made(watch={"monitor": m | old})[1]["monitoring"]
         assert a["state"] == "unavailable" and a["reasons"][0]["id"] == "paused"
+    c = {"monitor": "running", "seen_at": NOW, "keys": [{"state": "problem"}, {"state": "well"}]}
+    a = made(watch={"connector": c})[1]["monitoring"]
+    assert a["state"] == "measured" and [(x["value"], x["label"]["en"]) for x in a["numbers"]] == [("running", "Program on your server"), (1, "Problems it sees now")]
+    a = made(watch={"connector": c | {"monitor": "silent"}})[1]["monitoring"]
+    assert a["state"] == "unavailable" and a["reasons"][0]["id"] == "silent" and a["numbers"][1]["value"] is None
+    assert made(watch={"connector": c | {"monitor": "waiting", "seen_at": None}})[1]["monitoring"]["state"] == "connect"
     a = made(watch={"changes": [{"measures": ["hsts"], "created_at": NOW, "status": "rolled_back", "reason": None}]})[1]["defender"]
     assert a["numbers"][0]["status"] == "rolled_back" and a["score"] is None
 

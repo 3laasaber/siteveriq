@@ -24,7 +24,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field, SecretStr
 
-from . import __version__
+from . import __version__, connector_api
 from .agent.model import MODES, Hybrid, make_model, try_out
 from .agent.runner import Account, AgentRun
 from .auth import (
@@ -1008,6 +1008,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
 
     devices = app.state.devices = device_api.register(app, db=db, runner=runner, settings=settings, current=current, verified_admin=verified_admin, audit=audit_mod, client_ip=_client_ip)
     devices.start()
+    connectors = app.state.connectors = connector_api.register(app, db=db, settings=settings, mailer=mailer, current=current, verified_admin=verified_admin, audit=audit_mod, client_ip=_client_ip)
+    connectors.start()
     live.register(app, current=current, run_for=run_for, runner=runner, data_dir=settings.data_dir, session_ok=session_ok)
 
     def artifact_integrity(run_id: str, steps: list[dict], findings: list[dict]) -> list[dict]:
@@ -1099,7 +1101,9 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             looks = db.monitor_checks(org_id, monitor["id"], 200)
             monitor = monitor | {"checks": len(looks), "up_percent": round(100 * sum((c["http_status"] or 500) < 500 for c in looks) / len(looks), 1) if looks else None,
                                  "open_alerts": len(db.open_alerts(org_id, monitor["id"]))}
-        return areas.evaluate(run, findings, steps, events, checks_not_run(events), {"monitor": monitor, "changes": app.state.edge.changes(org_id, host)})
+        return areas.evaluate(run, findings, steps, events, checks_not_run(events), {
+            "monitor": monitor, "changes": app.state.edge.changes(org_id, host),
+            "connector": next((c for c in reversed(app.state.connectors.of_org(org_id)) if c["host"] == host), None)})
 
     def before_and_after(run: dict, org_id: str, report: dict, findings: list[dict]) -> dict | None:
         """Against the last complete scan of the same address."""

@@ -258,7 +258,7 @@ def _numbers(a: dict, t: dict, lang: str) -> str:
         return f'<table><thead><tr><th></th><th>{t["device"]}</th><th>{t["loads"]}</th><th>{t["main_ms"]}</th><th>{t["jump"]}</th><th>{t["weight_kb"]}</th><th>{t["when"]}</th></tr></thead><tbody>{body}</tbody></table>'
     if a["id"] in ("monitoring", "defender") and rows:
         cell = lambda r: _when(r["value"]) if r["id"] in ("last_check_at", "change") else r["value"]  # noqa: E731
-        return "<table><tbody>" + "".join(f'<tr><th dir="ltr">{e(r.get("name") or r["id"])}</th><td dir="ltr">{e(cell(r))} {e(r.get("status"))}</td></tr>' for r in rows) + "</tbody></table>"
+        return "<table><tbody>" + "".join(f'<tr><th dir="auto">{e(r["label"][lang] if "label" in r else r.get("name") or r["id"])}</th><td dir="auto">{e(r["text"][lang] if "text" in r else "–" if r["value"] is None else cell(r))} {e(r.get("status"))}</td></tr>' for r in rows) + "</tbody></table>"
     return ""
 
 

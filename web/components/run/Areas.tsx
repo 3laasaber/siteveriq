@@ -124,6 +124,6 @@ function Numbers({ a }: { a: Area }) {
       </div>
     );
   if (a.group === "watch" && a.numbers.length > 0)
-    return <dl className="areas-facts">{a.numbers.map((x, i) => <div key={i}><dt dir="ltr">{x.name || x.id.replaceAll("_", " ")}</dt><dd>{x.id === "last_check_at" || x.id === "change" ? formatWhen(Number(x.value), lang) : x.value ?? "–"} {x.status}</dd></div>)}</dl>;
+    return <dl className="areas-facts">{a.numbers.map((x, i) => <div key={i}><dt dir="auto">{x.label?.[lang] ?? x.name ?? x.id}</dt><dd>{x.text?.[lang] ?? (x.id === "last_check_at" || x.id === "change" ? formatWhen(Number(x.value), lang) : typeof x.value === "number" ? n(x.value) : x.value ?? "–")} {x.status}</dd></div>)}</dl>;
   return null;
 }

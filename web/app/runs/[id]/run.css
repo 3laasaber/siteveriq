@@ -377,7 +377,6 @@
 .area-why { display: block; }
 .connect { inline-size: 100%; } .connect > summary { font-weight: 650; min-block-size: 44px; padding-block: 9px; inline-size: fit-content; cursor: pointer; }
 .connect form { display: grid; gap: var(--s3); } .connect p { margin: 0; }
-.connect-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: var(--s3); align-items: end; } .connect-fields .field { margin: 0; }
 .connect-row { padding-block-start: var(--s3); border-block-start: 1px dashed var(--line); }
 @media (max-width: 760px) {
   .area > summary { grid-template-columns: minmax(0, 1fr) auto; } .area-name { grid-area: 1 / 1; } .area-score { grid-area: 1 / 2; } .area-state { grid-area: 2 / 1; } .area-cover { grid-area: 2 / 2; }

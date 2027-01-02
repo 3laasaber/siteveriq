@@ -107,7 +107,9 @@ def test_every_signed_in_route_goes_through_the_limiter(app):
               "/api/public/plans", "/api/dev/outbox",
               "/api/auth/session", "/api/showcase", "/api/showcase/artifacts/{name}", "/api/shared/{token}",
               # A paired computer has a token of its own and a limit of its own (device_api.py).
-              "/api/runner/pair", "/api/runner/next", "/api/runner/runs/{run_id}/sync", "/api/runner/runs/{run_id}/files/{name}"}
+              "/api/runner/pair", "/api/runner/next", "/api/runner/runs/{run_id}/sync", "/api/runner/runs/{run_id}/files/{name}",
+              # So has a connector, and wrong codes are counted by address (connector_api.py).
+              "/api/connector/enrol", "/api/connector/sync", "/api/connector/leave"}
     missing = {r.path for r in app.routes if getattr(r, "dependant", None) and r.path.startswith("/api/")
                and "current" not in calls(r.dependant)}
     assert missing == public
