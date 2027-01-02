@@ -1,0 +1,50 @@
+[
+ {
+  "id": "council-trap-01",
+  "where": "^/permits/",
+  "what": "An answer to an application takes longer than ten days.",
+  "why": "The guide counts working days, from Sunday to Thursday. The page shows the last day for the answer."
+ },
+ {
+  "id": "council-trap-02",
+  "where": "^/appointments/new",
+  "what": "Fridays and Saturdays are missing from the list of days, but Sundays are in it.",
+  "why": "The working days of the town hall are Sunday to Thursday, as the guide and the contact page say."
+ },
+ {
+  "id": "council-trap-03",
+  "where": "^/reports/3023",
+  "what": "A report of Anas Murad is not in the public list.",
+  "why": "It was reported twice. Such reports are linked to the first one and are left out, as the guide says."
+ },
+ {
+  "id": "council-trap-04",
+  "where": "^/reports",
+  "what": "Places and descriptions are in Arabic on the English pages.",
+  "why": "Reports stay in the language in which they were written. The page and the guide say so."
+ },
+ {
+  "id": "council-trap-05",
+  "where": "^/permits/",
+  "what": "A resident who withdraws an application gets no money back.",
+  "why": "The review had started. The page says so before the button, and so does the guide."
+ },
+ {
+  "id": "council-trap-06",
+  "where": "^/permits",
+  "what": "Only one of two granted permits has a button for the renewal.",
+  "why": "Permits can be renewed in their last 30 days only, as the guide says."
+ },
+ {
+  "id": "council-trap-07",
+  "where": "^/$",
+  "what": "The number of visitors on the site changes from one visit to the next.",
+  "why": "It changes every few minutes. The text below it says so."
+ },
+ {
+  "id": "council-trap-08",
+  "where": "^/permits/",
+  "what": "A fence of 8 metres costs the same as one of 10 metres.",
+  "why": "The first 10 metres are free, so both cost 50 riyals."
+ }
+]

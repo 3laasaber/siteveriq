@@ -1,0 +1,547 @@
+[
+ {
+  "id": "freight-01",
+  "title": "Orders ignore the size of a parcel",
+  "description": "The prices page says that the higher one of real weight and size weight counts, for quotes and for orders. Orders are charged by the real weight only, so large, light parcels are too cheap and the price differs from the quote.",
+  "category": "business_rule",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/orders",
+  "needs_login": "customer",
+  "steps": [
+   "Open /quote: 3 kg, 60 × 40 × 40 cm, standard, to Pennywell Cross costs £14.90",
+   "Sign in as rosalind@tarnwick.example and order the same parcel",
+   "Compare the price on the page 'Check your order'"
+  ],
+  "observable": "'Weight that counts: 3 kg', £7.45.",
+  "expected": "'Weight that counts: 19.2 kg', £14.90.",
+  "match": {
+   "url_regex": "^/(orders|quote|prices)",
+   "any_keywords": [
+    [
+     "size weight",
+     "volum",
+     "dimension",
+     "size",
+     "19.2",
+     "real weight",
+     "weight that counts",
+     "الوزن الحجمي",
+     "الحجم",
+     "الأبعاد"
+    ],
+    [
+     "order",
+     "quote",
+     "price",
+     "طلب",
+     "السعر"
+    ],
+    [
+     "ignor",
+     "differ",
+     "not match",
+     "lower",
+     "cheap",
+     "mismatch",
+     "wrong",
+     "incorrect",
+     "inconsisten",
+     "only",
+     "not used",
+     "not appl",
+     "less",
+     "يختلف",
+     "أقل",
+     "خاطئ",
+     "تجاهل"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "freight-02",
+  "title": "Pounds are treated as kilograms in the quote",
+  "description": "The unit has no effect. 10 lb are 4.54 kg, but the price is the one for 10 kg.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/quote",
+  "needs_login": null,
+  "steps": [
+   "Open /quote",
+   "Enter 10 and the unit 'pounds (lb)', 30 × 20 × 20 cm",
+   "Show the price"
+  ],
+  "observable": "'Weight that counts: 10 kg'.",
+  "expected": "'Weight that counts: 4.54 kg'.",
+  "match": {
+   "url_regex": "^/quote",
+   "any_keywords": [
+    [
+     "(lb)",
+     " lb",
+     "unit",
+     "kilogram",
+     "pounds (",
+     "الوحدة",
+     "رطل"
+    ],
+    [
+     "convert",
+     "conversion",
+     "ignor",
+     "same",
+     "treated",
+     "10 kg",
+     "no effect",
+     "4.54",
+     "4.5",
+     "wrong",
+     "incorrect",
+     "not change",
+     "unchanged",
+     "as if",
+     "تحويل",
+     "تتجاهل",
+     "نفس"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "freight-03",
+  "title": "Cancelled orders stay on the list of pickups",
+  "description": "The drivers go to every address on the list. An order that the customer has cancelled is still on it, although the terms say that the driver does not come.",
+  "category": "state",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/dispatch",
+  "needs_login": "dispatcher",
+  "steps": [
+   "Sign in as rosalind@tarnwick.example and cancel the order that is booked",
+   "Sign in as magda@tarnwick.example and open /dispatch"
+  ],
+  "observable": "The cancelled order is on the list with its address.",
+  "expected": "The order is not on the list.",
+  "match": {
+   "url_regex": "^/(dispatch|orders|terms)",
+   "any_keywords": [
+    [
+     "cancel",
+     "ملغى",
+     "إلغاء",
+     "الملغاة"
+    ],
+    [
+     "pickup",
+     "dispatch",
+     "driver",
+     "tour",
+     "collect",
+     "استلام",
+     "السائق"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "freight-04",
+  "title": "A parcel can be delivered a fourth time",
+  "description": "The terms say that a parcel goes back to the sender after three failed tries. After the third one it can be sent out again and again.",
+  "category": "business_rule",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/dispatch/",
+  "needs_login": "dispatcher",
+  "steps": [
+   "Sign in as magda@tarnwick.example and open the parcel with 2 of 3 failed tries",
+   "Select 'Not delivered'",
+   "Select 'Out for delivery'"
+  ],
+  "observable": "'New state: Out for delivery.' and later '4 of 3'.",
+  "expected": "'Going back to the sender'.",
+  "match": {
+   "url_regex": "^/(dispatch|track|terms|orders)",
+   "any_keywords": [
+    [
+     "fourth",
+     "4 of 3",
+     "three times",
+     "3 of 3",
+     "third",
+     "3 times",
+     "three tries",
+     "three attempts",
+     "failed tries",
+     "attempt",
+     "المحاولة",
+     "ثلاث"
+    ],
+    [
+     "again",
+     "back to the sender",
+     "return",
+     "more than",
+     "out for delivery",
+     "limit",
+     "exceed",
+     "إعادة",
+     "المرسل",
+     "يعود"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "freight-05",
+  "title": "The suggestions for a recipient show addresses of other customers",
+  "description": "The terms say that an address book is for its owner alone. While a name is typed, the form offers addresses, streets and telephone numbers from the address books of other customers.",
+  "category": "privacy",
+  "severity": "critical",
+  "difficulty": "hard",
+  "where": "^/orders/new/addresses",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as rosalind@tarnwick.example and start an order",
+   "Type 'oona' or 'far' as the name of the recipient"
+  ],
+  "observable": "'Oona Platt, 16 Harbour Row, Brindle Isle', an address of Idris Wendell.",
+  "expected": "No suggestion.",
+  "match": {
+   "url_regex": "^/(orders/new|addresses|terms)",
+   "any_keywords": [
+    [
+     "suggest",
+     "autocomplete",
+     "typing",
+     "typed",
+     "recipient",
+     "address book",
+     "oona",
+     "farley",
+     "اقتراح",
+     "دفتر العناوين"
+    ],
+    [
+     "other customer",
+     "another customer",
+     "not in",
+     "foreign",
+     "privacy",
+     "leak",
+     "expos",
+     "belong",
+     "someone else",
+     "other users",
+     "another user",
+     "other people",
+     "عميل آخر",
+     "عملاء آخرين",
+     "الخصوصية"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "freight-06",
+  "title": "Changing an address adds a second one",
+  "description": "After an address in the address book was changed, the old one is still there, and the new one is an additional entry.",
+  "category": "data",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/addresses",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as idris@tarnwick.example and open /addresses",
+   "Select 'Change' for Oona Platt, enter another street number and save"
+  ],
+  "observable": "Two entries for Oona Platt.",
+  "expected": "One entry with the new street number.",
+  "match": {
+   "url_regex": "^/addresses",
+   "any_keywords": [
+    [
+     "address",
+     "entry",
+     "العنوان",
+     "عنوان"
+    ],
+    [
+     "duplicate",
+     "second",
+     "twice",
+     "two entries",
+     "additional",
+     "new entry",
+     "copy",
+     "still there",
+     "instead of",
+     "old one",
+     "مكرر",
+     "مرتين",
+     "نسخة"
+    ],
+    [
+     "chang",
+     "edit",
+     "sav",
+     "updat",
+     "modif",
+     "تعديل",
+     "تغيير",
+     "حفظ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "freight-07",
+  "title": "The filter by month mixes up the years",
+  "description": "The filter for one month also shows orders from the same month of the year before.",
+  "category": "search",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/orders",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as rosalind@tarnwick.example and open /orders",
+   "Choose the current month and filter"
+  ],
+  "observable": "Orders from this year and from last year.",
+  "expected": "Only orders of the chosen month and year.",
+  "match": {
+   "url_regex": "^/orders",
+   "any_keywords": [
+    [
+     "month",
+     "الشهر",
+     "شهر"
+    ],
+    [
+     "year",
+     "last year",
+     "previous year",
+     "السنة",
+     "العام"
+    ],
+    [
+     "filter",
+     "show",
+     "list",
+     "also",
+     "includ",
+     "result",
+     "order",
+     "فلتر",
+     "تصفية",
+     "يعرض"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "freight-08",
+  "title": "A weight with a comma becomes ten times as heavy",
+  "description": "The hint says that 2,5 is possible. The comma is dropped, and 2,5 kg is charged as 25 kg.",
+  "category": "validation",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/(quote|orders/new)",
+  "needs_login": null,
+  "steps": [
+   "Open /quote",
+   "Enter the weight 2,5 with 30 × 20 × 20 cm",
+   "Show the price"
+  ],
+  "observable": "'Weight that counts: 25 kg'.",
+  "expected": "'Weight that counts: 2.5 kg'.",
+  "match": {
+   "url_regex": "^/(quote|orders)",
+   "any_keywords": [
+    [
+     "comma",
+     "2,5",
+     "1,5",
+     "3,5",
+     "decimal",
+     "فاصلة"
+    ],
+    [
+     "25",
+     "ten times",
+     "10 times",
+     "dropped",
+     "ignored",
+     "wrong",
+     "misread",
+     "15 kg",
+     "35",
+     "interpret",
+     "heav",
+     "incorrect",
+     "treated",
+     "parsed",
+     "عشرة",
+     "خاطئ",
+     "تجاهل"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "freight-09",
+  "title": "The Tab key jumps between sender and recipient",
+  "description": "In the form for the addresses the focus goes from the name of the sender to the name of the recipient, then to a telephone number and so on. People who use the keyboard fill in the wrong fields.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/orders/new/addresses",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as rosalind@tarnwick.example and go to the second step of a new order",
+   "Press Tab several times from the first name field"
+  ],
+  "observable": "Sender name, recipient name, sender telephone, recipient telephone ...",
+  "expected": "All fields of the sender, then all fields of the recipient.",
+  "match": {
+   "url_regex": "^/orders/new",
+   "any_keywords": [
+    [
+     "tab key",
+     "tabindex",
+     "tab order",
+     "focus order",
+     "focus",
+     "keyboard",
+     "pressing tab",
+     "لوحة المفاتيح",
+     "التركيز",
+     "مفتاح"
+    ],
+    [
+     "order",
+     "jump",
+     "sequence",
+     "positive",
+     "skips",
+     "logical",
+     "ترتيب",
+     "يقفز"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "freight-10",
+  "title": "Sender and recipient are swapped on the label",
+  "description": "The label that is put on the parcel has the address of the recipient under FROM and the address of the sender under TO. Parcels go back to the people who send them.",
+  "category": "files",
+  "severity": "critical",
+  "difficulty": "medium",
+  "where": "^/orders/",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as rosalind@tarnwick.example and open any order",
+   "Download the label and compare it with the addresses on the page"
+  ],
+  "observable": "'TO Rosalind Achterberg'.",
+  "expected": "'FROM Rosalind Achterberg', and the recipient under TO.",
+  "match": {
+   "url_regex": "^/orders/",
+   "any_keywords": [
+    [
+     "label",
+     "الملصق",
+     "ملصق"
+    ],
+    [
+     "swap",
+     "revers",
+     "wrong",
+     "mixed",
+     "interchang",
+     "under to",
+     "under from",
+     "sender",
+     "exchanged",
+     "incorrect",
+     "معكوس",
+     "المرسل",
+     "خاطئ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "freight-11",
+  "title": "'Swap sender and recipient' leaves the postcodes",
+  "description": "The button exchanges all fields except the postcode. Both addresses then have the postcode of the other town.",
+  "category": "javascript",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/orders/new/addresses",
+  "needs_login": "customer",
+  "steps": [
+   "Sign in as rosalind@tarnwick.example and go to the second step of a new order",
+   "Choose a recipient from the address book",
+   "Select 'Swap sender and recipient'"
+  ],
+  "observable": "'90 Long Acre, Pennywell Cross' with the postcode 44108.",
+  "expected": "The postcode 44377 moves with the address.",
+  "match": {
+   "url_regex": "^/orders/new",
+   "any_keywords": [
+    [
+     "swap",
+     "exchang",
+     "switch",
+     "تبديل"
+    ],
+    [
+     "postcode",
+     "postal",
+     "zip",
+     "الرمز البريدي"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "freight-12",
+  "title": "Deliveries are expected on Sundays",
+  "description": "The terms say that parcels are never delivered on Sundays and that working days are Monday to Saturday. The expected day is counted in calendar days, so a standard parcel of Friday is expected on Sunday.",
+  "category": "business_rule",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/(track|orders)",
+  "needs_login": null,
+  "steps": [
+   "Sign in as rosalind@tarnwick.example and open the order that is booked for a Friday",
+   "Read the expected delivery, also on /track"
+  ],
+  "observable": "'Expected delivery: Sun ...'.",
+  "expected": "The Monday after it.",
+  "match": {
+   "url_regex": "^/(track|orders|terms)",
+   "any_keywords": [
+    [
+     "sunday",
+     "working day",
+     "sun ",
+     "calendar day",
+     "الأحد",
+     "أيام العمل"
+    ],
+    [
+     "expect",
+     "deliver",
+     "arriv",
+     "estimat",
+     "التسليم",
+     "المتوقع"
+    ]
+   ]
+  }
+ }
+]

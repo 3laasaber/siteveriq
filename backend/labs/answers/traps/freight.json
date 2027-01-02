@@ -1,0 +1,50 @@
+[
+ {
+  "id": "freight-trap-01",
+  "where": "^/quote",
+  "what": "A parcel of 3 kg is charged as 19.2 kg.",
+  "why": "The size weight is higher than the real weight, and the higher one counts. The price shows both, and the prices page explains it with this example."
+ },
+ {
+  "id": "freight-trap-02",
+  "where": "^/track",
+  "what": "The tracking page does not show who receives the parcel.",
+  "why": "Names and streets are shown only to the sender who is signed in. The page says so."
+ },
+ {
+  "id": "freight-trap-03",
+  "where": "^/orders/TW-",
+  "what": "A parcel that came back to its sender was not refunded, a cancelled one was.",
+  "why": "After three tries the parcel goes back and the price is not paid back, as the terms say."
+ },
+ {
+  "id": "freight-trap-04",
+  "where": "^/quote",
+  "what": "Cover for a value of £150 costs £2.00 and not £1.50, and for £100 it costs nothing.",
+  "why": "Up to £100 is covered, and above it the charge is 1%, at least £2.00. The prices page says so."
+ },
+ {
+  "id": "freight-trap-05",
+  "where": "^/track",
+  "what": "A parcel that is collected on Saturday is expected on Tuesday.",
+  "why": "Sunday is not a working day, so 2 working days after Saturday are Tuesday."
+ },
+ {
+  "id": "freight-trap-06",
+  "where": "^/$",
+  "what": "The number of parcels on the road changes with every visit.",
+  "why": "It changes with every scan. The text beside the number says so."
+ },
+ {
+  "id": "freight-trap-07",
+  "where": "^/dispatch",
+  "what": "The next pickup day is sometimes the day after tomorrow.",
+  "why": "After 14:00 the first possible day is one working day later, as the terms say."
+ },
+ {
+  "id": "freight-trap-08",
+  "where": "^/orders/TW-",
+  "what": "An order with failed tries has no expected day.",
+  "why": "After a failed try the day is open. The state shows how many tries there were."
+ }
+]
