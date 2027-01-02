@@ -1,20 +1,24 @@
 // Page-quality facts for checks_audit.py. Reports what the browser computed; it decides nothing.
 // arg: {mobile: boolean}. In the mobile pass (any width) only layout facts are collected.
 async ({ mobile }) => {
+  // A field called "children", "id" or "action" hides the form's own property of that name.
+  const childrenOf = (e) => Object.getOwnPropertyDescriptor(Element.prototype, "children").get.call(e);
+  const idOf = (e) => e.getAttribute("id") || "";
+  const actionOf = (form) => new URL(form.getAttribute("action") || location.href, document.baseURI).href;
   const esc = (s) => (window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/[^a-zA-Z0-9_-]/g, "\\$&"));
   const unique = (sel) => {
     try { return document.querySelectorAll(sel).length === 1; } catch (e) { return false; }
   };
   const cssPath = (el) => {
-    if (el.id && unique("#" + esc(el.id))) return "#" + esc(el.id);
+    if (idOf(el) && unique("#" + esc(idOf(el)))) return "#" + esc(idOf(el));
     const parts = [];
     let e = el;
     while (e && e.nodeType === 1 && e !== document.documentElement) {
-      if (e !== el && e.id && unique("#" + esc(e.id))) { parts.unshift("#" + esc(e.id)); break; }
+      if (e !== el && idOf(e) && unique("#" + esc(idOf(e)))) { parts.unshift("#" + esc(idOf(e))); break; }
       let part = e.tagName.toLowerCase();
       const parent = e.parentElement;
       if (parent) {
-        const sibs = [...parent.children].filter((c) => c.tagName === e.tagName);
+        const sibs = [...childrenOf(parent)].filter((c) => c.tagName === e.tagName);
         if (sibs.length > 1) part += `:nth-of-type(${sibs.indexOf(e) + 1})`;
       }
       parts.unshift(part);
@@ -291,7 +295,7 @@ async ({ mobile }) => {
     contrast: [...pairs.values()],
     leaks, placeholders, brokenImages, heavyImages, deadAnchors,
     passwordFields: [...document.querySelectorAll("input[type=password]")].slice(0, 5).map((e) => cssPath(e)),
-    insecureForms: location.protocol === "https:" ? [...document.forms].filter((f) => /^http:/i.test(f.action)).slice(0, 5).map((f) => ({ selector: cssPath(f), action: f.action })) : [],
+    insecureForms: location.protocol === "https:" ? [...document.forms].filter((f) => /^http:/i.test(actionOf(f))).slice(0, 5).map((f) => ({ selector: cssPath(f), action: actionOf(f) })) : [],
     speed: {
       ttfb_ms: nav ? Math.round(nav.responseStart) : null,
       load_ms: nav && nav.loadEventEnd ? Math.round(nav.loadEventEnd) : null,
