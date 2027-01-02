@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, api, type AgentMode, type ApiConfig, type Computer, type ModelTrial } from "@/lib/api";
 import { fill } from "@/lib/i18n-live";
+import { useLocal } from "@/lib/local";
 import { usePrefs } from "@/lib/prefs";
 import { formatNumber } from "@/app/ui";
 import { Icon } from "@/components/Icon";
@@ -19,6 +20,7 @@ const MAX_ACCOUNTS = 4;
 export default function NewRunPage() {
   const { t, lang } = usePrefs();
   const router = useRouter();
+  const local = useLocal();
   const [config, setConfig] = useState<ApiConfig | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -64,6 +66,12 @@ export default function NewRunPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Without a model the adaptive scan follows fixed rules. On the customer's own computer that is the normal case.
+  useEffect(() => {
+    if (local && config?.agent && !config.agent.available) choose("agent", config);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [local, config]);
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -107,7 +115,7 @@ export default function NewRunPage() {
   const thinks = chosen?.id !== "none";
   const costs = form.planner === "ai" || (form.planner === "agent" && !(chosen ? chosen.local : agent?.local));
   const maxSeconds = (form.planner === "agent" ? agent?.max_seconds : undefined) ?? config?.limits.max_seconds ?? 600;
-  const why = (code?: string | null) => t(code && ["not_running", "model_missing", "no_key", "no_price", "not_encrypted"].includes(code) ? `go.reason.${code}` : "go.reason.no_model");
+  const why = (code?: string | null) => t(code && ["not_running", "model_missing", "low_memory", "no_key", "no_price", "not_encrypted"].includes(code) ? `go.reason.${code}` : "go.reason.no_model");
 
   async function tryModel(id: AgentMode["id"]) {
     setTrial({ busy: true });
@@ -166,7 +174,7 @@ export default function NewRunPage() {
             </span>
           ))}
           {option("heuristic", "steps", t("go.fixed"), t("go.fixedLead"), true, null)}
-          {option("ai", "runs", t("go.ai"), t("go.aiLead"), aiReady, config && (
+          {!local && option("ai", "runs", t("go.ai"), t("go.aiLead"), aiReady, config && (
             <span className="way-status" data-testid="ai-status">
               {aiReady ? `${t("aiReady")} (${config.ai.model})` : t("aiUnavailable")}
             </span>

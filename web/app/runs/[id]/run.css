@@ -382,3 +382,8 @@
   .area > summary { grid-template-columns: minmax(0, 1fr) auto; } .area-name { grid-area: 1 / 1; } .area-score { grid-area: 1 / 2; } .area-state { grid-area: 2 / 1; } .area-cover { grid-area: 2 / 2; }
   .area-cover i { display: none; }
 }
+
+/* ----- a copy for others, and deleting the scan ----- */
+.keep { margin-block: var(--s4); display: grid; gap: var(--s2); }
+.keep p { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; margin: 0; }
+.keep p > span { flex: 1 1 260px; }

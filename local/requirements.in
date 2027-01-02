@@ -1,0 +1,9 @@
+# What the program for one computer needs at run time. "anthropic" is left out on purpose: this edition calls no paid model.
+# The pinned list with checksums is made with: uv pip compile local/requirements.in --universal --python-version 3.13 --generate-hashes -o local/requirements.lock
+fastapi>=0.118,<0.119
+uvicorn>=0.37,<0.38
+playwright==1.63.0
+pydantic>=2.11,<3
+python-multipart>=0.0.20
+dnspython>=2.7,<3
+httpx>=0.28,<1

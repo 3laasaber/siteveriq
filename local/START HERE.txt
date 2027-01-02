@@ -1,0 +1,23 @@
+IRONEYE ON YOUR COMPUTER
+
+Start
+  Windows: extract the whole zip file, then double-click "Start IronEye".
+           Windows may warn about an unknown publisher, because this version is not signed yet.
+           Continue only if the file came from us and its checksum is the one we published.
+  Linux:   extract the file, then run ./ironeye.sh
+
+Your browser opens the page "This computer". Press "Scan the practice shop" for a first scan.
+No account, card, server or internet is needed.
+
+Your own website
+  A copy on this computer or your network: open it under "Sites on this computer or your network". Use test data only.
+  A website on the internet: prove under "Websites" that it is yours. There IronEye only reads.
+
+Stop         "Stop IronEye", or the button on the page. On Linux ./ironeye.sh stop
+Uninstall    "Uninstall IronEye". Your scans stay unless you type DELETE. On Linux ./ironeye.sh uninstall
+
+What needs the internet: only a scan of a website on the internet.
+What stops when this computer is off or IronEye is closed: scheduled scans and monitoring.
+
+Needs: 64-bit Windows 10 or newer, or 64-bit Linux. 2 GB of free memory and 2 GB of free storage.
+The optional AI model needs the free program Ollama and about 6.5 GB of free memory. It is off until you turn it on.

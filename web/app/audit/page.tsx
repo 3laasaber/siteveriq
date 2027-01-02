@@ -7,7 +7,7 @@ import { formatTime } from "../ui";
 
 const PAGE_SIZE = 50;
 /** Only the events that the server really records. */
-const ACTIONS = ["scan.started", "scan.completed", "schedule.created", "schedule.deleted", "user.login", "user.login_failed", "domain.verified", "domain.verification_failed", "settings.changed"];
+const ACTIONS = ["scan.started", "scan.completed", "scan.deleted", "schedule.created", "schedule.deleted", "user.login", "user.login_failed", "domain.verified", "domain.verification_failed", "settings.changed"];
 /** Parts of the stored detail that are words rather than addresses. */
 const WORDS = ["manual", "scheduled", "authorization confirmed", "deleted", "status=completed", "status=failed", "status=cancelled"];
 

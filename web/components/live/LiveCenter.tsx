@@ -197,7 +197,7 @@ export function LiveCenter({ run, onGone, onStop, stopping }: {
           <NowCard action={state.action} goal={state.goal} thinking={state.thinking} now={now} idle={run.status === "queued" ? t("ops.queued") : conn === "ended" ? t("ops.finishing") : t("now.start")} onSkip={guided ? skip("test") : undefined} />
           <ProblemList state={state} />
           {(state.missions.length > 0 || guided) && (
-            <MissionList missions={state.missions} site={state.site} onSkip={guided ? skip("goal") : undefined} onAdd={guided ? addGoal : undefined} />
+            <MissionList missions={state.missions} site={state.site} onSkip={guided ? skip("goal") : undefined} onAdd={guided && run.agent?.model?.provider !== "none" ? addGoal : undefined} />
           )}
         </div>
       </div>

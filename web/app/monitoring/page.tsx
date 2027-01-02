@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, api, type MonitorSummary } from "@/lib/api";
+import { OnlyWhileOpen } from "@/components/OnlyWhileOpen";
 import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { Icon } from "@/components/Icon";
@@ -52,6 +53,7 @@ export default function MonitoringPage() {
 
   return (
     <div className="stack enter">
+      <OnlyWhileOpen />
       <p className="notice passive-note" data-testid="passive-note">
         <Icon name="shield" size={18} />
         <span>{t("mon.passive")}</span>

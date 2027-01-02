@@ -73,6 +73,11 @@ class Billing:
                                  payment_id=payment_id)
 
     def entitlement(self, org_id: str) -> dict:
+        if self.settings.local:  # the customer's own computer: its limits are the computer's, not a plan's
+            s = self.settings
+            return {"plan": "local", "status": "active", "live": True, "period_start": 0.0, "period_end": 0.0, "runs_quota": 0, "runs_used": 0, "runs_left": 10 ** 6,
+                    "credit_runs_left": 0, "ai_budget_usd": 0.0, "ai_spent_usd": 0.0, "ai_left_usd": 0.0, "max_steps": s.max_steps_cap, "max_seconds": s.max_seconds_cap,
+                    "monitoring_domains": 50, "agent_max_steps": s.agent.max_steps, "agent_max_seconds": s.agent.max_seconds}
         sub = self.subscription(org_id)
         now = time.time()
         live = sub["status"] in ("trialing", "active") and now < sub["period_end"]

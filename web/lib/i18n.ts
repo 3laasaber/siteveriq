@@ -2,6 +2,7 @@ import { BRAND } from "./brand";
 import { defenseAr, defenseEn } from "./i18n-defense";
 import { areasAr, areasEn } from "./i18n-areas";
 import { serverAr, serverEn } from "./i18n-server";
+import { localAr, localEn } from "./i18n-local";
 import { liveAr, liveEn } from "./i18n-live";
 
 export type Lang = "en" | "ar";
@@ -9,6 +10,7 @@ export type Lang = "en" | "ar";
 const en = {
   ...areasEn,
   ...serverEn,
+  ...localEn,
   ...liveEn,
   ...defenseEn,
   overview: "Home",
@@ -746,7 +748,7 @@ const en = {
   "auditLead": "Who started scans, signed in or changed settings.",
   "audit.all": "All actions",
   "act.scan.started": "Scan started",
-  "act.scan.completed": "Scan ended",
+  "act.scan.completed": "Scan ended", "act.scan.deleted": "Scan deleted",
   "act.schedule.created": "Schedule added",
   "act.schedule.deleted": "Schedule removed",
   "det.manual": "started by hand",
@@ -792,6 +794,7 @@ export type Key = keyof typeof en;
 const ar: Record<Key, string> = {
   ...areasAr,
   ...serverAr,
+  ...localAr,
   ...liveAr,
   ...defenseAr,
   overview: "الرئيسية",
@@ -1527,7 +1530,7 @@ const ar: Record<Key, string> = {
   "auditLead": "من بدأ الفحوصات أو سجّل الدخول أو غيّر الإعدادات.",
   "audit.all": "كل الإجراءات",
   "act.scan.started": "بدء فحص",
-  "act.scan.completed": "انتهاء فحص",
+  "act.scan.completed": "انتهاء فحص", "act.scan.deleted": "حذف فحص",
   "act.schedule.created": "إضافة جدولة",
   "act.schedule.deleted": "حذف جدولة",
   "det.manual": "بدأ يدويًا",

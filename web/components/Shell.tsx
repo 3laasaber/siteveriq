@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ApiError, api } from "@/lib/api";
+import { useLocal } from "@/lib/local";
 import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { DayNightSwitch } from "./DayNightSwitch";
@@ -15,12 +16,12 @@ import { IronEyeMark } from "./IronEyeMark";
 /** Signed-out pages: a signed-in visitor is sent on to the app. */
 const PUBLIC = new Set(["/login", "/register", "/forgot-password", "/reset-password"]);
 /** Pages opened from emailed links: they work signed in or out. */
-const OPEN = new Set(["/verify-email", "/invite", "/inbox"]);
+const OPEN = new Set(["/verify-email", "/invite", "/inbox", "/open"]);
 /** Pages with their own full layout (the public landing page). */
 const LANDING = new Set(["/welcome", "/pricing", "/terms", "/privacy", "/refunds"]);
 
 /** `primary` items stay in the phone bottom bar; the rest move into the "More" sheet there. */
-const NAV: { href: string; key: string; primary: boolean; demoOnly?: boolean; operatorOnly?: boolean }[] = [
+const NAV: { href: string; key: string; primary: boolean; demoOnly?: boolean; operatorOnly?: boolean; localOnly?: boolean; notLocal?: boolean }[] = [
   { href: "/", key: "overview", primary: true },
   { href: "/runs", key: "runs", primary: true },
   { href: "/runs/new", key: "newRun", primary: true },
@@ -28,14 +29,15 @@ const NAV: { href: string; key: string; primary: boolean; demoOnly?: boolean; op
   { href: "/assistant", key: "chatbot", primary: false },
   { href: "/dashboard", key: "dashboard", primary: false },
   { href: "/domains", key: "domains", primary: false },
-  { href: "/team", key: "team", primary: false },
-  { href: "/billing", key: "billing", primary: false },
+  { href: "/team", key: "team", primary: false, notLocal: true },
+  { href: "/billing", key: "billing", primary: false, notLocal: true },
   { href: "/schedules", key: "schedules", primary: false },
   { href: "/assessment", key: "assessment", primary: false },
   { href: "/load", key: "load", primary: false },
   { href: "/audit", key: "audit", primary: false },
   { href: "/demo", key: "demo", primary: false, demoOnly: true },
   { href: "/machine", key: "machine", primary: false, operatorOnly: true },
+  { href: "/local", key: "local", primary: false, localOnly: true },
   { href: "/settings", key: "settings", primary: false },
 ];
 
@@ -68,6 +70,7 @@ function pageHeading(pathname: string): { title: string; lead: string } {
   if (pathname === "/assessment") return { title: "assessment", lead: "assessmentLead" };
   if (pathname === "/load") return { title: "load", lead: "loadLead" };
   if (pathname === "/audit") return { title: "audit", lead: "auditLead" };
+  if (pathname === "/local") return { title: "local", lead: "localLead" };
   if (pathname === "/demo") return { title: "demo", lead: "demoLead" };
   return { title: "appName", lead: "tagline" };
 }
@@ -235,13 +238,14 @@ export function Shell({ children }: { children: ReactNode }) {
   const isPublic = PUBLIC.has(pathname);
   const isOpen = OPEN.has(pathname);
   const heading = pageHeading(pathname);
+  const local = useLocal();
   const [demo, setDemo] = useState(false);
   useEffect(() => {
     api.health().then((h) => setDemo(!!h.fixture_only)).catch(() => {});
   }, []);
   // The rail and the command palette offer the same destinations.
   const operator = !!me?.user.operator;
-  const nav = useMemo(() => NAV.filter((i) => (demo || !i.demoOnly) && (operator || !i.operatorOnly)), [demo, operator]);
+  const nav = useMemo(() => NAV.filter((i) => (demo || !i.demoOnly) && (operator || !i.operatorOnly) && (local ? !i.notLocal : !i.localOnly)), [demo, operator, local]);
 
   const isLanding = LANDING.has(pathname);
   // Someone who had a session in this tab (and signed out, or whose session ended) goes to sign-in, not to the
@@ -255,7 +259,8 @@ export function Shell({ children }: { children: ReactNode }) {
       // Signed-out visitors to the root see the product, not a sign-in form. So do visitors where no API is deployed
       // behind the web app (the host answered instead): the landing works from its committed snapshot. A failed or
       // cancelled request ("error") does not redirect: it also happens while the page is navigating away.
-      router.replace("/welcome");
+      if (local === undefined) return;
+      router.replace(local ? "/login" : "/welcome");
     } else if (status === "anon" && !isPublic) {
       router.replace(`/login?next=${encodeURIComponent(pathname)}`);
     } else if (status === "authed" && isPublic) {
@@ -263,7 +268,7 @@ export function Shell({ children }: { children: ReactNode }) {
       // Only same-site paths: never redirect to another origin after sign-in.
       router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
     }
-  }, [status, isPublic, isOpen, isLanding, pathname, router]);
+  }, [status, isPublic, isOpen, isLanding, pathname, router, local]);
 
   if (isLanding) return <>{children}</>;
   if (isPublic || isOpen) return <PublicLayout>{children}</PublicLayout>;

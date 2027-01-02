@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ACTIVE, ApiError, api, type Finding, type Run, type RunDetail, type ScanComparison } from "@/lib/api";
+import { Keep } from "@/components/run/Keep";
+import { useLocal } from "@/lib/local";
 import { usePrefs } from "@/lib/prefs";
 import { StatusBadge, formatTime } from "../../ui";
 import { Comparison } from "@/components/Comparison";
@@ -22,6 +24,7 @@ const POLL_MS = 1500;
 export default function RunPage() {
   const { id } = useParams<{ id: string }>();
   const { t, lang } = usePrefs();
+  const local = useLocal();
   const [run, setRun] = useState<RunDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stopping, setStopping] = useState(false);
@@ -146,7 +149,7 @@ export default function RunPage() {
       ) : (
         <>
           <Verdict run={run} comparison={comparison} onOpen={show} />
-          <ShareReport run={run} />
+          {!local && <ShareReport run={run} />}
           <Problems run={run} open={open} onWatch={run.recording ? watch : null} />
           <Areas run={run} report={report} failed={failed} onOpen={show} />
           <EvidenceTabs run={run} moment={moment} />
@@ -167,6 +170,7 @@ export default function RunPage() {
             </section>
           )}
           <Technical run={run} />
+          <Keep run={run} />
         </>
       )}
     </div>
