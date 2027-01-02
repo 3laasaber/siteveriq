@@ -2022,7 +2022,8 @@ class AgentRun(Journeys, Trials, Habits, Cases, Returns, laws.Laws, RunContext):
             texts.append(fold(after["text"]))
             out = Outcome(page, after, act)
         gone = [name in x for x in texts]
-        if gone == [False, True, True]:
+        # The second time it is there from the start: that the first try left it behind is the fault itself.
+        if gone == [False, True, True] or self.quiet and all(gone):
             out.suspects = [suspect("agent_extra_kept", "high", {"choice": box["name"][:80]}, "It is gone from the order and from the price.", f"The next page still lists '{box['name'][:80]}'.")]
         else:
             out.facts = ["The choice could be taken out again."] if gone == [False, True, False] else []

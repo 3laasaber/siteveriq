@@ -114,6 +114,8 @@ def test_votes_and_things_that_are_forgotten():
 def test_the_state_of_an_order_in_a_list():
     orders = lambda state: page([f"No 81 Red boat {state}", "No 82 Blue boat Confirmed"])  # noqa: E731
     assert c.settled(orders("Confirmed"), "81") and not c.settled(orders("Awaiting payment"), "81") and not c.settled(orders("Not paid"), "81")
+    alone = lambda state: {"collections": [], "elements": [{"role": "link", "nav": False, "name": f"Mill cottage 15 May to 18 May {state}", "href": "http://x/trips/MS-81", "entry": None}]}  # noqa: E731
+    assert c.settled(alone("Confirmed"), "MS-81") and not c.settled(alone("Awaiting payment"), "MS-81") and not c.settled(alone("Confirmed"), "MS-8")
 
 
 def test_public_answers_hold_no_secrets():
