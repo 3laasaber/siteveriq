@@ -84,8 +84,17 @@ def case(rule, title, steps, right, account="visitor"):
     return {"rule": rule, "idea": "the border of the rule", "title": title, "account": account, "steps": steps, "right": right}
 
 
+MINE = [
+    case(GROUP, "Free children count for the group discount", [step("open", "/tickets"), step("type", "Adults", "9"), step("type", "Children under 6", "1"), step("click", "Calculate")],
+         "9 adults pay €90, without a discount."),
+    case(SECOND, "One person approves more than €500", [step("open", "/claims"), step("click", "Two benches"), step("click", "Approve the claim")],
+         "The claim waits for a second approval.", "manager"),
+]
+
+
 class Thinks(Scripted):
     """Prepared cases, once. Its verdicts are read from the page it is given, as a real model would have to."""
+    local = False  # a large model; a local one is asked about one rule at a time, see below
     def ask(self, system, text, schema, image=None, max_tokens=0):
         if schema not in (cases.CASES, cases.MEND, cases.VERDICT):
             return super().ask(system, text, schema, image, max_tokens)
@@ -99,10 +108,7 @@ class Thinks(Scripted):
         else:
             first = sum("Write up to" in x for x in self.seen) == 1
             data = {"cases": [
-                case(GROUP, "Free children count for the group discount", [step("open", "/tickets"), step("type", "Adults", "9"), step("type", "Children under 6", "1"), step("click", "Calculate")],
-                     "9 adults pay €90, without a discount."),
-                case(SECOND, "One person approves more than €500", [step("open", "/claims"), step("click", "Two benches"), step("click", "Approve the claim")],
-                     "The claim waits for a second approval.", "manager"),
+                *MINE,
                 case("Every visitor gets a free ice cream.", "No ice cream", [step("open", "/")], "An ice cream."),
                 case(GROUP, "Somebody who is not there", [step("open", "/")], "Nothing.", "director"),
                 case(GROUP, "Leaves the site", [step("open", "https://elsewhere.example/")], "Nothing."),
@@ -132,6 +138,31 @@ def test_without_the_setting_or_on_a_public_site_no_case_is_written(scan):  # no
     model = Thinks()
     run, *_ = scan(model, app=garden(True, []), cases=2, lab=False, steps=60, seconds=60)
     assert run["usage"]["cases_written"] == 0 and not any("Write up to" in x for x in model.seen)
+
+
+class Small(Thinks):
+    """A local model: one rule, one case. It has an answer for one rule, and nothing that can be done for the others."""
+    local = True
+
+    def ask(self, system, text, schema, image=None, max_tokens=0):
+        if schema is not cases.ONE:
+            return super().ask(system, text, schema, image, max_tokens)
+        self.seen.append(text)
+        mine = next((c for c in MINE if c["rule"] in text.split("\n")[0]), None)
+        data = {**{k: mine[k] for k in ("idea", "title", "account", "steps", "right")}, "working": "see the rule"} if mine else \
+            {"idea": "", "title": "Nothing to try", "account": "visitor", "steps": [], "working": "", "right": ""}
+        return Reply(data, 10, 5, 0.0, 0.01)
+
+
+@pytest.mark.browser
+def test_a_local_model_is_asked_about_one_rule_at_a_time(scan):  # noqa: F811
+    model = Small()
+    run, findings, *_ = scan(model, app=garden(True, []), opinions=True, cases=1, steps=250, seconds=240, accounts=[Account("manager", "mona@garden.example", "River-2026!", "")])
+    u = run["usage"]
+    asked = [x for x in model.seen if x.startswith("A website says")]
+    assert run["status"] == "completed" and len(asked) == u["rules_asked"] == u["cases_written"] >= 2 and not any("Write up to" in x for x in model.seen), (u, run["error"])
+    assert u["cases_refused"] == u["cases_written"] - sum(any(c["rule"] in a.split("\n")[0] for c in MINE) for a in asked), u
+    assert {f["title"] for f in findings if f["kind"] == "agent_judged"} >= {"Free children count for the group discount"}
 
 
 def test_the_control_with_these_words():
