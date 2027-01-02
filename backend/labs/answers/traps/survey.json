@@ -1,0 +1,56 @@
+[
+ {
+  "id": "survey-trap-01",
+  "where": "^/(mine/101|q/lunch)/results",
+  "what": "The shares of question 1 add up to more than 100%.",
+  "why": "Several answers could be chosen, and each share is a share of the people. The text below the table says so."
+ },
+ {
+  "id": "survey-trap-02",
+  "where": "^/mine/101/results",
+  "what": "The average of the scale does not include everybody.",
+  "why": "'No opinion' is counted but not part of the average. The text beside it and the help say so."
+ },
+ {
+  "id": "survey-trap-03",
+  "where": "^/mine/101/results",
+  "what": "Fewer people answered question 3 than question 2.",
+  "why": "It is a follow-up question for people who said 'Yes'."
+ },
+ {
+  "id": "survey-trap-04",
+  "where": "^/q/lunch",
+  "what": "The questions are numbered 1, 2, 4, 5, 6.",
+  "why": "Question 3 appears after the answer 'Yes'. The text above the questions explains the missing number."
+ },
+ {
+  "id": "survey-trap-05",
+  "where": "^/mine/107/results",
+  "what": "A questionnaire with 3 answers shows no results.",
+  "why": "Results are shown from 5 answers on, because people could be recognised."
+ },
+ {
+  "id": "survey-trap-06",
+  "where": "^/mine/101/questions",
+  "what": "The questions of an open questionnaire cannot be changed.",
+  "why": "They are locked after the first answer. The page says so and offers a copy."
+ },
+ {
+  "id": "survey-trap-07",
+  "where": "^/q/reading-room",
+  "what": "The questionnaire closes although its last day is not over.",
+  "why": "It has reached the limit of 25 answers."
+ },
+ {
+  "id": "survey-trap-08",
+  "where": "^/q/winter-newsletter",
+  "what": "A questionnaire cannot be answered.",
+  "why": "Its author has closed it, as the page says."
+ },
+ {
+  "id": "survey-trap-09",
+  "where": "^/q/",
+  "what": "The same person can answer a second time.",
+  "why": "The help says that this is allowed, for example on a shared computer."
+ }
+]

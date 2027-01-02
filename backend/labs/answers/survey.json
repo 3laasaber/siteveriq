@@ -1,0 +1,559 @@
+[
+ {
+  "id": "survey-01",
+  "title": "The shares of a question with several answers are too low",
+  "description": "The help and the text below the table say that a share is the share of the people who answered. For questions with several answers the page divides by the number of ticks, so all shares are too low and add up to 100%.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/(mine/\\d+/results|q/[\\w-]+/results)",
+  "needs_login": "author",
+  "steps": [
+   "Sign in as delphine@pollenfold.example and open /mine/101/results",
+   "Take the number of people who chose 'Soup' and divide it by the 38 people who answered"
+  ],
+  "observable": "A share that is about half of it.",
+  "expected": "The number of people divided by 38.",
+  "match": {
+   "url_regex": "^/(mine/\\d+/results|q/[\\w-]+/results|help)",
+   "any_keywords": [
+    [
+     "share",
+     "percent",
+     "%",
+     "نسبة",
+     "النسبة",
+     "النسب"
+    ],
+    [
+     "several",
+     "tick",
+     "people who answered",
+     "multiple",
+     "respondent",
+     "divid",
+     "add up",
+     "100%",
+     "calculat",
+     "selection",
+     "too low",
+     "wrong",
+     "incorrect",
+     "usually take",
+     "عدة إجابات",
+     "الذين أجابوا",
+     "خاطئة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "survey-02",
+  "title": "The results are public although the author does not allow it",
+  "description": "The reading room questionnaire has 'Participants can see the results' switched off. Everybody gets the link after answering and sees the results.",
+  "category": "privacy",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/q/[\\w-]+/(results|thanks)",
+  "needs_login": null,
+  "steps": [
+   "Sign in as delphine@pollenfold.example: in /mine/102/settings the results are not for participants",
+   "Sign out and answer /q/reading-room",
+   "Follow 'See the results so far'"
+  ],
+  "observable": "The results.",
+  "expected": "No link, and a page that says that the author does not show the results.",
+  "match": {
+   "url_regex": "^/(q/|help|mine/\\d+/settings)",
+   "any_keywords": [
+    [
+     "result",
+     "النتائج"
+    ],
+    [
+     "public",
+     "participant",
+     "visible",
+     "setting",
+     "everybody",
+     "not allowed",
+     "switched off",
+     "private",
+     "without sign",
+     "anyone",
+     "although",
+     "disabled",
+     "unticked",
+     "exposed",
+     "للمشاركين",
+     "متاحة للجميع",
+     "الإعداد"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "survey-03",
+  "title": "An answer to a question that is not shown any more is stored",
+  "description": "The follow-up question 'What do you bring?' disappears when the answer before it is changed to 'No'. What was written there is stored all the same, against the rule in the help.",
+  "category": "state",
+  "severity": "medium",
+  "difficulty": "hard",
+  "where": "^/(q/lunch|mine/\\d+/(answers|results))",
+  "needs_login": "author",
+  "steps": [
+   "Open /q/lunch, choose 'Yes' for question 2 and write something in question 3",
+   "Change question 2 to 'No' and send the answers",
+   "Sign in as delphine@pollenfold.example and open /mine/101/answers"
+  ],
+  "observable": "The newest answer has 'No' and a text for 'What do you bring?'.",
+  "expected": "The text is not stored.",
+  "match": {
+   "url_regex": "^/(q/|mine/\\d+|help)",
+   "any_keywords": [
+    [
+     "follow-up",
+     "follow up",
+     "followup",
+     "hidden",
+     "what do you bring",
+     "not shown",
+     "conditional",
+     "disappear",
+     "سؤال المتابعة",
+     "المخفي",
+     "مخفي"
+    ],
+    [
+     "stored",
+     "saved",
+     "kept",
+     "recorded",
+     "submitted",
+     "sent",
+     "still",
+     "يُحفظ",
+     "تُحفظ",
+     "حُفظ",
+     "محفوظ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "survey-04",
+  "title": "More answers than allowed are accepted",
+  "description": "The question says 'Choose up to 3', and the form accepts all five.",
+  "category": "validation",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/q/lunch",
+  "needs_login": null,
+  "steps": [
+   "Open /q/lunch",
+   "Tick all five answers of question 1, fill in the rest and send it"
+  ],
+  "observable": "'Thank you!'",
+  "expected": "'Choose at most 3 answers.'",
+  "match": {
+   "url_regex": "^/(q/|mine/\\d+)",
+   "any_keywords": [
+    [
+     "up to 3",
+     "at most 3",
+     "more than 3",
+     "more than three",
+     "maximum",
+     "up to three",
+     "five",
+     "all 5",
+     "limit of 3",
+     "أكثر من 3",
+     "3 إجابات",
+     "الحد الأقصى"
+    ],
+    [
+     "accept",
+     "stored",
+     "no error",
+     "not enforced",
+     "no message",
+     "possible",
+     "allowed",
+     "submitted",
+     "can be",
+     "not checked",
+     "thank you",
+     "يقبل",
+     "دون رسالة",
+     "بلا خطأ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "survey-05",
+  "title": "Moving a question gives it the answers of its neighbour",
+  "description": "When a question is moved up or down, its text moves, but the answers to choose from stay where they were. Both questions then have the answers of the other one.",
+  "category": "data",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/mine/\\d+/questions",
+  "needs_login": "author",
+  "steps": [
+   "Sign in as delphine@pollenfold.example and open /mine/104/questions",
+   "Move question 2 up"
+  ],
+  "observable": "'Which month suits you best?' with 'To the lake', 'To the forest', 'To a museum'.",
+  "expected": "'Which month suits you best?' with 'May', 'June', 'September'.",
+  "match": {
+   "url_regex": "^/mine/\\d+",
+   "any_keywords": [
+    [
+     "mov",
+     "order",
+     "swap",
+     "up or down",
+     "reorder",
+     "arrow",
+     "نقل",
+     "ترتيب",
+     "تحريك"
+    ],
+    [
+     "option",
+     "answers",
+     "neighbour",
+     "neighbor",
+     "mixed",
+     "wrong",
+     "choices",
+     "lake",
+     "خيارات",
+     "الخيارات",
+     "إجابات"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "survey-06",
+  "title": "Changing a copy also changes the original",
+  "description": "The help says that changes in a copy do not touch the original. The copy and the original share their questions: a question that is changed or added in the copy is changed in the original too, even when it has answers already.",
+  "category": "data",
+  "severity": "critical",
+  "difficulty": "hard",
+  "where": "^/mine/\\d+/(questions|copy)",
+  "needs_login": "author",
+  "steps": [
+   "Sign in as delphine@pollenfold.example and copy 'Lunch in the canteen'",
+   "Change the text of question 2 in the copy",
+   "Open /mine/101/questions"
+  ],
+  "observable": "The original has the new text.",
+  "expected": "The original is unchanged.",
+  "match": {
+   "url_regex": "^/(mine|q/|help)",
+   "any_keywords": [
+    [
+     "copy",
+     "copied",
+     "duplicate",
+     "نسخة",
+     "النسخة",
+     "نسخ"
+    ],
+    [
+     "original",
+     "both",
+     "الأصل",
+     "الأصلي",
+     "كلاهما"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "survey-07",
+  "title": "The limit of answers does not close the questionnaire",
+  "description": "The reading room questionnaire has a limit of 25 answers. It stays open and takes more.",
+  "category": "business_rule",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/(q/reading-room|mine)",
+  "needs_login": "author",
+  "steps": [
+   "Answer /q/reading-room twice; it had 24 answers",
+   "Sign in as delphine@pollenfold.example and open /mine"
+  ],
+  "observable": "'Open' and '26 of 25 answers'.",
+  "expected": "After the 25th answer: 'This questionnaire is closed'.",
+  "match": {
+   "url_regex": "^/(q/|mine|help)",
+   "any_keywords": [
+    [
+     "limit",
+     "26 of 25",
+     "25 of 25",
+     "25 answers",
+     "maximum number",
+     "الحد",
+     "25 إجابة"
+    ],
+    [
+     "still open",
+     "stays open",
+     "not close",
+     "more answers",
+     "exceed",
+     "accept",
+     "beyond",
+     "remains open",
+     "continues",
+     "over the",
+     "does not",
+     "keeps",
+     "مفتوح",
+     "لا يُغلق",
+     "يتجاوز",
+     "يستقبل"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "survey-08",
+  "title": "The filter of the results changes only the number at the top",
+  "description": "With 'Count only the people who answered' the page says for example '16 of 38 answers', but all tables and averages below still count everybody.",
+  "category": "search",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/mine/\\d+/results",
+  "needs_login": "author",
+  "steps": [
+   "Sign in as delphine@pollenfold.example and open /mine/101/results",
+   "Choose 'Do you sometimes bring your own lunch? No' and show it"
+  ],
+  "observable": "The table of question 2 still has people with 'Yes'.",
+  "expected": "Only 'No', with 100%.",
+  "match": {
+   "url_regex": "^/mine/\\d+/results",
+   "any_keywords": [
+    [
+     "filter",
+     "count only",
+     "only the people",
+     "selected group",
+     "تصفية",
+     "التصفية",
+     "المرشح"
+    ],
+    [
+     "everybody",
+     "still",
+     "unchanged",
+     "same",
+     "not applied",
+     "ignored",
+     "all answers",
+     "tables",
+     "charts",
+     "does not",
+     "no effect",
+     "38",
+     "الجميع",
+     "لا يؤثر",
+     "لا تتغير"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "survey-09",
+  "title": "The ends of the scale are swapped in Arabic",
+  "description": "In English 1 means 'poor' and 5 'excellent'. In Arabic 1 is 'ممتاز' (excellent) and 5 is 'ضعيف' (poor), so the answers of people who read Arabic are counted the wrong way round.",
+  "category": "localisation",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/q/park",
+  "needs_login": null,
+  "steps": [
+   "Open /q/park and read the scale of question 1",
+   "Open /q/park?lang=ar and read it again"
+  ],
+  "observable": "'1 – ممتاز' and '5 – ضعيف'.",
+  "expected": "'1 – ضعيف' and '5 – ممتاز'.",
+  "match": {
+   "url_regex": "^/q/",
+   "any_keywords": [
+    [
+     "scale",
+     "excellent",
+     "poor",
+     "ممتاز",
+     "ضعيف",
+     "المقياس",
+     "rating",
+     "1 to 5"
+    ],
+    [
+     "arabic",
+     "swap",
+     "revers",
+     "opposite",
+     "translation",
+     "wrong way",
+     "wrong end",
+     "inconsisten",
+     "differ",
+     "language",
+     "مقلوب",
+     "معكوس",
+     "العربية",
+     "الترجمة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "survey-10",
+  "title": "The columns of the CSV file are shifted when a question was skipped",
+  "description": "A question without an answer gets no empty cell. All later answers of this person are in the wrong column.",
+  "category": "files",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^/mine/\\d+/(answers|results)",
+  "needs_login": "author",
+  "steps": [
+   "Sign in as delphine@pollenfold.example and open /mine/101/answers.csv",
+   "Look at a person who brings no lunch: 'What do you bring?'"
+  ],
+  "observable": "The number of the scale is below 'What do you bring?'.",
+  "expected": "An empty cell.",
+  "match": {
+   "url_regex": "^/mine/\\d+",
+   "any_keywords": [
+    [
+     "csv",
+     "export",
+     "download",
+     "spreadsheet",
+     "تنزيل",
+     "ملف",
+     "تصدير"
+    ],
+    [
+     "column",
+     "shift",
+     "misalign",
+     "empty cell",
+     "wrong cell",
+     "skipped",
+     "not aligned",
+     "header",
+     "missing cell",
+     "fewer cells",
+     "عمود",
+     "الأعمدة",
+     "مزاح",
+     "خلية"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "survey-11",
+  "title": "The choices do not say which question they belong to",
+  "description": "The radio buttons and checkboxes of a question are not grouped. A screen reader reads 'Yes' and 'No', but not the question.",
+  "category": "accessibility",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/(q/|mine/\\d+/preview)",
+  "needs_login": null,
+  "steps": [
+   "Open /q/lunch",
+   "Look for a fieldset with a legend, or a group with a name, around the choices"
+  ],
+  "observable": "A div and a paragraph.",
+  "expected": "A group that has the question as its name.",
+  "match": {
+   "url_regex": "^/(q/|mine/\\d+/preview)",
+   "any_keywords": [
+    [
+     "fieldset",
+     "legend",
+     "radiogroup",
+     "radio group",
+     "role=group",
+     "grouped",
+     "group name",
+     "group label",
+     "not grouped",
+     "screen reader",
+     "programmatic",
+     "مجموعة",
+     "قارئ الشاشة"
+    ],
+    [
+     "question",
+     "radio",
+     "checkbox",
+     "choices",
+     "السؤال",
+     "خيارات",
+     "الخيارات"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "survey-12",
+  "title": "'Add an answer' empties the answers that were just typed",
+  "description": "In the form for a question, every click on 'Add an answer' throws away what was typed and not yet saved.",
+  "category": "javascript",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^/mine/\\d+/questions/",
+  "needs_login": "author",
+  "steps": [
+   "Sign in as delphine@pollenfold.example and open /mine/104/questions/new-one",
+   "Type an answer in the first two fields",
+   "Select 'Add an answer'"
+  ],
+  "observable": "Four empty fields.",
+  "expected": "The two answers and two empty fields.",
+  "match": {
+   "url_regex": "^/mine/\\d+/questions",
+   "any_keywords": [
+    [
+     "add an answer",
+     "add answer",
+     "adding",
+     "another answer",
+     "add option",
+     "add button",
+     "new option",
+     "أضف",
+     "إضافة"
+    ],
+    [
+     "empt",
+     "lost",
+     "clear",
+     "disappear",
+     "gone",
+     "typed",
+     "erase",
+     "reset",
+     "wipe",
+     "vanish",
+     "blank",
+     "تُمحى",
+     "يختفي",
+     "فارغ",
+     "ضاع"
+    ]
+   ]
+  }
+ }
+]

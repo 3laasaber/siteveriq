@@ -1,0 +1,50 @@
+[
+ {
+  "id": "expenses-trap-01",
+  "where": "^/claims/C-2036",
+  "what": "The lines add up to more than the total.",
+  "why": "The meals of a day count up to €40.00. The line above the total and the policy say so."
+ },
+ {
+  "id": "expenses-trap-02",
+  "where": "^/claims/C-2036",
+  "what": "The value of the Danish train ticket differs from the rate of today.",
+  "why": "The policy says that one rate is used for the whole quarter."
+ },
+ {
+  "id": "expenses-trap-03",
+  "where": "^/claims/C-2041",
+  "what": "The same amount is in the claim twice on the same day.",
+  "why": "One is the train to the client, the other one the train back."
+ },
+ {
+  "id": "expenses-trap-04",
+  "where": "^/claims/C-\\d+",
+  "what": "A claim is approved by the manager and still not 'Approved'.",
+  "why": "It is over €500 and needs the second approval by accounts."
+ },
+ {
+  "id": "expenses-trap-05",
+  "where": "^/claims/C-\\d+",
+  "what": "A claim is 'Paid', but the money is not there.",
+  "why": "The bank sends the money on the next Friday. The claim gives the day."
+ },
+ {
+  "id": "expenses-trap-06",
+  "where": "^/claims/C-2040",
+  "what": "38 kilometres are paid as 76.",
+  "why": "The way was driven there and back, as the line says."
+ },
+ {
+  "id": "expenses-trap-07",
+  "where": "^/approvals",
+  "what": "The claim of the manager is not in the manager's own list.",
+  "why": "Nobody approves their own claim. Accounts decides about it."
+ },
+ {
+  "id": "expenses-trap-08",
+  "where": "^/claims/C-\\d+",
+  "what": "An expense of €24.50 has no receipt and no warning.",
+  "why": "A receipt is needed from €25.00 on."
+ }
+]

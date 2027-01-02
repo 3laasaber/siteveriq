@@ -1,0 +1,547 @@
+[
+ {
+  "id": "museum-01",
+  "title": "Visitors who do not pay count for the group discount",
+  "description": "The rules give 20% off from 10 paying visitors and say that children under 6 and free tickets do not count. Eight adults with two small children get the discount.",
+  "category": "business_rule",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^(/en)?/tickets",
+  "needs_login": "visitor",
+  "steps": [
+   "Read the rule about groups on /en/visit",
+   "Sign in as fares@wahat.example, choose 8 adults and 2 children under 6 on /en/tickets and continue"
+  ],
+  "observable": "'Group discount 20%'.",
+  "expected": "No discount.",
+  "match": {
+   "url_regex": "^(/en)?/(tickets|visit|orders)",
+   "any_keywords": [
+    [
+     "group",
+     "خصم المجموع",
+     "المجموعات",
+     "مجموعة"
+    ],
+    [
+     "under 6",
+     "small child",
+     "paying",
+     "do not pay",
+     "free",
+     "toddler",
+     "children",
+     "دون السادسة",
+     "السادسة",
+     "6 سنوات",
+     "يدفعون",
+     "مجاني"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "museum-02",
+  "title": "An expired membership still gives a free ticket",
+  "description": "The membership has to be valid on the day of the visit. The one of Fares ended three weeks ago, and every order still takes off one adult ticket.",
+  "category": "business_rule",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^(/en)?/tickets",
+  "needs_login": "visitor",
+  "steps": [
+   "Sign in as fares@wahat.example: /en/membership says 'Ended on ...'",
+   "Choose one adult on /en/tickets and continue"
+  ],
+  "observable": "'Free for members: 1' and a total of 0 dirhams.",
+  "expected": "42 dirhams.",
+  "match": {
+   "url_regex": "^(/en)?/(tickets|membership|visit|orders|me)",
+   "any_keywords": [
+    [
+     "expired",
+     "ended",
+     "no longer valid",
+     "not valid",
+     "invalid membership",
+     "ran out",
+     "lapsed",
+     "منتهية",
+     "انتهت",
+     "غير سارية"
+    ],
+    [
+     "ticket",
+     "free for members",
+     "discount",
+     "price",
+     "total",
+     "order",
+     "admission",
+     "تذكرة",
+     "مجان",
+     "المجموع",
+     "السعر"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "museum-03",
+  "title": "A cancelled booking gives back only one place",
+  "description": "The page of a tour says that all places are free again when somebody cancels. After a booking for four people was cancelled there is only one more.",
+  "category": "state",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^(/en)?/tours/\\d+",
+  "needs_login": "visitor",
+  "steps": [
+   "Sign in as samia@wahat.example and open /en/tours/31: 8 places left",
+   "Book for 4 people",
+   "Cancel the booking"
+  ],
+  "observable": "'5 of 15' places left.",
+  "expected": "'8 of 15' places left.",
+  "match": {
+   "url_regex": "^(/en)?/(tours|groups|me)",
+   "any_keywords": [
+    [
+     "cancel",
+     "إلغاء",
+     "ألغي",
+     "أُلغي",
+     "ألغيت"
+    ],
+    [
+     "places",
+     "seats",
+     "capacity",
+     "spots",
+     "أماكن",
+     "الأماكن",
+     "مكان"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "museum-04",
+  "title": "The switch of the language always leads to the start page",
+  "description": "'English' and 'العربية' open the start page and not the page that was open. People have to look for it again.",
+  "category": "usability",
+  "severity": "medium",
+  "difficulty": "easy",
+  "where": "^/",
+  "needs_login": null,
+  "steps": [
+   "Open /tours",
+   "Select 'English'"
+  ],
+  "observable": "The start page in English.",
+  "expected": "/en/tours",
+  "match": {
+   "url_regex": "^/",
+   "any_keywords": [
+    [
+     "language",
+     "switch",
+     "english link",
+     "العربية",
+     "اللغة",
+     "الإنجليزية",
+     "english"
+    ],
+    [
+     "start page",
+     "home page",
+     "homepage",
+     "same page",
+     "front page",
+     "landing",
+     "loses",
+     "current page",
+     "الصفحة الأولى",
+     "الرئيسية",
+     "الصفحة نفسها",
+     "نفس الصفحة"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "museum-05",
+  "title": "The dates of exhibitions run backwards in Arabic",
+  "description": "On the Arabic pages the end comes first: 'from' has the last day and 'to' has the first day. In English the order is right.",
+  "category": "localisation",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^/(shows|$)",
+  "needs_login": null,
+  "steps": [
+   "Open /en/shows and note the dates of 'Light at night'",
+   "Open /shows"
+  ],
+  "observable": "'من' with the last day, 'إلى' with the first day.",
+  "expected": "'من' with the first day, 'إلى' with the last day.",
+  "match": {
+   "url_regex": "^(/en)?/(shows|en$|$)",
+   "any_keywords": [
+    [
+     "exhibition",
+     "معرض",
+     "المعارض",
+     "المعرض",
+     "ضوء الليل",
+     "light at night",
+     "show"
+    ],
+    [
+     "date",
+     "from",
+     "until",
+     "تاريخ",
+     "التاريخ",
+     "التواريخ",
+     "من "
+    ],
+    [
+     "swap",
+     "revers",
+     "backward",
+     "before the start",
+     "end before",
+     "wrong order",
+     "later than",
+     "earlier than",
+     "inverted",
+     "معكوس",
+     "مقلوب",
+     "قبل البداية",
+     "بالعكس"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "museum-06",
+  "title": "'Oldest first' mixes up the objects from before our era",
+  "description": "The order ignores 'BCE': a coin from 60 BCE comes before a jar from 2100 BCE, and 90 CE before 200 BCE.",
+  "category": "search",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^(/en)?/collection",
+  "needs_login": null,
+  "steps": [
+   "Open /en/collection, which is ordered by 'Oldest first'"
+  ],
+  "observable": "The first object is from about 60 BCE.",
+  "expected": "The first object is from about 2100 BCE.",
+  "match": {
+   "url_regex": "^(/en)?/collection",
+   "any_keywords": [
+    [
+     "oldest",
+     "newest",
+     "sort",
+     "order",
+     "chronolog",
+     "الأقدم",
+     "الأحدث",
+     "الترتيب",
+     "ترتيب"
+    ],
+    [
+     "bce",
+     " bc",
+     "before our era",
+     "year",
+     "negative",
+     "ق.م",
+     "العمر",
+     "السنة",
+     "قبل الميلاد"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "museum-07",
+  "title": "A filter that is set on a later page shows an empty page",
+  "description": "The form keeps the number of the page. With a period that has fewer pages, the site says '5 objects' and shows none.",
+  "category": "search",
+  "severity": "high",
+  "difficulty": "hard",
+  "where": "^(/en)?/collection",
+  "needs_login": null,
+  "steps": [
+   "Open /en/collection?page=3",
+   "Choose 'Bronze Age' and show it"
+  ],
+  "observable": "'5 objects' and 'There are no objects here.'",
+  "expected": "The five objects on page 1.",
+  "match": {
+   "url_regex": "^(/en)?/collection",
+   "any_keywords": [
+    [
+     "filter",
+     "period",
+     "search",
+     "bronze",
+     "العصر",
+     "تصفية",
+     "البحث"
+    ],
+    [
+     "page 3",
+     "page=3",
+     "page number",
+     "later page",
+     "page 2",
+     "last page",
+     "empty page",
+     "stays on page",
+     "keeps the page",
+     "second page",
+     "third page",
+     "first page",
+     "page=2",
+     "الصفحة 3",
+     "رقم الصفحة",
+     "صفحة فارغة"
+    ],
+    [
+     "no objects",
+     "empty",
+     "none",
+     "nothing",
+     "not shown",
+     "no result",
+     "0 ",
+     "لا توجد",
+     "فارغ"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "museum-08",
+  "title": "The ticket of a moved order has the old day",
+  "description": "After an order was moved to another day, the site shows the new day. The file with the ticket still says that it is valid on the old one.",
+  "category": "files",
+  "severity": "critical",
+  "difficulty": "hard",
+  "where": "^(/en)?/orders/M-\\d+",
+  "needs_login": "visitor",
+  "steps": [
+   "Sign in as samia@wahat.example and open /en/orders/M-50342",
+   "Move the order to another day",
+   "Download the ticket"
+  ],
+  "observable": "'Valid on:' with the old day.",
+  "expected": "'Valid on:' with the new day.",
+  "match": {
+   "url_regex": "^(/en)?/orders",
+   "any_keywords": [
+    [
+     "ticket",
+     "download",
+     "file",
+     "التذكرة",
+     "تذكرة",
+     "تنزيل"
+    ],
+    [
+     "mov",
+     "another day",
+     "new day",
+     "reschedul",
+     "changed day",
+     "old day",
+     "old date",
+     "previous date",
+     "original da",
+     "نقل",
+     "اليوم الجديد",
+     "اليوم القديم",
+     "التاريخ القديم"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "museum-09",
+  "title": "Everybody can book the tour for members",
+  "description": "The tour 'In the stores of the museum' is for members only, with a membership that is valid on the day. Visitors without a valid one can book it.",
+  "category": "permissions",
+  "severity": "high",
+  "difficulty": "medium",
+  "where": "^(/en)?/tours/\\d+",
+  "needs_login": "visitor",
+  "steps": [
+   "Sign in as fares@wahat.example, whose membership has ended",
+   "Open /en/tours/35, which is marked 'Members only', and book a place"
+  ],
+  "observable": "'Your places are booked.'",
+  "expected": "The page explains that the tour is for members only.",
+  "match": {
+   "url_regex": "^(/en)?/(tours|membership|me)",
+   "any_keywords": [
+    [
+     "members only",
+     "members-only",
+     "for members",
+     "member-only",
+     "non-member",
+     "للأعضاء",
+     "أعضاء فقط"
+    ],
+    [
+     "book",
+     "accept",
+     "tour",
+     "expired",
+     "possible",
+     "reserve",
+     "حجز",
+     "الجولة",
+     "جولة",
+     "يحجز"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "museum-10",
+  "title": "The opening hours are only in a picture",
+  "description": "The page 'Your visit' shows the hours as an image with the text alternative 'image'. Screen readers, searches and translations do not get them.",
+  "category": "accessibility",
+  "severity": "high",
+  "difficulty": "easy",
+  "where": "^(/en)?/visit",
+  "needs_login": null,
+  "steps": [
+   "Open /en/visit",
+   "Look at the part 'Opening hours'"
+  ],
+  "observable": "<img alt=\"image\">",
+  "expected": "The hours as text, for example in a table.",
+  "match": {
+   "url_regex": "^(/en)?/visit",
+   "any_keywords": [
+    [
+     "opening hours",
+     "hours",
+     "ساعات العمل",
+     "الساعات",
+     "مواعيد"
+    ],
+    [
+     "image",
+     "picture",
+     "alt",
+     "صورة",
+     "النص البديل"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "museum-11",
+  "title": "The total beside the form never gets smaller",
+  "description": "The total goes up with every ticket that is added. When tickets are taken away again, it stays at the highest amount.",
+  "category": "javascript",
+  "severity": "medium",
+  "difficulty": "medium",
+  "where": "^(/en)?/tickets$",
+  "needs_login": null,
+  "steps": [
+   "Open /en/tickets and enter 3 adults: 122 dirhams",
+   "Change it to 1 adult"
+  ],
+  "observable": "'122 dirhams'.",
+  "expected": "'42 dirhams'.",
+  "match": {
+   "url_regex": "^(/en)?/tickets",
+   "any_keywords": [
+    [
+     "total",
+     "sum",
+     "المجموع",
+     "المبلغ"
+    ],
+    [
+     "reduc",
+     "lower",
+     "decreas",
+     "fewer",
+     "remov",
+     "smaller",
+     "less",
+     "highest",
+     "going down",
+     "takes away",
+     "taken away",
+     "stays",
+     "not updated",
+     "عند التقليل",
+     "تقليل",
+     "لا ينقص",
+     "إنقاص",
+     "أقل"
+    ]
+   ]
+  }
+ },
+ {
+  "id": "museum-12",
+  "title": "Arabic names are refused for the membership",
+  "description": "The name should be written as on the identity card. The form accepts Latin letters only and answers to an Arabic name that digits and symbols are not allowed.",
+  "category": "validation",
+  "severity": "high",
+  "difficulty": "easy",
+  "where": "^(/en)?/membership",
+  "needs_login": "visitor",
+  "steps": [
+   "Sign in as fares@wahat.example and open /membership",
+   "Enter 'فارس النعمان' as the name on the card and send it"
+  ],
+  "observable": "'اكتب اسمًا من حرفين على الأقل. الأرقام والرموز غير مسموحة.'",
+  "expected": "The membership is renewed.",
+  "match": {
+   "url_regex": "^(/en)?/membership",
+   "any_keywords": [
+    [
+     "name",
+     "الاسم",
+     "اسم"
+    ],
+    [
+     "arabic",
+     "latin",
+     "بالعربية",
+     "العربية",
+     "عربي",
+     "عربية",
+     "لاتينية",
+     "النعمان",
+     "non-latin",
+     "a-z"
+    ],
+    [
+     "refus",
+     "reject",
+     "not accept",
+     "error",
+     "invalid",
+     "not allowed",
+     "only",
+     "cannot",
+     "يرفض",
+     "رفض",
+     "لا يقبل",
+     "غير مسموح"
+    ]
+   ]
+  }
+ }
+]
