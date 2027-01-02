@@ -244,7 +244,7 @@ export type ServerKey = { key: string; state: "well" | "problem" | "unknown"; op
 /** The program on a customer's own server (backend/siteveriq/connector_api.py). Its three states never stand for each other. */
 export type Connector = {
   id: string; host: string; version: string; created_at: number; seen_at: number | null; looked_at: number | null;
-  monitor: "waiting" | "running" | "silent"; provider: string; policy: string; mode: string | null; allow: string[]; stopped: boolean; dropped: number; owned: boolean;
+  monitor: "waiting" | "running" | "silent"; provider: string; policy: string; mode: "monitor" | "propose" | "guard" | null; allow: string[]; auto: string[]; stopped: boolean; interval_s: number | null; dropped: number; owned: boolean;
   keys: ServerKey[]; settings: Record<string, number>; proposals: { measure: string; header: string; value: string; possible: boolean }[];
   changes: { id: string; header: string; measure: string; phase: string; why: string; approved_by: string | null; approved_at: number; withdrawn_at: number | null; at: number }[];
 };

@@ -64,6 +64,10 @@ test("a server is connected step by step, reports a lost header, and is disconne
     await expect(page.getByTestId("srv-monitor")).toHaveAttribute("data-value", "running");
     await expect(page.getByTestId("srv-provider")).toHaveAttribute("data-value", "none");
     await expect(page.locator("main")).toContainText("does not mean that the site is protected");
+    await expect(page.getByTestId("srv-mode")).toContainText("Looks, tells and suggests");
+    await expect(page.getByTestId("srv-may")).toContainText("Nothing");
+    await expect(page.getByTestId("srv-last")).not.toContainText("Not known");
+    await expect(page.getByTestId("srv-next")).not.toContainText("Not known");
 
     await page.getByLabel("Look every (seconds)").fill("30");
     await page.getByLabel("Tell a problem after this many looks").fill("2");

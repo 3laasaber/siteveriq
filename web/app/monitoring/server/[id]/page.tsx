@@ -11,6 +11,7 @@ import { Keys, StateBadge, keyName } from "@/components/ServerWatch";
 import { formatNumber, formatTime } from "../../../ui";
 
 const OVER = ["undone", "refused", "not_applied", "changed"];
+const ADDS: Record<string, string> = { frame: "x-frame-options", nosniff: "x-content-type-options", referrer: "referrer-policy", hsts: "strict-transport-security" };
 const TUNE = [["interval_s", "srv.interval", 30, 3600, 60], ["fail_after", "srv.failAfter", 2, 20, 3], ["recover_after", "srv.recoverAfter", 1, 20, 2], ["cooldown_s", "srv.cooldown", 0, 86400, 900]] as const;
 
 export default function ServerPage() {
@@ -63,6 +64,11 @@ export default function ServerPage() {
           <div><dt>{t("srv.monitor")}</dt><dd><StateBadge kind="monitor" value={c.monitor} /></dd></div>
           <div><dt>{t("srv.provider")}</dt><dd><StateBadge kind="provider" value={c.provider} /></dd></div>
           <div><dt>{t("srv.policy")}</dt><dd><StateBadge kind="policy" value={c.policy} /></dd></div>
+          <div data-testid="srv-last"><dt>{t("srv.last")}</dt><dd>{c.looked_at ? formatTime(c.looked_at, lang) : t("srv.notYet")}</dd></div>
+          <div data-testid="srv-next"><dt>{t("srv.next")}</dt><dd>{c.monitor !== "running" || !c.looked_at || !c.interval_s ? t("srv.nextUnknown") : formatTime(c.looked_at + c.interval_s, lang)}</dd></div>
+          <div data-testid="srv-mode"><dt>{t("srv.mode")}</dt><dd>{c.mode ? t(`srv.mode.${c.mode}`) : t("srv.notYet")}</dd></div>
+          <div data-testid="srv-may"><dt>{t("srv.may")}</dt><dd>{!c.mode ? t("srv.notYet") : c.mode !== "guard" || c.stopped || !c.allow.length ? t("srv.mayNothing") : <>
+            {c.allow.map((m, i) => <span key={m}>{i > 0 && <br />}<bdi dir="ltr">{ADDS[m] ?? m}</bdi> ({t(c.auto.includes(m) ? "srv.mayAuto" : "srv.mayAsk")})</span>)}</>}</dd></div>
         </dl>
         <p className="help">{t("srv.states")} {c.seen_at ? fill(t("srv.seen"), { at: formatTime(c.seen_at, lang) }) : t("srv.never")}</p>
         {c.stopped && <p className="notice">{t("srv.stopped")}</p>}
