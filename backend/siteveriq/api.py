@@ -13,7 +13,7 @@ import threading
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from datetime import datetime, timezone
 from typing import Literal
@@ -47,9 +47,8 @@ from .orchestrator import RunContext
 from .privacy_api import PrivacyDeps, register_privacy_routes
 from .prefs import DEFAULT_PREFS, PrefsError, validate_brand_accent, validate_prefs
 from . import domains as dom
-from . import device_api, fix_prompt, images, live, recheck, shares, solutions, standing
+from . import areas, device_api, fix_prompt, images, live, recheck, shares, solutions, standing
 from .device_api import RemoteRun
-from .comparison import engine_scores
 from .accounts_api import Deps, register_account_routes
 from .billing import CostRates
 from .billing_api import Billing, BillingDeps, register_billing_routes
@@ -57,11 +56,12 @@ from .assessment import register_assessment_routes
 from .assistant_api import AssistantDeps, register_assistant_routes
 from .ai_status import AIDeps, register_ai_routes
 from .edge import register_edge_routes
+from .sources import host_of as source_host, register as register_sources
 from .load import register_load_routes
 from .machine import Caretaker, Machine
 from .monitoring_api import MonitoringDeps, MonitorScheduler, Monitoring, register_monitoring_routes
 from .mailer import make_mailer
-from .score import POINTS, run_score, score
+from .score import change, scored
 from .scope import ScopeError, same_origin, validate_target
 from .showcase import register_showcase_routes
 from .brand import BRAND
@@ -103,6 +103,7 @@ class RunRequest(BaseModel):
     max_steps: int = 20
     max_seconds: int = 180
     max_ai_cost_usd: float = 0.0
+    read_only: bool = False  # only look, even on a local copy that allows changes; a live site is always only read
     authorization_confirmed: bool = Field(
         description="Caller confirms they own or are authorized to test the target."
     )
@@ -323,11 +324,11 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         if not run or run["status"] not in ("completed", "failed") or not scheduler_mod.started(run_id):
             return
         findings, old = db.findings(run_id), previous_run(db, run["org_id"], run)
-        diff = compare_runs(db.findings(old["id"]), findings, old, run) if old else {"new": [], "resolved": []}
+        diff = compare_runs(db.findings(old["id"]), findings, change(db, old, run)) if old else {"new": [], "resolved": []}
         for to in db.alert_recipients(run["org_id"]):
             try:
                 mailer.send(scan_mail(to, run, findings, diff["new"], diff["resolved"], bool(old),
-                                      f"{settings.public_url}/runs/{run_id}"))
+                                      f"{settings.public_url}/runs/{run_id}", scored(db, run)["value"]))
             except Exception as exc:  # a mail problem never affects the scan
                 log.warning("scheduled scan mail failed: %s", exc.__class__.__name__)
 
@@ -475,6 +476,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     register_billing_routes(app, BillingDeps(db=db, settings=settings, current=current, admin=admin,
                                              verified_admin=verified_admin, owner=owner), billing)
     app.state.billing = billing
+    sources = register_sources(app, db, settings, current, verified_admin, _client_ip)
     monitoring = Monitoring(db, settings, billing, mailer)
     register_monitoring_routes(app, MonitoringDeps(db=db, settings=settings, current=current, admin=admin,
                                                    verified_admin=verified_admin), monitoring)
@@ -838,7 +840,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         if len({a.role.strip().casefold() for a in req.accounts}) != len(req.accounts):
             raise HTTPException(400, "Give every test account a different role name.")
         for a in req.accounts:
-            if not target.private_allowed:
+            if not target.private_allowed or req.read_only:
                 raise HTTPException(400, {"code": "live_read_only", "message": "Test accounts work on a local copy only. A live website is read, "
                                           "and signing in would send a form to it."})
             if a.login_url and not same_origin(a.login_url, target):
@@ -852,11 +854,16 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
                                    recheck=(again[0], again[1]["fingerprint"]) if again else None)
             if source:
                 db.add_charge(run_id, org_id, source, limits.max_ai_cost_usd)
+        needs_proof = must_verify and not target.private_allowed
+        if linked := sources.of(org_id, target.host):  # as it is now, so that the report does not change later
+            db.add_event(run_id, "info", "Connected data is used.", {"connected": linked})
+        if req.read_only:
+            target = replace(target, private_allowed=False)  # from here on it is treated like a live site
         db.add_event(run_id, "info", "Run accepted", {
             "origin": target.origin, "resolved": list(target.addresses), "approved_local_fixture": target.private_allowed,
         })
         if remote:
-            job = {"id": run_id, "target_url": target.url, "origin": target.origin, "local": bool(inside), "planner": req.planner, "mode": req.mode, "lang": req.lang,
+            job = {"id": run_id, "target_url": target.url, "origin": target.origin, "local": bool(inside), "planner": req.planner, "mode": req.mode, "lang": req.lang, "read_only": req.read_only,
                    "goal": req.goal.strip(), "max_steps": limits.max_steps, "max_seconds": limits.max_seconds,
                    "accounts": [{"role": a.role.strip(), "username": a.username, "password": a.password.get_secret_value(), "login_url": a.login_url} for a in req.accounts]}
             ctx = RemoteRun(run_id, org_id, remote["id"], job, settings.data_dir / "artifacts" / run_id, settings.max_pause_s)
@@ -868,7 +875,9 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         else:
             ctx = RunContext(run_id, target, limits, req.planner, settings, db, ai_client=runner.ai_client)
         ctx.org_id = org_id
-        if must_verify and not target.private_allowed:
+        if not remote:
+            ctx.sources = linked
+        if needs_proof:
             run_host = target.host
 
             def authorize() -> str | None:
@@ -903,7 +912,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         runs = db.list_runs(p.org_id)
         found = db.severities([r["id"] for r in runs])
         return {"runs": [{**r, "findings": found[r["id"]],
-                          "score": run_score(r, [s for s, n in found[r["id"]].items() for _ in range(n)])} for r in runs]}
+                          "score": scored(db, r)["value"]} for r in runs]}
 
     @app.get("/api/runs/{run_id}")
     def get_run(run_id: str, p: Principal = Depends(current)):
@@ -914,11 +923,12 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             f["code"] = solutions.for_kind(f["kind"])
             f["can_recheck"] = run["status"] in TERMINAL and not run["device_id"] and page_again(run, f, steps) is not None
         ctx = runner.active.get(run_id)
+        score = scored(db, run)["value"]
         return {**run, "live": {"state": ctx.live.state} if ctx else None,
                 "recording": ctx is None and (settings.data_dir / "artifacts" / run_id / live.RECORDING).is_file(),
-                "engine_scores": engine_scores(findings), "steps": steps, "findings": findings, "events": db.events(run_id),
+                "steps": steps, "findings": findings, "events": db.events(run_id),
                 "rechecks": db.rechecks(run_id, p.org_id),
-                "score": run_score(run, (f["severity"] for f in findings)), "score_points": POINTS}
+                "score": score}
 
     def page_again(run: dict, finding: dict, steps: list[dict]) -> str | None:
         lab = dom.fixture_port((urlsplit(run["target_url"]).hostname or "").lower(), settings) is not None
@@ -1026,8 +1036,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             "organization": {"name": org.get("name"), "brand_accent": org.get("brand_accent"),
                              "report_footer": org.get("report_footer", "")},
             "run": run,
-            "score": {"value": run_score(run, (f["severity"] for f in findings)), "points_per_problem": POINTS,
-                      "note": "100 minus the points of each different problem found in this run; not a certification."},
+            "score": {k: scored(db, run)[k] for k in ("value", "withheld", "areas", "method")},
+            "areas": area_report(run, p.org_id, findings),
             "findings": findings,
             "steps": steps,
             "events": db.events(run_id),
@@ -1047,7 +1057,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         org = db.get_org(p.org_id) or {}
         steps, findings = db.steps(run_id), db.findings(run_id)
         doc = render_report(run, findings, steps, artifact_integrity(run_id, steps, findings), org, lang,
-                            checks_not_run(db.events(run_id)))
+                            checks_not_run(db.events(run_id)), scored(db, run)["value"])
         return HTMLResponse(doc, headers={
             "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; "
                                        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
@@ -1079,19 +1089,51 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             "summary": summary,
         }
 
-    def client_report(run: dict, org_id: str, lang: str, embed: bool) -> str:
+    def area_report(run: dict, org_id: str, findings: list[dict] | None = None, events: list[dict] | None = None) -> dict:
+        steps, events = db.steps(run["id"]), events or db.events(run["id"])
+        if findings is None:
+            findings = standing.apply(run, db.findings(run["id"]), steps, db, org_id)
+        host = source_host(run["target_url"])
+        monitor = next((m for m in db.list_monitors(org_id) if m["domain"] == host), None)
+        if monitor:
+            looks = db.monitor_checks(org_id, monitor["id"], 200)
+            monitor = monitor | {"checks": len(looks), "up_percent": round(100 * sum((c["http_status"] or 500) < 500 for c in looks) / len(looks), 1) if looks else None,
+                                 "open_alerts": len(db.open_alerts(org_id, monitor["id"]))}
+        return areas.evaluate(run, findings, steps, events, checks_not_run(events), {"monitor": monitor, "changes": app.state.edge.changes(org_id, host)})
+
+    def before_and_after(run: dict, org_id: str, report: dict, findings: list[dict]) -> dict | None:
+        """Against the last complete scan of the same address."""
         from .assistant_api import previous_run
-        from .comparison import compare_runs
+        if run["status"] != "completed" or not (old := previous_run(db, org_id, run)):
+            return None
+        events = db.events(old["id"])
+        was = standing.apply(old, db.findings(old["id"]), db.steps(old["id"]), db, org_id)
+        return areas.compare(area_report(old, org_id, was, events), report, was, findings, db.events(run["id"]))
+
+    @app.get("/api/runs/{run_id}/report")
+    def sixteen_areas(run_id: str, p: Principal = Depends(current)):
+        """The report as data: 16 areas with their checks, coverage and scores, what to repair first, and before and after."""
+        from .report_pdf import hide
+        run = run_for(run_id, p)
+        findings = standing.apply(run, db.findings(run_id), db.steps(run_id), db, p.org_id)
+        report = area_report(run, p.org_id, findings)
+        change = before_and_after(run, p.org_id, report, findings)
+        small = lambda f: {k: f.get(k) for k in ("fingerprint", "kind", "severity", "standing", "title", "text", "url")}  # noqa: E731
+        return hide({**report, "why": {c["why"]: dict(zip(("en", "ar"), areas.WHY[c["why"]])) for a in report["areas"] for c in a["checks"] if c["why"]},
+                     "findings": {f["fingerprint"]: small(f) for f in findings},
+                     "change": change and {k: [small(f) for f in v] if k in ("fixed", "still", "new", "not_checked") else v for k, v in change.items()}})
+
+    def client_report(run: dict, org_id: str, lang: str, embed: bool) -> str:
         from .defense import generate_recommendations
         from .intelligence import correlate_findings
         from .report_pdf import generate_report_html
         findings = standing.apply(run, db.findings(run["id"]), db.steps(run["id"]), db, org_id)
-        old = previous_run(db, org_id, run)
+        report = area_report(run, org_id, findings)
         return generate_report_html(
-            run, findings, defense_recs=generate_recommendations(findings), correlations=correlate_findings(findings),
+            run, findings, report, defense_recs=generate_recommendations(findings), correlations=correlate_findings(findings),
             lang=lang, artifact_base_url=f"/api/runs/{run['id']}/artifacts",
             artifact_dir=settings.data_dir / "artifacts" / run["id"] if embed else None,
-            comparison=compare_runs(db.findings(old["id"]), findings, old, run) if old else None,
+            comparison=before_and_after(run, org_id, report, findings),
             org=db.get_org(org_id), demo=settings.fixture_only, not_run=checks_not_run(db.events(run["id"])))
 
     @app.get("/api/runs/{run_id}/report-pro.html")
@@ -1128,16 +1170,19 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         from siteveriq.comparison import compare_runs, generate_comparison_text
         new_findings = db.findings(run_id)
         old_findings = db.findings(other_id)
-        result = compare_runs(old_findings, new_findings, run_old, run_new)
+        result = compare_runs(old_findings, new_findings, change(db, run_old, run_new))
         text = generate_comparison_text(result, lang)
         return {
             "old_run": {"id": other_id, "target": run_old["target_url"], "created_at": run_old.get("created_at")},
             "new_run": {"id": run_id, "target": run_new["target_url"], "created_at": run_new.get("created_at")},
             "summary": result["summary"],
             "score_change": result["score_change"],
+            "names": {a: areas.NAMES[a] for a in result["score_change"] if a in areas.NAMES},
             "text": text,
             "new_issues": len(result["new"]),
             "resolved_issues": len(result["resolved"]),
+            "not_checked_issues": len(result["not_checked"]),
+            "not_checked_findings": result["not_checked"][:50],
             "regressed_issues": len(result["regressed"]),
             "improved_issues": len(result["improved"]),
             "persisted_findings": result["persisted"][:50],
@@ -1177,20 +1222,22 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         for target, history in by_site.items():
             history = history[-10:]
             found = [db.findings(r["id"]) for r in history]
-            scores = [run_score(r, (f["severity"] for f in fs)) for r, fs in zip(history, found)]
+            kept = [scored(db, r) for r in history]
+            scores = [k["value"] for k in kept]
             for f in found[-1]:
                 severities[f["severity"]] = severities.get(f["severity"], 0) + 1
                 engines[f["engine"]] += 1
             resolved = 0
             if len(found) > 1:
                 now = {f["fingerprint"] for f in found[-1]}
-                resolved = sum(f["fingerprint"] not in now for f in found[-2])
+                gone = change(db, history[-2], history[-1])["fixed"] if any(f["fingerprint"] not in now for f in found[-2]) else []
+                resolved = len(gone)
             fixed += resolved
             sites.append({
                 "target": target, "run_id": history[-1]["id"], "scanned_at": history[-1]["created_at"],
                 "previous_run_id": history[-2]["id"] if len(history) > 1 else None,
                 "score": scores[-1], "previous_score": scores[-2] if len(scores) > 1 else None,
-                "engine_scores": engine_scores(found[-1]), "open": sum(f["severity"] != "info" for f in found[-1]), "resolved": resolved,
+                "areas": [{"id": a, "name": areas.NAMES[a], "score": v} for a, v in kept[-1]["areas"].items()], "open": sum(f["severity"] != "info" for f in found[-1]), "resolved": resolved,
                 "urgent": [{"title": f["title"], "text": f["text"], "severity": f["severity"], "engine": f["engine"],
                             "fingerprint": f["fingerprint"], "kind": f["kind"]}
                            for f in found[-1] if f["severity"] in ("critical", "high")][:3],
@@ -1342,7 +1389,7 @@ REPORT_TEXT = {
            "findings": "Findings", "none": "No findings recorded.", "steps": "Steps", "evidence": "Evidence",
            "why": "Why it matters", "fix": "How to fix it", "score": "Score", "where": "Where it is",
            "not_run": "Checks that did not run",
-           "score_note": "100 minus {high} points per high, {medium} per medium and {low} per low problem found in this run. "
+           "score_note": "The mean of the areas that were measured. The client report shows each area, what was checked and the rules. "
                          "It sums up this run only and is not a certification.",
            "intact": "intact", "altered": "ALTERED", "missing": "missing", "generated": f"Generated by {BRAND}",
            "severity": {"high": "High", "medium": "Medium", "low": "Low", "info": "Info"},
@@ -1351,7 +1398,7 @@ REPORT_TEXT = {
            "findings": "النتائج", "none": "لم تُسجَّل أي نتائج.", "steps": "الخطوات", "evidence": "الدليل",
            "why": "لماذا يهم", "fix": "طريقة الإصلاح", "score": "الدرجة", "where": "مكان المشكلة",
            "not_run": "فحوص لم تُجرَ",
-           "score_note": "100 ناقص {high} نقطة لكل مشكلة عالية و{medium} لكل متوسطة و{low} لكل منخفضة في هذا الفحص. "
+           "score_note": "متوسط الأقسام التي قيست. يعرض تقرير العميل كل قسم وما فُحص فيه وقواعد الحساب. "
                          "تلخّص هذا الفحص فقط وليست شهادة اعتماد.",
            "intact": "سليم", "altered": "مُعدَّل", "missing": "مفقود", "generated": f"أُنشئ بواسطة {BRAND}",
            "severity": {"high": "عالية", "medium": "متوسطة", "low": "منخفضة", "info": "معلومة"},
@@ -1377,7 +1424,7 @@ def _spot_html(f: dict, t: dict, e) -> str:
 
 
 def render_report(run: dict, findings: list[dict], steps: list[dict], artifacts: list[dict], org: dict,
-                  lang: str, not_run: list[dict] = ()) -> str:
+                  lang: str, not_run: list[dict] = (), value: int | None = None) -> str:
     """Self-contained, printable HTML report. Every dynamic value is escaped; no scripts are emitted."""
     t = REPORT_TEXT[lang]
     e = lambda v: html.escape("" if v is None else str(v), quote=True)  # noqa: E731
@@ -1412,10 +1459,8 @@ def render_report(run: dict, findings: list[dict], steps: list[dict], artifacts:
     logo = (f'<img src="/api/org/logo?v={sha[:16]}" alt="{e(org.get("name") or "")}" '
             'style="max-height:48px;max-width:200px;display:block;margin-bottom:8px">') if re.fullmatch(r"[0-9a-f]{64}", sha) else ""
     generated = "" if org.get("white_label") else f'<p class="m">{e(t["generated"])} {e(__version__)}</p>'
-    value = run_score(run, (f["severity"] for f in findings))
     score_row = "" if value is None else (
-        f'<dt>{e(t["score"])}</dt><dd><strong class="score">{value}/100</strong><br>'
-        f'<span class="m">{e(t["score_note"].format(**POINTS))}</span></dd>')
+        f'<dt>{e(t["score"])}</dt><dd><strong class="score">{value}/100</strong><br><span class="m">{e(t["score_note"])}</span></dd>')
     dir_ = "rtl" if lang == "ar" else "ltr"
     font = '"IBM Plex Sans Arabic", Tahoma, sans-serif' if lang == "ar" else "Inter, system-ui, sans-serif"
     return f"""<!doctype html>

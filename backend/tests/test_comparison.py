@@ -60,12 +60,17 @@ class TestCompareRuns:
         assert s["delta"] == -1
 
     def test_score_change(self):
-        old = [_f("a", severity="high")]
-        new = []
-        result = compare_runs(old, new)
-        sc = result["score_change"]
-        assert sc["overall"]["old"] < sc["overall"]["new"]
-        assert sc["overall"]["delta"] > 0
+        change = {"not_checked": [], "scores": [{"id": "security", "old": 50, "new": 90}], "overall": [70, 80]}
+        sc = compare_runs([_f("a", severity="high")], [], change)["score_change"]
+        assert sc == {"security": {"old": 50, "new": 90, "delta": 40}, "overall": {"old": 70, "new": 80, "delta": 10}}
+        assert compare_runs([], [], {"not_checked": [], "scores": [], "overall": None})["score_change"] == {}
+        assert compare_runs([], [], {"not_checked": [], "scores": [], "overall": [None, 80]})["score_change"] == {}
+
+    def test_what_nobody_looked_at_again_is_not_resolved(self):
+        old = [_f("a"), _f("b")]
+        result = compare_runs(old, [], {"not_checked": [old[1]], "scores": [], "overall": None})
+        assert [f["kind"] for f in result["resolved"]] == ["a"] and [f["kind"] for f in result["not_checked"]] == ["b"]
+        assert (result["summary"]["resolved_issues"], result["summary"]["not_checked_issues"]) == (1, 1)
 
     def test_empty_runs(self):
         result = compare_runs([], [])
@@ -79,32 +84,17 @@ class TestCompareRuns:
         assert len(result["persisted"]) == 1
 
 
+def scores(old, new):
+    return {"not_checked": [], "scores": [], "overall": [old, new]}
+
+
 class TestGenerateComparisonText:
-    def test_english_improvement(self):
-        old = [_f("a", severity="high")]
-        new = []
-        result = compare_runs(old, new)
-        text = generate_comparison_text(result, "en")
-        assert "improved" in text["headline"]
-        assert text["trend"] == "improved"
+    def test_words_follow_the_score(self):
+        for old, new, lang, word in ((70, 80, "en", "improved"), (80, 70, "en", "regressed"), (70, 70, "en", "unchanged"), (70, 70, "ar", "ثابت")):
+            text = generate_comparison_text(compare_runs([_f("a")], [_f("a")], scores(old, new)), lang)
+            assert word in text["headline"] and str(old) in text["headline"] and text["trend"] == word
 
-    def test_english_regression(self):
-        old = []
-        new = [_f("a", severity="high")]
-        result = compare_runs(old, new)
-        text = generate_comparison_text(result, "en")
-        assert "regressed" in text["headline"]
-
-    def test_arabic_output(self):
-        old = [_f("a")]
-        new = [_f("a")]
-        result = compare_runs(old, new)
-        text = generate_comparison_text(result, "ar")
-        assert "ثابت" in text["headline"]
-
-    def test_unchanged(self):
-        old = [_f("a")]
-        new = [_f("a")]
-        result = compare_runs(old, new)
-        text = generate_comparison_text(result, "en")
-        assert "unchanged" in text["headline"]
+    def test_scans_that_did_other_work_are_not_compared(self):
+        for lang, word in (("en", "not compared"), ("ar", "لا تُقارن")):
+            text = generate_comparison_text(compare_runs([_f("a")], []), lang)
+            assert word in text["headline"] and text["trend"] is None

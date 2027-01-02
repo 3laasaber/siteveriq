@@ -145,15 +145,13 @@ def invite_mail(to: str, org_name: str, inviter: str, link: str) -> Mail:
 
 
 def scan_mail(to: str, run: dict, findings: list[dict], new: list[dict], resolved: list[dict], compared: bool,
-              link: str) -> Mail:
+              link: str, points: int | None = None) -> Mail:
     """Result of a scheduled scan. Counts and finding titles only, never page content."""
-    from .score import score
-
     site = run["target_url"]
     if run["status"] != "completed":
         return Mail(to, f"Scheduled scan did not finish: {site} · لم يكتمل الفحص المجدول", (
             f"The scheduled scan of {site} did not finish:\n{link}\n\nلم يكتمل الفحص المجدول لموقع {site}:\n{link}\n"), "scan")
-    points = score(f["severity"] for f in findings)
+    en_score, ar_score = (f"Score: {points}/100", f"الدرجة: {points}/100") if points is not None else ("No overall score: too little was checked", "لا درجة عامة: ما فُحص لا يكفي")
     urgent = sum(f["severity"] in ("critical", "high") for f in findings)
 
     def part(lang: str, heading: str, items: list[dict]) -> str:
@@ -162,11 +160,11 @@ def scan_mail(to: str, run: dict, findings: list[dict], new: list[dict], resolve
         return f"\n{heading}:\n" + "".join(
             f"- {(f.get('text') or {}).get(lang, {}).get('title') or f['title']}\n" for f in items[:10])
 
-    en = f"The scheduled scan of {site} finished.\nScore: {points}/100. Critical or high: {urgent}. All findings: {len(findings)}.\n"
-    ar = f"اكتمل الفحص المجدول لموقع {site}.\nالدرجة: {points}/100. حرجة أو عالية: {urgent}. كل النتائج: {len(findings)}.\n"
+    en = f"The scheduled scan of {site} finished.\n{en_score}. Critical or high: {urgent}. All findings: {len(findings)}.\n"
+    ar = f"اكتمل الفحص المجدول لموقع {site}.\n{ar_score}. حرجة أو عالية: {urgent}. كل النتائج: {len(findings)}.\n"
     if compared:
         en += f"Since the previous scan: {len(new)} new, {len(resolved)} resolved.\n"
         ar += f"منذ الفحص السابق: {len(new)} جديدة، {len(resolved)} تم حلها.\n"
         en += part("en", "New", new) + part("en", "Resolved", resolved)
         ar += part("ar", "الجديدة", new) + part("ar", "التي تم حلها", resolved)
-    return Mail(to, f"Scan finished: {site} ({points}/100) · اكتمل الفحص", f"{en}\n{link}\n\n{ar}\n{link}\n", "scan")
+    return Mail(to, f"Scan finished: {site}{f' ({points}/100)' if points is not None else ''} · اكتمل الفحص", f"{en}\n{link}\n\n{ar}\n{link}\n", "scan")

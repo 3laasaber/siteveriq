@@ -57,7 +57,7 @@ Speed is one laboratory visit from this computer, not field data from visitors.
 
 | Part | File | Nature |
 |---|---|---|
-| Score | `score.py` | 100 less 25, 15, 6 or 2 per different problem by severity. Not a certificate |
+| Score | `score.py` | By area and overall, from the checks that really ran. Method, weights and limits: [report.md](report.md). Not a certificate |
 | Fix text and code | `fixes.py`, `solutions.py`, `remediation.py` | Written in advance. Nothing is applied to the customer's site |
 | Correlation ("AI Security Intelligence") | `intelligence.py` | Five fixed rules. **No AI model is used** |
 | Defence ("Auto Defense") | `defense.py` | Recommendations only. **Nothing is blocked or changed automatically** |

@@ -262,8 +262,28 @@ async ({ mobile }) => {
   const nav = performance.getEntriesByType("navigation")[0];
   const resources = performance.getEntriesByType("resource");
 
+  // ---- what search engines and translators read ----
+  const metaOf = (n) => { const m = document.querySelector(`meta[name="${n}" i],meta[property="${n}" i]`); return m ? (m.getAttribute("content") || "").trim() : ""; };
+  const jsonld = { blocks: 0, broken: [] };
+  for (const s of [...document.querySelectorAll('script[type="application/ld+json" i]')].slice(0, 20)) {
+    jsonld.blocks++;
+    try { JSON.parse(s.textContent); } catch (e) { jsonld.broken.push({ error: String(e.message || e).slice(0, 160), start: s.textContent.trim().slice(0, 80) }); }
+  }
+  const canonicals = [...document.querySelectorAll('link[rel~="canonical" i]')].map((l) => l.href).filter(Boolean);
+  const visibleText = (document.body ? document.body.innerText : "").slice(0, 60000);
+  const search = {
+    title: document.title.trim().slice(0, 300), canonicals: canonicals.slice(0, 3), jsonld, shared: !!metaOf("og:title"),
+    alternates: [...document.querySelectorAll('link[rel~="alternate" i][hreflang]')].slice(0, 40).map((l) => ({ lang: l.getAttribute("hreflang"), href: l.href })),
+    h1: [...document.querySelectorAll("h1")].slice(0, 3).map((h) => h.innerText.replace(/\s+/g, " ").trim().slice(0, 160)),
+    words: (visibleText.match(/[\p{L}\p{N}]+/gu) || []).length,
+    letters: { arabic: (visibleText.match(/\p{Script=Arabic}/gu) || []).length, latin: (visibleText.match(/\p{Script=Latin}/gu) || []).length },
+    lang: document.documentElement.getAttribute("lang") || "", dir: document.documentElement.getAttribute("dir") || "",
+    parts: { images: document.images.length, forms: document.forms.length, links: document.links.length, media: document.querySelectorAll("video,audio").length },
+  };
+
   const meta = (n) => { const m = document.querySelector(`meta[name="${n}" i]`); return m ? (m.getAttribute("content") || "").trim() : null; };
   return {
+    search,
     description: meta("description"),
     robots: (meta("robots") || "").toLowerCase(),
     viewport: meta("viewport"),

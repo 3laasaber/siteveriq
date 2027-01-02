@@ -101,8 +101,8 @@ def test_showcase_serves_only_the_seeded_run_without_private_data(settings):
     assert by_kind["form_submit_error"]["text"]["en"]["detail"] == "Submitting post /checkout returned HTTP 500 from demo-shop."
     assert by_kind["business_logic_subtotal"]["evidence"] == {"expected": "25.00", "actual": "12.50",
                                                               "screenshot": "step-001.jpg"}
-    # The same score as the run page: 100 less two high (15 each) and one medium (6).
-    assert body["score"] == 64
+    # The same score as the run page. This recorded run did not note what it examined, so there is none to show.
+    assert body["score"] is None
     # Cost is computed from the measured usage with the operator's rates, as in the committed snapshot.
     assert body["cost"]["ai_usd"] == 0.0 and body["cost"]["run_usd"] > 0
     # Seeded defects are matched against the full stored findings: the logo hint sits in a field not returned.

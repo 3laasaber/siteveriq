@@ -17,20 +17,6 @@ export function Technical({ run }: { run: RunDetail }) {
     <details className="technical" data-testid="technical">
       <summary><span><b>{t("tech.title")}</b> <span className="help">{t("tech.lead")}</span></span></summary>
       <div className="technical-body">
-        {run.score !== null && (
-          <section>
-            <h3>{t("v.howScore")}</h3>
-            <p className="help">
-              {t("scoreNote").replace("{high}", formatNumber(run.score_points.high, lang))
-                .replace("{medium}", formatNumber(run.score_points.medium, lang)).replace("{low}", formatNumber(run.score_points.low, lang))}
-            </p>
-            <dl className="summary" data-testid="engine-scores">
-              {(["functional", "security", "performance"] as const).map((e) => (
-                <div className="metric" key={e}><dt>{t(`engine.${e}`)}</dt><dd>{formatNumber(run.engine_scores[e], lang)} / {formatNumber(100, lang)}</dd></div>
-              ))}
-            </dl>
-          </section>
-        )}
         <VulnSection runId={run.id} />
         <section>
           <h3>{t("usage")}</h3>

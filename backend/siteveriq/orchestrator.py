@@ -8,13 +8,15 @@ during steps, scope and destructive-action filtering.
 
 from __future__ import annotations
 
+import re
 import shutil
 import time
 import traceback
 from pathlib import Path
 from typing import Callable
+from urllib.parse import urlsplit
 
-from . import checks, checks_audit, not_run, performance_checks, security_checks, security_probes
+from . import checks, checks_audit, not_run, performance_checks, search_checks, security_checks, security_probes
 from .budget import BudgetLimits, BudgetMeter
 from .config import Settings
 from .db import Database
@@ -23,14 +25,31 @@ from .machine import held_by
 from .messages import localized
 from .planner import AnthropicPlanner, HeuristicPlanner, PlanState, build_candidates
 from .scope import Target, looks_destructive, normalize_url, same_origin
+from .sources import contract_result
 from .worker_client import WorkerError, WorkerProcess, WorkerTimeout
 
 INIT_TIMEOUT_S = 60.0
+MAX_LOOKED = 300  # pages whose checks are listed one by one
+FILE_LINK = re.compile(r"\.(?:pdf|zip|docx?|xlsx?|pptx?|csv|png|jpe?g|gif|webp|svg|mp[34]|webm|ico|css|js|json|xml|txt)$", re.I)
 KEYBOARD_PAGES = 8
 
 
 def tidy(spot: dict) -> dict:
     return {k: round(v, 4) if isinstance(v, float) else v for k, v in spot.items()}
+
+
+def seen_on(obs: dict) -> dict:
+    """What stands on a page, for the description of the site and to know which checks had anything to look at."""
+    fields = [f for form in obs.get("forms", []) for f in form.get("fields", []) if f.get("visible", True)]
+    kinds = []
+    for form in obs.get("forms", []):
+        types = {f["type"] for f in form.get("fields", []) if f.get("visible", True)}
+        words = " ".join([form.get("text", ""), form.get("action") or "", (form.get("submit") or {}).get("text", "")])
+        kinds.append("sign_in" if "password" in types else "search" if "search" in types or re.search(r"search|بحث|ابحث", words, re.I)
+                     else "cart" if re.search(r"cart|basket|سلة|عربة", words, re.I) else "checkout" if re.search(r"checkout|order|payment|طلب|الدفع", words, re.I)
+                     else "contact" if "textarea" in {f["tag"] for f in form.get("fields", [])} else "form")
+    return {"fields": len(fields), "no_alt": len(obs.get("imagesMissingAlt", [])), "forms": sorted(set(kinds)), "tables": len(obs.get("tables", [])),
+            "title": obs.get("title", "")[:200], "lang": obs.get("lang", ""), "dir": obs.get("dir", ""), "headings": [h["text"] for h in obs.get("headings", [])[:4]]}
 
 
 class Revoked(Exception):
@@ -76,11 +95,27 @@ class RunContext:
         self.worker: WorkerProcess | None = None
         self.live = LiveRun(run_id, self.artifact_dir, settings.max_pause_s)
         self.lab = target.private_allowed  # a local copy approved by the operator; only there may a scan change anything
+        self.looked: dict[tuple[str, str], dict] = {}  # (role, path) -> which groups of checks really ran there, and facts about the page
+        self.api_calls: list[dict] = []
+        self.site_ran: set[str] = set()  # the same for checks of the whole site: tls, paths, robots, sitemap
+        self.role = getattr(self, "role", "")  # the test account that is signed in; "" for a visitor
+        self.seen_with: dict = {}
+        self.sources: dict = {}  # what the customer connected (sources.py), as it was when the scan began
         self.person_used_browser = False  # set when someone took over: the page may not be what was last seen
 
     # helpers
     def event(self, level: str, message: str, **data) -> None:
         self.db.add_event(self.run_id, level, message, data)
+
+    def did(self, obs: dict, group: str, **facts) -> None:
+        """A group of checks ran to its end on this page. Only what is noted here can count as passed in the report."""
+        path = checks.path_of(obs.get("url", ""))
+        if not obs.get("url", "").startswith("http") or len(self.looked) >= MAX_LOOKED and ((self.role, path) not in self.looked):
+            return
+        page = self.looked.setdefault((self.role, path), {"url": obs["url"], "role": self.role, "step": self.meter.steps or None, "ran": [], "facts": {}})
+        if group not in page["ran"]:
+            page["ran"].append(group)
+        page["facts"] |= facts
 
     def kill_worker(self) -> None:
         if self.worker is not None:
@@ -233,8 +268,11 @@ class RunContext:
             self.event("warning", "Page quality checks did not run on this page.", url=obs.get("url"), error=res.get("error"))
             return [], None
         self.usage["pages_audited"] += 1
+        self.did(obs, "quality", search=res["audit"].get("search"), description=(res["audit"].get("description") or "")[:400], speed=res["audit"].get("speed"))
         if error := (res["audit"].get("axe") or {}).get("error"):
             self.event("warning", "The accessibility rules of axe-core did not run on this page.", check="axe_page", url=obs.get("url"), error=error)
+        else:
+            self.did(obs, "axe")
         found = checks_audit.analyze_audit(res["audit"], obs, idx)
         return found + self.audit_keyboard(obs, idx), res["audit"].get("speed")
 
@@ -246,6 +284,7 @@ class RunContext:
         if not res.get("ok"):
             self.event("warning", "The keyboard check did not run on this page.", check="keyboard_page", url=obs.get("url"), error=res.get("error"))
             return []
+        self.did(obs, "keyboard")
         return checks_audit.analyze_keyboard(res["keyboard"], obs, idx)
 
     def audit_security(self, obs: dict, idx: int) -> list[dict]:
@@ -268,6 +307,7 @@ class RunContext:
         # Analyze response headers captured during navigation
         resp_headers = (obs.get("signals") or {}).get("response_headers") or {}
         if resp_headers:  # none are known when a script changed the page without a new navigation
+            self.did(obs, "headers")
             if not resp_headers.get("content-security-policy") and (in_page := security_checks.policy_in_page((obs.get("signals") or {}).get("html", ""))):
                 resp_headers = {**resp_headers, "content-security-policy": in_page}
             findings += security_checks.analyze_security_headers(resp_headers, obs.get("url", ""))
@@ -312,6 +352,7 @@ class RunContext:
         # Tag each finding with step index
         for f in findings:
             f["step_idx"] = idx
+        self.did(obs, "security")
         self.usage.setdefault("pages_security_audited", 0)
         self.usage["pages_security_audited"] += 1
         return findings
@@ -341,6 +382,7 @@ class RunContext:
         findings += performance_checks.analyze_images(metrics, url)
         for f in findings:
             f["step_idx"] = idx
+        self.did(obs, "performance")
         self.usage.setdefault("pages_performance_audited", 0)
         self.usage["pages_performance_audited"] += 1
         return findings
@@ -350,6 +392,7 @@ class RunContext:
         if not res.get("ok"):
             self.event("warning", "The phone layout check did not run on this page.", url=obs.get("url"), error=res.get("error"))
             return []
+        self.did(obs, "layout")
         return checks_audit.analyze_mobile(res["mobile"], obs, idx)
 
     def candidate_links(self) -> list[str]:
@@ -374,6 +417,7 @@ class RunContext:
             worker_started = time.monotonic()
             self.start_worker()
             stop_reason = self.drive()
+            self.finish_checks()
         except PauseTooLong:
             status, stop_reason = "cancelled", "paused_too_long"
             self.event("warning", "Run stopped: it was paused for too long.")
@@ -397,6 +441,7 @@ class RunContext:
                 status, stop_reason, error = "failed", "error", f"{type(exc).__name__}: {exc}"
                 self.event("error", "Run failed", error=error, trace=traceback.format_exc()[-2000:])
         finally:
+            self.say_looked()
             if self.worker is not None:
                 if status == "cancelled":  # user cancel or revoked authorization
                     self.worker.kill()
@@ -413,6 +458,24 @@ class RunContext:
             db.update_run(self.run_id, status=status, stop_reason=stop_reason, error=error, finished_at=time.time())
             self.live.finish(status)
             self.event("info", f"Run finished: {status} ({stop_reason})")
+
+    def finish_checks(self) -> None:
+        """What only shows when all pages are known: compared with each other, and with what the customer connected."""
+        self.record_findings(search_checks.analyze(list(self.looked.values()), self.checked_links))
+        for e in ((self.sources.get("api") or {}).get("data") or {}).get("endpoints", []):
+            self.check_cancel()
+            url, began = self.target.origin + e["path"], time.monotonic()
+            got = self.call({"cmd": "fetch_text", "url": url}) if self.meter.remaining_seconds > 10 and same_origin(url, self.target) else {}
+            self.api_calls.append(contract_result(e, got, round((time.monotonic() - began) * 1000)))
+
+    def say_looked(self) -> None:
+        """One entry with every page that was examined and what really ran there. The report counts only on this."""
+        pages = {urlsplit(u).path for u in self.links if not FILE_LINK.search(urlsplit(u).path)} | {urlsplit(p["url"]).path for p in self.looked.values()}
+        answers = list(self.checked_links.values())
+        self.event("info", "Pages examined.", examined={
+            "version": 1, "read_only": not self.lab, "pages": list(self.looked.values()), "known": len(pages), "site": sorted(self.site_ran),
+            "links": {"known": len(self.links), "answered": sum(a is not None for a in answers), "silent": sum(a is None for a in answers)},
+            "browser": self.seen_with, **({"api": self.api_calls} if self.sources.get("api") else {})})
 
     def start_worker(self) -> None:
         self.worker = WorkerProcess(self.settings.worker_memory_mb)
@@ -524,6 +587,8 @@ class RunContext:
                 self.state.visit_version[landed] = self.state.state_version
         is_submit = action["type"] == "fill_submit"
         found, passed = checks.analyze_page(obs, idx, is_form_submit=is_submit)
+        if obs and "observe_error" not in obs:
+            self.did(obs, "page", **seen_on(obs))
         if is_submit:
             f2, p2 = checks.analyze_form_submit(action, result, idx)
             found += f2

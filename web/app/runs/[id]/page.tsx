@@ -9,6 +9,7 @@ import { StatusBadge, formatTime } from "../../ui";
 import { Comparison } from "@/components/Comparison";
 import { LiveCenter } from "@/components/live/LiveCenter";
 import type { Moment } from "@/components/live/Player";
+import { Areas, useReport } from "@/components/run/Areas";
 import { EvidenceTabs } from "@/components/run/Evidence";
 import { Problems, type OpenRequest } from "@/components/run/Problems";
 import { ShareReport } from "@/components/run/Share";
@@ -28,6 +29,7 @@ export default function RunPage() {
   const [comparison, setComparison] = useState<ScanComparison | null>(null);
   const [open, setOpen] = useState<OpenRequest | null>(null);
   const [moment, setMoment] = useState<Moment | null>(null);
+  const { report, failed } = useReport(run);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async () => {
@@ -120,6 +122,7 @@ export default function RunPage() {
   }
 
   const active = ACTIVE.has(run.status);
+  const show = (fingerprint: string) => setOpen((o) => ({ fingerprint, n: (o?.n ?? 0) + 1 }));
   const watch = (f: Finding) => {
     setMoment((m) => ({ fingerprint: f.fingerprint, step: f.step_idx, n: (m?.n ?? 0) + 1 }));
     document.getElementById("evidence")?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -142,9 +145,10 @@ export default function RunPage() {
         <LiveCenter run={run} onGone={load} onStop={stop} stopping={stopping} />
       ) : (
         <>
-          <Verdict run={run} comparison={comparison} onOpen={(fingerprint) => setOpen((o) => ({ fingerprint, n: (o?.n ?? 0) + 1 }))} />
+          <Verdict run={run} comparison={comparison} onOpen={show} />
           <ShareReport run={run} />
           <Problems run={run} open={open} onWatch={run.recording ? watch : null} />
+          <Areas run={run} report={report} failed={failed} onOpen={show} />
           <EvidenceTabs run={run} moment={moment} />
           {historyRuns.length > 0 && (
             <section className="compare" data-testid="history-compare" aria-labelledby="cmp-h">

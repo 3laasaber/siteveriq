@@ -92,14 +92,40 @@ export type DefenseRec = {
 };
 
 export type Engine = "functional" | "security" | "performance";
-export type EngineScores = Record<Engine | "overall", number>;
+export type Two = { en: string; ar: string };
+export type AreaCheck = {
+  id: string; weight: number; text: Two; result: "passed" | "failed" | "unclear" | "not_run" | "not_applicable";
+  /** Pages where it ran, of the pages where there was something to check. */
+  pages: number; of: number; why: string; findings: string[]; worst: Finding["severity"] | null; value?: string | number | null;
+};
+export type Area = {
+  id: string; weight: number; group: "browse" | "lab" | "connect" | "watch"; name: Two;
+  state: "measured" | "partial" | "connect" | "unavailable" | "not_applicable"; state_text: Two;
+  score: number | null; limited_to: number | null; coverage: number; counts: Record<AreaCheck["result"], number>; checks: AreaCheck[];
+  numbers: { id: string; name?: string; value: string | number | null; lost_percent?: number | null; status?: string; device?: string; loads?: number; lcp_ms?: number | null; cls?: number | null; page_kb?: number | null; from?: number }[];
+  reasons: { id: string; text: Two }[]; limit: Two | null; findings: string[];
+};
+/** GET /api/runs/{id}/report: the integrated report as data. */
+export type Report = {
+  method: string; rules: { caps: Record<string, number>; overall_caps: Record<string, number>; min_coverage: number; enough_pages: number; enough_percent: number };
+  scope: { read_only: boolean | null; pages: number; known_pages: number; page_percent: number; links: { answered: number; silent: number }; connected: string[] };
+  overall: { score: number | null; withheld: { id: string; text: Two }[]; coverage: number; weights: Record<string, number> };
+  counts: Record<AreaCheck["result"], number>;
+  site: { title: string | null; says: string | null; model_says: string | null; languages: string[]; functions: { id: string; text: Two }[]; pages: { path: string; title: string | null }[] };
+  areas: Area[]; suggestions: { id: string; text: Two; pages: string[]; count: number }[];
+  why: Record<string, Two>;
+};
 
 export type ComparedFinding = Pick<Finding, "fingerprint" | "kind" | "severity" | "title" | "text">;
 export type ScanComparison = {
   old_run: { id: string; created_at: number };
   new_run: { id: string; created_at: number };
   summary: { new_issues: number; resolved_issues: number; persisted_issues: number };
-  score_change: Record<Engine | "overall", { old: number; new: number; delta: number }>;
+  /** By area and "overall"; empty when the two scans did not look at the same things. */
+  score_change: Record<string, { old: number; new: number; delta: number }>;
+  names: Record<string, Two>;
+  not_checked_issues: number;
+  not_checked_findings: ComparedFinding[];
   new_issues: number;
   resolved_issues: number;
   new_findings: ComparedFinding[];
@@ -134,7 +160,7 @@ export type Dashboard = {
   completed_runs: number;
   sites: {
     target: string; run_id: string; scanned_at: number; previous_run_id: string | null;
-    score: number | null; previous_score: number | null; engine_scores: EngineScores; open: number; resolved: number;
+    score: number | null; previous_score: number | null; areas: { id: string; name: Two; score: number }[]; open: number; resolved: number;
     urgent: (ComparedFinding & { engine: Engine })[];
     first: (ComparedFinding & { engine: Engine })[];
     severities: SeverityCounts;
@@ -191,10 +217,8 @@ export type RunDetail = Run & {
   /** Only for scans led by the AI agent. */
   agent?: AgentResult | null;
   steps: Step[]; findings: Finding[]; events: RunEvent[];
-  /** 100 minus fixed points per problem; null unless the run finished and saw a page. */
+  /** The overall score of the report; null when too little was checked. */
   score: number | null;
-  engine_scores: EngineScores;
-  score_points: Record<"high" | "medium" | "low" | "info", number>;
 };
 
 /** Public price list entry (GET /api/public/plans). */
@@ -630,6 +654,10 @@ export const api = {
   reportUrl: (id: string) => `/api/runs/${encodeURIComponent(id)}/report.json`,
   defense: (id: string) => request<{ recommendations: DefenseRec[]; count: number }>(`/api/runs/${encodeURIComponent(id)}/defense`),
   intelligence: (id: string) => request<{ correlations: unknown[]; prioritized_order: string[]; summary: { text: Record<string, string>; stats: Record<string, unknown> } }>(`/api/runs/${encodeURIComponent(id)}/intelligence`),
+  report: (id: string) => request<Report>(`/api/runs/${encodeURIComponent(id)}/report`),
+  connectSource: (host: string, kind: string, data: unknown) =>
+    request<unknown>(`/api/sites/${encodeURIComponent(host)}/sources/${kind}`, { method: "PUT", body: JSON.stringify(data) }),
+  disconnectSource: (host: string, kind: string) => request<unknown>(`/api/sites/${encodeURIComponent(host)}/sources/${kind}`, { method: "DELETE" }),
   compare: (id: string, otherId: string) =>
     request<ScanComparison>(`/api/runs/${encodeURIComponent(id)}/compare/${encodeURIComponent(otherId)}`),
   history: (id: string) => request<{ runs: Run[] }>(`/api/runs/${encodeURIComponent(id)}/history`),

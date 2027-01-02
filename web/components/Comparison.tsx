@@ -4,8 +4,6 @@ import type { ComparedFinding, ScanComparison } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { SeverityBadge, formatNumber, formatTime } from "@/app/ui";
 
-const PARTS = ["overall", "functional", "security", "performance"] as const;
-
 export function Delta({ value }: { value: number }) {
   const { t, lang } = usePrefs();
   if (!value) return <span className="delta">{t("cmp.same")}</span>;
@@ -41,12 +39,13 @@ export function Comparison({ data }: { data: ScanComparison }) {
       <p className="help">
         {t("cmp.before")}: {formatTime(data.old_run.created_at, lang)} · {t("cmp.after")}: {formatTime(data.new_run.created_at, lang)}
       </p>
+      {!data.score_change.overall && <p data-testid="cmp-incomparable">{t("cmp.incomparable")}</p>}
       <div className="cmp-scores">
-        {PARTS.map((k) => {
+        {Object.keys(data.score_change).sort((a, b) => Number(b === "overall") - Number(a === "overall")).map((k) => {
           const s = data.score_change[k];
           return (
             <div key={k} className={`cmp-score${k === "overall" ? " main" : ""}`} data-testid={`cmp-${k}`}>
-              <span className="help">{t(k === "overall" ? "dash.overall" : `engine.${k}`)}</span>
+              <span className="help">{k === "overall" ? t("dash.overall") : data.names[k]?.[lang] ?? k}</span>
               <span className="cmp-nums">
                 <span className="cmp-old"><span className="visually-hidden">{t("cmp.before")} </span>{formatNumber(s.old, lang)}</span>
                 <span aria-hidden="true">{lang === "ar" ? "←" : "→"}</span>
@@ -61,6 +60,7 @@ export function Comparison({ data }: { data: ScanComparison }) {
         <Group title={t("cmp.fixed")} items={data.resolved_findings} count={data.resolved_issues} tone="ok" />
         <Group title={t("cmp.new")} items={data.new_findings} count={data.new_issues} tone="bad" />
         <Group title={t("cmp.open")} items={data.persisted_findings} count={data.summary.persisted_issues} tone="open" />
+        {data.not_checked_issues > 0 && <Group title={t("cmp.notChecked")} items={data.not_checked_findings} count={data.not_checked_issues} tone="open" />}
       </div>
     </div>
   );

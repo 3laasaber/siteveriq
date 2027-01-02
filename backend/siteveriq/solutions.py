@@ -171,6 +171,13 @@ CODE: dict[str, list[tuple[str, str, str]]] = {
     "dead_anchor": [("html", "html", '<a href="#delivery">Delivery</a>\n...\n<h2 id="delivery">Delivery</h2>')],
     "seo_noindex": [("html", "html", '<!-- Live site: delete this line -->\n<meta name="robots" content="noindex">')],
     "seo_description": [("html", "html", '<meta name="description" content="Handmade mugs and bags, delivered across Egypt in three days.">')],
+    "seo_description_duplicate": [("html", "html", '<meta name="description" content="Blue mug, 300 ml, dishwasher safe.">   <!-- other pages: their own words -->')],
+    "seo_title_duplicate": [("html", "html", "<title>Blue mug, 300 ml - Nile Store</title>   <!-- other pages: their own words -->")],
+    "seo_data_broken": [("html", "html", '<script type="application/ld+json">\n{"@context": "https://schema.org", "@type": "Product", "name": "Blue mug"}\n</script>')],
+    "seo_canonical_wrong": [("html", "html", '<link rel="canonical" href="https://example.com/product/7">   <!-- this page itself -->')],
+    "seo_language_link": [("html", "html", '<link rel="alternate" hreflang="ar" href="https://example.com/ar/">\n<link rel="alternate" hreflang="en" href="https://example.com/en/">')],
+    "seo_sitemap_missing": [("text", "text", "# robots.txt\nUser-agent: *\nSitemap: https://example.com/sitemap.xml")],
+    "content_language": [("html", "html", '<html lang="ar" dir="rtl">   <!-- only when the page is in Arabic -->')],
     "seo_h1": [("html", "html", "<h1>Shopping cart</h1>   <!-- one per page -->\n<h2>Delivery</h2>")],
 }
 

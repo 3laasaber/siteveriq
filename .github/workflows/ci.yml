@@ -36,13 +36,48 @@ jobs:
           .venv/bin/python -m playwright install --with-deps chromium
       - name: Unit tests
         run: .venv/bin/python -m pytest -q -m "not browser" --junitxml=test-results/unit.xml
-      - name: Browser end-to-end tests (real Chromium, synthetic fixture)
-        run: .venv/bin/python -m pytest -q -m browser --ignore-glob='tests/test_agent_*' --ignore-glob='tests/test_*labs*' --ignore=tests/test_journey.py --ignore=tests/test_goals.py --junitxml=test-results/browser.xml
       # Per-test results (names, outcomes, durations) as evidence for docs/release-gates.md.
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: backend-junit
+          path: backend/test-results/
+          retention-days: 30
+
+  # Every browser test that is not one of the agent's. Together with the unit tests they had grown to the 20 minutes of one job.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: screen
+            tests: tests/test_keyboard.py tests/test_layout.py tests/test_lists.py tests/test_place.py tests/test_tabs.py tests/test_hand_back.py tests/test_live.py
+          - part: rest  # everything else, so that a new file is never left out
+            tests: >-
+              --ignore-glob='tests/test_agent_*' --ignore-glob='tests/test_*labs*' --ignore=tests/test_journey.py --ignore=tests/test_goals.py
+              --ignore=tests/test_keyboard.py --ignore=tests/test_layout.py --ignore=tests/test_lists.py --ignore=tests/test_place.py --ignore=tests/test_tabs.py
+              --ignore=tests/test_hand_back.py --ignore=tests/test_live.py
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          python -m venv .venv
+          .venv/bin/pip install -e ".[dev]"
+          .venv/bin/python -m playwright install --with-deps chromium
+      - name: Browser end-to-end tests (real Chromium, synthetic fixture)
+        run: .venv/bin/python -m pytest -q -m browser ${{ matrix.tests }} --junitxml=test-results/browser.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-junit-${{ matrix.part }}
           path: backend/test-results/
           retention-days: 30
 

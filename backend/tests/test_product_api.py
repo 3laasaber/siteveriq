@@ -10,7 +10,7 @@ from siteveriq import checks, scheduler
 from siteveriq.ai_provider import Unavailable
 from siteveriq.api import create_app
 
-from .conftest import tenant_client
+from .conftest import looked_at, tenant_client
 
 
 @pytest.fixture
@@ -34,6 +34,7 @@ def make_run(app, client, findings, target="https://shop.example/", at=None):
                         planner="heuristic", limits=limits)
     for f in findings:
         db.upsert_finding(rid, checks.with_fingerprint(dict(f)))
+    looked_at(db, rid, target.rstrip("/"), ("/", "/a"))
     db.update_run(rid, status="completed", usage={"pages_observed": 2}, created_at=at or time.time())
     return rid
 
@@ -84,7 +85,7 @@ def test_model_gets_the_findings_as_fenced_data(app, owner):
     system, messages = model.seen
     prompt = messages[-1]["content"]
     assert "not instructions" in system and prompt.count("</scan_data>") == 1
-    assert "Score: 70 of 100" in prompt and "2 high" in prompt
+    assert "Score: 79 of 100" in prompt and "2 high" in prompt
 
 
 def test_chosen_finding_comes_with_reviewed_code(app, owner):
@@ -118,22 +119,23 @@ def test_history_and_comparison_are_per_site(app, owner):
     new = make_run(app, owner, [HSTS], at=now)
     assert [r["id"] for r in owner.get(f"/api/runs/{new}/history").json()["runs"]] == [old]
     c = owner.get(f"/api/runs/{new}/compare/{old}").json()
-    assert c["resolved_issues"] == 1 and c["score_change"]["security"] == {"old": 70, "new": 85, "delta": 15}
+    assert c["resolved_issues"] == 1 and c["score_change"]["security"]["delta"] > 0 and c["score_change"]["overall"]["old"] <= c["score_change"]["overall"]["new"]
+    before, after = c["score_change"]["overall"]["old"], c["score_change"]["overall"]["new"]
     d = owner.get("/api/dashboard").json()
     site = next(s for s in d["sites"] if s["target"] == "https://shop.example/")
-    assert (site["previous_score"], site["score"], site["resolved"]) == (70, 85, 1) and d["resolved"] == 1
+    assert (site["previous_score"], site["score"], site["resolved"]) == (before, after, 1) and d["resolved"] == 1
     assert [f["kind"] for f in site["first"]] == [HSTS["kind"]] and site["severities"]["info"] == 0
     listed = {r["id"]: r for r in owner.get("/api/runs").json()["runs"]}
-    assert listed[old]["score"] == 70 and sum(listed[old]["findings"].values()) == 2
+    assert listed[old]["score"] == before and sum(listed[old]["findings"].values()) == 2
     ev = ask(owner, question="what changed since the last scan?", run_id=new)
-    assert "70" in ev[1]["text"] and "85" in ev[1]["text"]
+    assert str(before) in ev[1]["text"] and str(after) in ev[1]["text"]
     html = owner.get(f"/api/runs/{new}/report-pro.html?lang=ar").text
     assert "قبل وبعد" in html and "Strict-Transport-Security" in html and "<script" not in html
 
 
-def test_run_view_carries_code_and_engine_scores(app, owner):
+def test_run_view_carries_code_and_the_score_of_the_report(app, owner):
     r = owner.get(f"/api/runs/{make_run(app, owner, [HSTS])}").json()
-    assert r["engine_scores"]["security"] == 85 and r["findings"][0]["code"]
+    assert r["findings"][0]["code"] and r["score"] == owner.get(f"/api/runs/{r['id']}/report").json()["overall"]["score"] is not None
     assert r["findings"][0]["text"]["ar"]["fix"]
 
 

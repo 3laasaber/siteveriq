@@ -2,6 +2,18 @@
 
 > Ticked items mean code exists. They do not mean it was tested on real websites. OpenAI and Google are not supported, and "Auto Defense" only recommends. Current state: [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
+## Now: website analyzer with one integrated report
+
+- [x] 16 areas, each with state, coverage, score, reasons and evidence ([docs/report.md](docs/report.md))
+- [x] Missing evidence never passes; the overall score is withheld when too little was checked
+- [x] Before and after: repaired only when the same check ran again
+- [x] Search engines and texts next to function, speed, accessibility and security
+- [x] Totals for API, database, servers, visitors and competitors, typed in by the owner
+- [ ] A small program on the customer's server that reads health by itself (branch `claude/m11-connector`)
+- [ ] Firefox and Safari's engine in scans
+- [ ] Repairs in the customer's own source through GitHub
+- [ ] Setup wizard for the site, the connection and the permissions
+
 ## Phase 1: Security Assessment Engine ✅ (Current)
 
 **Goal:** Turn IronEye from a functional testing tool into a security-aware platform.

@@ -9,7 +9,6 @@ import { api, type Dashboard, type SeverityCounts } from "@/lib/api";
 import { usePrefs } from "@/lib/prefs";
 import { SeverityBadge, formatNumber, formatWhen } from "../ui";
 
-const ENGINES = ["functional", "security", "performance"] as const;
 const NONE: SeverityCounts = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
 
 function Kpi({ icon, label, value, testId }: { icon: string; label: string; value: string; testId: string }) {
@@ -69,11 +68,11 @@ export default function DashboardPage() {
           </div>
         </div>
         <div className="exec-engines">
-          {ENGINES.map((e) => (
-            <div className="meter" key={e}>
-              <div className="meter-head"><span>{t(`engine.${e}`)}</span><strong>{site.engine_scores[e]}</strong></div>
-              <div className="meter-track" aria-hidden="true"><span style={{ inlineSize: `${site.engine_scores[e]}%` }} /></div>
-              <p className="help">{t(`engine.${e}.desc`)}</p>
+          {site.areas.length === 0 && <p className="help">{t("area.noScores")}</p>}
+          {site.areas.map((a) => (
+            <div className="meter" key={a.id}>
+              <div className="meter-head"><span>{a.name[lang]}</span><strong>{a.score}</strong></div>
+              <div className="meter-track" aria-hidden="true"><span style={{ inlineSize: `${a.score}%` }} /></div>
             </div>
           ))}
         </div>

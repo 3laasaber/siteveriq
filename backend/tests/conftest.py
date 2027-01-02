@@ -87,3 +87,11 @@ def app(settings):
     from siteveriq.api import create_app
 
     return create_app(settings)
+
+
+def looked_at(db, rid: str, origin: str, paths=("/",), groups=("page", "quality", "axe", "keyboard", "headers", "security", "performance", "layout"), **more) -> None:
+    """Write what a scan writes about the pages it examined: without it the report knows nothing and gives no score."""
+    search = {"title": "Lamps for your home", "parts": {"images": 1, "forms": 0}, "words": 200, "shared": True, "h1": ["Lamps"], "jsonld": {"blocks": 0, "broken": []}, "alternates": []}
+    pages = [{"url": origin + p, "role": "", "step": 1, "ran": list(groups), "facts": {"fields": 0, "no_alt": 0, "lang": "en", "title": "Lamps", "forms": [], "headings": ["Lamps"], "search": search}} for p in paths]
+    db.add_event(rid, "info", "Pages examined.", {"examined": {"version": 1, "read_only": True, "pages": pages, "known": len(pages), "site": ["tls", "paths", "robots", "sitemap"],
+                                                               "links": {"known": 3, "answered": 3, "silent": 0}, "browser": {}, **more}})

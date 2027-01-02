@@ -9,6 +9,7 @@ import base64
 import hashlib
 import json
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
 from playwright.sync_api import Error as PlaywrightError
@@ -135,12 +136,34 @@ class AgentOps:
             self._held, self._last_frame_at = self.cdp.send("Page.captureScreenshot", {"format": "jpeg", "quality": 55})["data"], 0.0
             self.flush_frame()
 
+    @contextmanager
+    def closeups(self):
+        """A check photographs parts of the page. Chromium enlarges them for that, and the screencast would show a viewer the part in place
+        of the page, sometimes well after it was taken. So the screencast rests, and what this yields sends the whole page instead."""
+        live = getattr(self, "live", False)
+        if live:
+            self._resting = True
+            self.cdp.send("Page.stopScreencast")
+        try:
+            yield self._show_now
+        finally:
+            if live:
+                try:
+                    self.page.evaluate("() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))")
+                    self._cast()  # a new session: late pictures of the old one are not shown
+                    self._show_now()
+                except PlaywrightError:
+                    pass  # the browser is gone, and the next command says so
+                self._resting = False
+
     def _on_frame(self, cdp, params: dict) -> None:
         if cdp is not self.cdp:  # sent before its tab left the front
             return
         try:
             cdp.send("Page.screencastFrameAck", {"sessionId": params["sessionId"]})
         except PlaywrightError:
+            return
+        if getattr(self, "_resting", False):
             return
         self._held = params["data"]
         self.flush_frame()

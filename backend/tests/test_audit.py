@@ -7,7 +7,7 @@ import pytest
 from siteveriq import checks_audit
 from siteveriq.fixes import FIXES
 from siteveriq.messages import LANGS, MESSAGES, localized
-from siteveriq.score import run_score, score
+from siteveriq.score import scored
 
 from .test_e2e import api, start, wait  # noqa: F401
 
@@ -65,14 +65,6 @@ def test_every_finding_kind_has_advice_in_both_languages():
     assert all(re.search("[؀-ۿ]", s) for f in FIXES.values() for s in f["ar"])
 
 
-def test_score_is_simple_arithmetic_and_absent_when_nothing_was_seen():
-    assert score([]) == 100 and score(["high", "medium", "low", "info"]) == 77 and score(["high"] * 9) == 0
-    done = {"status": "completed", "usage": {"pages_observed": 1}}
-    assert run_score(done, []) == 100
-    assert run_score(done | {"usage": {"pages_observed": 0}}, []) is None
-    assert run_score(done | {"status": "failed"}, []) is None
-
-
 @pytest.mark.browser
 def test_lab_page_faults_are_found_with_their_positions(api, shop_url):  # noqa: F811
     c, _ = api
@@ -82,7 +74,7 @@ def test_lab_page_faults_are_found_with_their_positions(api, shop_url):  # noqa:
     assert set(by) == {"a11y_contrast", "content_leak", "content_placeholder", "dead_anchor", "image_unreadable",
                        "mobile_zoom_blocked", "mobile_overflow", "a11y_unnamed_control", "seo_description", "seo_h1",
                        "missing_csp", "missing_xcto", "missing_xfo", "missing_permissions_policy",
-                       "missing_referrer_policy", "robots_missing"}
+                       "missing_referrer_policy", "robots_missing", "seo_sitemap_missing"}
     spots = {k: f["evidence"].get("spot") for k, f in by.items()}
     assert spots["a11y_contrast"]["shot"] == "step-001.jpg" and by["a11y_contrast"]["params"]["fg"] == "#bbbbbb"
     assert by["dead_anchor"]["params"]["target"] == "#nowhere"
@@ -96,7 +88,7 @@ def test_lab_page_faults_are_found_with_their_positions(api, shop_url):  # noqa:
     report = c.get(f"/api/runs/{d['id']}/report.json").json()
     names = {a["name"] for a in report["artifacts"]}
     assert {s["shot"] for s in spots.values() if s} <= names and all(a["intact"] for a in report["artifacts"])
-    assert d["score"] == report["score"]["value"] == score(f["severity"] for f in d["findings"])
+    assert d["score"] == report["score"]["value"] == report["areas"]["overall"]["score"] == scored(c.app.state.db, c.app.state.db.get_run(d["id"]))["value"]
     html = c.get(f"/api/runs/{d['id']}/report.html?lang=ar").text
     assert "طريقة الإصلاح" in html and 'class="spot phone"' in html and "<script" not in html
 

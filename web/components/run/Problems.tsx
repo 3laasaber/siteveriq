@@ -44,7 +44,6 @@ export function Problems({ run, open, onWatch }: { run: RunDetail; open: OpenReq
             <button key={e} type="button" aria-pressed={engine === e} onClick={() => setEngine(e)}>
               {t(e === "all" ? "f.all" : `engine.${e}`)}{" "}
               <span>{formatNumber(e === "all" ? problems.length : problems.filter((f) => findingEngine(f) === e).length, lang)}</span>
-              {e !== "all" && run.score !== null && <span className="visually-hidden"> {t("score")} {formatNumber(run.engine_scores[e], lang)}</span>}
             </button>
           ))}
         </div>
