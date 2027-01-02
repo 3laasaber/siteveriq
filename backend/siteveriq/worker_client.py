@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import queue
 import signal
@@ -10,7 +11,10 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 IS_WINDOWS = os.name == "nt"
 if not IS_WINDOWS:
@@ -163,9 +167,7 @@ class WorkerProcess:
         if IS_WINDOWS:
             if self.job:
                 self.job.close()
-            self._safe_cleanup()
-        else:
-            self._home.cleanup()
+        self._safe_cleanup()
 
     def close(self, timeout: float = 10.0) -> dict | None:
         result = None
@@ -178,9 +180,15 @@ class WorkerProcess:
             self.kill()
         return result
 
-    def _safe_cleanup(self) -> None:
-        # Chromium may hold file handles briefly after taskkill on Windows.
-        try:
-            self._home.cleanup()
-        except OSError:
-            pass
+    def _safe_cleanup(self, seconds: float = 3.0) -> None:
+        """Delete the worker's folder. The browser's own processes were stopped with the worker, but some need a moment to end: until then
+        they still write here (Linux, macOS) or hold files open (Windows). That must not turn "stop this scan" into an error."""
+        until = time.monotonic() + seconds
+        while True:
+            try:
+                return self._home.cleanup()
+            except OSError as exc:
+                if time.monotonic() > until:
+                    log.warning("the folder of a stopped browser could not be deleted: %s", exc.__class__.__name__)
+                    return
+                time.sleep(0.05)
