@@ -311,8 +311,8 @@ class Hybrid:
         return self.near.problem() or self.far.problem()
 
     def for_(self, schema: dict):
-        from . import brain
-        return self.far if any(schema is s for s in (brain.UNDERSTAND, brain.STEP, brain.REVIEW, brain.ACCESS)) else self.near
+        from . import brain, cases
+        return self.far if any(schema is s for s in (cases.CASES, cases.ONE, cases.MEND, cases.VERDICT, brain.UNDERSTAND, brain.STEP, brain.REVIEW, brain.ACCESS)) else self.near
 
     def ask(self, system: str, text: str, schema: dict, image: bytes | None = None, max_tokens: int = 500) -> Reply:
         return self.for_(schema).ask(system, text, schema, image, max_tokens)

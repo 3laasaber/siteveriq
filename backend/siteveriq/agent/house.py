@@ -12,7 +12,7 @@ import re
 from datetime import date, timedelta
 
 from ..checks import ARABIC_DIGITS, parse_money
-from . import inputs
+from . import inputs, limits
 from .oracles import AMOUNT, DAYS, amounts, fold, suspect
 
 RULE_PAGE = re.compile(r"\b(?:rules?|terms|conditions|polic(?:y|ies)|promises?|guarantees?|how it works|faq|help|questions|good to know|prices and fees)\b|شروط|قواعد|سياسه|احكام|ضمان|اسئله|تعليمات|كيف يعمل")
@@ -122,6 +122,9 @@ def read(obs: dict, roles: list[str] = ()) -> list[dict]:
             what, named = m["what"] or m["ar"], _roles(f[m.end("what") if m["what"] else m.end("ar"):], list(roles))
             if named and len(stems(what)) >= 2:
                 out.append({**base, "kind": "secret", "about": stems(what), "roles": named})
+            continue
+        if got := limits.read(f):
+            out.append({**base, **got, "about": base["about"] | stems(above), "roles": _roles(f, list(roles))[:2] or (["?"] if STAFF.search(f) else [])})
     return out
 
 
@@ -198,6 +201,8 @@ def tests(rule: dict, fields: list[dict], button: str, place: set[str], same_pag
     usable = [f for f in fields if not f.get("disabled") and f["role"] in ("field", "select")]
     text = lambda f: fold(f"{f['name']} {f.get('field_name') or ''}".replace("_", " "))  # noqa: E731
     out: list[dict] = []
+    if rule["kind"] in limits.KINDS:
+        return limits.tests(rule, [f for f in fields if not f.get("disabled")] if rule["kind"] == "picks" else usable, same_page or bool((rule["about"] | rule["page"]) & (place | stems(button))), today, stems)
     if rule["kind"] == "age":
         for f in usable:
             if f["role"] == "field" and BIRTH.search(text(f)) and f["type"] in ("date", "text", ""):

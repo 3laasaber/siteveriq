@@ -109,6 +109,23 @@ Three things keep such a scan honest and whole:
 - **Our own mistakes.** An error in one of our checks costs that check, not the scan. The report counts them ("Checks that failed by
   themselves"); after more than five the scan ends as failed.
 
+## Cases worked out from the site's own rules
+
+Five sets of unseen sites have shown the limit of prepared checks: they cannot know that this museum gives its discount from ten *paying* visitors. So a
+model that is strong enough reads what the site says about itself and writes cases for it (`agent/cases.py`): the sentence, the steps and what the last page
+has to show. Code carries them out.
+
+1. Every visitor first reads the site. Nothing is changed before the cases have run.
+2. The model gets the sentences in which the site says how it works, and the pages with their controls. It writes up to eight cases per round.
+3. Code refuses a case whose sentence does not stand on the site or whose account does not exist. Every step passes the same policy as all others: this site
+   only, nothing destructive, invented people only.
+4. When a control is not there, the model sees the page and writes the rest of the steps anew, at most three times. Otherwise the case ends as **not decided**.
+5. The model compares the last page with the rule. "Wrong" needs words copied from the page. The case is then done again in a new session, or, when it can be
+   done only once, its result is read again there. A second look by the model decides.
+
+Only on approved local copies, and only with `SITEVERIQ_AGENT_CASES`, which is off for local models. **It has been tested with prepared answers in place of a
+model, never with a real one.** Whether it finds more on unseen sites is not known: that needs calls that cost money.
+
 ## How a problem becomes a finding
 
 1. A test or the model raises a suspicion.
@@ -176,6 +193,7 @@ operator. The report counts calls, tokens and cost for each model (`usage.ai_mod
 | `SITEVERIQ_AGENT_MODEL` | `qwen3-vl:4b-instruct` | Must be able to read pictures, unless they are `off` |
 | `SITEVERIQ_AGENT_VISION` | `first` with Ollama, `always` with Anthropic | When the model gets page pictures: `off`, `first` (understanding the site and second looks) or `always` (every page plan too) |
 | `SITEVERIQ_AGENT_OPINIONS` | `0` with Ollama, `1` with Anthropic | Whether the model's opinions can become findings |
+| `SITEVERIQ_AGENT_CASES` | `0` with Ollama, `3` with Anthropic | Rounds of cases that the model works out from the site's own rules |
 | `SITEVERIQ_AGENT_MAX_SECONDS` | `3600` | Longest scan |
 | `SITEVERIQ_AGENT_MAX_STEPS` | `400` | Most steps in one scan |
 

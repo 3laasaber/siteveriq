@@ -60,6 +60,7 @@ def test_filter_judges_only_when_entries_name_their_category():
 def test_price_range_and_prices():
     assert str(o.price_of("Mug was $20.00 now $15.50")) == "15.50"
     assert o.price_of("Mug, 12 in stock") is None
+    assert str(o.price_of("Old Harbour, sleeps 4, score 4.8 €120 a night")) == "120" and str(o.price_of("كوب 75 جنيه")) == "75"
     assert o.check_range("10", "20", page(["Mug - $15.00", "Cup - $20.00"])) == []
     assert kinds(o.check_range("10", "20", page(["Mug - $25.00"]))) == ["agent_filter_wrong"]
 

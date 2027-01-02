@@ -19,7 +19,7 @@ from ..checks import ARABIC_DIGITS, parse_money
 
 AR_FOLD = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ة": "ه", "ى": "ي", "ـ": None})
 NEXT = re.compile(r"^(next|next page|older|more|load more|show more|›|»|→|>|التالي|المزيد|عرض المزيد|الصفحة التالية)\W*$", re.I)
-AMOUNT = re.compile(r"[-−–]?\s*(?:[$€£]|EGP|USD|EUR|SAR|AED|ج\.م|ر\.س)?\s*[-−–]?\d[\d,٬]*(?:[.٫]\d+)?\s*(?:[$€£]|EGP|USD|EUR|SAR|AED|جنيه|ريال|ج\.م|ر\.س)?", re.I)
+AMOUNT = re.compile(r"[-−–]?\s*(?:[$€£]|EGP|USD|EUR|SAR|AED|ج\.م|ر\.س)?\s*[-−–]?\d[\d,٬]*(?:[.٫]\d+)?\s*(?:(?:[$€£]|EGP|USD|EUR|SAR|AED|جنيه|ريال|ج\.م|ر\.س)(?!\d))?", re.I)
 SUB = re.compile(r"sub-?\s?total|items? total|المجموع الفرعي", re.I)
 DUE = re.compile(r"(balance|amount) (due|owed|owing)|still to pay|المبلغ المستحق|الرصيد المستحق", re.I)
 PAID = re.compile(r"payments? received|already paid|^paid\b|deposit paid|المدفوع|دفعة مستلمة", re.I)
@@ -118,7 +118,7 @@ def check_search(query: str, before: dict | None, after: dict, corpus: list[str]
 
 # ---------- filter ----------
 def _values(options: list[str]) -> list[str]:
-    return [o for o in options if len(fold(o)) > 1 and not re.match(r"(all|any|every(?:body|one|thing|where)?|anyone|anybody|whole|choose|select|no filter|--|—|كل|جميع|اختر|الكل|الجميع)\b", fold(o))]
+    return [o for o in options if len(fold(o)) > 1 and not re.match(r"(all|any(?:body|one|thing|time|where)?|every(?:body|one|thing|where)?|whole|choose|select|no (?:filter|preference)|--|—|كل|جميع|اختر|الكل|الجميع|اي)\b", fold(o))]
 
 
 OPEN_STATE = re.compile(r"\b(?:open|waiting|unpaid|pending|outstanding|sent|issued|active|due|in progress)\b|مفتوح|انتظار|غير مدفوع|مستحق|جاري")
@@ -211,7 +211,7 @@ def price_of(item: str) -> Decimal | None:
     cur = r"(?:[$€£]|EGP|USD|EUR|SAR|AED|جنيه|ريال|ج\.م|ر\.س)"
     num = r"\d[\d,٬]*(?:[.٫]\d+)?"
     text = (item or "").translate(ARABIC_DIGITS)
-    found = re.findall(rf"{cur}\s*({num})|({num})\s*{cur}", text)
+    found = re.findall(rf"{cur}\s*({num})|({num})\s*{cur}(?!\d)", text)  # "score 4.8 €120": the sign belongs to what it touches
     return parse_money(next(x for x in found[-1] if x)) if found else None
 
 

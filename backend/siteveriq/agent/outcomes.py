@@ -257,6 +257,9 @@ def settled(obs: dict, ref: str) -> str:
             if ref in item or (url and re.search(rf"/{re.escape(ref)}(?:[/?#]|$)", url)):
                 m = SETTLED.search(fold(item))
                 return m.group() if m else ""
+    for e in obs.get("elements", []):  # somebody's first order stands alone, and one entry is not recognised as a list
+        if e["role"] == "link" and not e.get("nav") and re.search(rf"/{re.escape(ref)}(?:[/?#]|$)", e.get("href") or "") and (m := SETTLED.search(fold(f"{e['name']} {e.get('entry') or ''}"))):
+            return m.group()
     return ""
 
 
