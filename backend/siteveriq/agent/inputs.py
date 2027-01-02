@@ -26,6 +26,9 @@ AT_LEAST = re.compile(r"(?:at least|minimum(?: is| of)?|no less than|or more tha
 AT_MOST = re.compile(r"(?:at most|maximum(?: is| of)?|no more than|not (?:be )?more than|up to|بحد اقصي|الحد الاقصي|لا يزيد عن)\s*[$€£]?(\d[\d,]*(?:\.\d+)?)")
 WHOLE = re.compile(r"whole number|integer|without decimals|عدد صحيح|رقم صحيح")
 NUMBER = re.compile(r"\bnumbers?\b|\bdigits?\b|\b(?:above|greater than|more than) (?:zero|0)\b|\bpositive\b|رقم|اكبر من صفر")
+MEASURES = re.compile(r"\b(?:weight|length|width|height|depth|area|size|distance|amount|sum|price|value|hours|litres?|volume)\b|وزن|طول|عرض|ارتفاع|مساحه|مسافه|مبلغ|سعر|قيمه")
+IN_UNITS = re.compile(r"(?:\bin |\()\s*(?:mm|cm|m|km|kg|g|lbs?|inch(?:es)?|feet|ft|met(?:er|re)s|kilos?|kilograms?|grams?|hours|minutes|days|litres?|%|m²|square met(?:er|re)s)\b\)?|(?:بال|ب|\()(?:سنتيمتر|سم|متر|كيلوغرام|كجم|كغ|كيلو|ساعات?|دقائق|ايام)")
+CODE = re.compile(r"post ?code|postal|\bzip\b|الرمز البريدي")
 DULL = {"enter", "please", "valid", "field", "this", "that", "with", "your", "optional", "required", "number", "included"}
 OWN = re.compile(r"@(?:[\w-]+\.)*(?:example\.(?:com|org|net)|[\w-]+\.(?:test|example))$", re.I)
 
@@ -63,6 +66,15 @@ def first_value(f: dict) -> str | None:
         return (m[1] or m[2]).strip().rstrip(".")
     if is_money(f) and f["type"] != "number":
         return "12.50"
+    if f["type"] in ("text", ""):
+        said, most = fold(f"{text} {f.get('hint') or ''}"), f.get("most") or 0
+        if m := EXAMPLE.search(f.get("hint") or ""):
+            return (m[1] or m[2]).strip().rstrip(".")
+        if IN_UNITS.search(said) or (f.get("mode") in ("numeric", "decimal") and MEASURES.search(said)):
+            return "20"
+        if f.get("mode") == "numeric" and not is_phone(f):  # the page itself opens the number keys for it
+            n = DIGITS.search(said)
+            return "1234567890123456"[:int(n[1]) if n else most if CODE.search(said) and most else min(most, 2) if most else 2]
     return None
 
 

@@ -92,7 +92,7 @@
       options: tag === "select" ? [...el.options].slice(0, 25).map((o) => ({ value: o.value, text: clean(o.text, 60) })) : null,
       field_name: el.name || el.id || "", placeholder: el.placeholder || "", autocomplete: el.getAttribute("autocomplete") || "",
       required: field ? !!el.required || el.getAttribute("aria-required") === "true" : null,
-      min: el.min || "", max: el.max || "", disabled: !!el.disabled || el.getAttribute("aria-disabled") === "true",
+      min: el.min || "", max: el.max || "", accept: el.accept || "", mode: el.inputMode || "", most: el.maxLength > 0 ? el.maxLength : 0, disabled: !!el.disabled || el.getAttribute("aria-disabled") === "true",
       expanded: el.getAttribute("aria-expanded"), current: [el.getAttribute("aria-current"), el.getAttribute("aria-selected")].find((v) => v && v !== "false") || null,
       nav: !!(el.closest("nav,header,footer,[role=navigation]") || (tag === "a" && el.closest("aside"))),
       focusable: el.tabIndex >= 0,
@@ -127,7 +127,7 @@
       const seen = new Set(cs.flatMap((c) => [...c.querySelectorAll("*")].map((e) => getComputedStyle(e).backgroundColor)).filter((x) => x && !/^rgba\(.*, 0\)$|transparent/.test(x)));
       return seen.size >= 2 ? h : null;
     }).filter(Boolean);
-    if (rows.length) collections.push({ kind: "table", foot: all.filter(closing).map(placed), wordless, selector: cssPath(t), headers: head, count: rows.length, items: rows.slice(0, 60).map((r) => cells(r).join(" | ").slice(0, 300)), cells: rows.slice(0, 60).map(cells),
+    if (rows.length) collections.push({ kind: "table", sorted: !!t.querySelector("th[aria-sort=ascending],th[aria-sort=descending]"), foot: all.filter(closing).map(placed), wordless, selector: cssPath(t), headers: head, count: rows.length, items: rows.slice(0, 60).map((r) => cells(r).join(" | ").slice(0, 300)), cells: rows.slice(0, 60).map(cells),
       titles: rows.slice(0, 60).map((r) => cells(r).slice(0, 2).join(" ")), links: rows.slice(0, 60).map(link) });
   }
   const parents = new Map();
@@ -196,7 +196,39 @@
     if (getComputedStyle(e).position === "fixed" && e.querySelector(FIELD + "," + BTN)) top = e;
   }
   const overlay = top ? { name: clean(top.innerText, 60), focus: top.contains(document.activeElement), said: !!modal } : null;
+  // Steps in one row: in a text from right to left the first one stands on the right.
+  const mirrored = [];
+  for (const l of document.querySelectorAll("ol,[class*=step],[class*=progress],[class*=timeline]")) {
+    const steps = [...l.children].filter((e) => visible(e) && clean(e.innerText).length > 1);
+    if (steps.length < 3 || l.closest("table,nav[aria-label*=readcrumb]")) continue;
+    const at = steps.map((e) => e.getBoundingClientRect()), rtl = run.rtl > run.ltr;
+    if (at.some((r, i) => i && (Math.abs(r.top - at[0].top) > r.height / 2 || (r.left > at[i - 1].left) !== rtl))) continue;
+    mirrored.push({ first: clean(steps[0].innerText, 60), last: clean(steps[steps.length - 1].innerText, 60) });
+  }
+  // The way of the Tab key through a form with two parts side by side.
+  const jumps = [];
+  for (const f of document.forms) {
+    const stops = [...f.querySelectorAll(FIELD)].filter((e) => visible(e) && !e.disabled && e.tabIndex >= 0);
+    const way = [...stops.filter((e) => e.tabIndex > 0).sort((a, b) => a.tabIndex - b.tabIndex), ...stops.filter((e) => !e.tabIndex)];
+    for (const box of [f, ...f.querySelectorAll("*")]) {
+      const parts = [...box.children].filter((e) => visible(e) && e.querySelectorAll(FIELD).length > 1);
+      if (parts.length !== 2) continue;
+      const [a, b] = parts.map((e) => e.getBoundingClientRect());
+      if (Math.abs(a.top - b.top) > 40 || (a.right > b.left + 4 && b.right > a.left + 4)) continue;
+      const inside = way.filter((e) => parts.some((p) => p.contains(e))), side = inside.map((e) => parts[0].contains(e));
+      const turns = side.filter((x, i) => i && x !== side[i - 1]).length, i = side.findIndex((x, k) => k && x !== side[k - 1]);
+      if (turns > 2) jumps.push({ first: named(inside[i - 1]), second: named(inside[i]) });
+    }
+  }
+  // Entries whose buttons cannot be seen now.
+  let hidden_acts = null;
+  const rows = [...document.querySelectorAll("tbody tr,li,article")].filter(visible).slice(0, 80);
+  const acts = (r) => [...r.querySelectorAll("button,a[href],[role=button]")].filter((e) => e.closest("tr,li,article") === r && named(e) && !e.disabled && !e.closest("[hidden],details:not([open]),[role=menu],dialog") && !visible(e));
+  const veiled = rows.filter((r) => acts(r).length);
+  if (!modal && veiled.length > 1 && veiled.length >= rows.length / 3) hidden_acts = { row: cssPath(veiled[0]), names: acts(veiled[0]).slice(0, 4).map(named) };
+  const moving = !!document.querySelector("marquee,[aria-roledescription=carousel],[class*=carousel],[class*=slider],[class*=slide],[class*=ticker],[class*=rotat],[class*=marquee]");
   return {
+    mirrored, jumps: jumps.slice(0, 2), hidden_acts, moving,
     url: location.href, title: document.title, lang: document.documentElement.lang || "", dir: document.documentElement.dir || getComputedStyle(document.body).direction,
     flow: run.rtl > run.ltr ? "rtl" : "ltr",
     headings: [...document.querySelectorAll("h1,h2,h3")].filter(visible).slice(0, 20).map((h) => clean(h.innerText)),

@@ -19,8 +19,9 @@ from ..orchestrator import RunContext, seen_on, tidy
 from ..scope import looks_destructive, normalize_url, same_origin
 from ..worker_client import WorkerError, WorkerTimeout
 from .. import ledger
-from . import brain, facts, flows, house, inputs, oracles, outcomes
+from . import brain, facts, flows, habits, house, inputs, oracles, outcomes
 from .actions import AGREE, CARD, days_after, LOGIN_LINK, SEARCH, SIGN_OUT, SORT, fields_of, find, good_values, is_coupon, is_file, lettered, off_limits, options, page_key, parent, shape, submit_of, template, words
+from .habits import Habits
 from .journey import SESSION, Journeys, holds  # noqa: F401
 from .memory import Memory
 from .model import BudgetSpent, ModelError, make_model
@@ -104,7 +105,7 @@ ADDS = re.compile(r"\badd\b.*\b(?:cart|bag|basket|order)\b|^add$|اضف|اضاف
 SENDS = re.compile(r"\b(add|buy|send|search|subscribe|order|book|post|create|invite|sign|log|register|apply)\b|أضف|اضافة|إضافة|اشتر|إرسال|ارسال|أرسل|اشترك|بحث|احجز|إنشاء|دعوة|دخول", re.I)
 
 
-class AgentRun(Journeys, Trials, RunContext):
+class AgentRun(Journeys, Trials, Habits, RunContext):
     outcome, place_of = Outcome, Place
 
     def __init__(self, *args, agent, accounts=(), goal: str = "", lang: str = "en", model=None, mode: str | None = None, **kw):
@@ -139,6 +140,9 @@ class AgentRun(Journeys, Trials, RunContext):
         self.house_new = False
         self.begun: dict[str, tuple[list, str, str]] = {}  # role -> what was chosen in the steps so far, what they said, and the next step
         self.public_lines: dict[str, list[str]] = {}
+        self.stood: set[str] = set()  # pages that were watched without touching them
+        self.list_pages: dict[str, dict[str, str]] = {}  # role -> path of a page with a list -> its address
+        self.times: dict[str, tuple[str, list]] = {}  # page without its language -> (language, the times of day it names)
         self.names: dict[str, str] = {}
         self.names_shown: list[tuple[dict, str]] = []
         self.rule_tried: dict[tuple, int] = {}
@@ -348,7 +352,7 @@ class AgentRun(Journeys, Trials, RunContext):
         self.checkpoint()
         if self.meter.remaining_seconds <= 0:
             raise TimeUp()
-        if el is not None and (why := off_limits(el, self.target)):
+        if el is not None and (why := off_limits(el, self.target)) and not (op == "file" and why == "file" and self.lab and not el.get("href")):
             self.skip(el, why)
             return {"ok": False, "error": why, "requests": [], "dialogs": [], "status": None}
         if op == "goto" and not same_origin(value or "", self.target):
@@ -774,6 +778,7 @@ class AgentRun(Journeys, Trials, RunContext):
         for g in dict.fromkeys(e["group"] for e in obs["elements"] if e["group"] is not None and e["role"] in ("field", "select")) if not any(o["type"] in ("search", "filter", "range", "sort", "days") for o in opts) else []:
             if len(fields := calculator(obs, g)) >= 2:
                 self.add_test({"id": "", "type": "calc", "el": fields[0], "fields": fields, "group": g, "label": f"change each field of the calculator ({', '.join(f['name'] for f in fields[:5])}) in turn"}, place, 44, by="coverage")
+        self.plan_habits(obs, place)
         if oracles.finished(obs):  # what may be done to an entry depends on its state
             opts = [{**o, "label": o["label"] + " on something already completed", "done": True} if o["type"] == "click" and any(
                 oracles.CANCEL.match(fold(x)) for x in (o["el"]["name"], *[c["name"] for c in place.clicks])) else o for o in opts]
@@ -1004,7 +1009,7 @@ class AgentRun(Journeys, Trials, RunContext):
         if not out.suspects:
             observed = (sums and f"The amounts are right: {sums}") or next((f for f in out.facts if f), "") or " / ".join(oracles.added_lines(out.before, out.after, 2))[:160] or "nothing new on the page"
             invented = t["type"] == "form" and any(f["type"] == "password" for f in fields_of(out.before, t.get("group"))) and SENDS.search(t["el"]["name"])
-            if t["type"] not in ("markup", "pages", "tile", "back", "days") and not invented:  # an account that does not exist is rightly refused
+            if t["type"] not in ("markup", "pages", "tile", "back", "days", *habits.RANK) and not invented:  # an account that does not exist is rightly refused
                 text = brain.result(t, out.before, out.after, out.act, out.facts)
                 if not self.recall("fine", self.role, _portless(text, self.target.origin)):
                     self.unjudged.append({"t": t, "idx": idx, "before": out.before, "after": out.after, "facts": out.facts,
@@ -1104,7 +1109,7 @@ class AgentRun(Journeys, Trials, RunContext):
             return Outcome(before, before, act)
         if kind == "goal":
             return self.walk(t, before)
-        el = find(t["el"], before)
+        el = t["el"] if kind in ("still", "hover") else find(t["el"], before)
         if el is None and t.get("signup") and self.lab and not self.quiet:
             return self.as_a_stranger(t)
         if el is None:
@@ -1202,6 +1207,8 @@ class AgentRun(Journeys, Trials, RunContext):
                 found = flows.no_effect(el["name"], said, before, later)
         if not found and self.lab and el.get("posts") and self.role in self.begun and act.get("ok") and urlsplit(after["url"]).path != urlsplit(before["url"]).path and (after["signals"].get("main_status") or 200) < 400:
             found = self.kept_to_the_end([], before, after, False)  # the last step has no field any more, only "Reserve"
+        if not found:
+            found = habits.check_partial_total(el["name"], before, after)
         if not found and act.get("ok") and after.get("overlay") and not before.get("overlay") and not after["overlay"]["focus"] and after["url"] == before["url"]:
             self.do("key", value="Escape", label="Escape")
             if self.look().get("overlay"):
@@ -1254,6 +1261,7 @@ class AgentRun(Journeys, Trials, RunContext):
         suspects, facts = oracles.check_search(query, before, after, corpus)
         if suspects and suspects[0]["kind"] == "agent_search_miss" and oracles.not_searched(el["name"], query, main_list(before), main_list(after)):
             suspects = []
+        suspects = self.typed_apart(t, query, el, after) or suspects
         found = (main_list(after) or {}).get("count", 0)
         if not suspects and found and any(fold(query) in fold(c) for c in corpus):
             for variant in dict.fromkeys([query.upper(), query.lower(), query + " ", query.translate(oracles.AR_FOLD)]):
@@ -1337,7 +1345,7 @@ class AgentRun(Journeys, Trials, RunContext):
                 act = self._enter(el, start)
                 mid = self.look()
             s, f = oracles.check_filter(opt["text"], names, start, mid)
-            s = s or oracles.check_count(start, mid)
+            s = s or habits.check_month(opt["text"], mid) or oracles.check_count(start, mid)
             facts += f
             if not s and not paged and (nxt := oracles.next_control(mid) or next((e for e in mid["elements"] if e["role"] in ("link", "button") and not e["nav"] and not e.get("disabled") and NEXT_PART.match(fold(e["name"]))), None)) \
                     and not off_limits(nxt, self.target):
@@ -1465,7 +1473,7 @@ class AgentRun(Journeys, Trials, RunContext):
         act = self.do("click", el)
         after = self.look()
         s, f = oracles.check_sort(el["name"], after, column=el["name"])
-        return Outcome(before, after, act, s, f)
+        return Outcome(before, after, act, s or self.turned(t, el, after), f)
 
     def _pages(self, t: dict, el: dict, before: dict) -> Outcome:
         seen, now, act, complete = [before], before, {"requests": [], "dialogs": [], "ok": True}, False
@@ -1484,7 +1492,10 @@ class AgentRun(Journeys, Trials, RunContext):
             now = later
         grows = len(seen) > 1 and main_list(seen[1]) and main_list(seen[0]) and main_list(seen[1])["items"][:1] == main_list(seen[0])["items"][:1] \
             and main_list(seen[1])["count"] > main_list(seen[0])["count"]
-        return Outcome(before, now, act, oracles.check_pages(seen[-1:] if grows else seen, complete), [f"{len(seen)} pages were opened."])
+        found = oracles.check_pages(seen[-1:] if grows else seen, complete)
+        if not found and len(seen) > 1 and not self.quiet:
+            self.look_far(before, now, t["place"])
+        return Outcome(before, now, act, found, [f"{len(seen)} pages were opened."])
 
     def _fill(self, values: list[tuple[dict, str]]) -> None:
         for f, v in values:
@@ -2113,7 +2124,10 @@ class AgentRun(Journeys, Trials, RunContext):
             row = None  # compare_entry does this more exactly, column by column
         if self.row_read.get(normalize_url(obs["url"])) != self.sent:  # the scan itself may have changed the entry since
             row = None
-        return [*outcomes.check_raw_code(obs), *flows.check_tech(obs), *flows.check_reversed(obs), *flows.check_periods(obs, self.per), *flows.check_states(obs, {k: v for (role, sent, k), v in self.states_seen.items() if (role, sent) == (self.role, self.sent)}), *house.check_shown(obs, self.house, self.role), *outcomes.check_tab(obs), *(outcomes.check_closed_form(obs) or flows.check_called_off(obs)), *flows.check_pay_button(obs), *outcomes.check_currency(obs, self.template(obs["url"]), self.priced),
+        times = habits.check_times(obs, self.times)
+        if not times and (named := habits.times_of(obs)):
+            self.times.setdefault(flows.language_twin(obs["url"]), ((obs.get("lang") or "")[:2], named))
+        return [*habits.read(obs, self.role), *times, *outcomes.check_raw_code(obs), *flows.check_tech(obs), *flows.check_reversed(obs), *flows.check_periods(obs, self.per), *flows.check_states(obs, {k: v for (role, sent, k), v in self.states_seen.items() if (role, sent) == (self.role, self.sent)}), *house.check_shown(obs, self.house, self.role), *outcomes.check_tab(obs), *(outcomes.check_closed_form(obs) or flows.check_called_off(obs)), *flows.check_pay_button(obs), *outcomes.check_currency(obs, self.template(obs["url"]), self.priced),
                 *(oracles.check_lines(obs) or oracles.check_money(obs) or oracles.check_foot(obs) or oracles.check_left_out(obs)), *oracles.check_wordless(obs), *oracles.check_declared(obs), *oracles.check_percent(obs), *oracles.check_weekday(obs), *oracles.check_closed(obs, self.closed), *oracles.check_direction(obs), *oracles.check_badge(obs), *oracles.check_garbled(obs), *oracles.check_keyboard(obs), *oracles.check_promise(obs, self.promised),
                 *(oracles.check_detail(*row, obs) if row else [])]
 
@@ -2611,6 +2625,9 @@ class AgentRun(Journeys, Trials, RunContext):
         self.told_files.add(once)
         idx, began = self.meter.steps + 1, time.time()
         obs, act = self.go(Place(page))
+        if s["kind"] == "agent_file_broken" and not any(fold(s["params"]["label"]) in fold(e["name"]) for e in obs["elements"]):
+            self.told_files.discard(once)  # the page took the link back: what it belonged to was cancelled since
+            return
         s["quote"] = s["params"]["label"]
         self.log_step(idx, "file", path, "a file that this page offers", obs, act, 1, began)
         self.report(s, {"place": Place(page), "type": "file", "label": f"open \"{s['params']['label']}\""}, idx, obs, "reproduced")

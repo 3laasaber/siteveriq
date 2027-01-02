@@ -1,6 +1,6 @@
 """Texts of the problems found by the agent's tests: (title, detail) and (why it matters, how to fix it)."""
 
-SECURITY = {"agent_access", "agent_logout", "agent_file_open", "agent_file_role", "agent_idor", "agent_markup", "agent_open_data", "agent_private_shown", "agent_secret_shown"}
+SECURITY = {"agent_access", "agent_addresses_shown", "agent_logout", "agent_file_open", "agent_file_role", "agent_idor", "agent_markup", "agent_name_shown", "agent_open_data", "agent_private_shown", "agent_secret_shown"}
 
 MESSAGES = {
     "agent_house_rule": {
@@ -372,6 +372,90 @@ MESSAGES = {
         "ar": ("تغيير اللغة يفرغ السلة", "كانت السلة تحتوي على منتجات، وفي اللغة الأخرى تقول الصفحة '{text}'."),
     },
     "agent_judged": {"en": ("{title}", "Expected: {expected} Seen: {observed}"), "ar": ("{title}", "المتوقع: {expected} الموجود: {observed}")},
+    "agent_late_early": {
+        "en": ("Something is called late on the day it is due", "'{entry}' is due today and already marked as late."),
+        "ar": ("يظهر كمتأخر في يوم استحقاقه نفسه", "‏'{entry}' موعده اليوم، ومع ذلك يظهر كمتأخر."),
+    },
+    "agent_addresses_shown": {
+        "en": ("The email addresses of other people are shown", "A message that went to several people names {count} addresses, and everybody who reads it sees them."),
+        "ar": ("عناوين بريد أشخاص آخرين ظاهرة", "رسالة أُرسلت إلى عدة أشخاص تعرض {count} عنوان بريد، ويراها كل من يقرأها."),
+    },
+    "agent_steps_mirrored": {
+        "en": ("Steps run against the direction of reading", "The page is read from right to left, and its steps go the other way: '{last}' stands where '{first}' should."),
+        "ar": ("الخطوات مرتبة عكس اتجاه القراءة", "الصفحة تُقرأ في اتجاه والخطوات مرسومة في الاتجاه الآخر: '{last}' مكان '{first}'."),
+    },
+    "agent_tab_jumps": {
+        "en": ("The Tab key jumps back and forth", "After '{first}' the Tab key goes to '{second}' in the other part of the form, and then back again."),
+        "ar": ("مفتاح Tab يقفز ذهابًا وإيابًا", "بعد '{first}' ينتقل Tab إلى '{second}' في الجزء الآخر من النموذج ثم يعود."),
+    },
+    "agent_time_differs": {
+        "en": ("Two languages name different times", "The page says {here} here and {there} in its other language: '{text}'."),
+        "ar": ("اللغتان تذكران وقتين مختلفين", "الصفحة تقول {here} هنا و{there} في لغتها الأخرى: '{text}'."),
+    },
+    "agent_total_partial": {
+        "en": ("The total counts only what is on the screen", "It was {was} before '{control}' and {now} after it, although nothing was added."),
+        "ar": ("الإجمالي يحسب ما يظهر على الشاشة فقط", "كان {was} قبل '{control}' وأصبح {now} بعده مع أنه لم يُضف شيء."),
+    },
+    "agent_moves_alone": {
+        "en": ("Content moves by itself and cannot be stopped", "The text changes every few seconds ('{text}'), and there is no pause button."),
+        "ar": ("محتوى يتحرك وحده ولا يمكن إيقافه", "النص يتغير كل بضع ثوانٍ ('{text}') ولا يوجد زر إيقاف."),
+    },
+    "agent_sort_one_way": {
+        "en": ("A column sorts in one direction only", "Each click on '{order}' gives the same order; it never turns round."),
+        "ar": ("العمود يُرتب في اتجاه واحد فقط", "كل ضغطة على '{order}' تعطي الترتيب نفسه ولا ينعكس أبدًا."),
+    },
+    "agent_typing_race": {
+        "en": ("Typing quickly leaves the wrong results", "After typing '{query}' the list also shows '{extra}', which belongs to an earlier, shorter search."),
+        "ar": ("الكتابة السريعة تترك نتائج خاطئة", "بعد كتابة '{query}' تعرض القائمة أيضًا '{extra}' وهي من بحث سابق أقصر."),
+    },
+    "agent_swap_partial": {
+        "en": ("Swapping leaves one field behind", "'{control}' exchanges the two sides, but '{field}' stays where it was."),
+        "ar": ("التبديل يترك حقلًا في مكانه", "‏'{control}' يبدّل الطرفين لكن '{field}' يبقى في مكانه."),
+    },
+    "agent_hover_only": {
+        "en": ("Buttons appear only under the mouse", "{names} can be seen only while the mouse is over the entry."),
+        "ar": ("أزرار لا تظهر إلا تحت الماوس", "‏{names} لا تظهر إلا عند مرور الماوس فوق العنصر."),
+    },
+    "agent_comma_ignored": {
+        "en": ("A comma in a number is swallowed", "In '{field}' {entered} is taken as {as}."),
+        "ar": ("الفاصلة في الرقم تُحذف", "في '{field}' القيمة {entered} تُحسب كأنها {as}."),
+    },
+    "agent_unit_ignored": {
+        "en": ("The chosen unit changes nothing", "'{first}' and '{second}' under '{field}' give the same result for the same number."),
+        "ar": ("الوحدة المختارة لا تغير شيئًا", "‏'{first}' و'{second}' في '{field}' تعطيان النتيجة نفسها للرقم نفسه."),
+    },
+    "agent_empty_kept": {
+        "en": ("A field cannot be emptied", "'{field}' was emptied and saved, and it still holds '{value}'."),
+        "ar": ("لا يمكن إفراغ أحد الحقول", "أُفرغ '{field}' وحُفظ، وما زال فيه '{value}'."),
+    },
+    "agent_zero_lost": {
+        "en": ("Zero is not kept", "0 was entered in '{field}' and saved, and it is gone afterwards."),
+        "ar": ("الصفر لا يُحفظ", "كُتب 0 في '{field}' وحُفظ ثم اختفى."),
+    },
+    "agent_import_short": {
+        "en": ("An import leaves a row out without saying so", "{sent} rows were sent, and {taken} were taken."),
+        "ar": ("الاستيراد يترك صفًا دون أن يقول ذلك", "أُرسل {sent} صفوف وأُخذ {taken} فقط."),
+    },
+    "agent_file_ending": {
+        "en": ("A photo is refused because of its capital letters", "'{field}' refuses {name} and takes the same photo when its name is in small letters."),
+        "ar": ("الصورة تُرفض بسبب الحروف الكبيرة في اسمها", "‏'{field}' يرفض {name} ويقبل الصورة نفسها باسم حروفه صغيرة."),
+    },
+    "agent_form_stuck": {
+        "en": ("After a change of mind the form does nothing", "After choosing '{first}' and then '{then}', '{control}' does nothing and says nothing."),
+        "ar": ("بعد تغيير الاختيار لا يستجيب النموذج", "بعد اختيار '{first}' ثم '{then}' لا يفعل '{control}' شيئًا ولا يقول شيئًا."),
+    },
+    "agent_failed_stored": {
+        "en": ("It says that it failed, and it was stored", "The page says '{text}', but the new entry is in the list at {path}."),
+        "ar": ("يقول إنه فشل مع أنه حُفظ", "الصفحة تقول '{text}' لكن العنصر الجديد موجود في القائمة في {path}."),
+    },
+    "agent_edit_added": {
+        "en": ("A change makes a second entry", "After '{control}' the list has {now} entries in place of {was}: the old one is still there."),
+        "ar": ("التعديل ينشئ نسخة ثانية", "بعد '{control}' أصبح في القائمة {now} بدل {was}: القديم ما زال موجودًا."),
+    },
+    "agent_name_shown": {
+        "en": ("A name is shown although it was to be hidden", "'{field}' was chosen, and everybody can read the name at {path}."),
+        "ar": ("يظهر الاسم مع طلب إخفائه", "تم اختيار '{field}' ومع ذلك يستطيع أي زائر قراءة الاسم في {path}."),
+    },
 }
 
 FIXES = {
@@ -747,6 +831,90 @@ FIXES = {
         "en": ("The tester judged that this works against the visitor.", "Repeat the steps in the evidence, and correct what the page shows."),
         "ar": ("رأى المختبِر أن هذا يضر الزائر.", "كرّر الخطوات المذكورة في الدليل، ثم صحّح ما تعرضه الصفحة."),
     },
+    "agent_late_early": {
+        "en": ("People pay or hurry for nothing, or stop trusting the list.", "Late means that the day is over: compare with < today, not <= today."),
+        "ar": ("يقلق الناس أو يستعجلون بلا سبب.", "المتأخر هو ما انتهى يومه: قارن بعلامة < اليوم وليس <=."),
+    },
+    "agent_addresses_shown": {
+        "en": ("Addresses are personal data. They can be collected, sold or used for false messages.", "Name the group only, for example \"To: parents of class 4B\", and never send the addresses to the browser."),
+        "ar": ("العناوين بيانات شخصية يمكن جمعها أو استخدامها في رسائل احتيال.", "اكتب اسم المجموعة فقط، ولا ترسل العناوين إلى المتصفح أصلًا."),
+    },
+    "agent_steps_mirrored": {
+        "en": ("People read the steps in the wrong order.", "Do not fix the direction or the left side in CSS: let the row follow the page, and use inline-start in place of left."),
+        "ar": ("يقرأ الناس الخطوات بترتيب خاطئ.", "لا تثبّت الاتجاه أو اليسار في CSS: اترك الصف يتبع اتجاه الصفحة واستخدم inline-start."),
+    },
+    "agent_tab_jumps": {
+        "en": ("Somebody who types without a mouse, or hears the page read aloud, fills in the wrong fields.", "Put the fields into the page in the order in which they are filled in, and take out every tabindex above 0."),
+        "ar": ("من يستخدم لوحة المفاتيح أو قارئ الشاشة يكتب في الحقل الخاطئ.", "رتّب الحقول داخل الصفحة بترتيب تعبئتها، واحذف أي tabindex أكبر من 0."),
+    },
+    "agent_time_differs": {
+        "en": ("Some visitors come at the wrong time.", "Keep times in one place and use them in every language."),
+        "ar": ("بعض الزوار يأتون في الوقت الخطأ.", "احفظ المواعيد في مكان واحد واستخدمها في كل اللغات."),
+    },
+    "agent_total_partial": {
+        "en": ("People decide with a number that is too low.", "Add up all entries, or write beside the number that it is only for those shown."),
+        "ar": ("يتخذ الناس قراراتهم برقم أقل من الحقيقي.", "اجمع كل العناصر، أو اكتب بجانب الرقم أنه للمعروض فقط."),
+    },
+    "agent_moves_alone": {
+        "en": ("People who read slowly, or are distracted by movement, cannot finish reading (WCAG 2.2.2).", "Add a pause button, stop while the keyboard or the mouse is there, and do not start for people who ask for less movement."),
+        "ar": ("من يقرأ ببطء أو تشتته الحركة لا يستطيع إكمال القراءة (WCAG 2.2.2).", "أضف زر إيقاف، وأوقف الحركة عند مرور الماوس أو لوحة المفاتيح، ولا تبدأها لمن طلب تقليل الحركة."),
+    },
+    "agent_sort_one_way": {
+        "en": ("The newest or the largest entries stay at the end, page after page.", "Keep the direction with the column, and turn it round when the same column is clicked again."),
+        "ar": ("أحدث العناصر أو أكبرها تبقى في النهاية.", "احفظ الاتجاه مع العمود واعكسه عند الضغط على العمود نفسه مرة أخرى."),
+    },
+    "agent_typing_race": {
+        "en": ("An answer that arrives late replaces the right one, and people pick the wrong entry.", "Cancel the earlier request, or use an answer only if it belongs to what stands in the field now."),
+        "ar": ("رد متأخر يحل محل الرد الصحيح فيختار الناس العنصر الخطأ.", "ألغِ الطلب السابق، أو استخدم الرد فقط إذا كان لما هو مكتوب الآن."),
+    },
+    "agent_swap_partial": {
+        "en": ("One side gets the other side's data, and the parcel or message goes to the wrong place.", "Exchange the two sides as a whole, not field by field from a list that somebody has to keep up to date."),
+        "ar": ("يأخذ طرف بيانات الطرف الآخر فيذهب الشحن للمكان الخطأ.", "بدّل الطرفين ككل، وليس حقلًا حقلًا من قائمة تُنسى."),
+    },
+    "agent_hover_only": {
+        "en": ("On a phone, and for people who use the keyboard, these actions do not exist.", "Show them always, or also when something in the entry has the focus; hide with opacity, not with visibility."),
+        "ar": ("على الهاتف ولمن يستخدم لوحة المفاتيح هذه الأزرار غير موجودة.", "أظهرها دائمًا، أو أيضًا عند وصول التركيز إلى العنصر، واستخدم opacity وليس visibility."),
+    },
+    "agent_comma_ignored": {
+        "en": ("Two and a half becomes twenty-five, and the price is wrong by a factor of ten.", "Read a comma with one or two digits behind it as a decimal point, or refuse it with a message."),
+        "ar": ("اثنان ونصف يصبح خمسة وعشرين، والسعر يتضاعف عشر مرات.", "اعتبر الفاصلة التي بعدها رقم أو رقمان علامة عشرية، أو ارفضها برسالة."),
+    },
+    "agent_unit_ignored": {
+        "en": ("Somebody who uses the other unit gets a wrong price.", "Convert the number into one unit before anything is calculated."),
+        "ar": ("من يستخدم الوحدة الأخرى يحصل على سعر خاطئ.", "حوّل الرقم إلى وحدة واحدة قبل أي حساب."),
+    },
+    "agent_empty_kept": {
+        "en": ("An old number or note can never be taken out.", "Tell \"not sent\" and \"sent empty\" apart; an empty text is a value too."),
+        "ar": ("لا يمكن حذف رقم أو ملاحظة قديمة.", "فرّق بين \"لم يُرسل\" و\"أُرسل فارغًا\"؛ النص الفارغ قيمة أيضًا."),
+    },
+    "agent_zero_lost": {
+        "en": ("Nothing and zero are different things: no points, no stock, no fee.", "Check for a missing value, not for a false one."),
+        "ar": ("الصفر يختلف عن عدم وجود قيمة.", "افحص غياب القيمة وليس كونها صفرًا."),
+    },
+    "agent_import_short": {
+        "en": ("Somebody is missing from the list, and nobody notices.", "Read the last line also without a line break at its end, and name every row that was left out."),
+        "ar": ("يضيع سجل دون أن يلاحظ أحد.", "اقرأ السطر الأخير حتى بدون سطر جديد بعده، واذكر كل صف تُرك."),
+    },
+    "agent_file_ending": {
+        "en": ("Many cameras write .JPG, so people are told that their photo is no photo.", "Compare the ending in small letters, or better, look at the content of the file."),
+        "ar": ("كاميرات كثيرة تكتب .JPG فيُقال للناس إن صورتهم ليست صورة.", "قارن الامتداد بعد تحويله لحروف صغيرة، والأفضل فحص محتوى الملف."),
+    },
+    "agent_form_stuck": {
+        "en": ("People believe that it was sent, or give up.", "A field that is hidden must not be required: switch it off together with what it belongs to."),
+        "ar": ("يظن الناس أنه أُرسل أو يتركون الموقع.", "الحقل المخفي يجب ألا يكون مطلوبًا: عطّله مع الجزء الذي يتبعه."),
+    },
+    "agent_failed_stored": {
+        "en": ("People send it again, and it is there twice.", "Store and answer together: what comes after storing, such as an email, must not turn the answer into an error."),
+        "ar": ("يعيد الناس الإرسال فيتكرر.", "ما يأتي بعد الحفظ، مثل إرسال بريد، يجب ألا يحوّل الرد إلى خطأ."),
+    },
+    "agent_edit_added": {
+        "en": ("Old and new stand side by side, and people use the wrong one.", "Update the entry by its number; do not add one."),
+        "ar": ("القديم والجديد جنبًا إلى جنب فيستخدم الناس الخطأ.", "حدّث السجل برقمه ولا تضف سجلًا جديدًا."),
+    },
+    "agent_name_shown": {
+        "en": ("The site breaks a promise about personal data.", "Decide on the server who may see the name, and leave it out of the page for everybody else."),
+        "ar": ("الموقع يخالف وعدًا يخص بيانات شخصية.", "قرر على الخادم من يرى الاسم، واحذفه من الصفحة لغيره."),
+    },
 }
 
 # (technology, language, code): starting points to adapt; they do not claim to know the site's own code.
@@ -849,4 +1017,25 @@ CODE = {
     "agent_idor": [("sql", "sql", "SELECT * FROM orders WHERE id = :id AND customer_id = :signed_in_customer;   -- no row: answer 404")],
     "agent_markup": [("javascript", "javascript", "title.textContent = userText;      // shown as text\n// not: title.innerHTML = userText"),
                      ("python", "python", "from markupsafe import escape\nheading = f\"<h1>Results for {escape(query)}</h1>\"")],
+    "agent_late_early": [("javascript", "javascript", "const late = item.due < today && !item.done;   // due today is not late yet")],
+    "agent_addresses_shown": [("python", "python", "shown_to = message.group.name if not user.is_staff else message.recipients")],
+    "agent_steps_mirrored": [("css", "css", ".steps { display: flex; }               /* follows dir=\"rtl\" by itself: no direction: ltr, no float: left */\n.steps li { margin-inline-end: 1rem; }")],
+    "agent_tab_jumps": [("html", "html", "<fieldset><legend>Sender</legend> ...all its fields... </fieldset>\n<fieldset><legend>Recipient</legend> ...all its fields... </fieldset>   <!-- no tabindex=\"1\", \"2\" -->")],
+    "agent_time_differs": [("javascript", "javascript", "t('opening', { from: OPENING.from, until: OPENING.until })   // the same values for every language")],
+    "agent_total_partial": [("sql", "sql", "SELECT sum(amount) FROM deals WHERE stage = :stage;   -- without the LIMIT of the list")],
+    "agent_moves_alone": [("javascript", "javascript", "if (!matchMedia('(prefers-reduced-motion: reduce)').matches) start();\npauseButton.onclick = () => (running ? stop() : start());")],
+    "agent_sort_one_way": [("javascript", "javascript", "const down = sort.key === key ? !sort.down : false;\nrows.sort((a, b) => (down ? -1 : 1) * compare(a[key], b[key]));")],
+    "agent_typing_race": [("javascript", "javascript", "controller?.abort();\ncontroller = new AbortController();\nconst r = await fetch(url, { signal: controller.signal });")],
+    "agent_swap_partial": [("javascript", "javascript", "[form.sender, form.recipient] = [form.recipient, form.sender];   // every field of both")],
+    "agent_hover_only": [("css", "css", "tr .actions { opacity: 0; }\ntr:hover .actions, tr:focus-within .actions { opacity: 1; }\n@media (hover: none) { tr .actions { opacity: 1; } }")],
+    "agent_comma_ignored": [("javascript", "javascript", "const n = Number(/^\\d+,\\d{1,2}$/.test(text) ? text.replace(',', '.') : text);   // not text.replace(',', '')")],
+    "agent_unit_ignored": [("python", "python", "kilograms = weight * Decimal(\"0.45359237\") if unit == \"lb\" else weight")],
+    "agent_empty_kept": [("python", "python", "if \"phone\" in data:            # not: if data.get(\"phone\")\n    contact.phone = data[\"phone\"]")],
+    "agent_zero_lost": [("javascript", "javascript", "const points = input ?? null;      // not: input || null"), ("python", "python", "if points is not None:            # not: if points:")],
+    "agent_import_short": [("python", "python", "rows = list(csv.reader(io.StringIO(text)))[1:]   # not text.split(\"\\n\")[1:-1]")],
+    "agent_file_ending": [("python", "python", "ending = Path(upload.filename).suffix.lower()")],
+    "agent_form_stuck": [("javascript", "javascript", "part.hidden = !chosen;\npart.disabled = !chosen;   // a disabled <fieldset> is neither checked nor sent")],
+    "agent_failed_stored": [("python", "python", "report = save(data)\ntry:\n    send_mail(report)\nexcept MailError:\n    log.warning(\"mail is sent later\")   # the report is stored, so the answer is yes\nreturn stored(report)")],
+    "agent_edit_added": [("sql", "sql", "UPDATE addresses SET name = :name, street = :street WHERE id = :id;   -- not INSERT")],
+    "agent_name_shown": [("python", "python", "author = report.author.name if viewer.is_staff or not report.anonymous else None")],
 }

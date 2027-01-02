@@ -95,7 +95,7 @@ LOCATE_JS = """(targets) => {
   });
 }"""
 
-AGENT_COMMANDS = {"observe_full", "live_start", "new_session", "use_session", "agent_observe", "act", "fetch_as_user", "fetch_file", "has", "user_input"}
+AGENT_COMMANDS = {"observe_full", "live_start", "new_session", "use_session", "agent_observe", "act", "fetch_as_user", "fetch_file", "has", "hidden_acts", "user_input"}
 CHROMIUM_ARGS = [
     "--disable-background-networking",
     "--disable-component-update",

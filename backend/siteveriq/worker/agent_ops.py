@@ -20,6 +20,11 @@ MAX_TABS = 5
 FRAME_GAP_S = 0.1  # at most 10 pictures a second
 KEYS = {"Enter", "Escape", "Tab", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home",
         "End", "PageUp", "PageDown", "Space"}
+# The one file that is ever put into a form: a grey picture of 64 by 48 points, made for this purpose.
+PHOTO = base64.b64decode(
+    "/9j/4AAQSkZJRgABAgAAAQABAAD//gAQTGF2YzYwLjMxLjEwMgD/2wBDAAgoKC8oLzc3Nzc3N0E8QUNDQ0FBQUFDQ0NISEhVVVVISEhDQ0hIUFBVVVxfXFdXVVdfX2RkZHh4c3OMjJGsrM//xABMAA"
+    "EBAAAAAAAAAAAAAAAAAAAABQEBAQAAAAAAAAAAAAAAAAAAAAQQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAwAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCsArSgAAAA"
+    "AAAAAAAAAAAAAAAAAP/Z")
 
 
 def page_state(page) -> tuple:
@@ -337,6 +342,11 @@ class AgentOps:
                     loc.select_option(value, timeout=3000)
                 else:
                     loc.set_checked(value != "false", timeout=3000)
+            elif op == "paste":  # all at once, as from the clipboard
+                loc.scroll_into_view_if_needed(timeout=4000)
+                loc.fill(value or "", timeout=3000)
+            elif op == "file":  # only the name is chosen by the caller, never a file of this computer
+                loc.set_input_files({"name": "".join(c for c in value or "" if c.isalnum() or c in "._-")[:60] or "photo.jpg", "mimeType": "image/jpeg", "buffer": PHOTO}, timeout=4000)
             elif op == "key":
                 if value not in KEYS:
                     return {"ok": False, "error": "key_not_allowed"}
@@ -414,6 +424,39 @@ class AgentOps:
                 return out;
             } catch (e) { return {ok: false, error: String(e).slice(0, 200)}; } finally { clearTimeout(t); }
         }""", url)
+
+    def hidden_acts(self, row: str) -> dict:
+        """What can be done with an entry appears when the mouse is over it. Does it also appear for somebody who uses the Tab key?"""
+        hidden = "(r) => [...r.querySelectorAll('button,a[href],[role=button]')].filter((e) => !e.checkVisibility({visibilityProperty: true, opacityProperty: true})).length"
+        line = self.page.locator(row).first
+        try:
+            line.scroll_into_view_if_needed(timeout=3000)
+            self.page.mouse.move(1, 1)
+            self.page.wait_for_timeout(250)
+            away = line.evaluate(hidden)
+            box = line.bounding_box(timeout=3000)
+            self._glide(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+            self.page.wait_for_timeout(350)
+            over = line.evaluate(hidden)
+            self.page.mouse.move(1, 1)
+            self.page.wait_for_timeout(250)
+            # Everything in the entry that takes the focus gets it once, in order, as with the Tab key.
+            least = line.evaluate("""async (r) => {
+                const hidden = %s; let least = hidden(r);
+                for (const e of [r, ...r.querySelectorAll('a[href],button,input,select,summary,[tabindex]')]) {
+                    if (e.tabIndex < 0) continue;
+                    e.focus();
+                    if (document.activeElement !== e) continue;
+                    await new Promise((done) => setTimeout(done, 200));
+                    least = Math.min(least, hidden(r));
+                    if (!least) break;
+                }
+                if (document.activeElement) document.activeElement.blur();
+                return least;
+            }""" % hidden)
+        except (PlaywrightError, TypeError) as exc:
+            return {"ok": False, "error": str(exc).splitlines()[0][:200]}
+        return {"ok": True, "by_mouse": over < away, "by_keyboard": least < away}
 
     def has(self, selector: str) -> dict:
         return {"ok": True, "count": self.page.locator(selector).count()}
