@@ -474,7 +474,11 @@ class RunContext:
     def finish_checks(self) -> None:
         """What only shows when all pages are known: compared with each other, and with what the customer connected."""
         self.record_findings(search_checks.analyze(list(self.looked.values()), self.checked_links))
-        for e in ((self.sources.get("api") or {}).get("data") or {}).get("endpoints", []):
+        endpoints = ((self.sources.get("api") or {}).get("data") or {}).get("endpoints", [])
+        if endpoints and self.meter.remaining_seconds > 10:
+            # They are asked from inside a page of the site. The page visited last may be none: a link that leads elsewhere was stopped there.
+            self.call({"cmd": "goto", "url": self.target.url})
+        for e in endpoints:
             self.check_cancel()
             url, began = self.target.origin + e["path"], time.monotonic()
             got = self.call({"cmd": "fetch_text", "url": url}) if self.meter.remaining_seconds > 10 and same_origin(url, self.target) else {}

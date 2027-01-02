@@ -17,6 +17,7 @@ from .actions import CARD, fields_of, find, words
 from .oracles import fold, main_list, suspect
 
 TONGUES = "ar en fr de es it pt nl tr ru he fa ur hi bn zh ja ko pl sv da fi nb cs sk el ro hu uk bg sr hr id ms th vi sw".split()
+MOST = 10  # forms in one scan whose values are changed and changed back
 NOT_A_CHOICE = re.compile(r"search|sort|lang|currency|page|بحث|ترتيب|لغه|عمله")
 
 
@@ -92,8 +93,10 @@ class Laws:
     def plan_laws(self, obs: dict, place) -> None:
         if self.lab:
             for g in dict.fromkeys(e["group"] for e in obs["elements"] if e["group"] is not None):
-                key = (self.role, flows.language_twin(self.template(obs["url"])), g)
-                if key not in self.swung and (fields := turnable(obs, g)):  # the same page in the other language is the same code
+                fields = turnable(obs, g)
+                # The same page in the other language, for another visitor or with another query is the same code.
+                key = flows.language_twin(self.template(obs["url"].split("?")[0])), tuple(f["field_name"] or f["name"] for f in fields)
+                if fields and key not in self.swung and len(self.swung) < MOST:
                     self.swung.add(key)
                     self.add_test({"id": "", "type": "path", "el": fields[0], "group": g, "label": f"change {', '.join(f['name'][:30] for f in fields)} and change it back"}, place, 46, by="coverage")
         path = urlsplit(obs["url"]).path
@@ -139,12 +142,22 @@ class Laws:
         after = self.look()
         was, now = urlsplit(before["url"]).path, urlsplit(after["url"]).path
         found = [suspect("agent_language_home", "low", {"path": was, "link": el["name"][:30], "to": now}, "The same page in the other language.", f"'{el['name']}' on {was} opens {now}.", el["name"][:30])] \
-            if is_home(now) and not is_home(was) and (after["signals"].get("main_status") or 200) < 400 else []
+            if is_home(now) and not is_home(was) and (after["signals"].get("main_status") or 200) < 400 and self.in_both(was, before, after) else []
         out = self.outcome(before, after, act, found, ["The switch of the language stays on the page."])
         back = next((e for e in after["elements"] if e["role"] == "link" and flows.LANG_LINK.match(fold(e["name"])) and (e.get("href") or "").startswith(self.target.origin)), None)
         if back and after.get("lang") != before.get("lang"):
-            self.do("click", back)  # many sites remember the language: the tests after this one were planned in the first
+            self.do("goto", value=back["href"], label=back["href"])  # many sites remember the language: the tests after this one were planned in the first
         return out
+
+    def in_both(self, path: str, before: dict, after: dict) -> bool:
+        """This page exists in the other language too. Many sites translate their start page only, and then there is nowhere else to go."""
+        link = next((e["href"] for e in after["elements"] if e["role"] == "link" and (e.get("href") or "").startswith(self.target.origin)
+                     and flows.language_twin(urlsplit(e["href"]).path) == flows.language_twin(path)), None)
+        if link is None:
+            return False
+        self.do("goto", value=link, label=link)
+        there = self.look()
+        return bool(there.get("lang")) and there["lang"] != before.get("lang") and urlsplit(there["url"]).path == urlsplit(link).path
 
     def filter_on_a_later_page(self, t: dict, opt: dict, one: dict | None) -> tuple | None:
         """Choose it on page 2. (before, after, act, suspects) when the list is empty there, although there are such entries."""

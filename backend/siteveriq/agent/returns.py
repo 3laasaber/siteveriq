@@ -123,7 +123,7 @@ class Returns:
         if oracles.refused(before, after, act, asked) or not any(r["method"] not in ("GET", "HEAD", "OPTIONS") and (r["status"] or 500) < 400 for r in act.get("requests", [])):
             return self.outcome(before, after, act, [], ["Not decided: nothing could be taken."], unclear=True)
         taken = read()
-        moved = {u for u in pages if any(x > y for k, a in counts(was[u]).items() for x, y in zip(a, counts(taken[u]).get(k, []), strict=False)) or choices(was[u]) - choices(taken[u])}
+        moved = [u for u in pages if any(x > y for k, a in counts(was[u]).items() for x, y in zip(a, counts(taken[u]).get(k, []), strict=False)) or choices(was[u]) - choices(taken[u])]  # the page of the form first
         if not moved:
             return self.outcome(before, after, act, [], ["No page counts what was taken."])
         last = self.take_back(after, mine, known)

@@ -1388,12 +1388,12 @@ class AgentRun(Journeys, Trials, Habits, Cases, Returns, laws.Laws, RunContext):
     def _choose(self, el: dict, wanted: str) -> dict | None:
         opts = [o for o in el["options"] if fold(o["text"]) != fold(el["value"] or "")]
         return next((o for o in opts if wanted and fold(o["text"]) == fold(wanted)), None) or \
-            next((o for o in opts if o["text"] in oracles._values([x["text"] for x in opts])), None) or (opts[0] if opts else None)
+            next((o for o in opts if o["value"] and o["text"] in oracles._values([x["text"] for x in opts])), None) or (opts[0] if opts else None)
 
     def _filter(self, t: dict, el: dict, before: dict) -> Outcome | None:
         suspects, facts, last, paged, one = [], [], None, False, None
         start = before
-        names = [o["text"] for o in el["options"]]
+        names = [o["text"] for o in el["options"] if o["value"]]  # one without a value asks for everything, whatever it says
         first = self._choose(el, t["value"])
         if not first:
             return None
@@ -1487,6 +1487,8 @@ class AgentRun(Journeys, Trials, Habits, Cases, Returns, laws.Laws, RunContext):
         after = self.look()
         bounds = low if lo else None, high if hi else None
         t["value"] = f"{low if lo else '…'} - {high if hi else '…'}"
+        if oracles.refused(before, after, act, [f["name"] for f in (lo, hi) if f]):  # a field for whole numbers takes no cents, so the list was never filtered
+            return self.outcome(before, after, act, [], [f"Not decided: {t['value']} was not accepted."], unclear=True)
         suspects = oracles.check_range(*bounds, after)
         if suspects:
             return Outcome(before, after, act, suspects)
@@ -2065,8 +2067,8 @@ class AgentRun(Journeys, Trials, Habits, Cases, Returns, laws.Laws, RunContext):
         if not any(outcomes.DECLINED.search(fold(x)) for x in new):
             return Outcome(before, after, act, [], ["The site did not say that this card was declined."])
         ref = next((x for x in reversed(urlsplit(t["place"].url).path.split("/")) if re.search(r"\d", x)), "")
-        lists = [u for u in self.visited.get(self.role, {}) if "#" not in self.template(u) and "?" not in u and ORDERS.search(urlsplit(u).path)]
-        for url in lists[:3] if ref else []:
+        lists = [u for u in [*self.visited.get(self.role, {}), *self.own_pages(after)] if "#" not in self.template(u) and "?" not in u and ORDERS.search(urlsplit(u).path)]
+        for url in list(dict.fromkeys(lists))[:3] if ref else []:  # also one that stands in the menu and was not opened yet
             page, _ = self.go(Place(url))
             if said := outcomes.settled(page, ref):
                 s = suspect("agent_declined_ok", "critical", {"ref": ref, "path": checks.path_of(url), "says": said}, "It is still waiting for payment.", f"{checks.path_of(url)} describes it as '{said}'.", said)
