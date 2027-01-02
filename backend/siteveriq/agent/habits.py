@@ -305,9 +305,9 @@ RANK = {"swap": 44, "hover": 47, "comma": 44, "unit": 44, "empty": 46, "zero": 4
 class Habits:
     """Tests that act. Mixed into AgentRun, which has the browser: go, look, do, put, good, call."""
 
-    def said(self, before: dict, after: dict, act: dict, found: list, well: list[str], unclear: bool = False):
+    def said(self, before: dict, after: dict, act: dict, found: list, well: list[str] | tuple = (), unclear: bool = False):
         """`well` is what holds when nothing was found."""
-        return self.outcome(before, after, act, found, [] if found else well, unclear=unclear)
+        return self.outcome(before, after, act, found, [] if found else list(well), unclear=unclear)
 
     def plan_habits(self, obs: dict, place) -> None:
         from .actions import fields_of, off_limits, submit_of
