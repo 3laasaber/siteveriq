@@ -79,7 +79,8 @@ def test_every_run_route_hides_other_tenants_runs(app, two_tenants):
         body = {"question": "What is wrong?"} if last == "assistant" else BODIES.get(last)
         # The PDF and a second look at a finding wait for the scan to end. This seeded run has no browser: nothing to watch, control or play back.
         expected = {"report.pdf": 409, "recheck": 409, "live": 409, "control": 409, "input": 409, "guide": 409, "recording": 404, "{fingerprint}": 404,
-                    "shares": 409 if method == "POST" else 200, "{share_id}": 404}.get(last, 200)
+                    "shares": 409 if method == "POST" else 200, "{share_id}": 404,
+                    "{run_id}": 409 if method == "DELETE" else 200}.get(last, 200)  # a running scan is not deleted
         assert a.request(method, fill(path, rid), json=body).status_code == expected, (method, path)
     assert a.post(f"/api/runs/{rid}/cancel").status_code == 200
 

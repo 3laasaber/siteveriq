@@ -31,7 +31,7 @@ HEAD = {"X-Requested-With": "siteveriq"}
 
 
 def size_mb(folder: Path) -> float:
-    return round(sum(f.stat().st_size for f in folder.rglob("*") if f.is_file()) / 1e6, 1) if folder.exists() else 0.0
+    return round(sum(f.stat().st_size for f in folder.rglob("*") if f.is_file() and not f.is_symlink()) / 1e6, 1) if folder.exists() else 0.0
 
 
 def _told(p: psutil.Process) -> str:
