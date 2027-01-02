@@ -16,6 +16,7 @@ from . import flows, oracles
 from .actions import CARD, fields_of, find, words
 from .oracles import fold, main_list, suspect
 
+TONGUES = "ar en fr de es it pt nl tr ru he fa ur hi bn zh ja ko pl sv da fi nb cs sk el ro hu uk bg sr hr id ms th vi sw".split()
 NOT_A_CHOICE = re.compile(r"search|sort|lang|currency|page|بحث|ترتيب|لغه|عمله")
 
 
@@ -82,7 +83,7 @@ def more_with_both(one: dict, both: dict, filters: tuple[str, str]) -> list[dict
 
 
 def is_home(path: str) -> bool:
-    return bool(re.fullmatch(r"/?(?:[a-z]{2}/?)?", path))
+    return path.strip("/").lower()[:2] in {"", *TONGUES} and bool(re.fullmatch(r"/?(?:[a-z]{2}(?:-[a-z]{2})?/?)?", path.lower()))  # "/me" is a page
 
 
 class Laws:
@@ -91,7 +92,9 @@ class Laws:
     def plan_laws(self, obs: dict, place) -> None:
         if self.lab:
             for g in dict.fromkeys(e["group"] for e in obs["elements"] if e["group"] is not None):
-                if fields := turnable(obs, g):
+                key = (self.role, flows.language_twin(self.template(obs["url"])), g)
+                if key not in self.swung and (fields := turnable(obs, g)):  # the same page in the other language is the same code
+                    self.swung.add(key)
                     self.add_test({"id": "", "type": "path", "el": fields[0], "group": g, "label": f"change {', '.join(f['name'][:30] for f in fields)} and change it back"}, place, 46, by="coverage")
         path = urlsplit(obs["url"]).path
         e = next((e for e in obs["elements"] if e["role"] == "link" and flows.LANG_LINK.match(fold(e["name"])) and not e.get("current") and (e.get("href") or "").startswith(self.target.origin)), None)

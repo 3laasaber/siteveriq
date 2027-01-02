@@ -136,6 +136,8 @@ class AgentRun(Journeys, Trials, Habits, Cases, Returns, laws.Laws, RunContext):
         self.book: dict[str, tuple] = {}  # sentences in which the site says how it works -> (page, heading, is it a page about rules) (cases.py)
         self.cases_done: list[str] = []
         self.tongue_tried = False
+        self.swung: set[tuple] = set()  # forms whose values were changed and changed back (laws.py)
+        self.door = ""  # a page with one password field that a visitor was sent to
         self.returned: set[str] = set()  # pages whose form was tried together with cancelling (returns.py)
         self.looked_through: set[str] = set()  # accounts whose own turn is over; what comes then is what others left
         self.shelf: dict[tuple, dict] = {}  # (account, kind of page) -> what can be done there
@@ -814,6 +816,8 @@ class AgentRun(Journeys, Trials, Habits, Cases, Returns, laws.Laws, RunContext):
             elif not self.understanding:
                 self.understanding = True
                 self.later("understand", brain.understand(obs, self.goal, roles), brain.UNDERSTAND, use, obs.get("_image"))
+        if not self.role and not self.door and sum(e["type"] == "password" for e in obs["elements"]) == 1 and any(LOGIN_LINK.match(e["name"].strip()) for e in obs["elements"] if e["role"] == "button"):
+            self.door = obs["url"]
         opts = options(obs, self.target, self.lab)
         if not self.lab:  # its forms are found and named, and not sent
             for o in options(obs, self.target, True):
@@ -2597,6 +2601,9 @@ class AgentRun(Journeys, Trials, Habits, Cases, Returns, laws.Laws, RunContext):
             if secret:
                 break
             link = next((e for e in obs["elements"] if LOGIN_LINK.match(e["name"].strip()) and not off_limits(e, self.target)), None)
+            if not link and self.door and obs["url"] != self.door:  # no word on the page leads there, but a closed page did
+                self.do("goto", value=self.door, label="sign in")
+                continue
             if not link:
                 return None
             self.do("click", link)

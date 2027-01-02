@@ -17,6 +17,10 @@ def test_values_to_change_and_change_back():
     assert laws.ways(f("Tickets", "number", value=""), []) == [] == laws.ways(f("Name", value="Ines"), [])
 
 
+def test_the_start_page_in_each_language():
+    assert all(laws.is_home(x) for x in ("/", "", "/en", "/ar/", "/en-GB")) and not any(laws.is_home(x) for x in ("/me", "/en/me", "/tours"))
+
+
 def test_two_conditions():
     table = lambda *items, more=(): {"collections": [{"kind": "table", "count": len(items), "headers": ["Name"], "items": list(items), "cells": [[i] for i in items]}], "elements": list(more)}  # noqa: E731
     assert laws.more_with_both(table("a", "b"), table("b"), ("x", "y")) == [] == laws.more_with_both(table("a", "b"), table("c", "d"), ("x", "y"))

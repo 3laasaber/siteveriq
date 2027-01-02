@@ -29,7 +29,7 @@ def boats(bad: bool) -> FastAPI:
     app, trips, kept, slots = FastAPI(), {1: ["Harbour walk", 12], 2: ["Night trip", 9]}, {}, {"10:00": None, "10:30": None, "11:00": None}
 
     def html(title: str, body: str, said: str = "", status: int = 200) -> HTMLResponse:
-        nav = "".join(f'<li><a href="{u}">{n}</a></li>' for u, n in (("/", "Trips"), ("/fitting", "Fitting"), ("/mine", "My bookings"), ("/signin", "Sign in")))
+        nav = "".join(f'<li><a href="{u}">{n}</a></li>' for u, n in (("/", "Trips"), ("/fitting", "Fitting"), ("/mine", "My bookings"))) + ("" if bad else '<li><a href="/signin">Sign in</a></li>')
         return HTMLResponse(f'<!doctype html><html lang=en><head><title>{title}</title><meta name=viewport content="width=device-width"></head><body><nav><ul>{nav}</ul></nav><main><h1>{title}</h1>'
                             f'{said and f"<p role=status>{said}</p>"}{body}</main></body></html>', status)
 
