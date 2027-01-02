@@ -2400,7 +2400,7 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
                 if (out := self.perform(dict(t))) and any(x["kind"] == s["kind"] for x in out.suspects):
                     self.show_place(s)
                     return out.after
-            if gone and t.get("kept_at"):  # nobody can send it again. What was taken stands there in a new session too
+            if t.get("kept_at"):  # it cannot be sent again. What was taken stands there in a new session too
                 self.call({"cmd": "new_session", "name": CHECK})
                 if not account or self.sign_in(account) is not None:
                     obs, _ = self.go(Place(t["kept_at"]))
