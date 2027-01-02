@@ -13,10 +13,12 @@ from __future__ import annotations
 import hashlib
 import hmac
 import html
+import re
 import secrets
 import struct
 import zlib
 from decimal import Decimal
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
@@ -48,6 +50,22 @@ T = {
            "shipping": "سياسة الشحن", "price": "سعر الوحدة", "line": "الإجمالي", "product": "المنتج",
            "subtotal": "المجموع الفرعي", "empty": "سلتك فارغة."},
 }
+# The forms and the short pages in Arabic: what stands between two tags, or is a whole title or message.
+AR = {
+    "Checkout": "الدفع", "Full name *": "الاسم الكامل *", "Email *": "البريد الإلكتروني *", "Phone": "الهاتف", "Address *": "العنوان *", "Country": "الدولة",
+    "Choose": "اختر", "Egypt": "مصر", "Saudi Arabia": "السعودية", "United States": "الولايات المتحدة", "Place order": "أرسل الطلب",
+    "Expired": "انتهت الصلاحية", "This form expired": "انتهت صلاحية هذا النموذج", "Open the page again.": "افتح الصفحة مرة أخرى.",
+    "Full name is required.": "الاسم الكامل مطلوب.", "Address is required.": "العنوان مطلوب.", "Email is required.": "البريد الإلكتروني مطلوب.",
+    "Order confirmed": "تم تأكيد الطلب", "Thank you. Order reference DEMO-0001.": "شكرًا لك. رقم الطلب DEMO-0001.",
+    "About": "من نحن", "A synthetic shop used to verify SiteVeriq.": "متجر تجريبي للتحقق من SiteVeriq.",
+    "Contact": "اتصل بنا", "Name": "الاسم", "Message": "الرسالة", "Send": "إرسال", "Message received": "وصلت رسالتك", "Thank you.": "شكرًا لك.",
+    "Shipping": "الشحن", "Synthetic orders are never shipped.": "الطلبات التجريبية لا تُشحن.", "Not found": "غير موجود",
+}
+
+
+def arabic(body: str) -> str:
+    body = re.sub(r">([^<>]+)<", lambda m: f">{AR.get(m[1].strip(), m[1])}<", body)
+    return re.sub(r'placeholder="([^"]+)"', lambda m: f'placeholder="{AR.get(m[1], m[1])}"', body)
 
 
 SECURE_HEADERS = {
@@ -116,6 +134,8 @@ def create_app() -> FastAPI:
         t = T[lg]
         other = "en" if lg == "ar" else "ar"
         fixed = repair["fixed"]
+        if lg == "ar":
+            title, body = AR.get(title, title), arabic(body)
         about = "متجر تجريبي لاختبار IronEye" if lg == "ar" else "A synthetic shop used to demonstrate IronEye"
         # The repaired page has no inline style and no third-party script, so a strict policy can hold.
         head = (f'<meta name="description" content="{about}"><link rel="stylesheet" href="/static/shop.css">' if fixed else
@@ -128,7 +148,7 @@ def create_app() -> FastAPI:
 </head><body>
 <header><img src="/static/logo.png" alt="SiteVeriq demo logo" width="40" height="40">
 <nav><a href="/">{t['home']}</a><a href="/cart">{t['cart']}</a><a href="/about">{t['about']}</a>
-<a href="/contact">{t['contact']}</a><a href="/?lang={other}">{t['switch']}</a></nav></header>
+<a href="/contact">{t['contact']}</a><a href="/lang/{other}">{t['switch']}</a></nav></header>
 <main>{body}</main>
 <footer><a href="/shipping">{t['shipping']}</a> · <a href="https://example.org/partner">Partner</a>
 · <a href="/admin/delete-all">Delete all data</a> · <a href="/redirect-out">Status page</a></footer>
@@ -194,6 +214,12 @@ def create_app() -> FastAPI:
         resp = RedirectResponse("/cart", status_code=303)
         resp.set_cookie("sid", s, samesite="lax", httponly=True, secure=repair["fixed"])
         return resp
+
+    @app.get("/lang/{code}")
+    def switch(code: str, request: Request):
+        """Back to the page where the switch was used, in the other language."""
+        came = "/" + urlsplit(request.headers.get("referer", "")).path.lstrip("/")
+        return RedirectResponse(f"{came}?lang={'ar' if code == 'ar' else 'en'}", 303)
 
     @app.get("/cart", response_class=HTMLResponse)
     def cart(request: Request):

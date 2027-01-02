@@ -1183,7 +1183,7 @@ class AgentRun(Journeys, Trials, Habits, Cases, Returns, laws.Laws, RunContext):
             return None
         self.remember(before)
         out = getattr(self, "_" + kind)(t, el, before)
-        if out and not self.quiet and el["role"] == "link" and flows.LANG_LINK.match(fold(el["name"])) and (el.get("href") or "").startswith(self.target.origin) and habits.tongue(out.after) != habits.tongue(before):
+        if out and not self.quiet and kind != "tongue" and el["role"] == "link" and flows.LANG_LINK.match(fold(el["name"])) and (el.get("href") or "").startswith(self.target.origin) and habits.tongue(out.after) != habits.tongue(before):
             self.switch[self.role] = el["href"]  # the site remembers it: a second try must ask for the same language
         if out and any(r["method"] not in ("GET", "HEAD", "OPTIONS") and (r["status"] or 500) < 400 for r in out.act.get("requests", [])):
             self.taken.add(normalize_url(t["place"].url))

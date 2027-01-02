@@ -140,7 +140,11 @@ class Laws:
         was, now = urlsplit(before["url"]).path, urlsplit(after["url"]).path
         found = [suspect("agent_language_home", "low", {"path": was, "link": el["name"][:30], "to": now}, "The same page in the other language.", f"'{el['name']}' on {was} opens {now}.", el["name"][:30])] \
             if is_home(now) and not is_home(was) and (after["signals"].get("main_status") or 200) < 400 else []
-        return self.outcome(before, after, act, found, ["The switch of the language stays on the page."])
+        out = self.outcome(before, after, act, found, ["The switch of the language stays on the page."])
+        back = next((e for e in after["elements"] if e["role"] == "link" and flows.LANG_LINK.match(fold(e["name"])) and (e.get("href") or "").startswith(self.target.origin)), None)
+        if back and after.get("lang") != before.get("lang"):
+            self.do("click", back)  # many sites remember the language: the tests after this one were planned in the first
+        return out
 
     def filter_on_a_later_page(self, t: dict, opt: dict, one: dict | None) -> tuple | None:
         """Choose it on page 2. (before, after, act, suspects) when the list is empty there, although there are such entries."""

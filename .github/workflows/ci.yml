@@ -98,8 +98,11 @@ jobs:
             tests: >-
               tests/test_agent_*.py --deselect=tests/test_agent_run.py --deselect=tests/test_agent_records.py --deselect=tests/test_agent_inputs.py
               --deselect=tests/test_agent_outcomes.py --deselect=tests/test_agent_app.py --deselect=tests/test_agent_house.py
+              --deselect=tests/test_agent_laws.py --deselect=tests/test_agent_limits.py --deselect=tests/test_agent_returns.py --deselect=tests/test_agent_cases.py
           - part: house
             tests: tests/test_agent_house.py
+          - part: laws
+            tests: tests/test_agent_laws.py tests/test_agent_limits.py tests/test_agent_returns.py tests/test_agent_cases.py
     defaults:
       run:
         working-directory: backend
