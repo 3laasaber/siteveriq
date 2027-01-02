@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>IronEye: online list</title>
+<link rel="stylesheet" href="style.css">
+<script src="config.js" defer></script>
+<script src="texts.js" defer></script>
+<script src="list.js" defer></script>
+</head>
+<body>
+<header class="top"><a class="brand" href="./">IronEye</a><nav><button type="button" id="lang"></button><button type="button" id="out" data-t="signOut" hidden></button></nav></header>
+<main>
+  <h1 data-t="list"></h1>
+  <p id="say" role="alert" hidden></p>
+  <p id="unset" data-t="unset" hidden></p>
+  <section id="door" hidden>
+    <p data-t="doorText"></p>
+    <form id="sign">
+      <label><span data-t="email"></span><input name="email" type="email" required autocomplete="username" dir="ltr"></label>
+      <label><span data-t="password"></span><input name="password" type="password" required minlength="10" autocomplete="current-password" dir="ltr" aria-describedby="pw"></label>
+      <p class="help" id="pw" data-t="passwordHelp"></p>
+      <p class="row"><button type="submit" value="in" data-t="signIn"></button><button type="submit" value="up" class="second" data-t="signUp"></button></p>
+    </form>
+  </section>
+  <div id="inside" hidden>
+    <section aria-labelledby="h-sites">
+      <div class="head"><h2 id="h-sites" data-t="sites"></h2><button type="button" class="second" id="again" data-t="again"></button></div>
+      <p id="none" data-t="none" hidden></p>
+      <div class="wide"><table id="sites" hidden>
+        <thead><tr><th data-t="site"></th><th data-t="score"></th><th data-t="checked"></th><th data-t="problems"></th><th data-t="when"></th></tr></thead><tbody></tbody>
+      </table></div>
+    </section>
+    <section aria-labelledby="h-pcs">
+      <h2 id="h-pcs" data-t="computers"></h2>
+      <ul id="pcs"></ul>
+      <button type="button" id="pair" data-t="pair"></button>
+      <div id="line" hidden>
+        <p data-t="lineText"></p>
+        <code dir="ltr"></code>
+        <p class="row"><button type="button" class="second" id="copy" data-t="copy"></button> <span id="left"></span></p>
+      </div>
+    </section>
+    <section aria-labelledby="h-data">
+      <h2 id="h-data" data-t="data"></h2>
+      <p data-t="dataText"></p>
+      <p class="row"><button type="button" class="second" id="empty" data-t="empty"></button><button type="button" class="danger" id="gone" data-t="gone"></button></p>
+    </section>
+  </div>
+</main>
+<dialog id="sure"><form method="dialog"><p></p><p class="row"><button value="yes" class="danger" data-t="yes"></button><button value="no" class="second" data-t="no" autofocus></button></p></form></dialog>
+</body>
+</html>

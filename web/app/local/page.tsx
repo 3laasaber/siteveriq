@@ -8,6 +8,7 @@ import { ApiError, api, type LocalState } from "@/lib/api";
 import { fill } from "@/lib/i18n-live";
 import { usePrefs } from "@/lib/prefs";
 import { formatNumber } from "../ui";
+import { Online } from "./Online";
 import "./local.css";
 
 const KEEP = [7, 30, 90, 365, 0];
@@ -192,6 +193,8 @@ export default function LocalPage() {
           </form>
         )}
       </section>
+
+      <Online />
 
       <section aria-labelledby="loc-stop">
         <h2 id="loc-stop">{t("loc.stop")}</h2>

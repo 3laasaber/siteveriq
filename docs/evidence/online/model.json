@@ -1,0 +1,33 @@
+{
+ "people": 200,
+ "days": 30,
+ "accepted": 6000,
+ "refused": 0,
+ "every_look_answered": true,
+ "seconds": 17,
+ "rows": {
+  "auth.users": 200,
+  "public.devices": 200,
+  "public.summaries": 6000
+ },
+ "database_growth_mb": 3.0,
+ "summaries_bytes_each_with_index": 244,
+ "joining": {
+  "calls": 600,
+  "sent_to_it_bytes": 283450,
+  "egress_bytes": 528664
+ },
+ "syncing": {
+  "calls": 6600,
+  "sent_to_it_bytes": 3007600,
+  "egress_bytes": 1498200
+ },
+ "one_look_at_a_full_month_bytes": 4069,
+ "estimates": {
+  "egress_mb_a_month_when_everybody_looks_once_a_day": 26.4,
+  "database_mb_after_400_days": 20,
+  "heartbeats": 0,
+  "calls_while_nobody_does_anything": 0
+ },
+ "note": "Bytes include the heads of requests, and 200 bytes for the heads of each answer. TLS and the gateway of the real service add to that. The database of an empty real project is not counted."
+}

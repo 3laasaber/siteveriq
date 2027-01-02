@@ -183,6 +183,46 @@ jobs:
           path: backend/test-results/
           retention-days: 30
 
+  # The optional online list (docs/online-list.md) against the database, sign-in and table services of Supabase, in containers on the runner.
+  online:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        run: |
+          python -m pip install -q -e "backend[dev]"
+          python -m playwright install --with-deps --only-shell chromium
+      - name: The pages of the program, as plain files
+        run: python local/web_static.py "$RUNNER_TEMP/pages"
+      - name: Two people, one row for the same summary, old and used codes, removed computers, outage, and the pages in a real browser
+        working-directory: backend
+        env:
+          SITEVERIQ_TEST_ONLINE: "1"
+          IRONEYE_PAGES: ${{ runner.temp }}/pages
+          SITEVERIQ_SHOTS: ${{ runner.temp }}/shots
+        run: |
+          mkdir -p "$SITEVERIQ_SHOTS"
+          python -m pytest -q tests/test_local_online.py tests/test_online_database.py tests/test_online_pages.py
+      - name: 200 customers for 30 days, played on this runner
+        working-directory: backend
+        env: {PYTHONPATH: .}
+        run: python ../online/model.py --out "$RUNNER_TEMP/shots/model.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: online
+          path: ${{ runner.temp }}/shots
+          retention-days: 30
+
   # The edition for one computer (docs/local-edition.md): built as customers get it, extracted under an Arabic name with a space,
   # cut off from the internet, and then used like a person would: start, scan, take over, report, restart, repair, delete, uninstall.
   local:

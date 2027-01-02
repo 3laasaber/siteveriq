@@ -22,7 +22,17 @@
 .loc-keep { max-width: 320px; margin-block-start: var(--s3); }
 .loc-path { overflow-wrap: anywhere; }
 .loc-ended { max-width: 520px; }
+.onl-sites { flex-basis: 100%; margin: 0; padding: 0; border: 0; display: grid; gap: var(--s2); min-width: 0; }
+.onl-sites legend { padding: 0; font-weight: 650; margin-block-end: var(--s2); }
+.onl-site { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s2) var(--s4); align-items: end; overflow-wrap: anywhere; }
+.onl-name { display: grid; gap: 2px; font-size: var(--fs-sm); }
+.onl-sent { flex-basis: 100%; }
+.onl-sent dl { margin: var(--s2) 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px var(--s6); }
+.onl-sent dl > div { display: flex; justify-content: space-between; gap: var(--s3); padding: 4px 0; border-block-end: 1px solid var(--line); }
+.onl-sent dt { color: var(--muted); }
+.onl-sent dd { margin: 0; }
 @media (max-width: 560px) {
+  .onl-site { grid-template-columns: 1fr; }
   .loc > .loc-hello { flex-direction: column; align-items: start; }
   .loc-checks > div { grid-template-columns: 1fr; gap: 0; }
 }
