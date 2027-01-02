@@ -75,7 +75,7 @@ class Trials:
                 before = len(self.tests)
                 button, same_page = o["el"]["name"], urlsplit(r["url"]).path == urlsplit(place.url).path
                 for x in house.tests(r, fields, button, about, same_page, date.today()):
-                    self.add_test({**o, "type": "bad", "field": x["field"], "bad": x["bad"], "why": x["why"], "rule": r["quote"], "rule_key": (*once, "bad"), "also": x.get("also") or [], **({"signup": True} if signup else {}),
+                    self.add_test({**o, "type": "bad", "field": x["field"], "bad": x["bad"], "why": x["why"], "rule": r["quote"], "rule_key": (*once, "bad"), "also": x.get("also") or [], **({"share": x["share"]} if x.get("share") else {}), **({"signup": True} if signup else {}),
                                    "label": f"send the form \"{button}\" with {x['why']}, against the rule \"{r['quote'][:80]}\""}, place, 33, expect=f"The site keeps its own rule: {r['quote'][:120]}")
                 if house.counted(r, button, place.url, [" ".join(about)]):
                     self.add_test({**o, "type": "many", "times": r["n"] + 1, "rule": r["quote"], "rule_key": (*once, "many"), "label": f"send the form \"{button}\" {r['n'] + 1} times, against the rule \"{r['quote'][:80]}\""}, place, 36, expect=f"The site keeps its own rule: {r['quote'][:120]}")

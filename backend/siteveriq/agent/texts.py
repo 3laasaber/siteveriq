@@ -27,6 +27,26 @@ MESSAGES = {
         "en": ("A calculator ignores one of its fields", "With {values} in '{field}' the result stays the same, while it changes with '{other}'."),
         "ar": ("حاسبة تتجاهل أحد حقولها", "عند اختيار {values} في '{field}' تبقى النتيجة كما هي، بينما تتغير مع '{other}'."),
     },
+    "agent_not_returned": {
+        "en": ("Cancelling does not give everything back", "{path}, '{what}': {before} at first, {taken} after something was taken, {after} after it was cancelled."),
+        "ar": ("الإلغاء لا يعيد كل ما حُجز", "{path}، '{what}': كان {before}، ثم {taken} بعد الحجز، ثم {after} بعد الإلغاء."),
+    },
+    "agent_way_matters": {
+        "en": ("The result depends on what was chosen before", "'{field}' on '{value}' first shows '{first}'. After another choice and back to '{value}' it shows '{then}'."),
+        "ar": ("النتيجة تتغير حسب الاختيار السابق", "عند اختيار '{value}' في '{field}' ظهر أولًا '{first}'. وبعد اختيار آخر ثم الرجوع إلى '{value}' ظهر '{then}'."),
+    },
+    "agent_filter_widens": {
+        "en": ("Two filters together show more instead of less", "'{first}' alone shows {one} entries, together with '{second}' {both}, among them: {extra}"),
+        "ar": ("فلتران معًا يعرضان أكثر لا أقل", "'{first}' وحده يعرض {one}، ومع '{second}' يعرض {both}، منها: {extra}"),
+    },
+    "agent_filter_page": {
+        "en": ("A filter chosen on a later page shows nothing", "'{filter}' has {count} entries on the first page of the list. Chosen on a later page, the list is empty."),
+        "ar": ("الفلتر لا يعرض شيئًا إذا اختير من صفحة تالية", "للفلتر '{filter}' عدد {count} من النتائج. لكن عند اختياره من صفحة تالية تظهر القائمة فارغة."),
+    },
+    "agent_language_home": {
+        "en": ("Changing the language leaves the page", "'{link}' on {path} opens the start page {to}."),
+        "ar": ("تغيير اللغة يخرجك من الصفحة", "الرابط '{link}' في {path} يفتح صفحة البداية {to}."),
+    },
     "agent_sent_twice": {
         "en": ("A double click does it twice", "After pressing '{control}' twice quickly, {path} names '{entry}' {more} times more than before."),
         "ar": ("الضغط المزدوج ينفذ العملية مرتين", "بعد ضغط '{control}' مرتين بسرعة، تعرض {path} '{entry}' {more} مرة إضافية."),
@@ -487,6 +507,26 @@ FIXES = {
         "en": ("People decide with a wrong number.", "Read this field in the calculation, and calculate again when it changes."),
         "ar": ("يبني الناس قرارهم على رقم خاطئ.", "استخدم هذا الحقل في الحساب، وأعد الحساب عند تغييره."),
     },
+    "agent_not_returned": {
+        "en": ("Places or pieces stay blocked although nobody has them, and are never sold again.", "Work out what is left from the entries that are not cancelled, instead of adding and subtracting a stored number."),
+        "ar": ("تبقى أماكن أو قطع محجوزة دون صاحب، فلا تُباع مرة أخرى.", "احسب المتبقي من الطلبات غير الملغاة، بدل زيادة رقم محفوظ وإنقاصه."),
+    },
+    "agent_way_matters": {
+        "en": ("People see a price or a total that does not belong to what they have chosen.", "Work out the result from the values that stand in the form now, after every change, and not from the last result."),
+        "ar": ("يرى الناس سعرًا أو مجموعًا لا يخص ما اختاروه.", "احسب النتيجة بعد كل تغيير من القيم الموجودة في النموذج الآن، لا من النتيجة السابقة."),
+    },
+    "agent_filter_widens": {
+        "en": ("People who search more exactly find less of what they want.", "Connect the conditions with AND and not with OR."),
+        "ar": ("من يبحث بدقة أكبر يجد ما يريده بصعوبة أكبر.", "اربط الشروط بـ AND وليس بـ OR."),
+    },
+    "agent_filter_page": {
+        "en": ("People believe that there is nothing of this kind.", "Go back to page 1 whenever a filter changes."),
+        "ar": ("يظن الناس أنه لا يوجد شيء من هذا النوع.", "ارجع إلى الصفحة 1 كلما تغيّر الفلتر."),
+    },
+    "agent_language_home": {
+        "en": ("People have to look for the page again in the other language.", "Let the link lead to the same page in the other language."),
+        "ar": ("يضطر الناس للبحث عن الصفحة من جديد باللغة الأخرى.", "اجعل الرابط يفتح الصفحة نفسها باللغة الأخرى."),
+    },
     "agent_sent_twice": {
         "en": ("People pay or book twice without noticing.", "Refuse the second request on the server with a key for each attempt, and switch the button off while the first one runs."),
         "ar": ("يدفع الناس أو يحجزون مرتين دون أن ينتبهوا.", "ارفض الطلب الثاني على الخادم بمفتاح لكل محاولة، وعطّل الزر أثناء تنفيذ الأول."),
@@ -942,6 +982,11 @@ CODE = {
     "agent_digits_ignored": [("python", "python", "value = value.translate(str.maketrans(\"٠١٢٣٤٥٦٧٨٩\", \"0123456789\"))")],
     "agent_silent_error": [("javascript", "javascript", "const r = await fetch(url, options);\nif (!r.ok) alertBox.textContent = (await r.json()).message;   // <p role=\"alert\">")],
     "agent_field_ignored": [("javascript", "javascript", "for (const f of form.elements) f.addEventListener('input', calculate);   // and calculate() reads every field")],
+    "agent_not_returned": [("sql", "sql", "SELECT capacity - COALESCE(SUM(people) FILTER (WHERE state <> 'cancelled'), 0) AS places_left FROM tours LEFT JOIN bookings ON bookings.tour_id = tours.id WHERE tours.id = $1 GROUP BY capacity;")],
+    "agent_way_matters": [("javascript", "javascript", "form.addEventListener('input', () => { const d = Object.fromEntries(new FormData(form)); total.textContent = money(price(d)); });   // from the form as it is now")],
+    "agent_filter_widens": [("sql", "sql", "SELECT * FROM works WHERE ($1::text IS NULL OR district = $1) AND ($2::text IS NULL OR kind = $2);")],
+    "agent_filter_page": [("javascript", "javascript", "params.set('period', value); params.delete('page');   // a new filter starts on page 1")],
+    "agent_language_home": [("html", "html", "<a href=\"/en/tours\" hreflang=\"en\">English</a>   <!-- on /tours: the same page, not /en -->")],
     "agent_sent_twice": [("sql", "sql", "CREATE UNIQUE INDEX one_booking ON bookings (class_id, member_id) WHERE state <> 'cancelled';")],
     "agent_text_replaced": [("javascript", "javascript", "box.setRangeText(template, box.selectionStart, box.selectionEnd, 'end');   // not box.value = template")],
     "agent_list_stale": [("sql", "sql", "SELECT h.id, h.title, h.price FROM homes h;   -- not a price copied into the list table")],

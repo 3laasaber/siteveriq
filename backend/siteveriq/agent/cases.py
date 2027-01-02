@@ -23,12 +23,17 @@ from .actions import PASSWORD, off_limits
 from .oracles import fold
 
 PER_ROUND, STEPS, MENDS = 8, 16, 3
+RULES = 12  # most rules that a local model is asked about, one at a time
 DO = ["open", "sign_in", "click", "type", "choose", "tick"]
 _STEPS = brain.arr(brain.obj(do=brain.s(0, DO), on=brain.s(90), value=brain.s(300)), STEPS)
 CASES = brain.obj(cases=brain.arr(brain.obj(rule=brain.s(240), idea=brain.s(200), title=brain.s(90), account=brain.s(60), steps=_STEPS, right=brain.s(240)), PER_ROUND))
+ONE = brain.obj(idea=brain.s(200), account=brain.s(60), steps=brain.arr(brain.obj(do=brain.s(0, DO), on=brain.s(90), value=brain.s(120)), 10), working=brain.s(240), right=brain.s(200),
+                title=brain.s(90))
 MEND = brain.obj(reason=brain.s(160), steps=_STEPS)
 VERDICT = brain.obj(reason=brain.s(300), decision=brain.s(0, ["as_expected", "wrong", "cannot_tell"]), quote=brain.s(160), seen=brain.s(200))
 SAYS = re.compile(r"\d|\b(?:must|only|cannot|can|may|never|always|until|within|every|each|free|no|not|if|when|unless|after|before|same|both)\b|يجب|فقط|لا |كل |حتي|خلال|قبل|بعد|اذا|مجان|يمكن")
+HAPPENED = re.compile(r"\b\d{1,2} [a-z]{3,9} (?:19|20)\d\d\b|\b(?:19|20)\d\d-\d\d")  # an event of one day is no rule
+BORDER = re.compile(r"\b(?:more than|less than|at least|at most|up to|from|until|within|only|every|under|over|or more|or less|per|never|cannot|always|first|last)\b|اكثر من|اقل من|علي الاقل|حتي|خلال|فقط|كل |من عمر|دون")
 HOW = """Steps: open (on: an address of this site, such as /tickets), sign_in (on: the name of an account; use it to go on as somebody else), click (on: the
 words of a link or button), type (on: the words of a field, value: the text), choose (on: the words of a list, value: its entry), tick (on: the words
 of a box or round button). Copy the words of controls exactly. Every value you need has to be typed, chosen or ticked: nothing is filled in for you.
@@ -103,7 +108,10 @@ class Cases:
         all_ = [None, *self.accounts]
         for i, a in enumerate(all_):
             self.explore(a, share=0.25 / (len(all_) - i), read=True)
-        self.by_cases(max(1, self.agent.cases - 1))
+        if self.model.local:
+            self.by_rule(self.meter.remaining_seconds * 0.6)
+        else:
+            self.by_cases(max(1, self.agent.cases - 1))
 
     def by_cases(self, rounds: int) -> None:
         """Rounds of cases until the model has no more, or the time is over."""
@@ -114,29 +122,67 @@ class Cases:
             ans = self.think("cases", self.case_question(did), CASES, max_tokens=6000)
             new = 0
             for c in ans["cases"] if ans else []:
-                self.usage["cases_written"] += 1
-                if why := self.may_be_case(c):
-                    self.usage["cases_refused"] += 1
-                    did.append(f"{c['title'][:80]}: not possible, {why}")
-                    continue
-                new += 1
-                role = self.who(c["account"])
-                if role not in self.home:
-                    did.append(f"{c['title'][:80]}: not possible, {c['account']} could not sign in")
-                    continue
-                self.role, self.tests, self.pages = role, [], []
-                self.call({"cmd": "use_session", "name": role})
-                self.add_test({"id": "", "type": "case", "el": {"selector": "", "role": "page", "name": "", "nav": False, "group": None, "href": None}, "label": c["title"],
-                               "case": c, "steps": list(c["steps"]), "mends": 0}, self.place_of(self.home[role]), 1, expect=c["right"], by="ai")
-                for t in self.tests:
-                    self.guarded(self.run_test, t)
-                    did.append(f"{c['title'][:80]}: {t.get('told') or 'could not be carried out'}")
-                self.tests = []
-                self.save_usage()
+                new += self.try_case(c)
                 if self.meter.remaining_seconds < 30:
                     return
             if not new:
                 return
+
+    def try_case(self, c: dict) -> bool:
+        """One case as a test like all others. False when it is no case."""
+        did = self.cases_done
+        self.usage["cases_written"] += 1
+        if why := self.may_be_case(c):
+            self.usage["cases_refused"] += 1
+            did.append(f"{c['title'][:80]}: not possible, {why}")
+            return False
+        role = self.who(c["account"])
+        if role not in self.home:
+            did.append(f"{c['title'][:80]}: not possible, {c['account']} could not sign in")
+            return True
+        self.role, self.tests, self.pages = role, [], []
+        self.call({"cmd": "use_session", "name": role})
+        self.add_test({"id": "", "type": "case", "el": {"selector": "", "role": "page", "name": "", "nav": False, "group": None, "href": None}, "label": c["title"],
+                       "case": c, "steps": list(c["steps"]), "mends": 0}, self.place_of(self.home[role]), 1, expect=c["right"], by="ai")
+        for t in self.tests:
+            self.guarded(self.run_test, t)
+            did.append(f"{c['title'][:80]}: {t.get('told') or 'could not be carried out'}")
+        self.tests = []
+        self.save_usage()
+        return True
+
+    # ---------- one rule at a time, for a small model ----------
+    def rules_worth_asking(self) -> list[str]:
+        """The sentences that most likely hold a rule with a border, the best first and each only once per language twin."""
+        worth = lambda text, rules: (2 * rules + 2 * bool(re.search(r"\d", text)) + 3 * bool(BORDER.search(fold(text))) + bool(re.search(r"[€$£%]", text)))  # noqa: E731
+        got = sorted(((worth(t, r), -n, t, p) for n, (t, (p, _, r)) in enumerate(self.book.items())), reverse=True)
+        out, seen = [], set()
+        for w, _, text, path in got:
+            key = (flows.language_twin(path), tuple(re.findall(r"\d+", fold(text))))
+            if w >= 5 and len(text) < 220 and not HAPPENED.search(fold(text)) and (not key[1] or key not in seen):
+                seen.add(key)
+                out.append(text)
+        return out[:RULES]
+
+    def rule_question(self, rule: str) -> str:
+        origin, want = self.target.origin, house.stems(rule)
+        near = sorted(self.shelf.items(), key=lambda x: -len(want & house.stems(" ".join([x[1]["title"], x[1]["text"], *x[1]["controls"]]))))[:3]
+        pages = [f"Page {p['url'].removeprefix(origin) or '/'} (as {role or 'visitor'}) \"{p['title'][:60]}\"\n  " + "\n  ".join(p["controls"][:14]) for (role, _), p in near]
+        return "\n".join([
+            f"A website says: \"{rule}\"", "Write one test that shows whether the website really does this. Use an example at the border of the rule and work out the right answer.",
+            "idea: which example, and why a careless programmer gets it wrong. working: the sum or the reason, step by step. right: what the last page shows when the website is right.",
+            f"account: who does it, one of: visitor{''.join(', ' + a.role for a in self.accounts)}. Today is {date.today().isoformat()}.",
+            "title: the fault in a few words.", HOW, "<site>", *pages, "</site>"])
+
+    def by_rule(self, seconds: float) -> None:
+        end = self.meter.elapsed + seconds
+        for rule in self.rules_worth_asking():
+            if self.meter.elapsed > end or self.meter.remaining_seconds < 60:
+                return
+            ans = self.think("cases", self.rule_question(rule), ONE, max_tokens=700)
+            self.usage["rules_asked"] += 1
+            if ans:
+                self.try_case({"rule": rule, **ans, "idea": f"{ans['idea']} {ans['working']}"})
 
     # ---------- carry out ----------
     def _case(self, t: dict, el: dict, before: dict):
