@@ -202,7 +202,7 @@ def tests(rule: dict, fields: list[dict], button: str, place: set[str], same_pag
     text = lambda f: fold(f"{f['name']} {f.get('field_name') or ''}".replace("_", " "))  # noqa: E731
     out: list[dict] = []
     if rule["kind"] in limits.KINDS:
-        return limits.tests(rule, usable, same_page or bool((rule["about"] | rule["page"]) & (place | stems(button))), today, stems)
+        return limits.tests(rule, [f for f in fields if not f.get("disabled")] if rule["kind"] == "picks" else usable, same_page or bool((rule["about"] | rule["page"]) & (place | stems(button))), today, stems)
     if rule["kind"] == "age":
         for f in usable:
             if f["role"] == "field" and BIRTH.search(text(f)) and f["type"] in ("date", "text", ""):

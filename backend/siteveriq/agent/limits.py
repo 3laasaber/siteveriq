@@ -30,6 +30,7 @@ KEEPS = re.compile(r"\b(?:book|rent|hire|stay|borrow|lend|loan|keep|holiday|leav
 SPAN = re.compile(rf"\b(?:from |between |من )?{_N} ?(?:to|and|-|–|الي) ?{_N} ([^\W\d_]{{3,}})")
 SIDE = re.compile(rf"\b({_LEAST}|{_MOST}) {_N} ([^\W\d_]{{3,}})")
 SHARE = re.compile(r"(?:(?:from|between|من) (\d{1,3}) ?%? (?:to|and|الي) (\d{1,3}) ?%|\b(" + _LEAST + "|" + _MOST + r") (\d{1,3}) ?%) (?:of|من) (?:the |our |your |its )?([^\W\d_]{3,}(?: [^\W\d_]{3,})?)")
+PICKS = re.compile(rf"\b(?:choose|select|pick|tick|check|mark|اختر|حدد) (?:your |one or more, )?{_MOST} {_N}\b|\b{_MOST} {_N} (?:answers?|choices?|options?|boxes|اجابات|خيارات|اختيارات)\b|\b(?:اختر|حدد) {_N} (?:علي الاكثر|كحد اقصي|بحد اقصي)")
 MAY = re.compile(r"\b(?:can|may|must|cannot|only|maximum|minimum|limit\w*|allowed|accept|need|choose|enter|possible|please)\b|يمكن|يجب|يسمح|فقط|اختر|ادخل")
 GIVES_BACK = re.compile(r"\b(?:cancel\w*|refund\w*|return\w*|withdraw\w*|answer\w*|reply|deliver\w*|arriv\w* in)\b|الغاء|تلغي|استرداد|استرجاع|ارجاع|نرد|توصيل")  # limits for something else than an entry in a form
 IN_CASE = re.compile(r"\b(?:if|when|whenever|groups? of|orders? (?:of|over|above)|more than one|otherwise)\b|\bاذا\b|\bعند\b")
@@ -55,6 +56,8 @@ def read(f: str) -> dict | None:
         if (lo or hi) and (lo is None or hi is None or lo < hi):
             return {"kind": "share", "n": f"{lo or ''}-{hi or ''}", "lo": lo, "hi": hi, "of": m[5]}
         return None
+    if (m := PICKS.search(f)) and not re.match(r" ?(?:characters?|letters?|words?|files?|mb|kb)\b", f[m.end():]):
+        return {"kind": "picks", "n": number(next(x for x in m.groups() if x))}
     if GIVES_BACK.search(f):
         return None
     if m := LEAD.search(f):
@@ -74,7 +77,7 @@ def read(f: str) -> dict | None:
     return None
 
 
-KINDS = ("lead", "far", "stay_least", "stay_most", "number", "share")
+KINDS = ("picks", "lead", "far", "stay_least", "stay_most", "number", "share")
 
 
 def tests(rule: dict, usable: list[dict], here: bool, today: date, stems) -> list[dict]:
@@ -88,6 +91,13 @@ def tests(rule: dict, usable: list[dict], here: bool, today: date, stems) -> lis
             return []
         also = [(when[1], str(day + timedelta(2)))] if len(when) > 1 else []
         return [{"field": when[0], "bad": str(day), "also": also, "why": f"the day {day}, {(day - today).days} days from today"}]
+    if k == "picks" and here:
+        groups: dict[str, list[dict]] = {}
+        for f in usable:
+            if f["type"] == "checkbox" and not f.get("checked"):
+                groups.setdefault(f.get("legend") or f.get("field_name") or "", []).append(f)
+        mine = [g for name, g in groups.items() if len(g) > n and (fold(rule["quote"]) in fold(f"{name} {g[0].get('hint') or ''}") or len(groups) == 1)]
+        return [{"field": mine[0][n], "bad": "true", "also": [(f, "true") for f in mine[0][:n]], "why": f"{n + 1} boxes ticked"}] if len(mine) == 1 else []
     if k.startswith("stay") and here and len(when) == 2:
         long = n + 1 if k == "stay_most" else n - 1
         start = inputs.soon()

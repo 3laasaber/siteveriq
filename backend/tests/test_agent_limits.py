@@ -29,6 +29,9 @@ TODAY = date(2026, 12, 29)
     ("A table can be reserved for at most ten people.", "number", "-10"),
     ("يمكن إضافة من 1 إلى 6 ضيوف", "number", "1-6"),
     ("You can choose an instalment from 80% to 150% of our suggestion.", "share", "80-150"),
+    ("Choose up to 2 answers.", "picks", 2),
+    ("You can select at most three topics.", "picks", 3),
+    ("اختر 2 على الأكثر", "picks", 2),
     ("Pay at least 20% of the price now.", "share", "20-"),
 ])
 def test_limits_in_the_words_of_a_site(said, kind, n):
@@ -58,6 +61,12 @@ def test_the_value_just_outside():
     assert name == "Departure" and also[0][0] == "Arrival" and (date.fromisoformat(bad) - date.fromisoformat(also[0][1])).days == 31
     assert tried("You can bring 1 to 8 guests.", f("Number of guests", "number")) == [("Number of guests", "9", [])]
     assert tried("You can bring 1 to 8 guests.", f("Number of guests", "number", max="8")) == [] == tried("You can bring 1 to 8 guests.", f("Number of chairs", "number"))
+
+
+def test_one_box_more_than_allowed():
+    boxes = [f(x, "checkbox", role="checkbox", selector=f"#{x}", legend="Which fruit? Choose up to 2 answers.") for x in ("Apple", "Pear", "Plum", "Fig")]
+    assert tried("Choose up to 2 answers.", *boxes, here=True) == [("Plum", "true", [("Apple", "true"), ("Pear", "true")])]
+    assert tried("Choose up to 2 answers.", *boxes[:2], here=True) == [] == tried("Choose up to 2 answers.", *boxes)
 
 
 def test_a_part_of_an_amount_on_the_page():
