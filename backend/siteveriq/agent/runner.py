@@ -1701,7 +1701,7 @@ class AgentRun(Journeys, Trials, Habits, Cases, Returns, laws.Laws, RunContext):
         elif left := self.still_offered(t, after) or self.old_left(t, el, after):
             suspects = left
         elif edits and not SENDS.search(el["name"]) and not asks_for_a_page(act) and urlsplit(after["url"]).path == urlsplit(before["url"]).path and (act.get("requests") or after["state"] != before["state"]):
-            if not (told := oracles.confirmed(before, after)) and ((said := [x for x in oracles.added_lines(before, after) if not any(v and fold(v) in fold(x) for _, _, v in edits)][:1]) or not habits.took(act)):
+            if not (told := oracles.confirmed(before, after)) and ((said := [x for x in oracles.added_lines(before, after) if not any(oracles.echoes(x, v) for _, _, v in edits)][:1]) or not habits.took(act)):
                 # Nothing was stored (a calculator), or an answer in words that we do not know: perhaps a refusal.
                 return Outcome(before, after, act, [], [f"Not decided: nothing says that it was saved{f' ({said[0][:120]})' if said else ''}."], unclear=True)
             later, _ = self.go(t["place"])

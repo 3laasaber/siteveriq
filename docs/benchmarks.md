@@ -36,7 +36,7 @@ improve the tester. Frozen code `dcfbea3`, limit 1,500 s, 4 processor cores, 16 
 - 3 of 12 distinct claims on the faulty sites were right (25%). The third is a real problem outside the 48: the keyboard focus cannot be seen on the
   pictures of the collection.
 - Of the survey scans 7 and 1 planned tests were left when the time ended.
-- With the local model it was **not measured**. In the two sets before, the model added no fault.
+- With the local model it is being measured on the same frozen code with the same time limit. In the two sets before, the model added no fault.
 - Why so little: nearly all of these faults break something that only this site says about itself ("a meter starts again at 00000", "free tickets do not
   count for the group discount", "a second approval above €500"). They ask for reading the rule, working out a case for it and knowing the right answer.
   General checks do not do that, and five sets have now shown that more of them do not change it.
@@ -172,6 +172,7 @@ After the faults had been read and general rules were written for their kinds, w
 | Second set (`2b8741b`) | 25 of 48, one false claim on the repaired sites, repaired since | Keywords |
 | Third set (`09c034f`) | 32 of 48, one claim on the repaired sites that matches no fault | Keywords |
 | Fourth set (`86ca224`, the school `dcfbea3`) | 25 of 48, no claim on the repaired sites | Keywords |
+| Fifth set (`cbc444e`, the expenses `f86f793`) | 4 of 48: **no rule was written for its faults**. Only false alarms were repaired, from 11 on the repaired sites to 1, and that one is a real problem (the keyboard focus cannot be seen) | Keywords |
 
 **Reading a site and writing rules for it works. It did not make the tester better on the next unknown site**: 14, 15, 4, 2 and 4 of 48 by keywords.
 

@@ -27,6 +27,21 @@ def test_search_reports_a_missing_match_and_accepts_a_right_answer():
     assert o.check_search("zzz", before, page([], "No results"), corpus)[0] == []
 
 
+def test_an_entry_that_changed_since_it_was_read_is_not_missing():
+    corpus = ["C-2048 Visit to Briony €29.26 Sent", "C-2040 Visit to the quarry Paid"]
+    missing = lambda *shown: kinds(o.check_search("visit", page(corpus), page(list(shown)), corpus)[0])  # noqa: E731
+    assert missing("C-2048 Visit to Briony €29.26 Approved", "C-2040 Visit to the quarry Paid") == []
+    assert missing("C-2040 Visit to the quarry Paid") == ["agent_search_miss"]
+    assert o.same_entry("Order 10041 open", "Order 10041 sent") and not o.same_entry("Order 10041 open", "Order 10042 open")
+    assert not o.same_entry("31 Dec 2026 Anna", "31 Dec 2026 Omar") and not o.same_entry("2026 Report", "2026 Plan")
+
+
+def test_a_refusal_that_contains_the_value_is_not_its_echo():
+    assert not o.echoes("The meals of this day are in C-2046. All meals of one day belong in one claim.", "Meal")
+    assert not o.echoes("A meal on this day is already part of another claim.", "Meal")
+    assert o.echoes("Meal Lunch €13.50", "Meal") and o.echoes("City: Aswan", "Aswan") and not o.echoes("Saved", "")
+
+
 def test_search_compares_arabic_the_way_people_read_it():
     corpus = ["قهوة عربية", "شاي أخضر"]
     assert o.check_search("قهوه", page(corpus), page(["قهوة عربية"]), corpus)[0] == []
