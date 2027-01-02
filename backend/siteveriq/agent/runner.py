@@ -142,6 +142,7 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
         self.public_lines: dict[str, list[str]] = {}
         self.stood: set[str] = set()  # pages that were watched without touching them
         self.list_pages: dict[str, dict[str, str]] = {}  # role -> path of a page with a list -> its address
+        self.stood_there: dict[int, set[str]] = {}  # form -> the fields it had when its values were chosen
         self.times: dict[str, tuple[str, list]] = {}  # page without its language -> (language, the times of day it names)
         self.names: dict[str, str] = {}
         self.names_shown: list[tuple[dict, str]] = []
@@ -1373,6 +1374,9 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
                 if (btn := submit_of(mid, other["group"])) and self.look()["state"] == mid["state"]:
                     act = self._enter(other, mid)
                 both = self.look()
+                if s := habits.check_kept(el, opt["text"], other, pick["text"], both):
+                    last, suspects = Outcome(start, both, act), s
+                    break
                 s, _ = oracles.check_filter(opt["text"], names, start, both)
                 s = [x for x in s if x["kind"] == "agent_filter_wrong"]
                 if s:
@@ -1500,6 +1504,12 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
     def _fill(self, values: list[tuple[dict, str]]) -> None:
         for f, v in values:
             self.put(f, v)
+        # "A part of one day" brings fields for the hours: a person fills them in too.
+        if (pick := next((f for f, _ in reversed(values) if f["role"] in ("radio", "checkbox", "switch", "select")), None)) and pick["group"] is not None:
+            now = self.look()
+            for f, v in good_values(now, pick["group"], arabic=(now.get("lang") or "").startswith("ar")):
+                if f["selector"] not in self.stood_there.get(pick["group"], ()) and not f["value"]:
+                    self.put(f, v)
 
     def form_key(self, obs: dict, el: dict) -> str:
         """The same form on every page (a newsletter in the footer) is one form."""
@@ -1511,6 +1521,7 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
         if key not in self.learned:
             self.learned[key] = self.memory.recall("form", key) or {} if self.memory else {}
         known, out = self.learned[key], []
+        self.stood_there[el["group"]] = {f["selector"] for f in fields_of(obs, el["group"])}
         for f, v in good_values(obs, el["group"], target_value, arabic=(obs.get("lang") or "").startswith("ar")):
             kept = known.get(inputs.name_of(f))
             out.append((f, inputs.restore(kept) if kept and not (target_value and v == target_value) else v))
@@ -2126,7 +2137,7 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
             row = None
         times = habits.check_times(obs, self.times)
         if not times and (named := habits.times_of(obs)):
-            self.times.setdefault(flows.language_twin(obs["url"]), ((obs.get("lang") or "")[:2], named))
+            self.times.setdefault(flows.language_twin(obs["url"]), (habits.tongue(obs), named))
         return [*habits.read(obs, self.role), *times, *outcomes.check_raw_code(obs), *flows.check_tech(obs), *flows.check_reversed(obs), *flows.check_periods(obs, self.per), *flows.check_states(obs, {k: v for (role, sent, k), v in self.states_seen.items() if (role, sent) == (self.role, self.sent)}), *house.check_shown(obs, self.house, self.role), *outcomes.check_tab(obs), *(outcomes.check_closed_form(obs) or flows.check_called_off(obs)), *flows.check_pay_button(obs), *outcomes.check_currency(obs, self.template(obs["url"]), self.priced),
                 *(oracles.check_lines(obs) or oracles.check_money(obs) or oracles.check_foot(obs) or oracles.check_left_out(obs)), *oracles.check_wordless(obs), *oracles.check_declared(obs), *oracles.check_percent(obs), *oracles.check_weekday(obs), *oracles.check_closed(obs, self.closed), *oracles.check_direction(obs), *oracles.check_badge(obs), *oracles.check_garbled(obs), *oracles.check_keyboard(obs), *oracles.check_promise(obs, self.promised),
                 *(oracles.check_detail(*row, obs) if row else [])]

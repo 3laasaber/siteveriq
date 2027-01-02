@@ -347,7 +347,7 @@ def periods(obs: dict) -> dict[str, tuple[str, str]]:
 def language_twin(url: str) -> str:
     """/en/homes/103 and /homes/103 are one page in two languages."""
     p = urlsplit(url)
-    return re.sub(r"^/(?:en|ar|fr|de|es)(?=/|$)", "", p.path) or "/"
+    return re.sub(r"^/(?:en|ar|fr|de|es)(?=/|$)|/(?:en|ar)/?$", "", p.path) or "/"
 
 
 def check_periods(obs: dict, seen: dict[tuple[str, str], tuple[str, str, str]]) -> list[dict]:

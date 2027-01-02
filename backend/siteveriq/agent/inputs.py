@@ -28,6 +28,7 @@ WHOLE = re.compile(r"whole number|integer|without decimals|عدد صحيح|رق�
 NUMBER = re.compile(r"\bnumbers?\b|\bdigits?\b|\b(?:above|greater than|more than) (?:zero|0)\b|\bpositive\b|رقم|اكبر من صفر")
 MEASURES = re.compile(r"\b(?:weight|length|width|height|depth|area|size|distance|amount|sum|price|value|hours|litres?|volume)\b|وزن|طول|عرض|ارتفاع|مساحه|مسافه|مبلغ|سعر|قيمه")
 IN_UNITS = re.compile(r"(?:\bin |\()\s*(?:mm|cm|m|km|kg|g|lbs?|inch(?:es)?|feet|ft|met(?:er|re)s|kilos?|kilograms?|grams?|hours|minutes|days|litres?|%|m²|square met(?:er|re)s)\b\)?|(?:بال|ب|\()(?:سنتيمتر|سم|متر|كيلوغرام|كجم|كغ|كيلو|ساعات?|دقائق|ايام)")
+ALREADY = re.compile(r"\b(?:already|taken|overlaps?|not available|fully booked)\b|بالفعل|مسبقا|محجوز|متداخل")
 CODE = re.compile(r"post ?code|postal|\bzip\b|الرمز البريدي")
 DULL = {"enter", "please", "valid", "field", "this", "that", "with", "your", "optional", "required", "number", "included"}
 OWN = re.compile(r"@(?:[\w-]+\.)*(?:example\.(?:com|org|net)|[\w-]+\.(?:test|example))$", re.I)
@@ -92,7 +93,22 @@ def nobodys_number(line: str) -> str | None:
         return None
     s = STARTS.search(line)
     first = (s[1] or s[2] or "").replace("صفر", "0") if s else ""
+    if not s and (x := EXAMPLE.search(line)) and len(like := re.sub(r"\D", "", x[1] or x[2])) == n:  # "for example 0555 016 000"
+        first = like[0]
     return (first + "555" + "0" * n)[:n] if n - len(first) >= 5 else None
+
+
+def too_few_digits(f: dict) -> str | None:
+    """The field asks for ten digits: the beginning of such a number, four digits long."""
+    whole = nobodys_number(fold(f"{f.get('hint') or ''} {f.get('placeholder') or ''} {f['name']}"))
+    return whole[:4] if whole and len(whole) >= 7 else None
+
+
+def same_kind(number: str) -> str | None:
+    """A number that is nobody's, as long as the one that is there and with the same beginning."""
+    digits = re.sub(r"\D", "", number)
+    new = (digits[0] + "555" + "0" * len(digits))[:len(digits)] if len(digits) >= 8 else ""
+    return new if new and not number.strip().startswith("+") and new != digits else None
 
 
 def messages(before: dict, after: dict) -> list[str]:
@@ -118,7 +134,7 @@ def _wanted(f: dict, now: str, raw: str) -> str | None:
         when = date.today() - timedelta(7) if NOT_FUTURE.search(line) else soon(30)
         return written(when, form) if form and f["type"] != "date" else str(when)
     if f["type"] == "date":
-        return None
+        return str(date.fromisoformat(now) + timedelta(7)) if ALREADY.search(line) and re.fullmatch(r"\d{4}-\d\d-\d\d", now) else None
     if m := EXAMPLE.search(raw) or EXAMPLE.search(line):
         return (m[1] or m[2]).strip().rstrip(".")
     if m := MORE_LETTERS.search(line):
@@ -154,6 +170,9 @@ def repair(values: list[tuple[dict, str]], lines: list[str]) -> dict[str, str]:
         if want and want != tel[1]:
             out[tel[0]["selector"]] = want
     for raw in lines:
+        if ALREADY.search(fold(raw)) and (days := [(f, v) for f, v in free if f["type"] == "date" and v]):  # these days are taken: all of them a week later
+            out.update({f["selector"]: w for f, v in days if f["selector"] not in out and (w := _wanted(f, v, raw))})
+            continue
         named = [(f, v) for f, v in free if _about(f, fold(raw))]
         # A line under its field does not repeat the label: then it is for the only field whose kind it fits.
         fits = named or [(f, v) for f, v in free if (f["type"] == "date") == bool(NOT_FUTURE.search(fold(raw)) or NOT_PAST.search(fold(raw)))]

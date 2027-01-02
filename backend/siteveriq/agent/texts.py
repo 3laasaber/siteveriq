@@ -295,6 +295,10 @@ MESSAGES = {
         "en": ("Text typed by a visitor becomes part of the page's code", "A harmless tag typed in '{field}' was inserted as HTML instead of being shown as text."),
         "ar": ("نص يكتبه الزائر يتحول إلى كود داخل الصفحة", "وسم غير ضار كُتب في '{field}' أُدرج كـ HTML بدل عرضه كنص."),
     },
+    "agent_choice_reset": {
+        "en": ("One choice undoes another", "'{field}' was set to '{chosen}'. After a choice under '{other}' it is back at '{now}', without a word."),
+        "ar": ("اختيار يلغي اختيارًا آخر", "ضُبط '{field}' على '{chosen}'، وبعد الاختيار في '{other}' عاد إلى '{now}' دون تنبيه."),
+    },
     "agent_filter_lost": {
         "en": ("The filter is switched off on the next page", "With '{filter}' chosen, the next page of the list contains: {wrong}"),
         "ar": ("الفلتر يضيع عند الانتقال للصفحة التالية", "بعد اختيار '{filter}' تعرض الصفحة التالية من القائمة: {wrong}"),
@@ -723,6 +727,10 @@ FIXES = {
         "en": ("An attacker could run code in your visitors' browsers (XSS).", "Escape user text when it is written into the page, and add a Content-Security-Policy."),
         "ar": ("قد يشغّل مهاجم كودًا في متصفحات زوارك (XSS).", "حوّل نص المستخدم إلى نص آمن عند كتابته في الصفحة، وأضف سياسة Content-Security-Policy."),
     },
+    "agent_choice_reset": {
+        "en": ("People book or read something they did not choose.", "Send every choice of the form along when one of them changes, and fill the form from the address."),
+        "ar": ("يحجز الناس أو يقرؤون ما لم يختاروه.", "أرسل كل اختيارات النموذج عند تغيير أحدها، واملأ النموذج من العنوان."),
+    },
     "agent_filter_lost": {
         "en": ("People read entries of another kind and take them for the ones they chose.", "Carry every chosen filter in the links of the pages (?status=…&page=2)."),
         "ar": ("يقرأ الناس عناصر من نوع آخر ويظنونها ما اختاروه.", "انقل كل الفلاتر المختارة داخل روابط الصفحات (?status=…&page=2)."),
@@ -993,6 +1001,7 @@ CODE = {
     "agent_promise_broken": [("python", "python", "FREE_DELIVERY_FROM = Decimal(\"100\")   # the banner and the cart both read this\ndelivery = 0 if subtotal >= FREE_DELIVERY_FROM else DELIVERY_FEE")],
     "agent_code_wrong": [("python", "python", "subtotal = sum(line.price * line.quantity for line in cart)   # quantities included\ndiscount = (subtotal * percent / 100).quantize(Decimal(\"0.01\"))")],
     "agent_detail_differs": [("javascript", "javascript", "export const showDate = (iso) => new Intl.DateTimeFormat(lang, { dateStyle: 'long' }).format(new Date(iso));\n// use showDate(order.placedAt) in the list and on the order page")],
+    "agent_choice_reset": [("javascript", "javascript", "form.addEventListener('change', () => form.requestSubmit());   // the whole form, not only the field that changed")],
     "agent_filter_lost": [("html", "html", "<!-- every page link keeps the chosen filters -->\n<a href=\"/orders?status=pending&amp;month=2026-04&amp;page=2\">Next</a>")],
     "agent_count_stale": _PAGES, "agent_tile_wrong": _PAGES,
     "agent_direction": [("html", "html", "<html lang=\"en\" dir=\"ltr\">   <!-- Arabic: lang=\"ar\" dir=\"rtl\" -->")],

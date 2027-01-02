@@ -61,6 +61,17 @@ def check_month(chosen: str, after: dict) -> list[dict]:
                     f"{len(wrong)} listed entries are from another month.", wrong[0][:120])] if wrong else []
 
 
+def check_kept(first: dict, chosen: str, second: dict, then: str, after: dict) -> list[dict]:
+    """Two lists to choose from, one after the other: the second choice must not undo the first."""
+    now = {e["selector"]: fold(str(e.get("value") or "")) for e in after["elements"] if e["role"] == "select"}
+    a, b = now.get(first["selector"]), now.get(second["selector"])
+    if a is None or b != fold(then) or a == fold(chosen) or fold(chosen) not in {fold(o["text"]) for o in next(e for e in after["elements"] if e["selector"] == first["selector"])["options"]}:
+        return []
+    was = next(e["value"] for e in after["elements"] if e["selector"] == first["selector"])
+    return [suspect("agent_choice_reset", "high", {"field": first["name"][:60], "chosen": chosen[:60], "other": second["name"][:60], "now": str(was)[:60]},
+                    f"'{first['name'][:60]}' stays at '{chosen[:60]}'.", f"After a choice under '{second['name'][:60]}' it stands at '{str(was)[:60]}' again.", "")]
+
+
 def check_late(obs: dict, today: date) -> list[dict]:
     """Something that is due today is not late yet."""
     now = (today.year, today.month, today.day)
@@ -113,14 +124,25 @@ def times_of(obs: dict) -> list[tuple[int, str]]:
     return [(n, line) for line in obs.get("lines", []) if len(line.split()) >= 5 and not dates(line) and fold(line) not in inside for n in clock(line)]
 
 
+def tongue(obs: dict) -> str:
+    """The language most of the page is written in, whatever the page declares."""
+    said = (obs.get("lang") or "")[:2]
+    text = " ".join(x for x in obs.get("lines", []) if len(x.split()) >= 5)
+    if len(re.findall(r"[\u0600-\u06ff]", text)) > len(re.findall(r"[a-zA-Z]", text)) / 2:
+        return said if said in ("fa", "ur") else "ar"
+    return "" if said in ("ar", "fa", "ur") else said
+
+
 def check_times(obs: dict, seen: dict[str, tuple[str, list]]) -> list[dict]:
     """`seen`: page without its language -> (language, its times). Both versions of a page name the same times, but for one."""
     was, now = seen.get(flows.language_twin(obs["url"])), times_of(obs)
-    lang = (obs.get("lang") or "")[:2]
-    if not was or was[0] == lang or len(was[1]) != len(now):
+    if not was or was[0] == tongue(obs):
         return []
-    here, there = sorted(n for n, _ in now), sorted(n for n, _ in was[1])
+    here, there = sorted({n for n, _ in now}), sorted({n for n, _ in was[1]})
     mine, other = [n for n in here if n not in there], [n for n in there if n not in here]
+    if len(now) != len(was[1]) and len(here) >= 3 and len(mine) == 1 and len(here) < len(there) and other:
+        # A shorter version names fewer times, but each of them is in the longer one. The first that is missing here stands for the other.
+        other = [next(n for n, _ in was[1] if n in other)]
     if len(mine) != 1 or len(other) != 1 or len(here) < 2 or abs(mine[0] - other[0]) % 720 == 0:  # twelve hours apart is another way of writing
         return []
     line, old = next(x for n, x in now if n == mine[0]), next(x for n, x in was[1] if n == other[0])
@@ -253,7 +275,7 @@ def offers(obs: dict, groups: dict[int, list[dict]], submit, lab: bool) -> list[
         text = [f for f in fields if f["role"] == "field" and f["type"] in ("text", "", "textarea", "email", "tel")]
         if len([f for f in text if f["value"]]) >= 2 and (f := next((f for f in text[1:] if f["value"] and not f.get("required") and OPTIONAL.search(fold(f["name"] + " " + (f.get("hint") or "")))), None)):
             add("empty", btn, f"empty \"{f['name']}\" and use \"{name}\"", group=g, field=f)
-        if f := next((f for f in fields if f["role"] == "field" and f["type"] == "number" and f["min"] == "0" and f["value"] != "0"), None):
+        if f := next((f for f in fields if f["role"] == "field" and (f["type"] == "number" and f["min"] == "0" or f.get("mode") == "numeric" and f["type"] in ("text", "") and FROM_ZERO.search(fold(obs["text"]))) and f["value"] != "0"), None):
             if any(f2["value"] for f2 in fields if f2["role"] == "field" and f2["type"] == "number") or btn.get("posts"):
                 add("zero", btn, f"enter 0 in \"{f['name']}\" and use \"{name}\"", group=g, field=f)
         area = next((f for f in fields if f["tag"] == "textarea"), None)
@@ -276,11 +298,16 @@ def offers(obs: dict, groups: dict[int, list[dict]], submit, lab: bool) -> list[
     return out
 
 
+FROM_ZERO = re.compile(r"\b(?:from|between) 0 (?:to|and) \d|(?:من|بين) 0 (?:الي|و) ?\d")
 RANK = {"swap": 44, "hover": 47, "comma": 44, "unit": 44, "empty": 46, "zero": 46, "lines": 44, "upload": 45, "turn": 43, "stored": 56, "unnamed": 45, "once": 52, "still": 47, "far": 41}
 
 
 class Habits:
     """Tests that act. Mixed into AgentRun, which has the browser: go, look, do, put, good, call."""
+
+    def said(self, before: dict, after: dict, act: dict, found: list, well: list[str], unclear: bool = False):
+        """`well` is what holds when nothing was found."""
+        return self.outcome(before, after, act, found, [] if found else well, unclear=unclear)
 
     def plan_habits(self, obs: dict, place) -> None:
         from .actions import fields_of, off_limits, submit_of
@@ -300,22 +327,29 @@ class Habits:
         obs, _ = self.go(t["place"])
         return obs, find(t["el"], obs)
 
-    def _send(self, t: dict, over: dict[str, str], skip: tuple = ()) -> tuple[dict, dict, dict] | None:
+    def _send(self, t: dict, over: dict[str, str], skip: tuple = (), photo: str = "", again: bool = True) -> tuple[dict, dict, dict] | None:
         """One honest try with some values replaced: (before, after, act)."""
         from .actions import find
         before, el = self._again(t)
         if el is None:
             return None
         values = [(f, v) for f, v in self.good(before, el) if f["selector"] not in over and f["selector"] not in skip]
-        for f, v in values:
-            self.put(f, v)
+        self._fill(values)
         for selector, v in over.items():
             if (f := next((e for e in before["elements"] if e["selector"] == selector), None)) is None:
                 return None
             self.put(f, v)
+        if photo and not ((f := find(t["field"], before)) and self.do("file", f, photo, label=f["name"]).get("ok")):
+            return None
         el = find(t["el"], self.look()) or el
         act = self.do("click", el)
-        return before, self.look(), act
+        after = self.look()
+        if again and self._no(before, after, act, t):  # an earlier try may have taken these days: correct what the page names, once
+            fix = inputs.repair(values, inputs.messages(before, after))
+            if fix:
+                self.learn(self.form_key(before, el), [f for f, _ in values], fix)
+                return self._send(t, over, skip, photo, again=False)
+        return before, after, act
 
     def _no(self, before: dict, after: dict, act: dict, t: dict) -> bool:
         from .actions import fields_of
@@ -342,9 +376,11 @@ class Habits:
         after, act = self._query(el, before, t["word"])
         lst = main_list(after)
         same = lst and main_list(before) and lst["items"] == main_list(before)["items"]
+        # "0 messages with “Welcome”" repeats the word and finds nothing.
+        said = [x for x in added_lines(before, after, 400) if not re.search(rf"[\"'“”«»„‘’]\s*{re.escape(fold(t['word']))}\s*[\"'“”«»„‘’]", fold(x)) and not re.match(r"(?:no|0|لا)\b", fold(x))]
         found = [suspect("agent_search_miss", "high", {"query": t["word"], "missing": t["title"], "count": (lst or {}).get("count", 0)}, f"'{t['title']}' is found by '{t['word']}'.", "It stands on the last page of the list, and the search does not find it.", "")] \
-            if fold(t["word"]) not in fold(" ".join(added_lines(before, after, 400))) and not same else []
-        return self.outcome(before, after, act, found, [f"'{t['word']}' finds the entry of the last page."])
+            if fold(t["word"]) not in fold(" ".join([*said, *(i for c in after.get("collections", []) for i in c["items"])])) and not same else []
+        return self.said(before, after, act, found, [f"'{t['word']}' finds the entry of the last page."])
 
     # a page that moves by itself
     def _still(self, t: dict, el: dict, before: dict):
@@ -359,7 +395,7 @@ class Habits:
         found = []
         if len(moved) >= 2 and seen[-1]["url"] == before["url"] and not any(STOPS.search(fold(e["name"])) for e in seen[-1]["elements"]):
             found = [suspect("agent_moves_alone", "medium", {"text": moved[-1][:100]}, "What moves by itself for more than five seconds can be stopped.", f"The text changed {len(moved)} times in ten seconds, and there is no button to stop it.", "")]
-        return self.outcome(before, seen[-1], {"requests": [], "dialogs": [], "ok": True}, found, ["Nothing moved by itself, or it can be stopped."])
+        return self.said(before, seen[-1], {"requests": [], "dialogs": [], "ok": True}, found, ["Nothing moved by itself, or it can be stopped."])
 
     # a table sorts in both directions
     def turned(self, t: dict, el: dict, after: dict) -> list[dict]:
@@ -420,7 +456,7 @@ class Habits:
         left = [k for k, ok in want.items() if not ok]
         found = [suspect("agent_swap_partial", "medium", {"control": el["name"][:60], "field": left[0]}, f"'{el['name'][:60]}' exchanges every field of the two sides.", f"'{left[0]}' stays where it was, while '{next(k for k, ok in want.items() if ok)}' moves.", "")] \
             if left and any(want.values()) else []
-        return self.outcome(before, after, act, found, ["Both sides changed places."])
+        return self.said(before, after, act, found, ["Both sides changed places."])
 
     def _hover(self, t: dict, el: dict, before: dict):
         hidden = before.get("hidden_acts")
@@ -432,7 +468,7 @@ class Habits:
         if res.get("by_mouse") and not res.get("by_keyboard"):
             names = ", ".join(f"'{n[:40]}'" for n in hidden["names"][:3])
             found = [suspect("agent_hover_only", "medium", {"names": names}, "What can be done with an entry is there for the keyboard and on a phone too.", f"{names} appear only while the mouse is over the entry, and the Tab key does not reach them.", "")]
-        return self.outcome(before, after, {"requests": [], "dialogs": [], "ok": True}, found, ["The actions can be reached without a mouse."])
+        return self.said(before, after, {"requests": [], "dialogs": [], "ok": True}, found, ["The actions can be reached without a mouse."])
 
     def _comma(self, t: dict, el: dict, before: dict):
         f, got = t["field"], {}
@@ -446,7 +482,7 @@ class Habits:
         if plain[0] and not plain[1] and not comma[1] and comma[0] == ten[0] != plain[0]:
             found = [suspect("agent_comma_ignored", "high", {"field": f["name"], "entered": "2,5", "as": "25"}, "2,5 means two and a half, or the page asks for a point.", "The result is the same as for 25.", "")]
         t["value"] = "2,5"
-        return self.outcome(*comma[2], found, ["2,5 gives what 2.5 gives, or it is refused."])
+        return self.said(*comma[2], found, ["2,5 gives what 2.5 gives, or it is refused."])
 
     def _unit(self, t: dict, el: dict, before: dict):
         from .actions import find
@@ -463,7 +499,7 @@ class Habits:
         t["value"] = pair[1]["text"]
         found = [suspect("agent_unit_ignored", "high", {"field": f["name"], "first": pair[0]["text"], "second": pair[1]["text"]}, "The same number in another unit is another amount.", f"'{pair[0]['text']}' and '{pair[1]['text']}' give the same result.", "")] \
             if a and a == b else []
-        return self.outcome(*outs[1], found, ["Each unit has a result of its own."])
+        return self.said(*outs[1], found, ["Each unit has a result of its own."])
 
     def _emptied(self, t: dict, value: str, kind: str, params: dict, expected: str):
         """Save one field with this value and open the form again."""
@@ -472,12 +508,12 @@ class Habits:
             return None
         before, after, act = out
         if self._no(before, after, act, t) or not took(act):
-            return self.outcome(before, after, act, [], ["The form was not taken, so this says nothing."], unclear=True)
+            return self.said(before, after, act, [], ["The form was not taken, so this says nothing."], unclear=True)
         later, _ = self.go(t["place"])
         was = next((e for e in before["elements"] if e["selector"] == t["field"]["selector"]), {}).get("value")
         now = next((e for e in later["elements"] if e["selector"] == t["field"]["selector"]), {}).get("value")
         bad = now is not None and (now == was if value == "" else now == "" or (now == was and was != value))
-        return self.outcome(before, later, act, [suspect(kind, "medium", {**params, "value": (was or "")[:60]}, expected, f"After saving, the field holds '{now}'.", "")] if bad and (value != "" or was) else [], ["The field holds what was entered."])
+        return self.said(before, later, act, [suspect(kind, "medium", {**params, "value": (was or "")[:60]}, expected, f"After saving, the field holds '{now}'.", "")] if bad and (value != "" or was) else [], ["The field holds what was entered."])
 
     def _empty(self, t: dict, el: dict, before: dict):
         name = t["field"]["name"]
@@ -502,31 +538,25 @@ class Habits:
         t["value"] = " / ".join(rows)
         # A row that the page names was left out for a reason that it gives.
         found = [suspect("agent_import_short", "high", {"sent": 3, "taken": n}, "Every row is taken, or the page names the ones it left out.", f"Three rows were sent, and the page says {n}.", "")] if n is not None and 0 < n < 3 and "ironeye" not in new else []
-        return self.outcome(before, after, act, found, ["All rows were taken." if n == 3 else "The page does not say how many rows it took."])
+        return self.said(before, after, act, found, ["All rows were taken." if n == 3 else "The page does not say how many rows it took."])
 
     def _upload(self, t: dict, el: dict, before: dict):
         from .actions import find
         seen = {}
         for name in ("QA-PHOTO.JPG", "qa-photo.jpg"):
-            page, btn = self._again(t)
-            f = btn and find(t["field"], page)
-            if not f:
+            out = self._send(t, {}, photo=name)
+            if out is None:
                 return None
-            for g, v in self.good(page, btn):
-                self.put(g, v)
-            if not self.do("file", f, name, label=f["name"]).get("ok"):
-                return None
-            act = self.do("click", btn)
-            after = self.look()
+            page, after, act = out
             seen[name] = (page, after, act)
             about = [x for x in added_lines(page, after, 20) if re.search(r"\b(?:files?|photo|image|pdf|jpe?g|png|format|type)\b|ملف|صوره|الصيغه", fold(x))]
             no = self._no(page, after, act, t) and bool(about)
             if name.isupper() and not no:
-                return self.outcome(page, after, act, [], ["A photo with capital letters in its name is taken."])
+                return self.said(page, after, act, [], ["A photo with capital letters in its name is taken."])
             if not name.isupper() and not self._no(page, after, act, t):
                 t["value"] = "QA-PHOTO.JPG"
-                return self.outcome(*seen["QA-PHOTO.JPG"], [suspect("agent_file_ending", "medium", {"field": f["name"][:60], "name": "QA-PHOTO.JPG"}, "The same photo is taken whatever the letters of its ending are.", "PHOTO.JPG is refused and photo.jpg is taken.", "")])
-        return self.outcome(page, after, act, [], ["This form did not take the photo under any name."], unclear=True)
+                return self.said(*seen["QA-PHOTO.JPG"], [suspect("agent_file_ending", "medium", {"field": t["field"]["name"][:60], "name": "QA-PHOTO.JPG"}, "The same photo is taken whatever the letters of its ending are.", "PHOTO.JPG is refused and photo.jpg is taken.", "")])
+        return self.said(page, after, act, [], ["This form did not take the photo under any name."], unclear=True)
 
     def _turn(self, t: dict, el: dict, before: dict):
         """Choose one thing, then the other. What only belongs to the first must not hold the form back."""
@@ -552,16 +582,17 @@ class Habits:
                 for f, v in self.good(mid, btn):
                     if f["type"] != "radio" and f["selector"] in shown[last["selector"]]:
                         self.put(f, v)
+                full = self.look()  # a counter of the letters that are left is no answer to the button
                 act = self.do("click", btn)
                 after = self.look()
-                return page, after, act, sent(act) or bool([x for x in added_lines(mid, after, 3)])
+                return page, after, act, sent(act) or bool(added_lines(full, after, 3))
             round_, straight = go([other, last]), None
             if round_ and not round_[3]:
                 straight = go([last])
             if round_ and straight and straight[3] and sent(straight[2]):
-                return self.outcome(*round_[:3], [suspect("agent_form_stuck", "high", {"control": el["name"][:60], "first": other["name"][:60], "then": last["name"][:60]},
+                return self.said(*round_[:3], [suspect("agent_form_stuck", "high", {"control": el["name"][:60], "first": other["name"][:60], "then": last["name"][:60]},
                                                           "After a change of mind the form asks only for what is on the screen.", f"After '{other['name'][:60]}' and then '{last['name'][:60]}' the button does nothing and says nothing. Without the detour it works.", "")])
-        return self.outcome(before, self.look(), {"requests": [], "dialogs": [], "ok": True}, [], ["The order of the choices makes no difference."])
+        return self.said(before, self.look(), {"requests": [], "dialogs": [], "ok": True}, [], ["The order of the choices makes no difference."])
 
     def lists_near(self, url: str) -> list[str]:
         """Pages with a list in the same part of the site."""
@@ -576,6 +607,14 @@ class Habits:
             out[u] = list((main_list(obs) or {}).get("items", []))
         return out
 
+    def _records(self, urls: list[str]) -> set[str]:
+        """The pages of entries that these lists link to."""
+        out: set[str] = set()
+        for u in urls:
+            obs, _ = self.go(self.place_of(u))
+            out |= {e["href"] for e in obs["elements"] if e["role"] == "link" and not e["nav"] and (e.get("href") or "").startswith(self.target.origin) and RECORD.match(urlsplit(e["href"]).path)}
+        return out
+
     def _stored(self, t: dict, el: dict, before: dict):
         """The page says that it failed. Is the entry in the list all the same?"""
         out = self._send(t, {})
@@ -584,13 +623,13 @@ class Habits:
         said = next((x for x in added_lines(out[0], out[1], 12) if FAILED.search(fold(x))), "")
         near = self.lists_near(t["place"].url)
         if not said or not near or not sent(out[2]):
-            return self.outcome(*out, [], ["No failure was reported."])
+            return self.said(*out, [], ["No failure was reported."])
         was = self._rows(near)
         out = self._send(t, {})
         now = self._rows(near)
         new = [(u, x) for u in near for x in now[u] if now[u].count(x) > was[u].count(x)]
         found = [suspect("agent_failed_stored", "high", {"text": said[:120], "path": urlsplit(new[0][0]).path}, "What is said to have failed is not stored.", f"The page says '{said[:120]}', and the list has a new entry: {new[0][1][:80]}", "")] if out and new else []
-        return self.outcome(*(out or (before, before, {"requests": []})), found, ["What failed is not in the list."])
+        return self.said(*(out or (before, before, {"requests": []})), found, ["What failed is not in the list."])
 
     def _once(self, t: dict, el: dict, before: dict):
         """A change must not leave a second entry."""
@@ -601,26 +640,28 @@ class Habits:
         was = self._rows([home])[home]
         out = self._send(t, {})
         if out is None or not was or self._no(*out, t) or not took(out[2]):
-            return self.outcome(*out, [], ["The form was not taken, so this says nothing."], unclear=True) if out else None
+            return self.said(*out, [], ["The form was not taken, so this says nothing."], unclear=True) if out else None
         now = self._rows([home])[home]
         new, gone = list((Counter(now) - Counter(was)).elements()), Counter(was) - Counter(now)
         found = [suspect("agent_edit_added", "high", {"control": el["name"][:60], "was": len(was), "now": len(now)}, "A change replaces the entry.", f"The list had {len(was)} entries and has {len(now)}: the old one is still there beside '{new[0][:80]}'.", "")] \
             if len(new) == 1 and not gone else []
-        return self.outcome(*out, found, ["The list has as many entries as before."])
+        return self.said(*out, found, ["The list has as many entries as before."])
 
     def _unnamed(self, t: dict, el: dict, before: dict):
         """"Do not show my name": what a visitor sees of it."""
         name = own_name(before, self.public_all)
+        near = self.lists_near(t["place"].url) if name else []
+        had = self._records(near)
         out = self._send(t, {t["field"]["selector"]: "true"}) if name else None
         if out is None:
             return None
         before, after, act = out
         if self._no(before, after, act, t):
-            return self.outcome(before, after, act, [], ["The form was not taken, so this says nothing."], unclear=True)
+            return self.said(before, after, act, [], ["The form was not taken, so this says nothing."], unclear=True)
         links = [after["url"], *[e["href"] for e in after["elements"] if e["role"] == "link" and not e["nav"] and (e.get("href") or "").startswith(self.target.origin)]]
-        path = next((u for u in links if RECORD.match(urlsplit(u).path)), None)
+        path = next((u for u in links if RECORD.match(urlsplit(u).path)), None) or next(iter(self._records(near) - had), None)
         if not path:
-            return self.outcome(before, after, act, [], ["No page for the new entry was found."], unclear=True)
+            return self.said(before, after, act, [], ["No page for the new entry was found."], unclear=True)
         self.call({"cmd": "use_session", "name": ""})
         try:
             seen, _ = self.go(self.place_of(path))
@@ -628,4 +669,4 @@ class Habits:
             self.call({"cmd": "use_session", "name": self.role})
         bad = urlsplit(seen["url"]).path == urlsplit(path).path and fold(name) in fold(seen["text"])
         found = [suspect("agent_name_shown", "high", {"field": t["field"]["name"][:80], "path": urlsplit(path).path}, "A visitor does not see who wrote it.", "A visitor who is not signed in reads the name on the page.", "")] if bad else []
-        return self.outcome(before, seen if bad else after, act, found, ["The name is not shown to visitors."])
+        return self.said(before, seen if bad else after, act, found, ["The name is not shown to visitors."])
