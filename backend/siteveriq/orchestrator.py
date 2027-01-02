@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urlsplit
 
-from . import checks, checks_audit, not_run, performance_checks, search_checks, security_checks, security_probes
+from . import checks, checks_audit, ledger, not_run, performance_checks, search_checks, security_checks, security_probes
 from .budget import BudgetLimits, BudgetMeter
 from .config import Settings
 from .db import Database
@@ -32,6 +32,10 @@ INIT_TIMEOUT_S = 60.0
 MAX_LOOKED = 300  # pages whose checks are listed one by one
 FILE_LINK = re.compile(r"\.(?:pdf|zip|docx?|xlsx?|pptx?|csv|png|jpe?g|gif|webp|svg|mp[34]|webm|ico|css|js|json|xml|txt)$", re.I)
 KEYBOARD_PAGES = 8
+
+
+def form_name(form: dict) -> str:
+    return ((form.get("submit") or {}).get("text") or "").strip() or ", ".join(f.get("label") or f.get("name") or "" for f in form.get("fields", [])[:3])
 
 
 def tidy(spot: dict) -> dict:
@@ -86,6 +90,7 @@ class RunContext:
         }
         self.links: dict[str, str] = {}  # safe in-scope link -> page where first found
         self.checked_links: dict[str, int | None] = {}
+        self.ledger = ledger.Ledger()
         self.recent: list[dict] = []
         self.audited: set[str] = set()  # paths whose quality was already checked in this run
         self.security_audited: set[str] = set()  # paths whose security was already checked
@@ -442,6 +447,10 @@ class RunContext:
                 self.event("error", "Run failed", error=error, trace=traceback.format_exc()[-2000:])
         finally:
             self.say_looked()
+            try:
+                self.count_all(stop_reason)
+            except Exception as exc:  # noqa: BLE001 - a table that cannot be made costs the table, not the scan; the report says it is missing
+                self.event("error", "What was found could not be counted.", error=f"{type(exc).__name__}: {exc}"[:300])
             if self.worker is not None:
                 if status == "cancelled":  # user cancel or revoked authorization
                     self.worker.kill()
@@ -476,6 +485,34 @@ class RunContext:
             "version": 1, "read_only": not self.lab, "pages": list(self.looked.values()), "known": len(pages), "site": sorted(self.site_ran),
             "links": {"known": len(self.links), "answered": sum(a is not None for a in answers), "silent": sum(a is None for a in answers)},
             "browser": self.seen_with, **({"api": self.api_calls} if self.sources.get("api") else {})})
+
+    def page_kind(self, url: str) -> str:
+        return urlsplit(url).path
+
+    def count_all(self, reason: str) -> None:
+        """Everything that was found, with how it ended (ledger.py)."""
+        over = ledger.left_because(reason)
+        opened = {urlsplit(p["url"]).path for p in self.looked.values()}
+        kinds = {self.page_kind(p["url"]) for p in self.looked.values()}
+        no = {urlsplit(s["url"]).path for s in self.state.skipped if "destructive" in s["reason"] and str(s.get("url", "")).startswith("http")}
+        faulty = {urlsplit(f["url"] or "").path for f in self.db.findings(self.run_id) if f["severity"] != "info"}
+        for p in opened:
+            self.ledger.put("pages", p, "problem" if p in faulty else "ok", url=self.target.origin + p)
+        for u in self.links:
+            p = urlsplit(u).path
+            if FILE_LINK.search(p) or self.ledger.has("pages", p):
+                continue
+            end = ("blocked", "destructive") if p in no else ("left_out", "dead") if (self.checked_links.get(u) or 0) >= 400 else ("unclear", "no_page") if u in self.state.visits else ("left_out", "alike") if self.page_kind(u) in kinds else ("untried", over)
+            self.ledger.put("pages", p, *end, url=u)
+        for u, answer in self.checked_links.items():
+            self.ledger.put("links", u, *(("unclear", "no_answer") if answer is None else ("problem",) if answer >= 400 else ("ok",)), url=u)
+        for key, f in self.state.forms_seen.items():
+            why = next((s["reason"] for s in self.state.skipped if s.get("form") == key), "")
+            if self.ledger.has("forms", key):
+                continue
+            end = ("blocked", "read_only" if "live" in why else "destructive" if "destructive" in why else "sensitive") if why else ("untried", over)
+            self.ledger.put("forms", key, *end, label=form_name(f["form"]), url=f["url"])
+        self.event("info", "Everything that was found, and how it ended.", tried=self.ledger.data())
 
     def start_worker(self) -> None:
         self.worker = WorkerProcess(self.settings.worker_memory_mb)
@@ -592,6 +629,8 @@ class RunContext:
         if is_submit:
             f2, p2 = checks.analyze_form_submit(action, result, idx)
             found += f2
+            self.ledger.put("forms", action["form_key"], *(("problem",) if any(f["severity"] != "info" for f in f2) else ("ok",) if result.get("submitted") else ("unclear", "undecided")),
+                           label=form_name(self.state.forms_seen.get(action["form_key"], {}).get("form") or {}), url=self.last_action_url or "")
             passed += p2
         duration_ms = int((time.monotonic() - t0) * 1000)  # the visit itself, without the checks below
         audited, speed = self.audit_page(obs, idx) if not is_submit else ([], None)

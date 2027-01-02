@@ -33,6 +33,15 @@ test("the report shows 16 areas, says what is unknown, opens the problems, and t
   await expect(page.locator(`#finding-${wanted} details`).first()).toHaveAttribute("open", "");
   await expect(page.locator(`#finding-${wanted}`)).toBeInViewport();
 
+  // Of everything that was found: how much was used and how it ended. Every row adds up.
+  const tried = page.getByTestId("tried");
+  await tried.locator("summary").first().click();
+  for (const row of report.tried.rows) {
+    expect(Object.values(row.results as Record<string, number>).reduce((a, b) => a + b, 0)).toBe(row.total);
+    await expect(tried.locator(`tr[data-group="${row.group}"] td`).first()).toHaveText(row.total.toLocaleString("en"));
+  }
+  expect(report.tried.rows.map((r: { group: string }) => r.group)).toEqual(expect.arrayContaining(["pages", "links", "forms"]));
+
   // Nothing is connected, so nothing is claimed.
   const db = page.getByTestId("area-database");
   await expect(db).toHaveAttribute("data-state", "connect");
@@ -51,6 +60,8 @@ test("the report shows 16 areas, says what is unknown, opens the problems, and t
   await page.goto(`/runs/${id}`);
   const areas = page.getByTestId("areas");
   await expect(areas).toContainText("التنقل والأخطاء");
+  await page.getByTestId("tried").locator("summary").first().click();
+  await expect(page.getByTestId("tried")).toContainText("ما وُجد وكيف انتهى");
   await page.getByTestId("area-security").locator("summary").click();
   await expect(page.getByTestId("area-security")).toContainText("لا يوجد اتصال مشفر في هذا العنوان لفحصه");
   await clean(page);

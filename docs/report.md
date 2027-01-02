@@ -55,6 +55,25 @@ The weights and limits are a choice, not a law of nature. They are printed in ev
 
 The score says nothing about ranks in a search engine or about the speed that real visitors get: both are not measured.
 
+## What was found, and how it ended
+
+The areas say whether a quality was checked. This table says how much of what the scan found was used (`ledger.py`). Each page, asked
+link, kind of visitor, goal, form, list, control, calculation and sequence is counted once:
+
+| End | Means |
+|---|---|
+| Tried, no fault seen | It was used and no check objected. This is less than a proof |
+| Problem | A check proved a fault there. It stays a problem even if a later try looks fine |
+| Unclear | It was used, and what was seen does not decide. A suspicion that could not be repeated stands here, not under "no fault" |
+| Not allowed | A form of a live site, something that looks as if it deletes, a field for a password or payment |
+| Stopped or timed out | The browser stopped there, signing in did not work, or a goal was cut off |
+| Left out | A person skipped it, pages of the same kind were opened instead, or the address is dead |
+| Not tried | Time, steps or the budget of the model ran out, or the scan ended without choosing it |
+
+The ends of a row always add up to what was found. Every end except the first two names its reason. The table changes no score, and
+"found" is what the scan found, not what the site has: a page that nothing links to is missing here. Scans from before this was counted
+say so and show no numbers.
+
 ## What the owner may connect
 
 On the page of a scan, or `PUT /api/sites/{host}/sources/{kind}`, by an owner or admin and only for a verified site. The next scan uses

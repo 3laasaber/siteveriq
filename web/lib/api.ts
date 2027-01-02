@@ -114,6 +114,15 @@ export type Report = {
   site: { title: string | null; says: string | null; model_says: string | null; languages: string[]; functions: { id: string; text: Two }[]; pages: { path: string; title: string | null }[] };
   areas: Area[]; suggestions: { id: string; text: Two; pages: string[]; count: number }[];
   why: Record<string, Two>;
+  /** What the scan found and how each thing ended. Null for scans from before this was counted. */
+  tried: Tried | null;
+};
+
+export type Ending = "ok" | "problem" | "unclear" | "blocked" | "stopped" | "left_out" | "untried";
+export type Tried = {
+  rows: { group: string; name: Two; total: number; results: Partial<Record<Ending, number>>; reasons: { result: Ending; why: string; n: number }[] }[];
+  items: { group: string; result: Ending; why: string; label: string; url: string; role: string }[]; more: number;
+  results: Record<Ending, Two>; why: Record<string, Two>;
 };
 
 export type ComparedFinding = Pick<Finding, "fingerprint" | "kind" | "severity" | "title" | "text">;

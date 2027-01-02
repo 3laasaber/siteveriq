@@ -19,6 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
+from . import ledger
 from .checks import path_of
 from .messages import engine_of
 from .sources import FRESH_S, MIN_VISITORS
@@ -453,7 +454,7 @@ def evaluate(run: dict, findings: list[dict], steps: list[dict], events: list[di
     return {"method": METHOD, "rules": {"caps": CAPS, "overall_caps": OVERALL_CAPS, "min_coverage": MIN_COVERAGE, "enough_pages": ENOUGH_PAGES, "enough_percent": ENOUGH_SHARE}, "at": now, "run_id": run["id"], "scope": scope,
             "overall": {"score": overall, "withheld": withheld, "areas": [a["id"] for a in scored], "weights": {a["id"]: a["weight"] for a in scored},
                         "coverage": round(sum(a["coverage"] * a["weight"] for a in areas if a["group"] in ("browse", "lab")) / sum(a.weight for a in AREAS if a.group in ("browse", "lab")))},
-            "counts": {r: sum(c["result"] == r for c in every) for r in RESULTS}, "site": describe(run, x), "areas": areas, "plan": plan(findings, areas), "suggestions": suggestions(x)}
+            "counts": {r: sum(c["result"] == r for c in every) for r in RESULTS}, "site": describe(run, x), "areas": areas, "tried": ledger.read(events), "plan": plan(findings, areas), "suggestions": suggestions(x)}
 
 
 def plan(findings: list[dict], areas: list[dict]) -> list[dict]:
