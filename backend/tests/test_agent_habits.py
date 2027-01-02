@@ -13,7 +13,7 @@ from fastapi import Cookie, FastAPI, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from siteveriq.agent import habits, oracles
-from siteveriq.agent.runner import AgentRun
+from siteveriq.agent.runner import Account, AgentRun
 
 from .test_agent_inputs import f
 from .test_agent_oracles import kinds, page
@@ -310,6 +310,98 @@ def test_answers_that_come_late_and_a_language_that_is_remembered(scan, bad):  #
     assert run["status"] == "completed", run["error"]
     mine = {x["kind"] for x in findings if x["kind"].startswith("agent_")}
     assert mine == ({"agent_typing_race", "agent_time_differs"} if bad else set()), [(x["kind"], x["params"]) for x in findings]
+
+
+def clinic(bad: bool) -> FastAPI:
+    """Everybody can book once. Everybody can leave a note and ask for their name to be hidden."""
+    app, lock = FastAPI(), threading.Lock()
+    people = {"mona@clinic.example": "Mona Farouk", "lars@clinic.example": "Lars Winter"}
+    booked: dict[str, str] = {}
+    notes = [{"text": "Thank you for the quick help", "by": "mona@clinic.example", "hide": True}, {"text": "The lift is slow", "by": "lars@clinic.example", "hide": False}]
+
+    def html(body: str, who: str, title: str, status: int = 200) -> HTMLResponse:
+        top = f"<span>{people[who]}</span> <a href='/book'>Book</a> <a href='/notes/new'>Write a note</a> <form method=post action='/out'><button>Sign out</button></form>" if who else "<a href='/signin'>Sign in</a>"
+        return HTMLResponse(f"<!doctype html><html lang=en><head><meta charset=utf-8><title>{title} - Clinic</title></head><body><nav><a href='/'>Start</a> <a href='/notes'>Notes</a> <a href='/way'>The way here</a> {top}</nav><main><h1>{title}</h1>{body}</main></body></html>", status)
+
+    @app.get("/")
+    def start(who: str = Cookie("")):
+        return html("<p>A small clinic in the old town.</p>", who, "Clinic")
+
+    @app.get("/way")
+    def way(who: str = Cookie("")):
+        return html("<p>Take the tram to the market and walk along the river.</p>", who, "The way here")
+
+    @app.get("/signin")
+    def signin(who: str = Cookie("")):
+        return html("<form method=post><label>Email <input type=email name=email required></label><label>Password <input type=password name=pw required></label><button>Sign in</button></form>", who, "Sign in")
+
+    @app.post("/signin")
+    async def signed(request: Request):
+        f = await request.form()
+        if f["email"] not in people or f["pw"] != "River-2026!":
+            return html("<p role=alert>The email or the password is wrong.</p>", "", "Sign in", 401)
+        r = RedirectResponse("/book", 303)
+        r.set_cookie("who", f["email"], httponly=True)
+        return r
+
+    @app.post("/out")
+    def out():
+        r = RedirectResponse("/", 303)
+        r.delete_cookie("who")
+        return r
+
+    @app.get("/book")
+    def book(who: str = Cookie("")):
+        if not who:
+            return RedirectResponse("/signin", 303)
+        if who in booked:
+            return html(f"<p>You have an appointment on Monday at ten. We call you on {escape(booked[who])}.</p>", who, "Book")
+        return html("<form method=post><label>Telephone <input type=tel name=tel required aria-describedby=h></label><p id=h>10 digits that start with 0</p><button>Book Monday at ten</button></form>", who, "Book")
+
+    @app.post("/book")
+    async def take(request: Request, who: str = Cookie("")):
+        tel = re.sub(r"\D", "", (await request.form())["tel"])
+        if not bad and not re.fullmatch(r"0\d{9}", tel) or len(tel) < 3:
+            return html("<p role=alert>Telephone: 10 digits that start with 0.</p><form method=post><label>Telephone <input type=tel name=tel required></label><button>Book Monday at ten</button></form>", who, "Book", 422)
+        with lock:
+            booked.setdefault(who, tel)
+        return RedirectResponse("/book", 303)
+
+    @app.get("/notes")
+    def listed(who: str = Cookie("")):
+        return html("<ul>" + "".join(f"<li><a href='/notes/{i}'>{escape(n['text'])}</a></li>" for i, n in enumerate(notes, 1)) + "</ul>", who, "Notes")
+
+    @app.get("/notes/new")
+    def write(who: str = Cookie("")):
+        return html("<form method=post><label>Your note <textarea name=text required></textarea></label><label><input type=checkbox name=hide value=1> Do not show my name</label><button>Send the note</button></form>", who, "Write a note") if who else RedirectResponse("/signin", 303)
+
+    @app.post("/notes/new")
+    async def written(request: Request, who: str = Cookie("")):
+        f = await request.form()
+        notes.append({"text": f["text"], "by": who, "hide": bool(f.get("hide"))})
+        return RedirectResponse(f"/notes/{len(notes)}", 303)
+
+    @app.get("/notes/{i}")
+    def note(i: int, who: str = Cookie("")):
+        if not 1 <= i <= len(notes):
+            return html("<p>This note does not exist.</p>", who, "Not found", 404)
+        n = notes[i - 1]
+        return html(f"<p>{escape(n['text'])}</p><p>Written by {'a visitor' if n['hide'] and not bad else people[n['by']]}</p>", who, f"Note {i}")
+
+    @app.get("/favicon.ico")
+    def icon():
+        return JSONResponse({}, 204)
+    return app
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("bad", [True, False])
+def test_what_each_person_can_do_once_is_proved_by_somebody_else(scan, bad):  # noqa: F811
+    accounts = [Account(f"patient {i}", f"{n}@clinic.example", "River-2026!", "") for i, n in enumerate(("mona", "lars"), 1)]
+    run, findings, *_ = scan(Scripted(), app=clinic(bad), accounts=accounts, steps=300, seconds=300)
+    assert run["status"] == "completed", run["error"]
+    mine = {x["kind"] for x in findings if x["kind"].startswith("agent_")}
+    assert mine == ({"agent_invalid_accepted", "agent_name_shown"} if bad else set()), [(x["kind"], x["params"]) for x in findings]
 
 
 @pytest.mark.browser

@@ -38,6 +38,11 @@ CHECK = "check"  # name of the clean session used to repeat a problem
 TAG = '<i data-iye="1">iye</i>'  # harmless: shows as text when the site escapes it
 
 
+def holds(value: str, obs: dict) -> bool:
+    """Is this value shown, as a word of its own?"""
+    return len(value.strip()) >= 3 and re.search(rf"(?<!\w){re.escape(value.strip())}(?!\w)", obs["text"]) is not None
+
+
 class PageUnreadable(RuntimeError):
     pass
 
@@ -203,6 +208,7 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
         self.rest: dict[str, tuple] = {}  # role -> what its share of the time did not reach: (pages, queued, per_template, more)
         self.cut_by = "max_seconds"
         self.handed: list[dict] = []  # tests that the time of one visitor did not reach: the next one runs them on the same page
+        self.once_only: set[str] = set()  # kinds of pages whose form was gone after it had been sent once
         self.typed_over: set[str] = set()  # roles whose earlier changes were made again for a proof: that can replace a typed tag
         self.priced: dict[tuple[str, str], set[str]] = {}  # amount with currency -> the kinds of pages that show it
         self.hides: dict[str, dict[str, tuple[str, str]]] = {}  # role -> what its settings say is hidden from others: (option, value)
@@ -814,7 +820,7 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
             opts = [o for o in opts if name(o) not in before]
         if known is not None and (not opts if before is not None else _alike(known, text) and not (self.role and place.url in {g.url for g in self.gated})):
             # The same page for another visitor: only what nobody was offered before, such as a vote for people who signed in.
-            opts = [o for o in opts if name(o) not in others] if self.role and before is None else []
+            opts = [o for o in opts if name(o) not in others or o["type"] == "bad" and self.template(place.url) in self.once_only] if self.role and before is None else []
             if self.role and before is None:
                 self.take_over(obs, place)
             if not opts:
@@ -921,6 +927,8 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
             sig += "|" + fold(value) if value and o["type"] in ("search", "filter", "sort", "form") else ""
         if sig in self.done:
             return
+        if o["type"] == "bad" and self.template(place.url) in self.once_only:
+            rank = min(rank, 31 if o.get("may") else 30)  # the last visitor could send this form only once: now the wrong values go first
         self.done.add(sig)
         self.ran[sig] = {**o, "key": f"t{len(self.done)}", "place": place, "rank": rank, "value": value, "expect": expect, "mission": m, "by": by, "sig": sig,
                          "where": self.template(place.url)}
@@ -993,6 +1001,8 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
         self.memory.learned(t["type"], False)
         if out is None:
             self.count(t, "unclear", "gone")
+            if t["type"] == "bad":
+                self.once_only.add(self.template(t["place"].url))
             self.live.publish("action", step=idx, phase="done", test=True, kind=t["type"], label=t["label"], ok=False, observed="could not be run", mission=t["mission"])
             return
         if self.lab and self.role and t["type"] == "click" and t["el"]["role"] == "button" and ACTS.search(fold(t["el"]["name"])) \
@@ -1138,9 +1148,13 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
             return None
         self.remember(before)
         out = getattr(self, "_" + kind)(t, el, before)
+        if out and not self.quiet and el["role"] == "link" and flows.LANG_LINK.match(fold(el["name"])) and (el.get("href") or "").startswith(self.target.origin) and habits.tongue(out.after) != habits.tongue(before):
+            self.switch[self.role] = el["href"]  # the site remembers it: a second try must ask for the same language
         if out and any(r["method"] not in ("GET", "HEAD", "OPTIONS") and (r["status"] or 500) < 400 for r in out.act.get("requests", [])):
             self.taken.add(normalize_url(t["place"].url))
             self.sent += 1
+            if kind != "markup" and self.marked.get(self.role):
+                self.typed_over.add(self.role)  # the same form, filled in again, replaces the tag that was typed into it
         if out and not out.suspects:
             out.suspects = oracles.check_told(out.before, out.after, out.act) or (flows.silent_error(el["name"], out.before, out.after, out.act) if kind in ("click", "form") else [])
         if out and any(r["method"] not in ("GET", "HEAD", "OPTIONS") and (r["status"] or 500) < 400 for r in out.act.get("requests", [])) \
@@ -1819,6 +1833,8 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
                 return Outcome(before, after, act, [], ["This field may be left empty."])
             if t["bad"] == "" and "*" in f["name"]:  # the site itself says that it is needed: no opinion is involved
                 return Outcome(before, after, act, [suspect("agent_required_ignored", "medium", {"field": f["name"]}, t["expect"], shown)])
+            if not self.quiet and holds(t["bad"], after) and not holds(t["bad"], before):
+                t["kept_at"] = after["url"]
             return Outcome(before, after, act, [suspect("agent_invalid_accepted", "medium", {"field": f["name"], "entered": t["bad"]}, t["expect"], shown)])
         lost = outcomes.check_input_lost(typed, after) if no and any(r.get("type") == "document" and r["method"] == "POST" for r in act.get("requests", [])) else []
         if no and self._form_id(t) not in self.accepted and any(g["role"] == "field" for g, _ in values) and not any(fold(f["name"]) in fold(x) for x in inputs.messages(before, after)):
@@ -2105,7 +2121,7 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
             if lang == habits.tongue(here) or self.template(there["url"]) != self.template(here["url"]) and urlsplit(there["url"]).path == urlsplit(link["href"]).path:
                 return  # each language has addresses of its own: these are pages like any other
             self.switch[self.role] = link["href"]
-            for url in [u for (role, _), (u, seen) in self.spoken.items() if role == self.role and lang not in seen][:8]:
+            for url in self.only_once_read(lang)[:16]:
                 if self.meter.remaining_seconds <= 30:
                     return
                 idx, began, place = self.meter.steps + 1, time.time(), Place(url, came="the same page in the other language")
@@ -2114,6 +2130,11 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
                 self.log_step(idx, "visit", url, place.came, obs, act, len(found), began)
                 for s in found:
                     self.raise_suspect(s, {"type": "visit", "place": place, "label": f"open {self.template(url)}"}, idx)
+
+    def only_once_read(self, lang: str) -> list[str]:
+        """Pages of this visitor that nobody has read in this language."""
+        known = {kind for (_, kind), (_, seen) in self.spoken.items() if lang in seen}
+        return [u for (role, kind), (u, _) in self.spoken.items() if role == self.role and kind not in known]
 
     def check_bag(self) -> None:
         """A filled basket, looked at in another language."""
@@ -2325,12 +2346,13 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
         """The observation that shows the problem again, or None. Second try: after the changes made so far (a filled cart)."""
         account = next((a for a in self.accounts if a.role == self.role), None)
         lang, self.quiet = self.switch.get(self.role), True
+        gone = True  # the form is not there any more
         try:
             joined = not account and any(f["type"] == "password" for c in self.changes[self.role] for f in fields_of(c["before"], c.get("group")))
             for before_it in ([], self.changes[self.role], None):
                 if before_it is None:
                     if not joined:  # an account made during the scan cannot be made twice: then the visit is repeated in its own session
-                        return None
+                        break
                     self.call({"cmd": "use_session", "name": self.role})
                     before_it = []
                 else:
@@ -2353,8 +2375,27 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
                     elif any(x["kind"] == s["kind"] for x in [*out.suspects, *self.numbers(out.after)]):
                         self.show_place(s)
                         return out.after
+                gone = gone and out is None
                 if not self.changes[self.role]:
-                    return None
+                    break
+            # Some things can be done once for each person, such as one appointment. Then somebody else who has an account shows it again.
+            for other in self.accounts if account and gone and t["type"] in ("form", "bad", "stored", "untick") else []:
+                if other.role == self.role or re.sub(r"\W*\d+$", "", other.role) != re.sub(r"\W*\d+$", "", self.role):
+                    continue
+                self.call({"cmd": "new_session", "name": CHECK})
+                if self.sign_in(other) is None:
+                    continue
+                if lang:
+                    self.do("goto", value=lang, label=lang)
+                if (out := self.perform(dict(t))) and any(x["kind"] == s["kind"] for x in out.suspects):
+                    self.show_place(s)
+                    return out.after
+            if gone and t.get("kept_at"):  # nobody can send it again. What was taken stands there in a new session too
+                self.call({"cmd": "new_session", "name": CHECK})
+                if not account or self.sign_in(account) is not None:
+                    obs, _ = self.go(Place(t["kept_at"]))
+                    if holds(t["bad"], obs) and not any(holds(t["bad"], {"text": str(e.get("value") or "")}) for e in obs["elements"]):
+                        return obs
             return None
         finally:
             self.quiet = False

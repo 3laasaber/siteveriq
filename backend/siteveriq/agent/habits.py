@@ -232,7 +232,12 @@ def own_name(obs: dict, public: list[str]) -> str:
     """The name under which somebody is signed in: two or three words at the top that a visitor does not see."""
     known = {fold(x) for x in public}
     controls = {fold(e["name"]) for e in obs.get("elements", [])}
-    return next((x.strip() for x in obs.get("lines", [])[:30] if fold(x) not in known and fold(x) not in controls
+    lines = []
+    for x in obs.get("lines", [])[:30]:  # the name can stand in one line with the links of the menu
+        for c in sorted((e["name"].strip() for e in obs.get("elements", []) if e.get("nav") and e["name"].strip()), key=len, reverse=True):
+            x = re.sub(rf"(?<!\w){re.escape(c)}(?!\w)", "\n", x)
+        lines += x.split("\n")
+    return next((x.strip() for x in lines if fold(x) not in known and fold(x) not in controls
                  and re.fullmatch(r"(?:[A-ZÀ-Ý][\w'’-]+|[\u0621-\u064a]{2,})(?: (?:[A-ZÀ-Ý][\w'’-]+|[\u0621-\u064a]{2,})){1,2}", x.strip())), "")
 
 
@@ -361,8 +366,12 @@ class Habits:
 
     @property
     def public_all(self) -> list[str]:
-        """Every line that somebody who is not signed in has seen."""
-        return [x for lines in self.public_lines.values() for x in lines]
+        """What every visitor sees: menus, and the name of the site. A line on one kind of page only can be the very name that should be hidden."""
+        kinds: dict[str, set[str]] = {}
+        for url, lines in self.public_lines.items():
+            kinds.setdefault(self.template(url).split("?")[0], set()).update(fold(x) for x in lines)
+        seen = Counter(x for lines in kinds.values() for x in lines)
+        return [x for x, n in seen.items() if n > 1 or len(kinds) < 3]
 
     # an entry of the last page
     def look_far(self, first: dict, last: dict, place) -> None:
