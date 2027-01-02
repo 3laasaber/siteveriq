@@ -311,6 +311,13 @@ def good_values(obs: dict, group: int, target_value: str = "", arabic: bool = Fa
                 out.append((f, text if fold(text) != fold(f["value"]) else _another(f, text)))
         else:
             out.append((f, str(synthetic(f, arabic))))
+    alike: dict[tuple[str, str], int] = {}  # "Answer 1", "Answer 2": a list wants different entries
+    for i, (f, v) in enumerate(out):
+        if f["role"] == "field" and f["type"] in ("text", "") and not inputs.is_phone(f) and re.search(r"[^\W\d_]", v) and re.search(r"\d", f["name"]):
+            key = re.sub(r"\d+", "#", fold(f["name"])), fold(v)
+            alike[key] = alike.get(key, 0) + 1
+            if alike[key] > 1 and "@" not in v:
+                out[i] = f, f"{v} {alike[key]}"
     hours = [i for i, (f, _) in enumerate(out) if f["type"] == "time" and not f["value"]]  # coming back is later than leaving
     for n, i in enumerate(hours[1:], 1):
         out[i] = (out[i][0], f"{min(10 + n, 23)}:30")

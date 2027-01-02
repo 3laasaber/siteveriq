@@ -98,6 +98,9 @@ def test_a_saved_value_must_survive_a_reload():
     typed = [("#n", "Name", "New")]
     assert kinds(o.check_saved(typed, page(elements=[field]), "Saved")) == ["agent_not_saved"]
     assert o.check_saved(typed, page(elements=[{**field, "value": "New"}]), "Saved") == []
+    account = [("#n", "Account", "1234567890")]
+    assert o.check_saved(account, page(elements=[{**field, "value": "1234 5678 90"}]), "Saved") == []
+    assert kinds(o.check_saved(account, page(elements=[{**field, "value": "1234 5678 91"}]), "Saved")) == ["agent_not_saved"]
 
 
 def test_a_quote_must_be_on_the_page():
@@ -131,6 +134,7 @@ def test_a_choice_that_turns_into_another_one():
     assert kinds(o.check_choices(chosen, page(text="Rain jacket\nSize S, Moss"))) == ["agent_choice_lost"]
     assert o.check_choices(chosen, page(text="Rain jacket\nSize XL, Moss")) == []
     assert o.check_choices(chosen, page(text="Added to your bag")) == []
+    assert o.check_choices([("people", "2", ["1", "3"])], page(text="Well Square 1, phone 0555 018 400")) == []
     form = [{"role": "radio", "name": n} for n in ("S", "M", "L", "XL")]
     assert o.check_choices(chosen, page(text="Size\nS\nM", elements=form)) == []
 

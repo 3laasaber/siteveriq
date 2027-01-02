@@ -565,7 +565,8 @@ def check_choices(chosen: list[tuple[str, str, list[str]]], after: dict) -> list
     for group, want, others in chosen:
         if fold(want) in controls or any(fold(o) in controls for o in others) or has(want):
             continue  # still a form with every option, or the right one is shown
-        if wrong := next((o for o in others if has(o)), None):
+        bare = re.fullmatch(r"\d{1,3}", fold(want))  # "2" of "Number of people": any 1 on the next page, a house number too, says nothing
+        if wrong := None if bare else next((o for o in others if has(o)), None):
             quote = next(x for x, f in zip(after["lines"], lines) if re.search(rf"(?<!\w){re.escape(fold(wrong))}(?!\w)", f))
             return [suspect("agent_choice_lost", "high", {"group": group, "chosen": want, "shown": wrong}, f"The choice '{want}' should be kept.",
                             f"The next page shows '{wrong}' instead: {quote[:120]}", quote[:120])]
@@ -1078,11 +1079,17 @@ def refused(before: dict, after: dict, act: dict, fields: list[str] | None = Non
     return any(BAD.search(x) for x in [*news, *says])
 
 
+def _same_value(a: str, b: str) -> bool:
+    """A number that the site writes in groups ("1234 5678 90") is the number that was typed."""
+    bare = lambda x: re.sub(r"[\s\-]", "", fold(x))  # noqa: E731
+    return fold(a) == fold(b) or bool(re.search(r"\d{5}", bare(a))) and bare(a) == bare(b)
+
+
 def check_saved(typed: list[tuple[str, str, str]], later: dict, message: str) -> list[dict]:
     """`typed`: (selector, label, value). The same form after a reload must still hold what was saved."""
     now = {e["selector"]: e for e in later.get("elements", [])}
     lost = [(label, v, now[s].get("value") or "") for s, label, v in typed
-            if s in now and now[s].get("value") is not None and fold(now[s]["value"]) != fold(v)]
+            if s in now and now[s].get("value") is not None and not _same_value(now[s]["value"], v)]
     if not lost:
         return []
     label, v, got = lost[0]
