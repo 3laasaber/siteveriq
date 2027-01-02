@@ -8,6 +8,7 @@ import html
 import logging
 import ipaddress
 import re
+import shutil
 import sqlite3
 import threading
 import time
@@ -62,7 +63,8 @@ from .machine import Caretaker, Machine
 from .monitoring_api import MonitoringDeps, MonitorScheduler, Monitoring, register_monitoring_routes
 from .mailer import make_mailer
 from .score import change, scored
-from .scope import ScopeError, same_origin, validate_target
+from .redact import redacted
+from .scope import ScopeError, is_public_address, same_origin, validate_target
 from .showcase import register_showcase_routes
 from .brand import BRAND
 
@@ -512,7 +514,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         return {"status": "ok", "version": __version__,
                 "demo_inbox": settings.dev_outbox and settings.mail_backend == "outbox",
                 "fixture_only": settings.fixture_only, "signup": settings.allow_signup,
-                "ai": settings.ai.provider != "none", "showcase": settings.showcase}
+                "ai": settings.ai.provider != "none", "showcase": settings.showcase, "local": settings.local}
 
     @app.get("/api/auth/session")
     def session_state(request: Request):
@@ -770,6 +772,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         """Whether an autonomous scan can run right now, and if not, why."""
         a, model = settings.agent, make_model(settings.agent, settings.ai, mode=mode)
         reason = "no_model" if model is None else model.problem()
+        if reason is None and settings.local and model.provider == "ollama":  # a model that does not fit would slow the whole computer down
+            reason = app.state.local_model.problem(model.name)["reason"]
         return {"available": reason is None, "provider": model.provider if model else a.provider, "model": model.name if model else None,
                 "local": bool(model and model.local), "reason": reason, "max_seconds": a.max_seconds, "max_steps": a.max_steps,
                 **({"modes": [{"id": m, **{k: got[k] for k in ("available", "model", "local", "reason")}} for m in MODES if (got := agent_status(m))["reason"] != "no_model"]} if modes else {})}
@@ -835,6 +839,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
             raise HTTPException(400, str(exc)) from exc
         if must_verify and not target.private_allowed and not dom.covers(db.verified_hostnames(org_id), target.host):
             raise HTTPException(403, not_verified(target.host))  # e.g. a public IP literal: never verifiable
+        if settings.local and target.private_allowed and any(is_public_address(a) for a in target.addresses):
+            raise HTTPException(400, {"code": "now_public", "message": "This address was opened as a local site and now leads to the internet. It is not tested."})
         if (req.planner == "ai" or agent and not agent["local"]) and limits.max_ai_cost_usd <= 0:
             raise HTTPException(400, "AI planner needs max_ai_cost_usd > 0.")
         if len({a.role.strip().casefold() for a in req.accounts}) != len(req.accounts):
@@ -1002,6 +1008,19 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         runner.cancel(run_id)
         return db.get_run_for_org(run_id, p.org_id)
 
+    @app.delete("/api/runs/{run_id}")
+    def delete_run(run_id: str, p: Principal = Depends(admin)):
+        """The scan with its steps, findings, pictures and recording, and its second looks. What it cost stays counted."""
+        run = run_for(run_id, p)
+        looks = [r[0] for r in db._exec("SELECT status FROM runs WHERE id=? OR recheck_of=?", (run_id, run_id)).fetchall()]
+        if any(status not in TERMINAL for status in looks):
+            raise HTTPException(409, "Stop the scan first, or wait until it ends.")
+        gone = db.delete_run(run_id)
+        for i in gone:
+            shutil.rmtree(settings.data_dir / "artifacts" / i, ignore_errors=True)
+        audit_mod.log_event(audit_mod.SCAN_DELETED, org_id=p.org_id, user_id=p.user_id, resource_type="scan", resource_id=run_id, detail=run["origin"])
+        return {"deleted": len(gone)}
+
     def session_ok(p: Principal) -> bool:
         s = db.session(p.session_hash)
         return bool(s) and s["org_id"] == p.org_id
@@ -1027,7 +1046,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         return out
 
     @app.get("/api/runs/{run_id}/report.json")
-    def report(run_id: str, p: Principal = Depends(current)):
+    def report(run_id: str, redact: bool = False, p: Principal = Depends(current)):
         run = run_for(run_id, p)
         steps = db.steps(run_id)
         findings = standing.apply(run, db.findings(run_id), steps, db, p.org_id)
@@ -1051,7 +1070,10 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
                 "Accessibility checks are an automated subset (WCAG 1.1.1, 1.3.1, 1.4.3, 1.4.4, 2.4.2, 3.1.1, 4.1.2), not a full audit.",
             ],
         }
-        return JSONResponse(body, headers={"Content-Disposition": f'attachment; filename="siteveriq-{run_id}.json"'})
+        name = f"siteveriq-{run_id}.json"
+        if redact:
+            body, name = redacted(body), f"report-for-others-{run_id[:8]}.json"
+        return JSONResponse(body, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     @app.get("/api/runs/{run_id}/report.html")
     def report_html(run_id: str, lang: Literal["en", "ar"] = "en", p: Principal = Depends(current)):
@@ -1385,6 +1407,8 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
     def rate_limit_info(request: Request, p: Principal = Depends(current)):
         return {"allowed": True, **request.state.rate_limit}
 
+    # For siteveriq/local, which adds its own routes to an app that runs on the customer's computer.
+    app.state.local_parts = {"db": db, "settings": settings, "runner": runner, "current": current, "owner": owner, "set_session": set_session, "me_for": me_for}
     return app
 
 

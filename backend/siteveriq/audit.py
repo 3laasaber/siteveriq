@@ -94,6 +94,7 @@ def query(
 # Action constants
 SCAN_STARTED = "scan.started"
 SCAN_COMPLETED = "scan.completed"
+SCAN_DELETED = "scan.deleted"
 DOMAIN_VERIFIED = "domain.verified"
 DOMAIN_ADDED = "domain.added"
 USER_LOGIN = "user.login"

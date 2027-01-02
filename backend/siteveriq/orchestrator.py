@@ -77,6 +77,7 @@ class RunContext:
         self.planner_name = planner_name
         self.ai_client = ai_client
         self.told_use_at = 0.0
+        self.blank = False  # a new browser session that has not opened a page yet
         self.artifact_dir = settings.data_dir / "artifacts" / run_id
         # Returns None while the run is still authorized, else the reason it is not (set by the API).
         self.authorize: Callable[[], str | None] | None = None
@@ -143,7 +144,7 @@ class RunContext:
         """Between actions: stop, or wait while the run is paused or a person controls the browser."""
         self.check_cancel()
         self.tell_use()
-        if self.live.held():
+        if self.live.held() and not self.blank:  # a new session has no page yet: a person would be handed a white window
             held, used = self.live.hold(self._person_input, self.check_cancel, self._no_time_left)
             self.meter.held_s += held
             self.event("info", "Scan continued after a pause.", seconds=round(held, 1), person_used_browser=used)
@@ -190,6 +191,8 @@ class RunContext:
 
     def call(self, msg: dict, cap: float | None = None) -> dict:
         assert self.worker
+        if msg["cmd"] in ("new_session", "use_session", "act"):
+            self.blank = msg["cmd"] == "new_session"
         return self.worker.call(msg, self.remaining(cap or self.settings.command_timeout_s))
 
     def record_findings(self, items: list[dict]) -> int:

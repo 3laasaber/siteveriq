@@ -7,6 +7,7 @@ import os
 import tempfile
 from pathlib import Path
 
+MAX_HISTORY = 2000  # kept on this machine, whoever else was told
 MAX_EVENTS = 500  # waiting for a server that does not answer; the oldest go first, and how many were lost is told
 
 
@@ -14,7 +15,7 @@ class Store:
     def __init__(self, folder: Path):
         folder.mkdir(parents=True, exist_ok=True)
         self.path = folder / "connector.json"
-        self.data: dict = {"identity": None, "watch": {}, "ops": {}, "events": [], "next_event": 1, "dropped": 0, "settings": {}, "state": {}}
+        self.data: dict = {"identity": None, "watch": {}, "ops": {}, "events": [], "next_event": 1, "dropped": 0, "settings": {}, "state": {}, "history": []}
         if self.path.exists():
             self.data |= json.loads(self.path.read_text("utf-8"))  # a damaged file stops the program: it must not enrol or change anything on a guess
 
@@ -32,7 +33,10 @@ class Store:
 
     def emit(self, kind: str, key: str, now: float, /, **detail) -> None:
         d = self.data
-        d["events"].append({"n": d["next_event"], "at": round(now, 3), "kind": kind, "key": key, "detail": detail})
+        event = {"n": d["next_event"], "at": round(now, 3), "kind": kind, "key": key, "detail": detail}
+        d["history"] = [*d["history"], event][-MAX_HISTORY:]
+        if (d["identity"] or {}).get("server"):
+            d["events"].append(event)
         d["next_event"] += 1
         if (over := len(d["events"]) - MAX_EVENTS) > 0:
             d["events"] = d["events"][over:]

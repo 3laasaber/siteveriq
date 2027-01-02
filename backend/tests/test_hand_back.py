@@ -107,3 +107,30 @@ def test_an_interrupted_test_starts_again_and_only_its_own_result_counts(scan, m
     mine = [x for x in db.steps(run["id"]) if x["action"].get("label") == told[0]["label"]]
     assert len(mine) == 1 and not mine[0]["url"].endswith("/about")
     assert not [f for f in findings if f["kind"].startswith("agent_")]
+
+
+@pytest.mark.browser
+def test_nobody_is_handed_a_browser_without_a_page(scan, monkeypatch):  # noqa: F811
+    """Control is asked for while a problem is about to be repeated in a new session: its page opens first."""
+    from demo_shop.app import create_app
+
+    from siteveriq.live import LiveRun
+    made, call, hold, opened = [], runner.AgentRun.call, LiveRun.hold, []
+
+    def asks(self, msg, *a, **k):
+        res = call(self, msg, *a, **k)
+        if msg["cmd"] == "new_session" and not made:
+            made.append(self)
+            self.live.request("takeover", "u")
+        return res
+
+    def held(live, *a, **k):
+        spots = made[0].call({"cmd": "locate", "targets": [{"selector": "h1"}], "shot": None, "best": True}).get("spots")
+        opened.append(bool(spots and spots[0]))
+        live.request("release", "u")
+        return hold(live, *a, **k)
+    monkeypatch.setattr(runner.AgentRun, "call", asks)
+    monkeypatch.setattr(LiveRun, "hold", held)
+    run, *_ = scan(Scripted(), app=create_app(), steps=14, seconds=90)
+    assert run["status"] == "completed", run["error"]
+    assert opened == [True]

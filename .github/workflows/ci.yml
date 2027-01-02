@@ -171,7 +171,7 @@ jobs:
         run: |
           python -m venv .venv
           .venv/bin/pip install -e ".[dev]"
-      - name: Join, lose the dashboard, lose a header, restart, approve, check, remove
+      - name: Join, lose the dashboard, lose a header, restart, approve, check, remove; and work alone without any dashboard
         env:
           SITEVERIQ_TEST_CONTAINER: "1"
           SITEVERIQ_BUILD_CONTAINER: "1"
@@ -183,9 +183,87 @@ jobs:
           path: backend/test-results/
           retention-days: 30
 
+  # The edition for one computer (docs/local-edition.md): built as customers get it, extracted under an Arabic name with a space,
+  # cut off from the internet, and then used like a person would: start, scan, take over, report, restart, repair, delete, uninstall.
+  local:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Rules of this edition
+        working-directory: backend
+        run: |
+          python -m pip install -q -e ".[dev]" psutil==7.2.2
+          python -m pytest -q tests/test_local.py
+      - name: Build what customers download
+        run: python local/build.py --out "$RUNNER_TEMP/pack"
+      - name: The browser that looks at it from outside (and, on Linux, the system libraries that a desktop has)
+        run: python -m playwright install --only-shell ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
+      - name: Extract it, cut it off from the internet, and use it (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $place = Join-Path $env:RUNNER_TEMP "مجلد العميل"
+          Expand-Archive "$env:RUNNER_TEMP\pack\IronEye-Windows.zip" $place
+          $folder = Join-Path $place "IronEye"
+          Get-ChildItem $folder -Recurse -Filter *.exe | ForEach-Object {
+            New-NetFirewallRule -DisplayName "cut off $($_.Name)" -Direction Outbound -Program $_.FullName -Action Block -Profile Any | Out-Null
+          }
+          Set-NetFirewallProfile -All -Enabled True
+          python local/prove.py --program $folder --out "$env:RUNNER_TEMP\proof" --offline
+          exit $LASTEXITCODE
+      - name: Extract it, cut it off from the internet, and use it (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p "$RUNNER_TEMP/مجلد العميل"
+          tar xzf "$RUNNER_TEMP/pack/IronEye-Linux.tar.gz" -C "$RUNNER_TEMP/مجلد العميل"
+          sudo --preserve-env=PLAYWRIGHT_BROWSERS_PATH local/apart.sh "$USER" \
+            "$(command -v python)" local/prove.py --program "$RUNNER_TEMP/مجلد العميل/IronEye" --out "$RUNNER_TEMP/proof" --offline
+      # Also in the log, so that it can be read without downloading anything.
+      - name: Write down what was measured
+        if: always()
+        run: cat "$RUNNER_TEMP/pack/build.json" "$RUNNER_TEMP/proof/proof.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: local-proof-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/proof/*.json
+            ${{ runner.temp }}/proof/*.png
+            ${{ runner.temp }}/proof/*.pdf
+          retention-days: 30
+      # For reviewers only. It is not signed and not published.
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: IronEye-${{ runner.os }}-unsigned
+          path: ${{ runner.temp }}/pack/IronEye-*
+          compression-level: 0
+          retention-days: 7
+
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]  # together they run every test; one machine alone needs 23 minutes for them
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -216,11 +294,11 @@ jobs:
         working-directory: web
         env:
           CI: "1"
-        run: npx playwright test
+        run: npx playwright test --shard=${{ matrix.part }}/2
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ui-e2e-results
+          name: ui-e2e-results-${{ matrix.part }}
           path: web/test-results/
           retention-days: 30
 

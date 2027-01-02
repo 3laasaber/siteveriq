@@ -432,6 +432,23 @@ class Database:
         self._conn.execute("CREATE INDEX IF NOT EXISTS runs_org_created ON runs(org_id, created_at)")
         self._conn.execute("CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)")
 
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
+    def delete_run(self, run_id: str) -> list[str]:
+        """A scan with its second looks, overwritten in the file and not only unlinked; returns what went. Charges stay counted."""
+        with self._lock:
+            ids = [run_id, *(r[0] for r in self._conn.execute("SELECT id FROM runs WHERE recheck_of=?", (run_id,)).fetchall())]
+            self._conn.execute("PRAGMA secure_delete=ON")
+            with self.transaction():
+                for i in ids:
+                    for table in ("events", "findings", "steps", "report_shares"):
+                        self._conn.execute(f"DELETE FROM {table} WHERE run_id=?", (i,))
+                    self._conn.execute("DELETE FROM runs WHERE id=?", (i,))
+            self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+        return ids
+
     def conn(self) -> _LockedConnection:
         return _LockedConnection(self)
 

@@ -81,11 +81,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
-  const signedIn = useCallback((m: Me) => adopt(m, true), [adopt]);
+  // A question about the session that was asked before signing in must not sign the person out with its old answer.
+  const turn = useRef(0);
+  const signedIn = useCallback((m: Me) => {
+    turn.current++;
+    adopt(m, true);
+  }, [adopt]);
 
   const refresh = useCallback(async () => {
+    const mine = ++turn.current;
     try {
       const { me: m } = await api.session();
+      if (mine !== turn.current) return;
       if (m) {
         adopt(m, false);
       } else {
@@ -93,6 +100,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setStatus("anon");
       }
     } catch (err) {
+      if (mine !== turn.current) return;
       setMe(null);
       setStatus(err instanceof ApiError && err.status === 401 ? "anon" : err instanceof ApiUnreachable ? "unavailable" : "error");
     }
@@ -128,6 +136,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       await api.logout();
     } finally {
+      turn.current++;
       synced.current = null;
       clearPending();
       setMe(null);

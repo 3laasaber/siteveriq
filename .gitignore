@@ -24,3 +24,5 @@ backups/
 .ms-playwright/
 .local-preview/
 deploy/connector/connector.env
+# The web app as plain files for the edition for one computer (local/web_static.py)
+backend/siteveriq/local/web/

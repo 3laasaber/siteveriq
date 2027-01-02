@@ -305,6 +305,39 @@ def test_it_goes_on_watching_while_the_dashboard_is_gone_and_tells_everything_on
     assert w.news(a) == [("opened", "site"), ("opened", "health"), ("recovered", "site"), ("recovered", "health")] and a.store.data["events"] == []
 
 
+def test_alone_it_watches_and_keeps_the_history_without_any_server(world, capsys, monkeypatch):
+    """No dashboard, no account and nobody that it talks to: what happened stays on the customer's machine, also after a restart."""
+    from siteveriq.connector import __main__ as program
+    w = world
+    w.dash.stop()
+    alone = {"IRONEYE_SERVER": "", "IRONEYE_MODE": "monitor", "IRONEYE_ALLOW": "", "IRONEYE_PROVIDER_API": "", "IRONEYE_PROVIDER_TOKEN_FILE": ""}
+
+    def agent():
+        a = w.agent(code=False, **alone)
+        monkeypatch.setattr(a.link, "post", lambda *x, **k: pytest.fail("it called a server"))
+        a.bound()
+        return a
+    a = w.go(agent(), 2)
+    w.origin.up = False
+    w.go(a, 4)
+    a = w.go(agent(), 2)  # started again during the outage: it is not told twice
+    w.origin.up = True
+    w.go(a, 3)
+    happened = [(e["kind"], e["key"]) for e in a.store.data["history"]]
+    assert happened == [("opened", "site"), ("opened", "health"), ("recovered", "site"), ("recovered", "health")] and a.store.data["events"] == []
+    for k, v in {**w.env, **alone, "IRONEYE_STATE": str(a.cfg.state)}.items():
+        monkeypatch.setenv(k, v)
+    capsys.readouterr()
+    assert program.main(["history"]) == 0 and program.main(["status"]) == 0
+    said = capsys.readouterr().out
+    assert said.count("opened: ") == 2 and "no, it works alone" in said and "customer data" not in said
+    with pytest.raises(Refused):
+        a.enrol("code")
+    w.dash.start()  # later it can join, and keeps its history
+    joined = w.go(w.agent(**{**alone, "IRONEYE_SERVER": w.env["IRONEYE_SERVER"]}), 1)
+    assert state(w, joined, "site") == "well" and len(joined.store.data["history"]) == 4
+
+
 def test_silence_is_never_shown_as_well(world, monkeypatch):
     w = world
     a = w.go(w.agent(), 2)
@@ -474,7 +507,7 @@ def test_an_account_that_is_deleted_takes_its_connectors_along(world):
     assert not w.app.state.db._exec("SELECT 1 FROM connectors").fetchall() and not w.app.state.db._exec("SELECT 1 FROM connector_events").fetchall()
 
 
-@pytest.mark.parametrize("env", [{"IRONEYE_MODE": "root"}, {"IRONEYE_ALLOW": "csp"}, {"IRONEYE_MODE": "monitor", "IRONEYE_AUTO": "frame"}, {"IRONEYE_AUTO": "hsts"}, {"IRONEYE_SERVER": "http://dashboard.example"}])
+@pytest.mark.parametrize("env", [{"IRONEYE_MODE": "root"}, {"IRONEYE_ALLOW": "csp"}, {"IRONEYE_MODE": "monitor", "IRONEYE_AUTO": "frame"}, {"IRONEYE_AUTO": "hsts"}, {"IRONEYE_SERVER": "http://dashboard.example"}, {"IRONEYE_SERVER": ""}])
 def test_a_wrong_configuration_does_not_start(world, tmp_path, env):
     with pytest.raises(ConfigError):
         load({**world.env, "IRONEYE_STATE": str(tmp_path), **env})

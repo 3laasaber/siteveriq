@@ -251,6 +251,16 @@ class Settings:
     agent: AgentSettings = field(default_factory=AgentSettings)
     # Public read-only live demo of the seeded synthetic run (landing page). Preview and demo containers only.
     showcase: bool = False
+    # The edition that runs on the customer's own computer (siteveriq/local): no plans, no quotas, no mail.
+    local: bool = False
+
+    def change(self, **fields) -> None:
+        """The local edition only: the person at the computer changes a choice while the program runs."""
+        if not self.local:
+            raise RuntimeError("settings are fixed")
+        for name, value in fields.items():
+            getattr(self, name)
+            object.__setattr__(self, name, value)
 
 
 def load_settings() -> Settings:

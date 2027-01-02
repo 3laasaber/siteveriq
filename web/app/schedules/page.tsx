@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { ApiError, api, type Schedule } from "@/lib/api";
+import { OnlyWhileOpen } from "@/components/OnlyWhileOpen";
 import { usePrefs } from "@/lib/prefs";
 import { useSession } from "@/lib/session";
 import { formatTime } from "../ui";
@@ -56,6 +57,7 @@ export default function SchedulesPage() {
 
   return (
     <div className="stack">
+      <OnlyWhileOpen />
       {error && <p className="alert" role="alert">{error}</p>}
       {canEdit && (
         <form className="card stack" onSubmit={add}>

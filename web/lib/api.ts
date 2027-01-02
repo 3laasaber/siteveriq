@@ -303,7 +303,7 @@ export type Invitation = { id: string; email: string; role: "admin" | "member"; 
 export type SeverityCounts = { critical: number; high: number; medium: number; low: number; info: number };
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public code?: string) {
+  constructor(public status: number, message: string, public code?: string, public info: Record<string, unknown> = {}) {
     super(message);
   }
 }
@@ -484,7 +484,7 @@ async function failure(res: Response): Promise<ApiError | ApiUnreachable> {
   const d = body.detail as { message?: string; missing?: string[]; code?: unknown } | string | null;
   const message = typeof d === "string" ? d : d?.message ? `${d.message} ${(d.missing ?? []).join("; ")}`.trim() : JSON.stringify(d);
   const code = typeof d === "object" && d && typeof d.code === "string" ? d.code : undefined;
-  return new ApiError(res.status, message, code);
+  return new ApiError(res.status, message, code, typeof d === "object" && d ? d : undefined);
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -507,6 +507,15 @@ export type EdgeChange = {
 export type EdgeView = {
   hostname: string; connected: boolean; zone: string | null; until: number | null; seen: EdgeSeen;
   measures: { key: string; header: string; value: string; setting: string; state: string; now: string | null }[]; changes: EdgeChange[];
+};
+
+/** The edition on the customer's own computer (backend/siteveriq/local). */
+export type LocalState = {
+  version: string; address: string; folder: string; first: boolean;
+  checks: { only_here: boolean; pages: boolean; browser: boolean; memory_total_mb: number | null; memory_free_mb: number | null; memory_need_mb: number; disk_free_mb: number; disk_need_mb: number };
+  data_mb: number; pictures_mb: number; scans: number; days: number; sites: string[];
+  practice: { on: boolean; url: string; running: boolean; fixed: boolean | null };
+  model: { on: boolean; name: string; reason: string | null; free_mb?: number | null; need_mb?: number };
 };
 
 export type MachineSample = {
@@ -639,7 +648,19 @@ export const api = {
   exportUrl: "/api/org/export",
   deleteAccount: (password: string) =>
     request<{ deleted: boolean }>("/api/me/delete", { method: "POST", body: JSON.stringify({ password }) }),
-  health: () => request<{ status: string; version: string; demo_inbox?: boolean; fixture_only?: boolean; showcase?: boolean }>("/api/health"),
+  health: () => request<{ status: string; version: string; demo_inbox?: boolean; fixture_only?: boolean; showcase?: boolean; local?: boolean }>("/api/health"),
+  local: () => request<LocalState>("/api/local"),
+  localSession: (code: string) => request<Me>("/api/local/session", { method: "POST", body: JSON.stringify({ code }) }),
+  localSeen: () => request("/api/local/seen", { method: "POST" }),
+  localPractice: (on: boolean) => request<{ on: boolean; url: string }>("/api/local/practice", { method: "PUT", body: JSON.stringify({ on }) }),
+  localRepaired: (on: boolean) => request("/api/local/practice/repaired", { method: "PUT", body: JSON.stringify({ on }) }),
+  localOpenSite: (url: string) => request("/api/local/sites", { method: "POST", body: JSON.stringify({ url }) }),
+  localCloseSite: (url: string) => request("/api/local/sites", { method: "DELETE", body: JSON.stringify({ url }) }),
+  localModel: (on: boolean, model: string) => request("/api/local/model", { method: "PUT", body: JSON.stringify({ on, model }) }),
+  localDays: (days: number) => request<{ forgotten: number }>("/api/local/days", { method: "PUT", body: JSON.stringify({ days }) }),
+  localWipe: (confirm: string) => request("/api/local/wipe", { method: "POST", body: JSON.stringify({ confirm }) }),
+  localStop: () => request("/api/local/stop", { method: "POST" }),
+  deleteRun: (id: string) => request<{ deleted: number }>(`/api/runs/${encodeURIComponent(id)}`, { method: "DELETE" }),
   aiStatus: () => request<AIStatus>("/api/ai/status"),
   aiCheck: () => request<AIStatus>("/api/ai/check", { method: "POST" }),
   runs: () => request<{ runs: RunSummary[] }>("/api/runs"),
