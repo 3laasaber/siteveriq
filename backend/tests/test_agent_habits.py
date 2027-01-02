@@ -1,5 +1,6 @@
 """What people take for granted on any site. First the checks that only read, then one small site, once with every fault and once repaired."""
 
+import asyncio
 import json
 import re
 import threading
@@ -8,10 +9,11 @@ from html import escape
 from uuid import uuid4
 
 import pytest
-from fastapi import FastAPI, Request, UploadFile
+from fastapi import Cookie, FastAPI, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from siteveriq.agent import habits, oracles
+from siteveriq.agent.runner import AgentRun
 
 from .test_agent_inputs import f
 from .test_agent_oracles import kinds, page
@@ -263,3 +265,59 @@ def test_what_people_take_for_granted(scan, bad):  # noqa: F811
     mine = {x["kind"] for x in findings if x["kind"].startswith("agent_")}
     assert mine == ({"agent_moves_alone", "agent_time_differs", "agent_steps_mirrored", "agent_hover_only", "agent_sort_one_way", "agent_empty_kept", "agent_edit_added", "agent_comma_ignored", "agent_unit_ignored",
                      "agent_swap_partial", "agent_failed_stored", "agent_zero_lost", "agent_import_short", "agent_file_ending", "agent_form_stuck"} if bad else set()), [(x["kind"], x["params"]) for x in findings]
+
+
+def library(bad: bool) -> FastAPI:
+    """A list that searches at every letter, and pages whose language is remembered and not in the address."""
+    app = FastAPI()
+    books = ["Hill farms - Vale", "Hard roads - Quay", "High water - Ford", "Happy days - Bell", "Small towns - Reed", "Quiet rooms - Dune", "Blue glass - Nook", "Open doors - Lamb"]
+
+    def html(body: str, lang: str) -> HTMLResponse:
+        return HTMLResponse(f"""<!doctype html><html lang={lang} dir={'rtl' if lang == 'ar' else 'ltr'}><head><meta charset=utf-8><title>Books {len(body)}</title></head><body>
+          <nav><a href="/">{'الكتب' if lang == 'ar' else 'Books'}</a> <a href="/hours">{'المواعيد' if lang == 'ar' else 'Hours'}</a> <a href="/say/{'en' if lang == 'ar' else 'ar'}">{'English' if lang == 'ar' else 'العربية'}</a></nav><main>{body}</main></body></html>""")
+
+    @app.get("/")
+    def start(lang: str = Cookie("en")):
+        return html(f"""<h1>{'الكتب' if lang == 'ar' else 'Books'}</h1><label>{'ابحث' if lang == 'ar' else 'Search'} <input type=search id=q></label><ul id=l></ul><script>let n=0;
+          async function ask(){{const mine=++n,r=await (await fetch('/api?q='+encodeURIComponent(q.value))).json();if({'true' if bad else 'mine===n'})l.innerHTML=r.map(b=>'<li><a href="/#'+encodeURIComponent(b)+'">'+b+'</a></li>').join('')||'<li>Nothing found.</li>'}}
+          q.oninput=ask;ask()</script>""", lang)
+
+    @app.get("/api")
+    async def api(q: str = ""):
+        await asyncio.sleep(0.5 if len(q) == 1 else 0.02)
+        return [b for b in books if q.lower() in b.lower()]
+
+    @app.get("/hours")
+    def hours(lang: str = Cookie("en")):
+        return html(f"<h1>المواعيد</h1><p>تفتح المكتبة الساعة {'٩:٤٥' if bad else '٩:١٥'} وتغلق الساعة ١٦:٣٠ كل يوم من أيام الأسبوع.</p>" if lang == "ar" else "<h1>Hours</h1><p>The library opens at 9:15 and closes at 16:30 on every day of the week.</p>", lang)
+
+    @app.get("/say/{lang}")
+    def say(lang: str):
+        r = RedirectResponse("/", 303)
+        r.set_cookie("lang", "ar" if lang == "ar" else "en")
+        return r
+
+    @app.get("/favicon.ico")
+    def icon():
+        return JSONResponse({}, 204)
+    return app
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("bad", [True, False])
+def test_answers_that_come_late_and_a_language_that_is_remembered(scan, bad):  # noqa: F811
+    run, findings, *_ = scan(Scripted(), app=library(bad), steps=120, seconds=180)
+    assert run["status"] == "completed", run["error"]
+    mine = {x["kind"] for x in findings if x["kind"].startswith("agent_")}
+    assert mine == ({"agent_typing_race", "agent_time_differs"} if bad else set()), [(x["kind"], x["params"]) for x in findings]
+
+
+@pytest.mark.browser
+def test_a_mistake_of_ours_costs_one_check(scan, monkeypatch):  # noqa: F811
+    def broken(*_):
+        raise TypeError("'NoneType' object is not subscriptable")
+    monkeypatch.setattr(AgentRun, "_search", broken)
+    run, findings, *_ = scan(Scripted(), app=library(False), steps=120, seconds=180)
+    assert run["status"] == "completed", run["error"]
+    assert 1 <= run["usage"]["own_errors"] <= 5
+    assert not any(x["kind"].startswith("agent_") for x in findings)
