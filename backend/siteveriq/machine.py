@@ -121,6 +121,29 @@ class Machine:
             return True
 
 
+def drop_media(data_dir: Path, run_id: str, seconds: float = 3.0) -> bool:
+    """The pictures and the recording of one scan. Windows refuses while a page still reads one of them, so it is tried for a moment."""
+    folder, until = data_dir / "artifacts" / run_id, time.monotonic() + seconds
+    while True:
+        shutil.rmtree(folder, ignore_errors=True)
+        if not folder.exists():
+            return True
+        if time.monotonic() > until:
+            log.warning("pictures of a deleted scan are still in use; they are deleted at the next look")
+            return False
+        time.sleep(0.1)
+
+
+def sweep_media(db, data_dir: Path) -> int:
+    """Pictures whose scan is gone: what could not be deleted at once, or was left by a program that ended too early."""
+    n = 0
+    for folder in (data_dir / "artifacts").glob("*"):
+        if re.fullmatch(r"[0-9a-f]{32}", folder.name) and not db._exec("SELECT 1 FROM runs WHERE id=?", (folder.name,)).fetchone():
+            shutil.rmtree(folder, ignore_errors=True)
+            n += not folder.exists()
+    return n
+
+
 def forget_old_media(db, data_dir: Path, days: int, now: float | None = None) -> int:
     """Deletes pictures and recordings of scans that ended more than `days` days ago; returns how many scans."""
     before, n = (now or time.time()) - days * 86400, 0
@@ -138,16 +161,20 @@ class Caretaker(threading.Thread):
     def __init__(self, machine: Machine, db, days: int):
         super().__init__(daemon=True, name="machine")
         self.machine, self.db, self.days, self.stop = machine, db, days, threading.Event()
+        db.on_close.append(self.stop)
 
     def run(self) -> None:
         last = 0.0
         while not self.stop.is_set():
             try:
                 self.machine.samples.append(self.machine.sample())
+                sweep_media(self.db, self.machine.data_dir)
                 if self.days and time.time() - last > 86400:
                     last = time.time()
                     if n := forget_old_media(self.db, self.machine.data_dir, self.days):
                         log.info("deleted the pictures of %d old scans", n)
             except Exception:
+                if self.db.closed.is_set():
+                    return
                 log.exception("machine check failed")
             self.stop.wait(EVERY_S)

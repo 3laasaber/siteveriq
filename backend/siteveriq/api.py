@@ -8,7 +8,6 @@ import html
 import logging
 import ipaddress
 import re
-import shutil
 import sqlite3
 import threading
 import time
@@ -59,7 +58,7 @@ from .ai_status import AIDeps, register_ai_routes
 from .edge import register_edge_routes
 from .sources import host_of as source_host, register as register_sources
 from .load import register_load_routes
-from .machine import Caretaker, Machine
+from .machine import Caretaker, Machine, drop_media
 from .monitoring_api import MonitoringDeps, MonitorScheduler, Monitoring, register_monitoring_routes
 from .mailer import make_mailer
 from .score import change, scored
@@ -1016,10 +1015,9 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         if any(status not in TERMINAL for status in looks):
             raise HTTPException(409, "Stop the scan first, or wait until it ends.")
         gone = db.delete_run(run_id)
-        for i in gone:
-            shutil.rmtree(settings.data_dir / "artifacts" / i, ignore_errors=True)
+        left = [i for i in gone if not drop_media(settings.data_dir, i)]
         audit_mod.log_event(audit_mod.SCAN_DELETED, org_id=p.org_id, user_id=p.user_id, resource_type="scan", resource_id=run_id, detail=run["origin"])
-        return {"deleted": len(gone)}
+        return {"deleted": len(gone), "pictures_left": len(left)}
 
     def session_ok(p: Principal) -> bool:
         s = db.session(p.session_hash)
