@@ -386,6 +386,15 @@ def test_codes_work_once_for_one_site_and_one_organization(world):
     assert w.owner.post("/api/connectors/codes", json={"host": "127.0.0.1"}).status_code == 403 and w.owner.delete(f"/api/connectors/{id_}").status_code == 403
 
 
+def test_guessing_codes_and_flooding_are_stopped(world):
+    w = world
+    a = w.agent()
+    head = {**HEAD, "Authorization": f"Bearer {a.store.data['identity']['token']}"}
+    assert [w.owner.post("/api/connector/sync", json={}, headers=head).status_code for _ in range(61)][-1] == 429
+    body = {"protocol": 1, "version": "0", "code": "AAAA-AAAA", "host": "127.0.0.1", "mode": "monitor", "allow": []}
+    assert [w.owner.post("/api/connector/enrol", json=body).status_code for _ in range(11)] == [404] * 10 + [429]
+
+
 def test_a_message_counts_once_and_secrets_change(world):
     w = world
     a = w.agent()

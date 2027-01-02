@@ -94,6 +94,25 @@ IronEye's memory, so after a restart it must be typed in again before a change c
 the customer owns (a Docker or Kubernetes secret, or a file from their vault). It is read for each use, so a new token takes effect at
 once, and taking back goes on after every restart without anybody typing.
 
+## What goes on when something is off
+
+| Off | Goes on | Stops |
+|---|---|---|
+| Customer's laptop, browser tabs, scans | Everything here | – |
+| IronEye | Watching, taking a change back that failed its check, `stop-changes`, `undo` | Mails and the page, until it is back. Then every message arrives once |
+| The connector or its server | Rules that are in place stay at the provider | Watching. IronEye says "silent" after three intervals and a minute, and mails once. An outage of the site is then seen only by IronEye's own monitoring from outside, if that is switched on |
+| The provider's API | Watching, and the rules that are in place | New changes and taking back. The incident stays open and is tried again at every look |
+
+## Which way fits
+
+| Hosting | Way |
+|---|---|
+| Own server or VPS with Docker | This connector, and IronEye's monitoring from outside beside it: one alone does not notice its own end |
+| Managed or static hosting, no server access | IronEye's monitoring from outside: address, certificate, DNS, headers. It cannot see the application's health or error rate |
+| Site behind Cloudflare | One of the two, and auto defense with a token for that zone only, which has so far only been tried against a stand-in. No DNS change and no global key is needed |
+
+A script in the page cannot protect the server behind it, so none is offered.
+
 ## For operators
 
 | Want | Do (in `deploy/connector`) |
