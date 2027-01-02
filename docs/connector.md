@@ -7,6 +7,16 @@ Code: `backend/siteveriq/connector/` (the program, Python's standard library onl
 (IronEye's side), `deploy/connector/` (container), `web/app/monitoring/server/` (setup and its page).
 [دليل الربط بالعربية](connector-ar.md)
 
+## Alone, without IronEye's server
+
+Leave `IRONEYE_SERVER` empty, and the connector needs no account, no code and no server of ours. It looks, counts and keeps the last
+2,000 events in its own folder, also over a restart. Nobody is told: a person reads them on that machine with
+`docker compose exec connector python -m ironeye_connector history`. Changes are off, because nobody could approve them. Set the
+address later and `enrol`, and it joins and keeps its history. `tests/test_connector_container.py` runs it in a network that has no
+way out, kills it during an outage, and finds the outage once in its history.
+
+It works while the machine that it runs on is on. A computer that is switched off watches nothing.
+
 ## What runs where
 
 | Place | Runs there | Secrets there |

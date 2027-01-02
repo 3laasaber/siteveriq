@@ -98,3 +98,47 @@ def test_from_enrolment_to_removal_without_the_dashboard_in_between(settings, tm
         run("down", "-v", "--timeout", "5")
         for x in (dash, edge, origin):
             x.stop()
+
+
+def test_alone_it_remembers_an_outage_over_a_kill_and_talks_to_nobody(tmp_path):
+    """The customer's own machine that is always on: no dashboard anywhere, and the container can reach nothing but the site."""
+    name = f"iyealone{os.getpid()}"
+    page = ("import http.server as h, pathlib\nclass P(h.BaseHTTPRequestHandler):\n def do_GET(s):\n  s.send_response(503 if pathlib.Path('/tmp/down').exists() else 200); s.end_headers(); s.wfile.write(b'shop')\n"
+            "h.HTTPServer(('', 8080), P).serve_forever()")
+
+    def docker(*a, ok=True):
+        r = subprocess.run(["docker", *a], capture_output=True, text=True, timeout=120)
+        assert r.returncode == 0 or not ok, r.stderr
+        return r.stdout
+
+    def until(what, seconds):
+        end = time.time() + seconds
+        while time.time() < end:
+            if what():
+                return
+            time.sleep(0.5)
+        raise AssertionError(docker("logs", name, ok=False))
+    try:
+        docker("network", "create", "--internal", name)  # no way out of this computer
+        docker("run", "-d", "--name", f"{name}-site", "--network", name, "--network-alias", "shop", "--entrypoint", "python", "ironeye-connector:0.1.0", "-c", page)
+        docker("run", "-d", "--name", name, "--network", name, "--read-only", "--cap-drop", "ALL", "-v", f"{name}:/data", "-e", "IRONEYE_SITE=http://shop:8080/",
+               "ironeye-connector:0.1.0", "run")
+        until(lambda: "Alone: nobody is told" in docker("logs", name), 20)
+        # Looks are a minute apart, which only a server could change. The file is edited as if one had, while the program is stopped.
+        docker("kill", name)
+        docker("run", "--rm", "--network", "none", "-v", f"{name}:/data", "--entrypoint", "python", "ironeye-connector:0.1.0", "-c",
+               "import json; p='/data/connector.json'; d=json.load(open(p)); d['settings']={'interval_s':30,'fail_after':2,'recover_after':1,'cooldown_s':0}; json.dump(d,open(p,'w'))")
+        docker("exec", f"{name}-site", "touch", "/tmp/down")
+        docker("start", name)
+        until(lambda: "opened: site" in docker("logs", name), 60)
+        docker("kill", name)
+        docker("start", name)
+        docker("exec", f"{name}-site", "rm", "/tmp/down")
+        until(lambda: "recovered: site" in docker("logs", name), 60)
+        told = docker("exec", name, "python", "-m", "ironeye_connector", "history").splitlines()
+        assert [x.split("UTC  ")[1].split(" ")[0:2] for x in told] == [["opened:", "site"], ["recovered:", "site"]], told
+        assert docker("logs", name).count("opened: site") == 1
+    finally:
+        docker("rm", "-f", name, f"{name}-site", ok=False)
+        docker("volume", "rm", name, ok=False)
+        docker("network", "rm", name, ok=False)

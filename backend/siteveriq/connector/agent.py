@@ -43,7 +43,10 @@ class Agent:
 
     # ---- joining and leaving
     def enrol(self, code: str) -> None:
-        if self.store.data["identity"] and not self.ended():
+        if not self.cfg.server:
+            raise Refused("alone", "Set IRONEYE_SERVER first: this connector works alone.")
+        who = self.store.data["identity"]
+        if who and who["server"] and not self.ended():
             raise Refused("enrolled", "This folder already belongs to a connector. Remove that one first.")
         got = self.link.post("/api/connector/enrol", {"code": code, "host": self.cfg.host, "mode": self.cfg.mode, "allow": list(self.cfg.allow)})
         if not isinstance(got.get("token"), str) or not isinstance(got.get("id"), str):
@@ -59,6 +62,9 @@ class Agent:
     def bound(self) -> None:
         """An identity belongs to one server and one site. A changed configuration needs a new one."""
         who = self.store.data["identity"]
+        if not self.cfg.server and not who:  # alone: this folder belongs to one site from now on
+            who = self.store.data["identity"] = {"id": "alone", "token": "", "server": "", "host": self.cfg.host, "seq": 0}
+            self.store.save()
         if not who:
             raise Refused("not_enrolled", "Not connected yet. Run enrol with the code from IronEye.")
         if who["server"] != self.cfg.server or who["host"] != self.cfg.host:
@@ -103,7 +109,7 @@ class Agent:
     def sync(self, now: float) -> None:
         d = self.store.data
         who = d["identity"]
-        if who.get("revoked"):
+        if who.get("revoked") or not who["server"]:
             return
         who["seq"] += 1  # counted before it is sent: a copy of an old request is refused over there
         self.store.save()
@@ -174,7 +180,7 @@ class Agent:
             signal.signal(s, lambda *_: self.over.set())
         if self.ended():
             return self.rest()
-        say(f"Watching {self.cfg.host} every {self.settings.interval_s} s, mode {self.cfg.mode}. Reporting to {urlsplit(self.cfg.server).hostname}.")
+        say(f"Watching {self.cfg.host} every {self.settings.interval_s} s, mode {self.cfg.mode}. " + (f"Reporting to {urlsplit(self.cfg.server).hostname}." if self.cfg.server else "Alone: nobody is told, see history."))
         while not self.over.is_set():
             began = time.monotonic()
             if self.cfg.flag("LEAVE").exists() and not self.store.data["identity"].get("revoked"):
@@ -201,7 +207,8 @@ class Agent:
     def leave(self) -> None:
         who = self.store.data["identity"]
         try:
-            self.link.post("/api/connector/leave", {}, who.get("next") or who["token"])
+            if who["server"]:
+                self.link.post("/api/connector/leave", {}, who.get("next") or who["token"])
         except (Offline, Refused):
             pass  # IronEye shows it as silent
         who["revoked"] = True

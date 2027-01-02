@@ -171,7 +171,7 @@ jobs:
         run: |
           python -m venv .venv
           .venv/bin/pip install -e ".[dev]"
-      - name: Join, lose the dashboard, lose a header, restart, approve, check, remove
+      - name: Join, lose the dashboard, lose a header, restart, approve, check, remove; and work alone without any dashboard
         env:
           SITEVERIQ_TEST_CONTAINER: "1"
           SITEVERIQ_BUILD_CONTAINER: "1"

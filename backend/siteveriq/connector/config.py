@@ -42,7 +42,7 @@ def address(name: str, value: str, secure: bool) -> str:
 
 @dataclass(frozen=True)
 class Config:
-    server: str
+    server: str  # empty: it works alone, reports to nobody, and keeps what happened on this machine
     site: str  # the public address that is watched
     state: Path
     health: str = ""  # an address inside the customer's network that answers 200 when the application is well
@@ -66,8 +66,8 @@ class Config:
 
 def load(env=os.environ) -> Config:
     get = lambda k, d="": (env.get(f"IRONEYE_{k}") or d).strip()  # noqa: E731
-    if not get("SERVER") or not get("SITE"):
-        raise ConfigError("IRONEYE_SERVER and IRONEYE_SITE are needed.")
+    if not get("SITE"):
+        raise ConfigError("IRONEYE_SITE is needed.")
     mode = get("MODE", "monitor")
     if mode not in MODES:
         raise ConfigError(f"IRONEYE_MODE must be one of {', '.join(MODES)}.")
@@ -80,13 +80,15 @@ def load(env=os.environ) -> Config:
     if len(paths) > 10 or any(not x.startswith("/") or x.startswith("//") for x in paths):
         raise ConfigError("IRONEYE_JOURNEYS takes up to 10 paths of the site, each beginning with /.")
     api = get("PROVIDER_API")
+    if not get("SERVER") and mode != "monitor":
+        raise ConfigError("Without IRONEYE_SERVER nobody can approve a change, so only the mode monitor works.")
     if mode == "guard":
         if not api or not get("PROVIDER_TOKEN_FILE"):
             raise ConfigError("The mode guard needs IRONEYE_PROVIDER_API and IRONEYE_PROVIDER_TOKEN_FILE.")
         if not near(address("IRONEYE_PROVIDER_API", api, False)):
             # Changing a real provider has not been released: it was only tried against a stand-in on a private network.
             raise ConfigError("In this version the mode guard works only with a provider on your own network, for trying it out.")
-    return Config(server=address("IRONEYE_SERVER", get("SERVER"), True).rstrip("/"), site=address("IRONEYE_SITE", get("SITE"), False),
+    return Config(server=address("IRONEYE_SERVER", get("SERVER"), True).rstrip("/") if get("SERVER") else "", site=address("IRONEYE_SITE", get("SITE"), False),
                   state=Path(get("STATE", "/data")), health=address("IRONEYE_HEALTH", get("HEALTH"), False) if get("HEALTH") else "",
                   journeys=paths, mode=mode, allow=allow, auto=auto, provider_api=api.rstrip("/"), provider_token_file=get("PROVIDER_TOKEN_FILE"),
                   cafile=get("CAFILE") or None, stay=get("STAY") == "1")
