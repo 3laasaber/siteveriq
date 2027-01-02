@@ -509,6 +509,12 @@ export type EdgeView = {
   measures: { key: string; header: string; value: string; setting: string; state: string; now: string | null }[]; changes: EdgeChange[];
 };
 
+/** The optional online list of the edition on the customer's own computer: everything that is ever sent about a scan. */
+export type OnlineSummary = { id: string; site: string; scanned_at: string; score: number | null; checked: number; measured: number; high: number; medium: number; low: number };
+export type OnlineList = {
+  on: boolean; server: string; sites: Record<string, string>; known: string[]; waiting: OnlineSummary[]; example: OnlineSummary | null;
+  sent: number; bytes: number; lost: number; sent_at: number | null; not_before: number | null; why: string;
+};
 /** The edition on the customer's own computer (backend/siteveriq/local). */
 export type LocalState = {
   version: string; address: string; folder: string; first: boolean;
@@ -659,6 +665,12 @@ export const api = {
   localModel: (on: boolean, model: string) => request("/api/local/model", { method: "PUT", body: JSON.stringify({ on, model }) }),
   localDays: (days: number) => request<{ forgotten: number }>("/api/local/days", { method: "PUT", body: JSON.stringify({ days }) }),
   localWipe: (confirm: string) => request("/api/local/wipe", { method: "POST", body: JSON.stringify({ confirm }) }),
+  online: () => request<OnlineList>("/api/local/online"),
+  onlineLook: (line: string) => request<{ server: string }>("/api/local/online/look", { method: "POST", body: JSON.stringify({ line }) }),
+  onlineJoin: (body: { line: string; name: string; sites: Record<string, string>; agreed: boolean }) => request<OnlineList>("/api/local/online", { method: "POST", body: JSON.stringify(body) }),
+  onlineChoose: (sites: Record<string, string>) => request<OnlineList>("/api/local/online", { method: "PUT", body: JSON.stringify({ sites }) }),
+  onlineSend: () => request<OnlineList>("/api/local/online/send", { method: "POST" }),
+  onlineLeave: (erase: boolean) => request<OnlineList & { heard: boolean }>(`/api/local/online?erase=${erase}`, { method: "DELETE" }),
   localStop: () => request("/api/local/stop", { method: "POST" }),
   deleteRun: (id: string) => request<{ deleted: number }>(`/api/runs/${encodeURIComponent(id)}`, { method: "DELETE" }),
   aiStatus: () => request<AIStatus>("/api/ai/status"),

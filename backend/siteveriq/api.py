@@ -1408,7 +1408,7 @@ def create_app(settings: Settings | None = None, ai_client=None) -> FastAPI:
         return {"allowed": True, **request.state.rate_limit}
 
     # For siteveriq/local, which adds its own routes to an app that runs on the customer's computer.
-    app.state.local_parts = {"db": db, "settings": settings, "runner": runner, "current": current, "owner": owner, "set_session": set_session, "me_for": me_for}
+    app.state.local_parts = {"db": db, "settings": settings, "runner": runner, "current": current, "owner": owner, "set_session": set_session, "me_for": me_for, "area_report": area_report}
     return app
 
 

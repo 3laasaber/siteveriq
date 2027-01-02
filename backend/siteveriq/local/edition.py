@@ -13,17 +13,19 @@ import time
 import urllib.request
 from dataclasses import dataclass, replace
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 
-from .. import __version__
+from .. import __version__, standing
 from ..auth import hash_password
 from ..config import Settings
 from ..machine import forget_old_media
 from ..worker_client import browsers_path
 from .home import Home
+from .online import Online, Trouble, read_line, summary
 from .practice import Practice
 
 HOST = "ironeye.localhost"  # a name of its own: cookies belong to a name, not to a port, and other local sites use localhost
@@ -62,6 +64,7 @@ class LocalDeps:
     owner: object
     set_session: object
     me_for: object
+    area_report: object
 
 
 class Code(BaseModel):
@@ -83,6 +86,27 @@ class Model(BaseModel):
 
 class PracticeChoice(BaseModel):
     on: bool
+
+
+class Told(BaseModel):
+    """Websites that go into the online list: host here, and the name that is shown there."""
+    sites: dict[str, str] = Field(max_length=50)
+
+    def named(self) -> dict[str, str]:
+        out = {host: " ".join(name.split())[:40] for host, name in self.sites.items()}
+        if any(not n for n in out.values()) or len(set(out.values())) < len(out):
+            raise HTTPException(400, {"code": "names", "message": "Give every website a name of its own."})
+        return out
+
+
+class Join(Told):
+    line: str = Field(max_length=1000)
+    name: str = Field(max_length=40)
+    agreed: bool
+
+
+class Line(BaseModel):
+    line: str = Field(max_length=1000)
 
 
 class Wipe(BaseModel):
@@ -170,6 +194,70 @@ def register_local(app: FastAPI, d: LocalDeps, home: Home, practice: Practice, s
             raise HTTPException(409, {"code": "scan_running", "message": "Wait until the running scan ends, or stop it."})
 
     sites()
+
+    def scanned(run_id: str):
+        """What the online list needs to know of a finished scan."""
+        run = db.get_run(run_id)
+        if not run or run["status"] != "completed" or run["recheck_of"]:
+            return None
+        findings = standing.apply(run, db.findings(run_id), db.steps(run_id), db, run["org_id"])
+        return urlsplit(run["target_url"]).netloc, (run, d.area_report(run, run["org_id"], findings)["overall"], findings)
+
+    online = app.state.online = Online(home.path / "online.json", scanned)
+    before = d.runner.on_finish
+
+    def finished(run_id: str) -> None:
+        before(run_id)
+        online.scanned(run_id)
+    d.runner.on_finish = finished
+    online.soon()  # what was still waiting when the program was closed
+
+    def trouble(exc: Trouble) -> HTTPException:
+        return HTTPException(409, {"code": exc.code, "message": "The online list was not changed."})
+
+    def online_state() -> dict:
+        """With an example: exactly what would be sent about the latest scan."""
+        rows = db._exec("SELECT id, target_url FROM runs WHERE status='completed' AND recheck_of IS NULL ORDER BY created_at DESC LIMIT 200").fetchall()
+        known = list(dict.fromkeys([*online.d["sites"], *(urlsplit(r["target_url"]).netloc for r in rows)]))[:50]
+        got = scanned(rows[0]["id"]) if rows else None
+        return {**online.state(), "known": known, "example": got and summary(*got[1], online.d["sites"].get(got[0]) or "…")}
+
+    @app.get("/api/local/online")
+    def online_now(p=Depends(d.current)):
+        return online_state()
+
+    @app.post("/api/local/online/look")
+    def online_look(body: Line, p=Depends(d.owner)):
+        """Where a line from the online page leads. Nothing is sent."""
+        try:
+            return {"server": urlsplit(read_line(body.line)[0]).netloc}
+        except Trouble as exc:
+            raise trouble(exc) from exc
+
+    @app.post("/api/local/online")
+    def online_join(body: Join, p=Depends(d.owner)):
+        named = body.named()
+        if not body.agreed:
+            raise HTTPException(400, {"code": "agree", "message": "Nothing is sent without your consent."})
+        try:
+            online.join(body.line, body.name.strip(), named)
+        except Trouble as exc:
+            raise trouble(exc) from exc
+        return online_state()
+
+    @app.put("/api/local/online")
+    def online_choose(body: Told, p=Depends(d.owner)):
+        online.choose(body.named())
+        return online_state()
+
+    @app.post("/api/local/online/send")
+    def online_send(p=Depends(d.owner)):
+        online.send()
+        return online_state()
+
+    @app.delete("/api/local/online")
+    def online_leave(erase: bool = False, p=Depends(d.owner)):
+        return {"heard": online.leave(erase), **online_state()}
 
     @app.post("/api/local/key")
     def key(request: Request):
@@ -280,6 +368,7 @@ def register_local(app: FastAPI, d: LocalDeps, home: Home, practice: Practice, s
         """Everything this edition ever stored. It ends the program, and the next start begins empty."""
         if body.confirm != "DELETE":
             raise HTTPException(400, {"code": "confirm", "message": "Type DELETE to confirm."})
+        online.leave(True)
         end(True)
         return {"stopping": True}
 
