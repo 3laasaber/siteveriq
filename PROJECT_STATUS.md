@@ -22,6 +22,7 @@ working local product under development. It is not deployed and has no customers
 | Authorized security assessment: eight harmless tests, request limits, stop button, only on an approved local copy with proven ownership | Working against a local site with every fault and the same site repaired, automated tests ([docs/security-assessment.md](docs/security-assessment.md)). Refused on live sites |
 | Scans on the customer's own computer | Working on Linux, and in CI on Windows and on an Intel Mac (`7dd8e4b`). A Mac with an ARM processor was never tried. A scan led by the real local model on a paired computer stayed within 8 GB (6,480 MB at its peak, one run). No installer and no signed updates yet ([docs/local-runner.md](docs/local-runner.md)) |
 | Edition for one computer: one file for Windows or Linux, no server of ours, no account, no card, works without the internet | A candidate for trying out. In CI on clean machines cut off from the internet: 33 of 33 steps on Windows, 34 of 34 on Linux, 0 bytes sent (`5465076`, [docs/local-edition.md](docs/local-edition.md)). **Not signed, and no customer has used it.** No version for Mac or ARM |
+| Online list for that edition: the last scores on a phone, optional, off at the start | Written and tested against the real database and sign-in services in containers, with two accounts that cannot see each other. **Nothing is set up or published**; never tried on the real Supabase or Cloudflare. Opening it to customers needs a mail server ([docs/online-list.md](docs/online-list.md)) |
 | Authorized load test: growing groups of visitors, protective stop, stop button | Working against a local server, automated tests ([docs/load-test.md](docs/load-test.md)) |
 | Auto defense: approved protections through Cloudflare, checked from outside, with rollback | Working against a stand-in for Cloudflare. **Never tried on the real service** ([docs/auto-defense.md](docs/auto-defense.md)) |
 | Program on the customer's server: watches one site around the clock, tells each problem once, keeps going without the dashboard; approved header changes are checked and taken back | Working in its own container against a stand-in for Cloudflare, automated tests, Arabic and English ([docs/connector.md](docs/connector.md)). **Changes on a real provider are switched off in this version.** Never run on a real customer's server |
@@ -53,7 +54,7 @@ the page or a person in control. The browser stops everything else (`test_read_o
 ## Agent benchmark
 
 All blind results with recall, precision, memory, time and raw files: [docs/benchmarks.md](docs/benchmarks.md). Best blind result: 15 of 48 faults, 55%
-of the claims right. Latest, on four more unseen sites: **4 of 48 and 32%, and the local model added nothing** (same faults with and without it). The release target is 90% and 95%, so the release is blocked.
+of the claims right. Latest, on four more unseen sites (`974b1f2`): **2 of 48, and again the local model added nothing** (the set before: 4 of 48). The release target is 90% and 95%, so the release is blocked.
 
 Five synthetic sites (`backend/labs`): a store, a learning site in Arabic and English, an order administration, a task board
 (single-page app) and a client portal with five kinds of accounts. Each has 12 known defects and a repaired version. The

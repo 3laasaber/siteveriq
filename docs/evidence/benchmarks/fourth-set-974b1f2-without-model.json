@@ -1,0 +1,565 @@
+[
+ {
+  "lab": "school",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 0,
+  "seconds": 319,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 53,
+  "pages": 28,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1604,
+  "least_free_mb": 14343,
+  "suspects": 0,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [
+   "school-01",
+   "school-02",
+   "school-03",
+   "school-04",
+   "school-05",
+   "school-06",
+   "school-07",
+   "school-08",
+   "school-09",
+   "school-10",
+   "school-11",
+   "school-12"
+  ],
+  "neutral": 3,
+  "notes": 1,
+  "unmatched": []
+ },
+ {
+  "lab": "school",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 320,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 53,
+  "pages": 28,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1606,
+  "least_free_mb": 13995,
+  "suspects": 0,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 3,
+  "notes": 1,
+  "unmatched": []
+ },
+ {
+  "lab": "freight",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 0,
+  "seconds": 369,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 51,
+  "pages": 16,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1636,
+  "least_free_mb": 12586,
+  "suspects": 1,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [
+   "freight-01",
+   "freight-02",
+   "freight-03",
+   "freight-04",
+   "freight-05",
+   "freight-06",
+   "freight-07",
+   "freight-08",
+   "freight-09",
+   "freight-10",
+   "freight-11",
+   "freight-12"
+  ],
+  "neutral": 3,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_file_broken",
+    "severity": "medium",
+    "title": "A file cannot be downloaded",
+    "detail": "The link 'Download the label' leads to /orders/TW-4952-3036/label.txt, which answers HTTP 404: the file is missing.",
+    "url": "http://127.0.0.1:55895/orders/TW-4952-3036",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_total_mismatch",
+    "severity": "medium",
+    "title": "The list does not contain as many entries as it says",
+    "detail": "The page says 8; all its pages together show 12.",
+    "url": "http://127.0.0.1:55895/orders?page=2",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "freight",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 372,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 51,
+  "pages": 16,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1653,
+  "least_free_mb": 13473,
+  "suspects": 1,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 3,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_file_broken",
+    "severity": "medium",
+    "title": "A file cannot be downloaded",
+    "detail": "The link 'Download the label' leads to /orders/TW-4952-3036/label.txt, which answers HTTP 404: the file is missing.",
+    "url": "http://127.0.0.1:45917/orders/TW-4952-3036",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_total_mismatch",
+    "severity": "medium",
+    "title": "The list does not contain as many entries as it says",
+    "detail": "The page says 8; all its pages together show 12.",
+    "url": "http://127.0.0.1:45917/orders?page=2",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "council",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 1,
+  "seconds": 382,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 76,
+  "pages": 35,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1790,
+  "least_free_mb": 13097,
+  "suspects": 2,
+  "dropped_suspects": [],
+  "detected": {
+   "council-06": [
+    "The list does not contain as many entries as it says"
+   ]
+  },
+  "missed": [
+   "council-01",
+   "council-02",
+   "council-03",
+   "council-04",
+   "council-05",
+   "council-07",
+   "council-08",
+   "council-09",
+   "council-10",
+   "council-11",
+   "council-12"
+  ],
+  "neutral": 2,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_filter_drops",
+    "severity": "high",
+    "title": "Filter hides entries that match",
+    "detail": "'Damaged pavement' belongs to 'Old Quarter' but disappears when this filter is used (2 hidden).",
+    "url": "http://127.0.0.1:59705/reports?q=&area=Old+Quarter&state=",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_file_broken",
+    "severity": "medium",
+    "title": "A file cannot be downloaded",
+    "detail": "The link 'Download the permit' leads to /permits/R-1217/permit.txt, which answers HTTP 404: the file is missing.",
+    "url": "http://127.0.0.1:59705/permits/R-1217",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "council",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 408,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 77,
+  "pages": 35,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1787,
+  "least_free_mb": 12806,
+  "suspects": 0,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 2,
+  "notes": 1,
+  "unmatched": []
+ },
+ {
+  "lab": "pipeline",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 12,
+  "hits": 1,
+  "seconds": 682,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 98,
+  "pages": 18,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1871,
+  "least_free_mb": 13093,
+  "suspects": 10,
+  "dropped_suspects": [
+   "Saved changes are lost"
+  ],
+  "detected": {
+   "pipeline-12": [
+    "A message for programmers is shown to users"
+   ]
+  },
+  "missed": [
+   "pipeline-01",
+   "pipeline-02",
+   "pipeline-03",
+   "pipeline-04",
+   "pipeline-05",
+   "pipeline-06",
+   "pipeline-07",
+   "pipeline-08",
+   "pipeline-09",
+   "pipeline-10",
+   "pipeline-11"
+  ],
+  "neutral": 1,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_filter_wrong",
+    "severity": "high",
+    "title": "Filter shows entries that do not match",
+    "detail": "With 'Everybody' chosen, the list still contains: Boat cabin panels Aker Marine $15,800 Yara Benning",
+    "url": "http://127.0.0.1:54013/deals",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_filter_wrong",
+    "severity": "high",
+    "title": "Filter shows entries that do not match",
+    "detail": "With 'Everybody' chosen, the list still contains: Bike stands | Ostrander Bikes | Yara Benning | Qualified | $7,400 | Mon, 15 Feb 2027",
+    "url": "http://127.0.0.1:54013/deals/list",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_filter_wrong",
+    "severity": "high",
+    "title": "Filter shows entries that do not match",
+    "detail": "With 'Everybody' chosen, the list still contains: Bike stands | Ostrander Bikes | Yara Benning | Qualified | $7,400 | Mon, 15 Feb 2027",
+    "url": "http://127.0.0.1:54013/deals/list",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_invalid_accepted",
+    "severity": "medium",
+    "title": "The form accepts wrong input",
+    "detail": "'Email address' accepted a value that should be refused: 'qa.buyer-at-example'.",
+    "url": "http://127.0.0.1:54013/signin",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_sort_wrong",
+    "severity": "medium",
+    "title": "Sorting gives a wrong order",
+    "detail": "In the order 'Stage', qualified comes directly before proposal.",
+    "url": "http://127.0.0.1:54013/deals/list",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_sort_wrong",
+    "severity": "medium",
+    "title": "Sorting gives a wrong order",
+    "detail": "In the order 'Stage', qualified comes directly before proposal.",
+    "url": "http://127.0.0.1:54013/deals/list",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_sort_wrong",
+    "severity": "medium",
+    "title": "Sorting gives a wrong order",
+    "detail": "In the order 'Closes', tue, 22 sept 2026 comes directly before fri, 30 oct 2026.",
+    "url": "http://127.0.0.1:54013/deals/list",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_sort_wrong",
+    "severity": "medium",
+    "title": "Sorting gives a wrong order",
+    "detail": "In the order 'Closes', tue, 22 sept 2026 comes directly before fri, 30 oct 2026.",
+    "url": "http://127.0.0.1:54013/deals/list",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "pipeline",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "tested_what_was_planned",
+  "error": null,
+  "model": {
+   "provider": "none",
+   "name": "without AI"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 658,
+  "model_calls": 0,
+  "model_seconds": 0.0,
+  "goals": {
+   "tried": 0,
+   "reached": 0,
+   "refused": 0,
+   "each": []
+  },
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "cost_usd": 0.0,
+  "tests_run": 95,
+  "pages": 18,
+  "tests_left": 0,
+  "pages_left": 0,
+  "browser_restarts": 0,
+  "peak_mb": 1944,
+  "least_free_mb": 13063,
+  "suspects": 9,
+  "dropped_suspects": [
+   "Saved changes are lost"
+  ],
+  "detected": {},
+  "missed": [],
+  "neutral": 1,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_filter_wrong",
+    "severity": "high",
+    "title": "Filter shows entries that do not match",
+    "detail": "With 'Everybody' chosen, the list still contains: Boat cabin panels Aker Marine $15,800 Yara Benning",
+    "url": "http://127.0.0.1:37323/deals",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_filter_wrong",
+    "severity": "high",
+    "title": "Filter shows entries that do not match",
+    "detail": "With 'Everybody' chosen, the list still contains: Bike stands | Ostrander Bikes | Yara Benning | Qualified | $7,400 | Mon, 15 Feb 2027",
+    "url": "http://127.0.0.1:37323/deals/list",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_filter_wrong",
+    "severity": "high",
+    "title": "Filter shows entries that do not match",
+    "detail": "With 'Everybody' chosen, the list still contains: Bike stands | Ostrander Bikes | Yara Benning | Qualified | $7,400 | Mon, 15 Feb 2027",
+    "url": "http://127.0.0.1:37323/deals/list",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_invalid_accepted",
+    "severity": "medium",
+    "title": "The form accepts wrong input",
+    "detail": "'Email address' accepted a value that should be refused: 'qa.buyer-at-example'.",
+    "url": "http://127.0.0.1:37323/signin",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_sort_wrong",
+    "severity": "medium",
+    "title": "Sorting gives a wrong order",
+    "detail": "In the order 'Stage', qualified comes directly before proposal.",
+    "url": "http://127.0.0.1:37323/deals/list",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_sort_wrong",
+    "severity": "medium",
+    "title": "Sorting gives a wrong order",
+    "detail": "In the order 'Stage', qualified comes directly before proposal.",
+    "url": "http://127.0.0.1:37323/deals/list",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_sort_wrong",
+    "severity": "medium",
+    "title": "Sorting gives a wrong order",
+    "detail": "In the order 'Closes', tue, 22 sept 2026 comes directly before fri, 30 oct 2026.",
+    "url": "http://127.0.0.1:37323/deals/list",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_sort_wrong",
+    "severity": "medium",
+    "title": "Sorting gives a wrong order",
+    "detail": "In the order 'Closes', tue, 22 sept 2026 comes directly before fri, 30 oct 2026.",
+    "url": "http://127.0.0.1:37323/deals/list",
+    "proof": "reproduced"
+   }
+  ]
+ }
+]

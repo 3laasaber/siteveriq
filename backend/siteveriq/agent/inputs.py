@@ -93,7 +93,7 @@ def nobodys_number(line: str) -> str | None:
         return None
     s = STARTS.search(line)
     first = (s[1] or s[2] or "").replace("صفر", "0") if s else ""
-    if not s and (x := EXAMPLE.search(line)) and len(like := re.sub(r"\D", "", x[1] or x[2])) == n:  # "for example 0555 016 000"
+    if not s and (x := EXAMPLE.search(line)) and (like := re.search(r"\d[\d -]*\d", line[x.start():])) and len(like := re.sub(r"\D", "", like[0])) == n:  # "for example 0555 016 000"
         first = like[0]
     return (first + "555" + "0" * n)[:n] if n - len(first) >= 5 else None
 

@@ -1,0 +1,897 @@
+[
+ {
+  "lab": "school",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_seconds",
+  "error": null,
+  "model": {
+   "provider": "ollama",
+   "name": "qwen3-vl:4b-instruct"
+  },
+  "defects": 12,
+  "hits": 0,
+  "seconds": 1201,
+  "model_calls": 36,
+  "model_seconds": 1098.9,
+  "goals": {
+   "tried": 6,
+   "reached": 2,
+   "refused": 0,
+   "each": [
+    {
+     "title": "Book your times for the parents' evening",
+     "reached": false,
+     "steps": 9,
+     "result": "you did exactly this here before (click \"Sign in\") and it led to nothing. Use another control, or answer done if the goal is reached",
+     "checks": []
+    },
+    {
+     "title": "Check the school lunch menu",
+     "reached": false,
+     "steps": 0,
+     "result": "The scan ended before the goal was reached.",
+     "checks": []
+    },
+    {
+     "title": "View lost property items",
+     "reached": false,
+     "steps": 3,
+     "result": "you did exactly this here before (click \"Noor Deverell\") and it led to nothing. Use another control, or answer done if the goal is reached",
+     "checks": []
+    },
+    {
+     "title": "Access the school garden update",
+     "reached": true,
+     "steps": 1,
+     "result": "The school garden has a new pond Class 6B has dug a pond Bes",
+     "checks": [
+      {
+       "name": "opened",
+       "ok": true,
+       "params": {
+        "page": "The school"
+       }
+      }
+     ]
+    },
+    {
+     "title": "Confirm book bus schedule",
+     "reached": true,
+     "steps": 5,
+     "result": "The marks are saved.",
+     "checks": [
+      {
+       "name": "opened",
+       "ok": true,
+       "params": {
+        "page": "The school"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  "tokens_in": 29565,
+  "tokens_out": 3905,
+  "cost_usd": 0.0,
+  "tests_run": 53,
+  "pages": 28,
+  "tests_left": null,
+  "pages_left": null,
+  "browser_restarts": 0,
+  "peak_mb": 1681,
+  "least_free_mb": 8118,
+  "suspects": 1,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [
+   "school-01",
+   "school-02",
+   "school-03",
+   "school-04",
+   "school-05",
+   "school-06",
+   "school-07",
+   "school-08",
+   "school-09",
+   "school-10",
+   "school-11",
+   "school-12"
+  ],
+  "neutral": 3,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_dead_control",
+    "severity": "medium",
+    "title": "A control does nothing",
+    "detail": "Using 'Book your times for the parents' evening' changes nothing on the page, sends nothing and shows no message.",
+    "url": "http://127.0.0.1:53237/",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "school",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_seconds",
+  "error": null,
+  "model": {
+   "provider": "ollama",
+   "name": "qwen3-vl:4b-instruct"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 1200,
+  "model_calls": 38,
+  "model_seconds": 1111.3,
+  "goals": {
+   "tried": 3,
+   "reached": 0,
+   "refused": 0,
+   "each": [
+    {
+     "title": "Book your times for the parents' evening",
+     "reached": false,
+     "steps": 8,
+     "result": "this is a field: type, choose or tick",
+     "checks": []
+    },
+    {
+     "title": "Check the lost property list",
+     "reached": false,
+     "steps": 2,
+     "result": "you did exactly this here before (click \"Lost property\") and it led to the page \"The school\": All news. Use another control, or answer done if the goal is reached",
+     "checks": []
+    },
+    {
+     "title": "View the lunch menu for the next day",
+     "reached": false,
+     "steps": 6,
+     "result": "The scan ended before the goal was reached.",
+     "checks": []
+    }
+   ]
+  },
+  "tokens_in": 34230,
+  "tokens_out": 4204,
+  "cost_usd": 0.0,
+  "tests_run": 53,
+  "pages": 28,
+  "tests_left": null,
+  "pages_left": null,
+  "browser_restarts": 0,
+  "peak_mb": 1697,
+  "least_free_mb": 7733,
+  "suspects": 1,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 3,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_dead_control",
+    "severity": "medium",
+    "title": "A control does nothing",
+    "detail": "Using 'Book your times for the parents' evening' changes nothing on the page, sends nothing and shows no message.",
+    "url": "http://127.0.0.1:35731/",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "freight",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_seconds",
+  "error": null,
+  "model": {
+   "provider": "ollama",
+   "name": "qwen3-vl:4b-instruct"
+  },
+  "defects": 12,
+  "hits": 0,
+  "seconds": 1200,
+  "model_calls": 38,
+  "model_seconds": 1113.5,
+  "goals": {
+   "tried": 6,
+   "reached": 3,
+   "refused": 0,
+   "each": [
+    {
+     "title": "Track a parcel using its number",
+     "reached": true,
+     "steps": 5,
+     "result": "Delivered Wed 14 Jan 2026, 11:48 · Pennywell Cross",
+     "checks": [
+      {
+       "name": "opened",
+       "ok": true,
+       "params": {
+        "page": "Track a parcel"
+       }
+      }
+     ]
+    },
+    {
+     "title": "Get a price for a parcel",
+     "reached": true,
+     "steps": 4,
+     "result": "Get a price | Tarnwick Parcels",
+     "checks": [
+      {
+       "name": "opened",
+       "ok": true,
+       "params": {
+        "page": "Get a price"
+       }
+      }
+     ]
+    },
+    {
+     "title": "View current parcel status",
+     "reached": true,
+     "steps": 1,
+     "result": "Booked Pickup: Mon 4 Jan 2027, 13:00 to 17:00 Expected deliv",
+     "checks": [
+      {
+       "name": "opened",
+       "ok": true,
+       "params": {
+        "page": "Order TW-4952-3036"
+       }
+      }
+     ]
+    },
+    {
+     "title": "Understand pickup policy",
+     "reached": false,
+     "steps": 2,
+     "result": "you did exactly this here before (click \"How it works\") and it led to nothing. Use another control, or answer done if the goal is reached",
+     "checks": []
+    },
+    {
+     "title": "Access service hours and contact info",
+     "reached": false,
+     "steps": 5,
+     "result": "you did exactly this here before (click \"TARNWICK PARCELS\") and it led to nothing. Use another control, or answer done if the goal is reached",
+     "checks": []
+    },
+    {
+     "title": "Navigate to 'How it works'",
+     "reached": false,
+     "steps": 0,
+     "result": "The scan ended before the goal was reached.",
+     "checks": []
+    }
+   ]
+  },
+  "tokens_in": 29721,
+  "tokens_out": 4432,
+  "cost_usd": 0.0,
+  "tests_run": 54,
+  "pages": 16,
+  "tests_left": null,
+  "pages_left": null,
+  "browser_restarts": 0,
+  "peak_mb": 1691,
+  "least_free_mb": 7623,
+  "suspects": 1,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [
+   "freight-01",
+   "freight-02",
+   "freight-03",
+   "freight-04",
+   "freight-05",
+   "freight-06",
+   "freight-07",
+   "freight-08",
+   "freight-09",
+   "freight-10",
+   "freight-11",
+   "freight-12"
+  ],
+  "neutral": 3,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_file_broken",
+    "severity": "medium",
+    "title": "A file cannot be downloaded",
+    "detail": "The link 'Download the label' leads to /orders/TW-4989-3647/label.txt, which answers HTTP 404: the file is missing.",
+    "url": "http://127.0.0.1:60741/orders/TW-4989-3647",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_total_mismatch",
+    "severity": "medium",
+    "title": "The list does not contain as many entries as it says",
+    "detail": "The page says 8; all its pages together show 12.",
+    "url": "http://127.0.0.1:60741/orders?page=2",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "freight",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_seconds",
+  "error": null,
+  "model": {
+   "provider": "ollama",
+   "name": "qwen3-vl:4b-instruct"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 1200,
+  "model_calls": 37,
+  "model_seconds": 1090.8,
+  "goals": {
+   "tried": 6,
+   "reached": 3,
+   "refused": 0,
+   "each": [
+    {
+     "title": "Track a parcel using its number",
+     "reached": true,
+     "steps": 5,
+     "result": "Delivered Wed 14 Jan 2026, 11:48 · Pennywell Cross",
+     "checks": [
+      {
+       "name": "opened",
+       "ok": true,
+       "params": {
+        "page": "Track a parcel"
+       }
+      }
+     ]
+    },
+    {
+     "title": "Get a price for a parcel",
+     "reached": false,
+     "steps": 8,
+     "result": "you did exactly this here before (click \"Show the price\") and it led to nothing. Use another control, or answer done if the goal is reached",
+     "checks": []
+    },
+    {
+     "title": "See current parcel count",
+     "reached": true,
+     "steps": 1,
+     "result": "Parcels on their way Number To Service State Failed tries TW",
+     "checks": [
+      {
+       "name": "opened",
+       "ok": true,
+       "params": {
+        "page": "Parcels on their way"
+       }
+      }
+     ]
+    },
+    {
+     "title": "Understand pickup policy",
+     "reached": false,
+     "steps": 3,
+     "result": "you did exactly this here before (click \"Pickups\") and it led to nothing. Use another control, or answer done if the goal is reached",
+     "checks": []
+    },
+    {
+     "title": "Access how it works",
+     "reached": true,
+     "steps": 1,
+     "result": "How it works | Tarnwick Parcels",
+     "checks": [
+      {
+       "name": "opened",
+       "ok": true,
+       "params": {
+        "page": "How it works"
+       }
+      }
+     ]
+    },
+    {
+     "title": "Contact depot info",
+     "reached": false,
+     "steps": 0,
+     "result": "The scan ended before the goal was reached.",
+     "checks": []
+    }
+   ]
+  },
+  "tokens_in": 30675,
+  "tokens_out": 4144,
+  "cost_usd": 0.0,
+  "tests_run": 55,
+  "pages": 16,
+  "tests_left": null,
+  "pages_left": null,
+  "browser_restarts": 0,
+  "peak_mb": 1704,
+  "least_free_mb": 8478,
+  "suspects": 1,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 3,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_file_broken",
+    "severity": "medium",
+    "title": "A file cannot be downloaded",
+    "detail": "The link 'Download the label' leads to /orders/TW-4989-3647/label.txt, which answers HTTP 404: the file is missing.",
+    "url": "http://127.0.0.1:49173/orders/TW-4989-3647",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_total_mismatch",
+    "severity": "medium",
+    "title": "The list does not contain as many entries as it says",
+    "detail": "The page says 8; all its pages together show 12.",
+    "url": "http://127.0.0.1:49173/orders?page=2",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "council",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_seconds",
+  "error": null,
+  "model": {
+   "provider": "ollama",
+   "name": "qwen3-vl:4b-instruct"
+  },
+  "defects": 12,
+  "hits": 1,
+  "seconds": 1200,
+  "model_calls": 45,
+  "model_seconds": 1139.2,
+  "goals": {
+   "tried": 4,
+   "reached": 1,
+   "refused": 2,
+   "each": [
+    {
+     "title": "Apply for a permit for a fence, sign, or public event",
+     "reached": false,
+     "steps": 10,
+     "result": "you did exactly this here before (click \"دخول\") and it led to nothing. Use another control, or answer done if the goal is reached",
+     "checks": []
+    },
+    {
+     "title": "Book an appointment with a municipal department",
+     "reached": false,
+     "steps": 4,
+     "result": "this is a field: type, choose or tick",
+     "checks": [
+      {
+       "name": "sent",
+       "ok": false,
+       "params": {}
+      }
+     ]
+    },
+    {
+     "title": "Report a street light failure, pothole, or water leak",
+     "reached": true,
+     "steps": 2,
+     "result": "مصباح شارع لا يضيء 3028 | بلدية نبع الياسمين",
+     "checks": [
+      {
+       "name": "opened",
+       "ok": true,
+       "params": {
+        "page": "مصباح شارع لا يضيء"
+       }
+      }
+     ]
+    },
+    {
+     "title": "Check water cutoff notices for a neighborhood",
+     "reached": false,
+     "steps": 3,
+     "result": "The scan ended before the goal was reached.",
+     "checks": []
+    }
+   ]
+  },
+  "tokens_in": 37892,
+  "tokens_out": 4800,
+  "cost_usd": 0.0,
+  "tests_run": 84,
+  "pages": 38,
+  "tests_left": null,
+  "pages_left": null,
+  "browser_restarts": 0,
+  "peak_mb": 1873,
+  "least_free_mb": 8179,
+  "suspects": 2,
+  "dropped_suspects": [],
+  "detected": {
+   "council-06": [
+    "The list does not contain as many entries as it says"
+   ]
+  },
+  "missed": [
+   "council-01",
+   "council-02",
+   "council-03",
+   "council-04",
+   "council-05",
+   "council-07",
+   "council-08",
+   "council-09",
+   "council-10",
+   "council-11",
+   "council-12"
+  ],
+  "neutral": 2,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_filter_drops",
+    "severity": "high",
+    "title": "Filter hides entries that match",
+    "detail": "'Damaged pavement' belongs to 'Old Quarter' but disappears when this filter is used (2 hidden).",
+    "url": "http://127.0.0.1:49477/reports?q=&area=Old+Quarter&state=",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_file_broken",
+    "severity": "medium",
+    "title": "A file cannot be downloaded",
+    "detail": "The link 'Download the permit' leads to /permits/R-1217/permit.txt, which answers HTTP 404: the file is missing.",
+    "url": "http://127.0.0.1:49477/permits/R-1217",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "council",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_seconds",
+  "error": null,
+  "model": {
+   "provider": "ollama",
+   "name": "qwen3-vl:4b-instruct"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 1200,
+  "model_calls": 38,
+  "model_seconds": 1117.5,
+  "goals": {
+   "tried": 3,
+   "reached": 0,
+   "refused": 0,
+   "each": [
+    {
+     "title": "Apply for a permit",
+     "reached": false,
+     "steps": 9,
+     "result": "you did exactly this here before (type \"Test-Pass-4821\" into \"كلمة المرور\") and it led to a change here. Use another control, or answer done if the goal is reached",
+     "checks": []
+    },
+    {
+     "title": "Book an appointment",
+     "reached": false,
+     "steps": 7,
+     "result": "you did exactly this here before (type \"Test-Pass-4821\" into \"كلمة المرور\") and it led to a change here. Use another control, or answer done if the goal is reached",
+     "checks": []
+    },
+    {
+     "title": "Report a street issue",
+     "reached": false,
+     "steps": 1,
+     "result": "The scan ended before the goal was reached.",
+     "checks": []
+    }
+   ]
+  },
+  "tokens_in": 30071,
+  "tokens_out": 3755,
+  "cost_usd": 0.0,
+  "tests_run": 88,
+  "pages": 38,
+  "tests_left": null,
+  "pages_left": null,
+  "browser_restarts": 0,
+  "peak_mb": 1633,
+  "least_free_mb": 8046,
+  "suspects": 0,
+  "dropped_suspects": [],
+  "detected": {},
+  "missed": [],
+  "neutral": 2,
+  "notes": 1,
+  "unmatched": []
+ },
+ {
+  "lab": "pipeline",
+  "state": "defective",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_seconds",
+  "error": null,
+  "model": {
+   "provider": "ollama",
+   "name": "qwen3-vl:4b-instruct"
+  },
+  "defects": 12,
+  "hits": 1,
+  "seconds": 1200,
+  "model_calls": 23,
+  "model_seconds": 1028.8,
+  "goals": {
+   "tried": 3,
+   "reached": 0,
+   "refused": 0,
+   "each": [
+    {
+     "title": "Sign in as sales lead",
+     "reached": false,
+     "steps": 5,
+     "result": "you did exactly this here before (click \"Sign in\") and it led to nothing. Use another control, or answer done if the goal is reached",
+     "checks": []
+    },
+    {
+     "title": "View contact list",
+     "reached": false,
+     "steps": 7,
+     "result": "you did exactly this here before (click \"Sign in\") and it led to nothing. Use another control, or answer done if the goal is reached",
+     "checks": []
+    },
+    {
+     "title": "Create a new deal",
+     "reached": false,
+     "steps": 1,
+     "result": "The scan ended before the goal was reached.",
+     "checks": []
+    }
+   ]
+  },
+  "tokens_in": 15358,
+  "tokens_out": 2388,
+  "cost_usd": 0.0,
+  "tests_run": 68,
+  "pages": 18,
+  "tests_left": null,
+  "pages_left": null,
+  "browser_restarts": 0,
+  "peak_mb": 1953,
+  "least_free_mb": 6607,
+  "suspects": 10,
+  "dropped_suspects": [
+   "Saved changes are lost"
+  ],
+  "detected": {
+   "pipeline-12": [
+    "A message for programmers is shown to users"
+   ]
+  },
+  "missed": [
+   "pipeline-01",
+   "pipeline-02",
+   "pipeline-03",
+   "pipeline-04",
+   "pipeline-05",
+   "pipeline-06",
+   "pipeline-07",
+   "pipeline-08",
+   "pipeline-09",
+   "pipeline-10",
+   "pipeline-11"
+  ],
+  "neutral": 1,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_filter_wrong",
+    "severity": "high",
+    "title": "Filter shows entries that do not match",
+    "detail": "With 'Everybody' chosen, the list still contains: Boat cabin panels Aker Marine $15,800 Yara Benning",
+    "url": "http://127.0.0.1:46009/deals",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_filter_wrong",
+    "severity": "high",
+    "title": "Filter shows entries that do not match",
+    "detail": "With 'Everybody' chosen, the list still contains: <i data-iye=\"1\">iye</i> | <i data-iye=\"1\">iye</i> | Emil Sandoval | Lead | $12,500 | Wed, ",
+    "url": "http://127.0.0.1:46009/deals/list",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_filter_wrong",
+    "severity": "high",
+    "title": "Filter shows entries that do not match",
+    "detail": "With 'Everybody' chosen, the list still contains: Bike stands | Ostrander Bikes | Yara Benning | Qualified | $7,400 | Tue, 16 Feb 2027",
+    "url": "http://127.0.0.1:46009/deals/list",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_invalid_accepted",
+    "severity": "medium",
+    "title": "The form accepts wrong input",
+    "detail": "'Email address' accepted a value that should be refused: 'qa.buyer-at-example'.",
+    "url": "http://127.0.0.1:46009/signin",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_sort_wrong",
+    "severity": "medium",
+    "title": "Sorting gives a wrong order",
+    "detail": "In the order 'Stage', qualified comes directly before proposal.",
+    "url": "http://127.0.0.1:46009/deals/list",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_sort_wrong",
+    "severity": "medium",
+    "title": "Sorting gives a wrong order",
+    "detail": "In the order 'Stage', qualified comes directly before proposal.",
+    "url": "http://127.0.0.1:46009/deals/list",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_sort_wrong",
+    "severity": "medium",
+    "title": "Sorting gives a wrong order",
+    "detail": "In the order 'Closes', wed, 23 sept 2026 comes directly before sat, 31 oct 2026.",
+    "url": "http://127.0.0.1:46009/deals/list",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_sort_wrong",
+    "severity": "medium",
+    "title": "Sorting gives a wrong order",
+    "detail": "In the order 'Closes', wed, 23 sept 2026 comes directly before sat, 31 oct 2026.",
+    "url": "http://127.0.0.1:46009/deals/list",
+    "proof": "reproduced"
+   }
+  ]
+ },
+ {
+  "lab": "pipeline",
+  "state": "fixed",
+  "valid": true,
+  "status": "completed",
+  "stop_reason": "max_seconds",
+  "error": null,
+  "model": {
+   "provider": "ollama",
+   "name": "qwen3-vl:4b-instruct"
+  },
+  "defects": 0,
+  "hits": 0,
+  "seconds": 1200,
+  "model_calls": 42,
+  "model_seconds": 1025.6,
+  "goals": {
+   "tried": 4,
+   "reached": 0,
+   "refused": 1,
+   "each": [
+    {
+     "title": "View a contact's details",
+     "reached": false,
+     "steps": 7,
+     "result": "you did exactly this here before (click \"Sign in\") and it led to nothing. Use another control, or answer done if the goal is reached",
+     "checks": []
+    },
+    {
+     "title": "Create a new deal",
+     "reached": false,
+     "steps": 5,
+     "result": "this is a field: type, choose or tick",
+     "checks": []
+    },
+    {
+     "title": "Assign a task to a contact",
+     "reached": false,
+     "steps": 4,
+     "result": "you did exactly this here before (click \"Add the task\") and it led to nothing. Use another control, or answer done if the goal is reached",
+     "checks": [
+      {
+       "name": "sent",
+       "ok": false,
+       "params": {}
+      }
+     ]
+    },
+    {
+     "title": "Update a deal's forecast",
+     "reached": false,
+     "steps": 7,
+     "result": "The scan ended before the goal was reached.",
+     "checks": []
+    }
+   ]
+  },
+  "tokens_in": 30706,
+  "tokens_out": 4368,
+  "cost_usd": 0.0,
+  "tests_run": 72,
+  "pages": 18,
+  "tests_left": null,
+  "pages_left": null,
+  "browser_restarts": 0,
+  "peak_mb": 2012,
+  "least_free_mb": 6940,
+  "suspects": 7,
+  "dropped_suspects": [
+   "Saved changes are lost"
+  ],
+  "detected": {},
+  "missed": [],
+  "neutral": 1,
+  "notes": 1,
+  "unmatched": [
+   {
+    "kind": "agent_filter_wrong",
+    "severity": "high",
+    "title": "Filter shows entries that do not match",
+    "detail": "With 'Everybody' chosen, the list still contains: Boat cabin panels Aker Marine $15,800 Yara Benning",
+    "url": "http://127.0.0.1:32971/deals",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_filter_wrong",
+    "severity": "high",
+    "title": "Filter shows entries that do not match",
+    "detail": "With 'Everybody' chosen, the list still contains: Bike stands | Ostrander Bikes | Yara Benning | Qualified | $7,400 | Tue, 16 Feb 2027",
+    "url": "http://127.0.0.1:32971/deals/list",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_filter_wrong",
+    "severity": "high",
+    "title": "Filter shows entries that do not match",
+    "detail": "With 'Everybody' chosen, the list still contains: Bike stands | Ostrander Bikes | Yara Benning | Qualified | $7,400 | Tue, 16 Feb 2027",
+    "url": "http://127.0.0.1:32971/deals/list",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_invalid_accepted",
+    "severity": "medium",
+    "title": "The form accepts wrong input",
+    "detail": "'Email address' accepted a value that should be refused: 'qa.buyer-at-example'.",
+    "url": "http://127.0.0.1:32971/signin",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_sort_wrong",
+    "severity": "medium",
+    "title": "Sorting gives a wrong order",
+    "detail": "In the order 'Stage', qualified comes directly before proposal.",
+    "url": "http://127.0.0.1:32971/deals/list",
+    "proof": "reproduced"
+   },
+   {
+    "kind": "agent_sort_wrong",
+    "severity": "medium",
+    "title": "Sorting gives a wrong order",
+    "detail": "In the order 'Closes', wed, 23 sept 2026 comes directly before sat, 31 oct 2026.",
+    "url": "http://127.0.0.1:32971/deals/list",
+    "proof": "reproduced"
+   }
+  ]
+ }
+]

@@ -55,6 +55,37 @@ def test_times_in_two_languages():
     assert habits.check_times(en, seen) == []
 
 
+def test_a_shorter_version_in_the_other_language():
+    en = page(text="Call us by 8:15 on the first day.\nTeachers answer between 7:30 and 18:00 on school days.\nThe office is open from 7:45 to 16:00 every day.", url="http://x/guide", lang="en")
+    seen = {"/guide": (habits.tongue(en), habits.times_of(en))}
+    ar = lambda text: kinds(habits.check_times(page(text=text, url="http://x/guide/ar", lang="en"), seen))  # noqa: E731  (the page forgets to say that it is Arabic)
+    office = "\nالمكتب مفتوح كل يوم من 7:45 إلى 16:00 للجميع."
+    assert ar("اتصلوا بنا قبل الساعة 10:45 في اليوم الأول." + office) == ["agent_time_differs"]
+    assert ar("اتصلوا بنا قبل الساعة 8:15 في اليوم الأول." + office) == [] == ar("اتصلوا بنا قبل الساعة 10:45 في اليوم الأول.")
+
+
+def test_one_choice_undoes_another():
+    opts = lambda *names: [{"text": n, "value": n.lower()} for n in names]  # noqa: E731
+    dept = f("Department", role="select", selector="#d", value="Trade", options=opts("Building", "Trade"))
+    day = f("Day", role="select", selector="#t", value="Tuesday", options=opts("Monday", "Tuesday"))
+    after = lambda d, t: {"elements": [{**dept, "value": d}, {**day, "value": t}]}  # noqa: E731
+    assert kinds(habits.check_kept(dept, "Trade", day, "Tuesday", after("Building", "Tuesday"))) == ["agent_choice_reset"]
+    assert habits.check_kept(dept, "Trade", day, "Tuesday", after("Trade", "Tuesday")) == [] == habits.check_kept(dept, "Trade", day, "Tuesday", after("Building", "Monday"))
+
+
+def test_telephone_numbers_that_belong_to_nobody():
+    asks = f("Telephone", type="tel", hint="10 digits that start with 0, for example 0555017000.")
+    assert habits.inputs.too_few_digits(asks) == "0555" and habits.inputs.too_few_digits(f("Telephone", type="tel")) is None
+    assert habits.inputs.same_kind("0123 456 789") == "0555000000" and habits.inputs.same_kind("+44 20 7946 0000") is None
+    assert habits.inputs.nobodys_number("enter 10 digits, for example 0555 016 000.") == "0555000000"
+
+
+def test_days_that_are_taken_move_by_a_week():
+    days = [(f("First day", type="date", selector="#a"), "2027-01-20"), (f("Last day", type="date", selector="#b"), "2027-01-22")]
+    assert habits.inputs.repair(days, ["There is a report for these days already."]) == {"#a": "2027-01-27", "#b": "2027-01-29"}
+    assert habits.inputs.repair(days, ["Thank you for the report."]) == {}
+
+
 def test_a_total_of_what_is_shown():
     few, all_ = page(["a", "b"], "Total $300.00"), page(["a", "b", "c", "d"], "Total $700.00")
     assert kinds(habits.check_partial_total("Show all 4", few, all_)) == ["agent_total_partial"]

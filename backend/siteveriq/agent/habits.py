@@ -11,7 +11,7 @@ import re
 import time
 from collections import Counter
 from datetime import date
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from ..checks import ARABIC_DIGITS
 from . import flows, inputs, oracles
@@ -273,9 +273,10 @@ def offers(obs: dict, groups: dict[int, list[dict]], submit, lab: bool) -> list[
                     add("unit", btn, f"send \"{name}\" in both units of \"{s['name']}\"", group=g, field=s)
                     break
         text = [f for f in fields if f["role"] == "field" and f["type"] in ("text", "", "textarea", "email", "tel")]
-        if len([f for f in text if f["value"]]) >= 2 and (f := next((f for f in text[1:] if f["value"] and not f.get("required") and OPTIONAL.search(fold(f["name"] + " " + (f.get("hint") or "")))), None)):
+        asked = {k for k, _ in parse_qsl(urlsplit(obs["url"]).query, keep_blank_values=True)}  # opening this address again fills these fields again, whatever was saved
+        if len([f for f in text if f["value"]]) >= 2 and (f := next((f for f in text[1:] if f["value"] and f["field_name"] not in asked and not f.get("required") and OPTIONAL.search(fold(f["name"] + " " + (f.get("hint") or "")))), None)):
             add("empty", btn, f"empty \"{f['name']}\" and use \"{name}\"", group=g, field=f)
-        if f := next((f for f in fields if f["role"] == "field" and (f["type"] == "number" and f["min"] == "0" or f.get("mode") == "numeric" and f["type"] in ("text", "") and FROM_ZERO.search(fold(obs["text"]))) and f["value"] != "0"), None):
+        if f := next((f for f in fields if f["role"] == "field" and (f["type"] == "number" and f["min"] == "0" or f.get("mode") == "numeric" and f["type"] in ("text", "") and FROM_ZERO.search(fold(obs["text"]))) and f["field_name"] not in asked and f["value"] != "0"), None):
             if any(f2["value"] for f2 in fields if f2["role"] == "field" and f2["type"] == "number") or btn.get("posts"):
                 add("zero", btn, f"enter 0 in \"{f['name']}\" and use \"{name}\"", group=g, field=f)
         area = next((f for f in fields if f["tag"] == "textarea"), None)

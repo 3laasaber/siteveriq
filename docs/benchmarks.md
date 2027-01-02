@@ -1,9 +1,9 @@
 # Benchmark results
 
-Updated on 29 December 2026. This page only repeats measured results. The raw files are in [evidence/benchmarks](evidence/benchmarks).
+Updated on 2 January 2027. This page only repeats measured results. The raw files are in [evidence/benchmarks](evidence/benchmarks).
 
 **The release target is at least 90% recall and 95% precision on sites nobody has seen. The best blind result is 31% and 55%,
-the latest one 8% and 32%. The release stays blocked.**
+the latest one 4% (keywords; 6% read by the developer) and 27%. The release stays blocked.**
 
 ## What the words mean
 
@@ -15,6 +15,44 @@ the latest one 8% and 32%. The release stays blocked.**
   Repeats and general remarks are left out.
 - **Not confirmed**: the tester suspected something, could not repeat it, and said so. It is not counted as found.
 - A scan that ends without a result, by an error or for lack of memory, is **invalid**. It is reported and never counted as completed.
+
+## Fourth set: the newest blind result, without and with the local model
+
+A school, a parcel service, a city council (Arabic first) and a sales team, 12 faults each. Frozen code `974b1f2`, limit 1,200 s, 4 processor cores,
+16 GB. 16 of 16 counted scans valid, cost $0.
+
+**This is the lowest result so far: 2 of 48, and the same 2 with and without the model.**
+
+Without a model (every scan finished what it had planned):
+
+| Site | Faults found, by keywords | Findings that match no fault | The same on the repaired site | Tests run | Time | Peak memory |
+|---|---|---|---|---|---|---|
+| School | 0 of 12 | 0 | 0 | 53 / 53 | 319 s / 320 s | 1,606 MB |
+| Parcels | 0 of 12 | 2 | 2 | 51 / 51 | 369 s / 372 s | 1,653 MB |
+| Council | 1 of 12 | 2 | 0 | 76 / 77 | 382 s / 408 s | 1,790 MB |
+| Sales | 1 of 12 | 8 | 8 | 98 / 95 | 682 s / 658 s | 1,944 MB |
+| **All** | **2 of 48 (4%)** | 12 | 10 | 554 | | |
+
+With `qwen3-vl:4b-instruct` on the processor (every scan ended by the time limit):
+
+| Site | Faults found, by keywords | Findings that match no fault | The same on the repaired site | Tests run | Questions to the model | Time | Peak memory |
+|---|---|---|---|---|---|---|---|
+| School | 0 of 12 | 1 | 1 | 53 / 53 | 36 / 38 | 1201 s / 1200 s | 1,697 MB |
+| Parcels | 0 of 12 | 2 | 2 | 54 / 55 | 38 / 37 | 1200 s / 1200 s | 1,704 MB |
+| Council | 1 of 12 | 2 | 0 | 84 / 88 | 45 / 38 | 1200 s / 1200 s | 1,873 MB |
+| Sales | 1 of 12 | 8 | 6 | 68 / 72 | 23 / 42 | 1200 s / 1200 s | 2,012 MB |
+| **All** | **2 of 48 (4%)** | 13 | 9 | 527 | 297 | | |
+
+- These are keyword scores. No independent reader has judged them. Read by the developer, an AI coding agent, it is 3 of 48 without the model: the
+  finding "'Damaged pavement' belongs to 'Old Quarter' but disappears" is a real fault that the keywords did not recognise. By the same reading 3 of 11
+  distinct claims without the model were right.
+- The model reached 2, 3, 1 and 0 of its goals on the faulty sites, and it found no fault that the rules had not found. For this size of model on a processor it adds
+  no value, so it stays optional and is off at the start in the edition for one computer.
+- During the scans with the model other programs of the developer ran on the same machine, one scan (council, repaired) was cut off and repeated,
+  and the scans of the sales site ran later than the others.
+  Times with the model are therefore upper values. The scans without it ran undisturbed.
+- Why so little: most of these faults need an action that the tester did not try (sorting twice, a comma, a second unit, changing one's mind in a form),
+  and forms with fields that appear later were never completed.
 
 ## Third set: the matched comparison, without and with the local model
 
@@ -126,7 +164,7 @@ the scan, without the model.
 
 ## Open
 
-- A fourth set of unseen sites. The third may be read now, so later results on it are not blind.
+- A fifth set of unseen sites. The fourth has been read, so later results on it are not blind.
 - The limit of 256 MB for stored prompts has not been shown to hold over repeated long runs.
 - Cloud and mixed modes were not measured. They cost money and need the owner's approval.
 

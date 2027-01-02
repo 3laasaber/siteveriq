@@ -1749,6 +1749,9 @@ class AgentRun(Journeys, Trials, Habits, RunContext):
                 return None
             t.update(bad=f"{due + 1:f}", limit=str(due))
         values = [(g, v) for g, v in self.good(before, el) if g["selector"] != f["selector"] and (not t.get("left_out") or g["field_name"] != t["left_out"])]
+        # Another choice than the one that stands may take the field away that this is about.
+        stands = {g["field_name"] for g in fields_of(before, el["group"]) if g["type"] == "radio" and g["checked"]}
+        values = [(g, v) for g, v in values if not (g["type"] == "radio" and g["field_name"] in stands)]
         typed = [(g["selector"], g["name"], g["tag"], v) for g, v in values if g["role"] == "field" and g["type"] in ("text", "textarea", "") and v and not CARD.search(words(g) + " " + g["autocomplete"])]
         if t.get("stock") and (n := flows.left(f, before)) != t["limit"]:  # an earlier test may have taken some
             more = None if n is None else str(n + 1) if f["role"] == "field" else next((o["value"] for o in f["options"] if o["text"].strip() == str(n + 1)), None)
