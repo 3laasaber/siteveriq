@@ -198,15 +198,19 @@ class Proof:
         self.check("Pause stops the work", self.steps(page, run) == before, f"{before} steps before and after 4 seconds")
         page.get_by_test_id("take-control").click()
         page.locator(".banner-you").wait_for(timeout=30_000)
-        # The first product of the shop, in the coordinates of its page, and then where that is in the picture.
-        at = page.get_by_test_id("stage-canvas").evaluate("""(c) => { const b = c.getBoundingClientRect(), s = Math.min(b.width / c.width, b.height / c.height), w = c.width / 1280;
-            return [b.x + (b.width - c.width * s) / 2 + 300 * w * s, b.y + (b.height - c.height * s) / 2 + 246 * w * s] }""")
-        page.mouse.click(*at)
+        # A link of the menu, which every page of the shop has: the scan can have been paused on any of them, and further down.
         address = page.get_by_test_id("stage-address")
+        word, x = ("contact", 402) if "about" in address.inner_text() else ("about", 333)
+        at = page.get_by_test_id("stage-canvas").evaluate("""(c, x) => { const b = c.getBoundingClientRect(), s = Math.min(b.width / c.width, b.height / c.height), w = c.width / 1280;
+            return [b.x + (b.width - c.width * s) / 2 + x * w * s, b.y + (b.height - c.height * s) / 2 + 46 * w * s] }""", x)
+        page.mouse.move(*at)
+        page.mouse.wheel(0, -2000)
+        time.sleep(1)
+        page.mouse.click(*at)
         end = time.monotonic() + 15
-        while "product" not in address.inner_text() and time.monotonic() < end:
+        while word not in address.inner_text() and time.monotonic() < end:
             time.sleep(0.3)
-        self.check("A person can use the browser of the scan", "product" in address.inner_text(), address.inner_text())
+        self.check("A person can use the browser of the scan", word in address.inner_text(), address.inner_text())
         page.screenshot(path=self.out / "takeover.png")
         page.get_by_test_id("give-back").click()
         end, now = time.monotonic() + 60, before

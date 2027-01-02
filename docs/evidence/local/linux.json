@@ -1,0 +1,326 @@
+{
+ "system": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+ "processors": 4,
+ "memory_mb": 15983,
+ "offline": true,
+ "checks": [
+  {
+   "check": "The program cannot reach the internet",
+   "ok": true
+  },
+  {
+   "check": "A request under another name is refused",
+   "ok": true
+  },
+  {
+   "check": "Without signing in nothing is shown",
+   "ok": true
+  },
+  {
+   "check": "Nobody can sign up or ask for a code",
+   "ok": true
+  },
+  {
+   "check": "A page of another site cannot change anything",
+   "ok": true
+  },
+  {
+   "check": "The first start opens the page of this computer, signed in",
+   "ok": true
+  },
+  {
+   "check": "The link for opening works once",
+   "ok": true
+  },
+  {
+   "check": "Data is where the person is told",
+   "ok": true
+  },
+  {
+   "check": "The browser for scans is in place",
+   "ok": true
+  },
+  {
+   "check": "A model that is not there is refused with the reason, and scans go on without one",
+   "ok": true,
+   "seen": "not_running"
+  },
+  {
+   "check": "A public website cannot be opened for tests that change it",
+   "ok": true
+  },
+  {
+   "check": "The live browser moves",
+   "ok": true,
+   "seen": "15 different pictures in 8 seconds"
+  },
+  {
+   "check": "Pause stops the work",
+   "ok": true,
+   "seen": "3 steps before and after 4 seconds"
+  },
+  {
+   "check": "A person can use the browser of the scan",
+   "ok": true,
+   "seen": "Current address:\n127.0.0.1:47611/product/1"
+  },
+  {
+   "check": "Given back, the scan goes on by itself",
+   "ok": true,
+   "seen": "3 steps, then 6"
+  },
+  {
+   "check": "faulty: a report with 16 areas, as PDF in both languages",
+   "ok": true,
+   "seen": {
+    "measured": 6,
+    "partial": 3,
+    "connect": 7
+   }
+  },
+  {
+   "check": "The scan of the faulty shop finds problems and ends by itself",
+   "ok": true,
+   "seen": {
+    "status": "completed",
+    "stop_reason": "tested_what_was_planned",
+    "steps": 33,
+    "problems": 22,
+    "areas": {
+     "measured": 6,
+     "partial": 3,
+     "connect": 7
+    },
+    "overall": 62,
+    "seconds": 159.4,
+    "model_calls": 0,
+    "cost_usd": 0,
+    "not_checked": 5
+   }
+  },
+  {
+   "check": "Closed from its page, nothing keeps running",
+   "ok": true
+  },
+  {
+   "check": "After a restart it has the same address",
+   "ok": true
+  },
+  {
+   "check": "After a restart the first scan is still there",
+   "ok": true
+  },
+  {
+   "check": "repaired: a report with 16 areas, as PDF in both languages",
+   "ok": true,
+   "seen": {
+    "measured": 6,
+    "partial": 3,
+    "connect": 7
+   }
+  },
+  {
+   "check": "The second scan, in Arabic and after the repair, finds fewer problems",
+   "ok": true,
+   "seen": {
+    "old_total": 22,
+    "new_total": 3,
+    "new_issues": 1,
+    "resolved_issues": 19,
+    "not_checked_issues": 1,
+    "persisted_issues": 2,
+    "regressed_issues": 0,
+    "improved_issues": 0,
+    "delta": -19
+   }
+  },
+  {
+   "check": "A scan can be cancelled",
+   "ok": true
+  },
+  {
+   "check": "The copy for others does not name the site, a page or a field, and has the problems",
+   "ok": true
+  },
+  {
+   "check": "A deleted scan is gone, with its pictures",
+   "ok": true,
+   "seen": "the line in the activity log that it was deleted is in: ['siteveriq.sqlite3', 'siteveriq.sqlite3-wal']"
+  },
+  {
+   "check": "The page asked nobody but this computer",
+   "ok": true,
+   "seen": [
+    "ironeye.localhost:47610"
+   ]
+  },
+  {
+   "check": "No errors in the page",
+   "ok": true
+  },
+  {
+   "check": "After “delete everything” nothing keeps running",
+   "ok": true
+  },
+  {
+   "check": "After “delete everything” the folder with the data is gone",
+   "ok": true
+  },
+  {
+   "check": "Closed with its icon, nothing keeps running",
+   "ok": true
+  },
+  {
+   "check": "It listened on this computer only",
+   "ok": true,
+   "seen": [
+    "127.0.0.1"
+   ]
+  },
+  {
+   "check": "It had no connection to another computer",
+   "ok": true,
+   "seen": [
+    "127.0.0.1"
+   ]
+  },
+  {
+   "check": "While it was used, nothing was sent or looked up outside this computer",
+   "ok": true,
+   "seen": "0 bytes; three attempts on purpose had sent 888"
+  },
+  {
+   "check": "Uninstalled, the program's folder is gone and the data is kept",
+   "ok": true
+  }
+ ],
+ "times_s": {
+  "start": [
+   1.9,
+   1.0
+  ]
+ },
+ "build": {
+  "program": "IronEye, edition for one computer",
+  "version": "0.1.0",
+  "commit": "59394ab2dc2460e77ea11b3a94ba89f111f20feb",
+  "system": "Linux",
+  "python": "3.13.18",
+  "packages": {
+   "dnspython": "2.9.2",
+   "playwright": "1.63.0",
+   "starlette": "0.48.0",
+   "httpcore": "1.0.9",
+   "httpx": "0.29.0",
+   "click": "8.5.1",
+   "fastapi": "0.118.3",
+   "pydantic_core": "2.50.5",
+   "certifi": "2026.11.20",
+   "typing-inspection": "0.4.5",
+   "greenlet": "3.5.6",
+   "typing_extensions": "4.16.0",
+   "h11": "0.16.0",
+   "pyee": "13.0.1",
+   "python-multipart": "0.0.34",
+   "annotated-types": "0.8.0",
+   "pydantic": "2.14.4",
+   "uvicorn": "0.37.0",
+   "anyio": "4.16.0",
+   "idna": "3.21"
+  },
+  "browser": [
+   "chromium_headless_shell-1243",
+   "ffmpeg-1011"
+  ],
+  "signed": false,
+  "size_mb": {
+   "python and packages": 251.8,
+   "browser": 277.7,
+   "pages": 4.5,
+   "all": 529.5
+  }
+ },
+ "manifest_sha256": "80dbd9f107dc46ca9c2770bb2c2c8f4f0875529d3fe9b3808727a44a97075b6b",
+ "program_mb": 527.7,
+ "cut_off": [
+  "no 1.1.1.1 TimeoutError",
+  "no 140.82.121.3 TimeoutError",
+  "no 8.8.8.8 TimeoutError",
+  ""
+ ],
+ "sent_by_three_attempts_bytes": 888,
+ "scans": {
+  "faulty": {
+   "status": "completed",
+   "stop_reason": "tested_what_was_planned",
+   "steps": 33,
+   "problems": 22,
+   "areas": {
+    "measured": 6,
+    "partial": 3,
+    "connect": 7
+   },
+   "overall": 62,
+   "seconds": 159.4,
+   "model_calls": 0,
+   "cost_usd": 0,
+   "not_checked": 5
+  },
+  "repaired": {
+   "status": "completed",
+   "stop_reason": "tested_what_was_planned",
+   "steps": 32,
+   "problems": 3,
+   "areas": {
+    "measured": 6,
+    "partial": 3,
+    "connect": 7
+   },
+   "overall": 98,
+   "seconds": 117.6,
+   "model_calls": 0,
+   "cost_usd": 0,
+   "not_checked": 5
+  }
+ },
+ "data_mb": {
+  "after 1 scan": 18.3,
+  "after 2 scans": 27.7
+ },
+ "compared": {
+  "old_total": 22,
+  "new_total": 3,
+  "new_issues": 1,
+  "resolved_issues": 19,
+  "not_checked_issues": 1,
+  "persisted_issues": 2,
+  "regressed_issues": 0,
+  "improved_issues": 0,
+  "delta": -19
+ },
+ "page_errors": [],
+ "use": {
+  "peak_mb": {
+   "idle": 109,
+   "scan": 1096,
+   "idle after a scan": 756
+  },
+  "usual_mb": {
+   "idle": 84,
+   "scan": 1035,
+   "idle after a scan": 114
+  },
+  "cpu_seconds": 132.4,
+  "listening_on": [
+   "127.0.0.1"
+  ],
+  "connected_to": [
+   "127.0.0.1"
+  ],
+  "note": "Resident memory of all processes added up; memory that the browser's processes share counts more than once."
+ },
+ "sent_while_used_bytes": 0,
+ "seconds": 311,
+ "error": null,
+ "passed": true
+}
